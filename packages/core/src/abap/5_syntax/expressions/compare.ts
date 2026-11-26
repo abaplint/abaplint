@@ -11,7 +11,7 @@ import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
-import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {checkOperandParentheses, isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {ReferenceType} from "../_reference";
@@ -57,6 +57,8 @@ export class Compare {
     if (operandMessage !== undefined) {
       return;
     }
+
+    checkOperandParentheses(sources, input);
 
     const arithmeticMessage = this.checkArithmeticOperands(node, sources, sourceTypes, input);
     if (arithmeticMessage !== undefined) {
