@@ -3,6 +3,7 @@ import {AnyType, CLikeType, CharacterType, DecFloat16Type, DecFloat34Type, DecFl
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
+import {Dynamic} from "./dynamic";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import * as Tokens from "../../1_lexer/tokens";
@@ -33,8 +34,11 @@ export class StringTemplate {
 
         const format = child.findDirectExpression(Expressions.StringTemplateFormatting);
         const formatConcat = format?.concatTokens();
-        for (const formatSource of format?.findAllExpressions(Expressions.Source) || []) {
+        for (const formatSource of format?.findDirectExpressions(Expressions.Source) || []) {
           Source.runSyntax(formatSource, input);
+        }
+        for (const dynamic of format?.findDirectExpressions(Expressions.Dynamic) || []) {
+          Dynamic.runSyntax(dynamic, input);
         }
 
         if (format
