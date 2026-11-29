@@ -5,7 +5,7 @@ import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {Constant as ConstantSyntax} from "../abap/5_syntax/expressions/constant";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
-import {ExpressionNode, TokenNode} from "../abap/nodes";
+import {ExpressionNode} from "../abap/nodes";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType, StructureType, TableType, UnknownType, VoidType} from "../abap/types/basic";
@@ -17,6 +17,7 @@ import {IRule, IRuleMetadata, RuleTag} from "./_irule";
 import {IRegistry} from "../_iregistry";
 import {EditHelper} from "../edit_helper";
 import {Release, releaseAtLeast} from "../version";
+import {chainType, typedIdentifierAt} from "./_type_lookup";
 
 export class RedundantConversionConf extends BasicRuleConfig {
   /** Also report a CONV that is the whole right-hand side of an assignment whose target already has the
@@ -121,9 +122,7 @@ text = text.`,
           continue;
         }
 
-        const target = scope.getData().references.find(reference =>
-          reference.referenceType === ReferenceType.InferredType
-          && reference.position.getStart().equals(typeExpression.getFirstToken().getStart()))?.resolved;
+        const target = typedIdentifierAt(scope, typeExpression.getFirstToken().getStart(), [ReferenceType.InferredType]);
         const operandType = this.sourceType(bodySource, scope);
 
         if (!(target instanceof TypedIdentifier)) {
@@ -192,9 +191,7 @@ text = text.`,
     if (targetToken === undefined) {
       return false;
     }
-    const assignmentTarget = scope.getData().references.find(reference =>
-      reference.referenceType === ReferenceType.DataWriteReference
-      && reference.position.getStart().equals(targetToken.getStart()))?.resolved;
+    const assignmentTarget = typedIdentifierAt(scope, targetToken.getStart(), [ReferenceType.DataWriteReference]);
 
     return assignmentTarget instanceof TypedIdentifier
       && this.sameType(conversionType, assignmentTarget.getType());
@@ -250,43 +247,8 @@ text = text.`,
       return false;
     }
 
-    const targetType = this.targetType(target, scope);
+    const targetType = chainType(target.getChildren(), scope);
     return targetType !== undefined && this.sameType(conversionType, targetType);
-  }
-
-  /** Type of a variable, field symbol, attribute or structure component, undefined for anything else */
-  private targetType(target: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
-    let type: AbstractType | undefined;
-    for (const child of target.getChildren()) {
-      if (child instanceof TokenNode) {
-        if (["-", "->", "=>"].includes(child.getFirstToken().getStr()) === false) {
-          return undefined;
-        }
-      } else if (child.get() instanceof Expressions.TargetField
-          || child.get() instanceof Expressions.TargetFieldSymbol
-          || child.get() instanceof Expressions.AttributeName) {
-        const resolved = scope.getData().references.find(reference =>
-          (reference.referenceType === ReferenceType.DataWriteReference
-          || reference.referenceType === ReferenceType.DataReadReference)
-          && reference.position.getStart().equals(child.getFirstToken().getStart()))?.resolved;
-        if (!(resolved instanceof TypedIdentifier)) {
-          return undefined;
-        }
-        type = resolved.getType();
-      } else if (child.get() instanceof Expressions.ComponentName) {
-        if (type instanceof TableType) {
-          type = type.getRowType();
-        }
-        if (!(type instanceof StructureType)) {
-          return undefined;
-        }
-        type = type.getComponentByName(child.concatTokens());
-      } else if (!(child.get() instanceof Expressions.ClassName)) {
-        // inline declarations, dereferences, table expressions, offsets and lengths
-        return undefined;
-      }
-    }
-    return type;
   }
 
   private sourceType(source: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
@@ -307,7 +269,7 @@ text = text.`,
       if (!(child instanceof ExpressionNode)) {
         continue;
       } else if (child.get() instanceof Expressions.FieldChain) {
-        context = this.fieldChainType(child, scope);
+        context = chainType(child.getChildren(), scope);
         if (context === undefined) {
           return undefined;
         }
@@ -365,36 +327,6 @@ text = text.`,
       return IntegerType.get();
     }
     return undefined;
-  }
-
-  private fieldChainType(fieldChain: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
-    const operand = scope.getData().references.find(reference =>
-      reference.referenceType === ReferenceType.DataReadReference
-      && reference.position.getStart().equals(fieldChain.getFirstToken().getStart()))?.resolved;
-    if (!(operand instanceof TypedIdentifier)) {
-      return undefined;
-    }
-
-    let type: AbstractType | undefined = operand.getType();
-    for (const child of fieldChain.getChildren()) {
-      if (!(child instanceof ExpressionNode)
-          || child.get() instanceof Expressions.SourceField) {
-        continue;
-      } else if (child.get() instanceof Expressions.ComponentName) {
-        if (type instanceof TableType) {
-          type = type.getRowType();
-        }
-        if (!(type instanceof StructureType)) {
-          return undefined;
-        }
-        type = type.getComponentByName(child.concatTokens());
-      } else {
-        // Offsets, table expressions, attributes, and dereferences need more
-        // context than the initial data reference provides.
-        return undefined;
-      }
-    }
-    return type;
   }
 
   private infer(context: AbstractType | undefined, found: AbstractType | undefined): AbstractType | undefined {
