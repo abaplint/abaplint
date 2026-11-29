@@ -63,7 +63,7 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source?.findDirectExpression(Expressions.ArithOperator)) {
+      if (sourceType instanceof PackedType && source !== undefined && Source.isCalculation(source)) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);
