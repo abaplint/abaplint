@@ -14,6 +14,7 @@ import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {Severity} from "../severity";
 import {findTypedIdentifier} from "./_type_lookup";
+import {endsLoop, innermostLoop, procedureEnd, procedureStart, startsLoop} from "./_statement_blocks";
 
 export class SortRequiredConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -121,11 +122,11 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
         }
         const name = table.concatTokens().toUpperCase();
 
-        const start = this.procedureStart(i, statements);
+        const start = procedureStart(i, statements);
         if (start === undefined) {
           continue;
         }
-        const end = this.procedureEnd(i, statements);
+        const end = procedureEnd(i, statements);
 
         if (spaghetti === undefined) {
           spaghetti = new SyntaxLogic(this.reg, obj).run().spaghetti;
@@ -270,9 +271,9 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
     let outer: number | undefined = undefined;
     let depth = 0;
     for (let i = index - 1; i > start; i--) {
-      if (this.endsLoop(statements[i])) {
+      if (endsLoop(statements[i])) {
         depth++;
-      } else if (this.startsLoop(statements[i])) {
+      } else if (startsLoop(statements[i])) {
         if (depth === 0) {
           outer = i;
         } else {
@@ -286,9 +287,9 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
     depth = 0;
     for (let i = outer + 1; i < statements.length; i++) {
       const statement = statements[i];
-      if (this.startsLoop(statement)) {
+      if (startsLoop(statement)) {
         depth++;
-      } else if (this.endsLoop(statement)) {
+      } else if (endsLoop(statement)) {
         if (depth === 0) {
           return false;
         }
@@ -342,8 +343,8 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
       if (statement.findDirectTokenByText("LINES") !== undefined || statement.findDirectTokenByText("SORTED") !== undefined) {
         return Fill.unknown;
       }
-      const loop = this.innermostLoop(index, statements);
-      return loop !== undefined && this.selectsUnordered(loop) ? Fill.unordered : Fill.none;
+      const loop = innermostLoop(index, statements);
+      return loop !== undefined && this.selectsUnordered(statements[loop]) ? Fill.unordered : Fill.none;
     } else if (s instanceof Statements.Select || s instanceof Statements.SelectLoop) {
       const target = statement.findFirstExpression(Expressions.SQLIntoTable)?.findFirstExpression(Expressions.Target);
       return target !== undefined && this.targetName(target) === name && this.selectsUnordered(statement)
@@ -355,21 +356,6 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
   private selectsUnordered(statement: StatementNode): boolean {
     return (statement.get() instanceof Statements.Select || statement.get() instanceof Statements.SelectLoop)
       && statement.findFirstExpression(Expressions.SQLOrderBy) === undefined;
-  }
-
-  private innermostLoop(index: number, statements: readonly StatementNode[]): StatementNode | undefined {
-    let depth = 0;
-    for (let i = index - 1; i >= 0; i--) {
-      if (this.endsLoop(statements[i])) {
-        depth++;
-      } else if (this.startsLoop(statements[i])) {
-        if (depth === 0) {
-          return statements[i];
-        }
-        depth--;
-      }
-    }
-    return undefined;
   }
 
   /** the DATA statement or inline declaration of the table inside the procedure, before the statement;
@@ -399,52 +385,5 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
       return declaration.get() instanceof Statements.Select || declaration.get() instanceof Statements.SelectLoop;
     }
     return access === TableAccessType.standard;
-  }
-
-  private procedureStart(index: number, statements: readonly StatementNode[]): number | undefined {
-    for (let i = index - 1; i >= 0; i--) {
-      const s = statements[i].get();
-      if (s instanceof Statements.MethodImplementation
-          || s instanceof Statements.Form
-          || s instanceof Statements.FunctionModule
-          || s instanceof Statements.Module) {
-        return i;
-      } else if (s instanceof Statements.EndMethod
-          || s instanceof Statements.EndForm
-          || s instanceof Statements.EndFunction
-          || s instanceof Statements.EndModule) {
-        return undefined;
-      }
-    }
-    return undefined;
-  }
-
-  private procedureEnd(index: number, statements: readonly StatementNode[]): number {
-    for (let i = index + 1; i < statements.length; i++) {
-      const s = statements[i].get();
-      if (s instanceof Statements.EndMethod
-          || s instanceof Statements.EndForm
-          || s instanceof Statements.EndFunction
-          || s instanceof Statements.EndModule) {
-        return i;
-      }
-    }
-    return statements.length;
-  }
-
-  private startsLoop(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.Loop
-      || s instanceof Statements.Do
-      || s instanceof Statements.While
-      || s instanceof Statements.SelectLoop;
-  }
-
-  private endsLoop(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.EndLoop
-      || s instanceof Statements.EndDo
-      || s instanceof Statements.EndWhile
-      || s instanceof Statements.EndSelect;
   }
 }
