@@ -208,6 +208,43 @@ ENDCLASS.`, cnt: 1},
   ELSEIF lv_where IS NOT INITIAL.
     DELETE FROM marc WHERE (lv_where).
   ENDIF.`), cnt: 0},
+  // guards combined with AND or OR
+  {abap: form(conditional + `
+  IF iv_werks IS NOT INITIAL AND lv_where IS NOT INITIAL.
+    SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.
+  ENDIF.`), cnt: 0},
+  {abap: form(conditional + `
+  IF iv_werks IS NOT INITIAL AND ( lv_where IS NOT INITIAL ).
+    SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.
+  ENDIF.`), cnt: 0},
+  {abap: form(conditional + `
+  IF lv_where IS NOT INITIAL OR iv_werks IS NOT INITIAL.
+    SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.
+  ENDIF.`), cnt: 1},
+  {abap: form(conditional + `
+  CHECK lv_where IS NOT INITIAL OR iv_werks IS NOT INITIAL.
+  SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.`), cnt: 1},
+  {abap: form(conditional + `
+  IF NOT ( lv_where IS NOT INITIAL ).
+    RETURN.
+  ENDIF.
+  SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.`), cnt: 1},
+  {abap: form(conditional + `
+  IF lv_where IS INITIAL OR iv_werks IS INITIAL.
+    RETURN.
+  ENDIF.
+  SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.`), cnt: 0},
+  {abap: form(conditional + `
+  IF lv_where IS INITIAL AND iv_werks IS INITIAL.
+    RETURN.
+  ENDIF.
+  SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt.`), cnt: 1},
+  {abap: form(conditional + `
+  IF lv_where IS INITIAL AND iv_werks IS INITIAL.
+    WRITE 'nothing'.
+  ELSE.
+    UPDATE marc SET werks = 'A' WHERE (lv_where).
+  ENDIF.`), cnt: 1},
   // UP TO n ROWS, skipped by default
   {abap: form(conditional + `
   SELECT * FROM marc WHERE (lv_where) INTO TABLE @rt UP TO 10 ROWS.`), cnt: 0},
