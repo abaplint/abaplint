@@ -9,6 +9,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {FieldOffset} from "./field_offset";
 import {ReferenceType} from "../_reference";
+import {IdentifierMeta} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
 import {FieldLength} from "./field_length";
@@ -50,6 +51,12 @@ export class Target {
       }
       const message = `"${first.getFirstToken().getStr()}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    const readOnlyMessage = this.checkReadOnly(first, children, input);
+    if (readOnlyMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -176,6 +183,26 @@ export class Target {
   }
 
 /////////////////////////////////
+
+  // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
+  // the object or data a read-only reference points to can, system fields like sy-subrc can be written
+  private static checkReadOnly(first: ExpressionNode, children: readonly INode[], input: SyntaxInput): string | undefined {
+    if (!(first.get() instanceof Expressions.TargetField)) {
+      return undefined;
+    }
+    const name = first.getFirstToken().getStr();
+    const found = input.scope.findVariable(name);
+    const meta = found?.getMeta() ?? [];
+    if (found === undefined
+        || meta.includes(IdentifierMeta.ReadOnly) === false
+        || (meta.includes(IdentifierMeta.BuiltIn) && found.getValue() === undefined)) {
+      return undefined;
+    }
+    if (children.some(c => c.get() instanceof InstanceArrow || c.get() instanceof Dereference)) {
+      return undefined;
+    }
+    return `"${name}" cannot be modified, it is readonly`;
+  }
 
   private static findTop(node: INode | undefined, input: SyntaxInput): AbstractType | undefined {
     if (node === undefined) {
