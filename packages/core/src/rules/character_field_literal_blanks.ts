@@ -9,6 +9,7 @@ import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Severity} from "../severity";
+import {textLiteral} from "./_procedure_analysis";
 
 export class CharacterFieldLiteralBlanksConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -222,11 +223,7 @@ lv_text = \`Hello \` && lv_name.`,
 
   /** the value of a character field literal, " " for space */
   private content(token: AbstractToken): string {
-    const str = token.getStr();
-    if (str.startsWith("'") === false) {
-      return " ";
-    }
-    return str.substring(1, str.length - 1).replace(/''/g, "'");
+    return textLiteral(token.getStr()) ?? " ";
   }
 
   private buildFix(file: ABAPFile, token: AbstractToken): IEdit | undefined {
