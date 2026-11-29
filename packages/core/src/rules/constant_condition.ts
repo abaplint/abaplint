@@ -1,7 +1,6 @@
 import * as Expressions from "../abap/2_statements/expressions";
 import * as Statements from "../abap/2_statements/statements";
 import {ExpressionNode, TokenNode} from "../abap/nodes";
-import {countLeadingNot} from "../abap/5_syntax/_key_compare";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {CGenericType, CharacterType, StringType, StructureType} from "../abap/types/basic";
 import {Identifier} from "../abap/4_file_information/_identifier";
@@ -14,6 +13,7 @@ import {IRule, IRuleMetadata, RuleTag} from "./_irule";
 import {IFoldCandidate, IOccurrence, ObjectAnalysis, OccurrenceKind, PredicateKind, Procedure, Variable,
   characterConstant, deleteStatement, foldIf, foldIssues, initialDeclaration, isImmutable, mergeEdits, plainClear,
   plainMove, sameCharacters, simplePredicate, textLiteral} from "./_procedure_analysis";
+import {hasCall, splitComparison} from "./_compare";
 
 export class ConstantConditionConf extends BasicRuleConfig {
   /** Report x <> a OR x <> b, always true, and x = a AND x = b, always false, for different character values a and b */
@@ -224,7 +224,7 @@ ENDIF.`,
       for (const cond of statement.findAllExpressionsRecursive(Expressions.Cond)) {
         const operators = cond.getChildren().filter(c => c instanceof TokenNode).map(c => c.getFirstToken().getStr().toUpperCase());
         const operator = operators[0];
-        if ((operator !== "OR" && operator !== "AND") || operators.some(o => o !== operator) || this.hasCall(cond)) {
+        if ((operator !== "OR" && operator !== "AND") || operators.some(o => o !== operator) || hasCall(cond)) {
           continue;
         }
         const seen: IValueComparison[] = [];
@@ -250,23 +250,13 @@ ENDIF.`,
     return issues;
   }
 
-  private hasCall(node: ExpressionNode): boolean {
-    return node.findFirstExpression(Expressions.MethodCall) !== undefined
-      || node.findFirstExpression(Expressions.MethodCallChain) !== undefined
-      || node.findFirstExpression(Expressions.NewObject) !== undefined;
-  }
-
   /** x = a, x <> a, a = x, NOT x = a etc, x character-like and a a known character value */
   private valueComparison(procedure: Procedure, compare: ExpressionNode): IValueComparison | undefined {
-    const children = compare.getChildren();
-    const nots = countLeadingNot(compare);
-    const negated = nots % 2 === 1;
-    const rest = children.slice(nots);
-    if (rest.length !== 3 || !(rest[0] instanceof ExpressionNode) || !(rest[2] instanceof ExpressionNode)
-        || !(rest[1].get() instanceof Expressions.CompareOperator)) {
+    const comparison = splitComparison(compare);
+    if (comparison === undefined) {
       return undefined;
     }
-    const operator = rest[1].concatTokens().toUpperCase().replace(/ /g, "");
+    const {left, operator, right, negated} = comparison;
     let equal: boolean;
     if (operator === "=" || operator === "EQ") {
       equal = true;
@@ -275,7 +265,7 @@ ENDIF.`,
     } else {
       return undefined;
     }
-    for (const [subject, constant] of [[rest[0], rest[2]], [rest[2], rest[0]]]) {
+    for (const [subject, constant] of [[left, right], [right, left]]) {
       const value = this.constantValue(procedure, constant);
       const type = value === undefined ? undefined : this.subjectType(procedure, subject);
       if (value !== undefined
@@ -374,5 +364,4 @@ ENDIF.`,
     // the value is cut to the length of the constant
     return text.substring(0, type.getLength());
   }
-
 }

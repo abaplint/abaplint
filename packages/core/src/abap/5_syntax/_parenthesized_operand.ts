@@ -6,7 +6,7 @@ import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 const constructors = new Set(["CONV", "VALUE", "COND", "SWITCH", "REDUCE", "REF", "EXACT", "CORRESPONDING", "FILTER"]);
 
 // the source inside the parentheses when the source is exactly "( ... )"
-function parenthesized(source: ExpressionNode): ExpressionNode | undefined {
+export function parenthesized(source: ExpressionNode): ExpressionNode | undefined {
   const children = source.getChildren();
   if (children.length === 3
       && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
@@ -21,19 +21,21 @@ function startsWithParenthesis(source: ExpressionNode): boolean {
   return first instanceof TokenNode && first.getFirstToken().getStr() === "(";
 }
 
-// an arithmetic or bit expression, or a sign, "i + 1", "- i", "BIT-NOT x"
-function isArithmetic(source: ExpressionNode): boolean {
+/** An arithmetic expression or a sign, "i + 1", "- i", not in parentheses. With bit, also a bit expression,
+ * "a BIT-AND b" or "BIT-NOT a" */
+export function isArithmetic(source: ExpressionNode, options: {bit: boolean}): boolean {
   const children = source.getChildren();
   const first = children[0];
   if (first instanceof TokenNode && ["-", "+"].includes(first.getFirstToken().getStr())) {
     return true;
   }
-  // "BIT-NOT" is lexed as three tokens
-  if (first instanceof TokenNode && first.getFirstToken().getStr().toUpperCase() === "BIT"
+  // "BIT-NOT" is lexed as three tokens, as is the function "bit-set"
+  if (options.bit === true && first instanceof TokenNode && first.getFirstToken().getStr().toUpperCase() === "BIT"
       && children[2]?.concatTokens().toUpperCase() === "NOT") {
     return true;
   }
-  return source.findDirectExpression(Expressions.ArithOperator) !== undefined;
+  return children.some(c => c instanceof ExpressionNode && c.get() instanceof Expressions.ArithOperator
+    && (options.bit === true || c.concatTokens().toUpperCase().startsWith("BIT-") === false));
 }
 
 function callArguments(call: ExpressionNode): ExpressionNode[] {
@@ -50,7 +52,7 @@ function callArguments(call: ExpressionNode): ExpressionNode[] {
 // Inside parentheses an operand is a calculation: an arithmetic expression, or a numeric built-in function
 // with an argument that is more than a data object, "abs( i + 1 )", "strlen( lcl=>get( ) )"
 function isCalculation(source: ExpressionNode, input: SyntaxInput): boolean {
-  if (isArithmetic(source)) {
+  if (isArithmetic(source, {bit: true})) {
     return true;
   }
   const inner = parenthesized(source);
@@ -67,7 +69,7 @@ function isCalculation(source: ExpressionNode, input: SyntaxInput): boolean {
 // constructor expression, a numeric built-in function, or a string expression or template with one of these.
 // A character-like built-in function is not, "to_upper( lcl=>get( ) )"
 function isComputed(source: ExpressionNode, input: SyntaxInput): boolean {
-  if (isArithmetic(source)) {
+  if (isArithmetic(source, {bit: true})) {
     return true;
   }
   const inner = parenthesized(source);

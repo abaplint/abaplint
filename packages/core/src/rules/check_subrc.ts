@@ -5,9 +5,10 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {ABAPRule} from "./_abap_rule";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {StatementNode} from "../abap/nodes/statement_node";
-import {Comment, IStatement} from "../abap/2_statements/statements/_statement";
+import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper} from "../edit_helper";
+import {findClosing} from "./_statement_blocks";
 
 export class CheckSubrcConf extends BasicRuleConfig {
   public openDataset: boolean = true;
@@ -231,24 +232,6 @@ after the statement`,
     return false;
   }
 
-  /** index of the end statement that closes the block the statement at index is in */
-  private findEnd(index: number, statements: readonly StatementNode[],
-                  open: (new () => IStatement)[], close: new () => IStatement): number {
-    let depth = 0;
-    for (let i = index + 1; i < statements.length; i++) {
-      const statement = statements[i].get();
-      if (open.some(o => statement instanceof o)) {
-        depth++;
-      } else if (statement instanceof close) {
-        if (depth === 0) {
-          return i;
-        }
-        depth--;
-      }
-    }
-    return statements.length;
-  }
-
   /** a method call like check_subrc( ), the method reads sy-subrc */
   private callsSubrcMethod(statement: StatementNode): boolean {
     return statement.get() instanceof Statements.Call
@@ -282,14 +265,14 @@ after the statement`,
       } else if (statement.get() instanceof Statements.Else
           || statement.get() instanceof Statements.ElseIf) {
 // the other branches are not run after this one, continue after ENDIF
-        i = this.findEnd(i, statements, [Statements.If], Statements.EndIf);
+        i = findClosing(i, statements, [Statements.If], Statements.EndIf, false) ?? statements.length;
       } else if (statement.get() instanceof Statements.When
           || statement.get() instanceof Statements.WhenOthers
           || statement.get() instanceof Statements.WhenType) {
-        i = this.findEnd(i, statements, [Statements.Case, Statements.CaseType], Statements.EndCase);
+        i = findClosing(i, statements, [Statements.Case, Statements.CaseType], Statements.EndCase, false) ?? statements.length;
       } else if (statement.get() instanceof Statements.Catch
           || statement.get() instanceof Statements.Cleanup) {
-        i = this.findEnd(i, statements, [Statements.Try], Statements.EndTry);
+        i = findClosing(i, statements, [Statements.Try], Statements.EndTry, false) ?? statements.length;
       } else {
         if (assigned && concat.includes(assigned)) {
           return true;
@@ -304,5 +287,4 @@ after the statement`,
     }
     return false;
   }
-
 }
