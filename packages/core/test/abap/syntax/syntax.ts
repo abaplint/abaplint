@@ -23625,4 +23625,34 @@ ENDCLASS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
+
+  it("TYPE utclong, error in 702", () => {
+    const abap = `DATA ts TYPE utclong.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues[0]?.getMessage()).to.equal("Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, error in 753", () => {
+    const abap = `TYPES ty TYPE utclong.`;
+    const issues = runProgram(abap, [], Release.v753);
+    expect(issues[0]?.getMessage()).to.equal("Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, ok in 754", () => {
+    const abap = `DATA ts TYPE utclong.`;
+    const issues = runProgram(abap, [], Release.v754);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE utclong, ok in open-abap", () => {
+    const abap = `DATA ts TYPE utclong.`;
+    const issues = runProgram(abap, [], Release["open-abap"]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE utclong, ok in newest", () => {
+    const abap = `DATA ts TYPE utclong.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });

@@ -301,6 +301,12 @@ export class BasicTypes {
       const message = "Type INT8 requires 7.50";
       this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
+    } else if (f instanceof Types.UTCLongType
+        && !releaseAtLeast(this.input.scope.getRelease(), Release.v754)
+        && !this.input.scope.getOpenABAP()) {
+      const message = "Type UTCLONG requires 7.54";
+      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     } else if (f !== undefined) {
       return f;
     }
