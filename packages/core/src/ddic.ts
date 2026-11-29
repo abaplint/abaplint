@@ -12,7 +12,7 @@ import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
 import {View} from "./objects/view";
 import {DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
-import {ABAPRelease, Release} from "./version";
+import {ABAPRelease, Release, releaseAtLeast} from "./version";
 
 export interface ILookupResult {
   type: AbstractType;
@@ -412,6 +412,9 @@ export class DDIC {
         return new Types.CharacterType(3, extra);
       case "UTCL":
       case "UTCLONG":
+        if (!releaseAtLeast(this.reg.getConfig().getRelease(), Release.v754) && !this.reg.getConfig().isOpenABAP()) {
+          return new Types.UnknownType(input.text + " requires 7.54", input.infoText);
+        }
         return new Types.UTCLongType(extra);
       case "NUMC": // 1 <= len <= 255
         if (input.length === undefined) {

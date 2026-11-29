@@ -3,6 +3,8 @@ import {CheckDDIC} from "../../src/rules/check_ddic";
 import {Registry} from "../../src/registry";
 import {MemoryFile} from "../../src/files/memory_file";
 import {fullErrorNamespace} from "./_utils";
+import {Config} from "../../src/config";
+import {Version} from "../../src/version";
 
 describe("Rule: no_unknown_ddic", () => {
 
@@ -375,4 +377,107 @@ ENDINTERFACE.`;
     expect(issues.length).to.equal(1);
   });
 
+});
+
+describe("Rule: check_ddic, UTCLONG before 7.54", () => {
+  const dtel = (datatype: string) => `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>ZUTCL</ROLLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DATATYPE>${datatype}</DATATYPE>
+    <LENG>000027</LENG>
+    <OUTPUTLEN>000030</OUTPUTLEN>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const doma = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DOMA" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD01V>
+    <DOMNAME>ZUTCL</DOMNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DATATYPE>UTCL</DATATYPE>
+    <LENG>000027</LENG>
+    <OUTPUTLEN>000030</OUTPUTLEN>
+   </DD01V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const tabl = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZTAB</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <FIELDNAME>KEYF</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000010</LENG>
+    </DD03P>
+    <DD03P>
+     <FIELDNAME>TS</FIELDNAME>
+     <DATATYPE>UTCL</DATATYPE>
+     <LENG>000027</LENG>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const run = (filename: string, xml: string, version: Version) => {
+    const reg = new Registry(Config.getDefault(version)).addFile(new MemoryFile(filename, xml)).parse();
+    return new CheckDDIC().initialize(reg).run(reg.getFirstObject()!);
+  };
+
+  it("DTEL UTCL, error in 750", () => {
+    const issues = run("zutcl.dtel.xml", dtel("UTCL"), Version.v750);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("UTCL requires 7.54");
+  });
+
+  it("DTEL UTCLONG, error in 753", () => {
+    const issues = run("zutcl.dtel.xml", dtel("UTCLONG"), Version.v753);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("UTCLONG requires 7.54");
+  });
+
+  it("DTEL UTCL, ok in 754", () => {
+    expect(run("zutcl.dtel.xml", dtel("UTCL"), Version.v754).length).to.equal(0);
+  });
+
+  it("DTEL UTCL, ok in open-abap", () => {
+    expect(run("zutcl.dtel.xml", dtel("UTCL"), Version.OpenABAP).length).to.equal(0);
+  });
+
+  it("DTEL UTCL, ok in Cloud", () => {
+    expect(run("zutcl.dtel.xml", dtel("UTCL"), Version.Cloud).length).to.equal(0);
+  });
+
+  it("DOMA UTCL, error in 750", () => {
+    const issues = run("zutcl.doma.xml", doma, Version.v750);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("UTCL requires 7.54");
+  });
+
+  it("TABL field UTCL, error in 750", () => {
+    const issues = run("ztab.tabl.xml", tabl, Version.v750);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("UTCL requires 7.54");
+  });
+
+  it("TABL field UTCL, ok in 754", () => {
+    expect(run("ztab.tabl.xml", tabl, Version.v754).length).to.equal(0);
+  });
 });
