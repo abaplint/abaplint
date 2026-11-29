@@ -6,6 +6,7 @@ import {
   CDSInteger, CDSName, CDSPrefixedName, CDSProviderContract, CDSRelation, CDSSelect, CDSSource, CDSString, CDSType, CDSWhere,
 } from "../cds/expressions";
 import {readSourceEntity} from "../cds/_cds_nodes";
+import {CDSParameterChecks} from "../cds/cds_parameter_checks";
 import {DDIC} from "../ddic";
 import {IFile} from "../files/_ifile";
 import {Issue} from "../issue";
@@ -98,6 +99,9 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
     this.checkSearchable(tree, issues, file);
     this.checkReservedNames(tree, issues, file);
     this.checkFields(tree, sources, object, issues, file);
+    for (const finding of new CDSParameterChecks(ddic).run(tree)) {
+      issues.push(Issue.atToken(file, finding.token, finding.message, this.getMetadata().key, this.conf.severity));
+    }
     this.checkSourceType(tree, object, issues);
 
     return issues;
