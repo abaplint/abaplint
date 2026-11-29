@@ -11,6 +11,7 @@ import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, parenthesized} from "../_parenthesized_operand";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for byte-like operands, and those for bit patterns
@@ -163,14 +164,8 @@ export class Compare {
   }
 
   private static withoutParentheses(source: ExpressionNode): ExpressionNode {
-    const children = source.getChildren();
-    const first = children[0];
-    const inner = children[1];
-    if (children.length === 3 && first instanceof TokenNode && first.getFirstToken().getStr() === "("
-        && inner instanceof ExpressionNode && inner.get() instanceof Expressions.Source) {
-      return this.withoutParentheses(inner);
-    }
-    return source;
+    const inner = parenthesized(source);
+    return inner === undefined ? source : this.withoutParentheses(inner);
   }
 
   // two operands without a comparison type, eg. a date and a time, also as operand and bound of BETWEEN. The
@@ -221,24 +216,11 @@ export class Compare {
   // "a + b", "- a", "( a * b )", "ipow( base = a exp = b )" or "abs( a + b )",
   // but not "( a )", "abs( a )", "a && b" or "a BIT-AND b"
   public static isArithmetic(source: ExpressionNode, input: SyntaxInput): boolean {
-    const children = source.getChildren();
-    const first = children[0];
-    if (first instanceof TokenNode) {
-      const str = first.getFirstToken().getStr();
-      if (str === "+" || str === "-") {
-        return true;
-      } else if (str === "(" && children.length === 3 && children[1] instanceof ExpressionNode) {
-        return this.isArithmetic(children[1], input);
-      }
+    const inner = parenthesized(source);
+    if (inner !== undefined) {
+      return this.isArithmetic(inner, input);
     }
-    for (const child of children) {
-      if (child instanceof ExpressionNode
-          && child.get() instanceof Expressions.ArithOperator
-          && child.concatTokens().toUpperCase().startsWith("BIT-") === false) {
-        return true;
-      }
-    }
-    return this.isArithmeticFunction(source, input);
+    return isArithmetic(source, {bit: false}) || this.isArithmeticFunction(source, input);
   }
 
   // a built-in numeric function is part of a calculation when it has several parameters, or when its argument
