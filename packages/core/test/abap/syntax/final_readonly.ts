@@ -116,4 +116,105 @@ ENDCLASS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
+
+  it("ok, importing parameter passed to CALL FUNCTION TABLES", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    METHODS foo IMPORTING it_values TYPE ty_tab iv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    CALL FUNCTION 'RS_CREATE_VARIANT_255'
+      TABLES
+        vari_contents = it_values
+      EXCEPTIONS
+        OTHERS        = 1.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar CHANGING cv TYPE i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, FINAL( ) variable passed to CALL FUNCTION TABLES", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    METHODS foo IMPORTING it_values TYPE ty_tab iv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    FINAL(lt_copy) = it_values.
+    CALL FUNCTION 'Z_FOO'
+      TABLES
+        tab = lt_copy.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar CHANGING cv TYPE i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, importing parameter passed to CALL FUNCTION IMPORTING", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    METHODS foo IMPORTING it_values TYPE ty_tab iv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    CALL FUNCTION 'Z_FOO'
+      IMPORTING
+        ev = iv.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar CHANGING cv TYPE i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, importing parameter passed to CALL FUNCTION CHANGING", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    METHODS foo IMPORTING it_values TYPE ty_tab iv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    CALL FUNCTION 'Z_FOO'
+      CHANGING
+        cv = iv.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar CHANGING cv TYPE i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(`"iv" cannot be modified, it is readonly`);
+  });
+
+  it("ok, importing parameter passed to PERFORM CHANGING", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    METHODS foo IMPORTING it_values TYPE ty_tab iv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    PERFORM bar CHANGING iv.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar CHANGING cv TYPE i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });

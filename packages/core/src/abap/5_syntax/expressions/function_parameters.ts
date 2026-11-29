@@ -23,12 +23,14 @@ export class FunctionParameters {
       }
     }
 
-    // IMPORTING / CHANGING / TABLES: process targets in each ParameterT
+    // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
+    // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
+    const changingList = node.findExpressionAfterToken("CHANGING");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const t = param.findDirectExpression(Expressions.Target);
         if (t) {
-          Target.runSyntax(t, input);
+          Target.runSyntax(t, input, paramList !== changingList);
         }
       }
     }

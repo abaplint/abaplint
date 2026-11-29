@@ -20,7 +20,11 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class Target {
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+  /**
+   * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
+   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
+   */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {
@@ -54,7 +58,7 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    const readOnlyMessage = this.checkReadOnly(first, children, input);
+    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, input);
     if (readOnlyMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
