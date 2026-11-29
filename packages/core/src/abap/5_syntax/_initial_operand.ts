@@ -4,7 +4,7 @@ import {UTCLongType} from "../types/basic";
 import {BuiltIn} from "./_builtin";
 import {BuiltInCall} from "./_builtin_call";
 import {SyntaxInput} from "./_syntax_input";
-import {parenthesized} from "./_parenthesized_operand";
+import {isArithmetic, parenthesized} from "./_parenthesized_operand";
 
 // The operand of IS [NOT] INITIAL is not a general expression position. Data objects, method calls, constructor and
 // table expressions are possible, calculations are not. Of the built-in functions only the numeric and length
@@ -59,16 +59,8 @@ export class InitialOperand {
 
   // "a + b", "a && b", "a BIT-AND b", "- a", "BIT-NOT a" or a string template
   private static isExpression(source: ExpressionNode): boolean {
-    const children = source.getChildren();
-    const first = children[0];
-    if (first instanceof TokenNode) {
-      const str = first.getFirstToken().getStr().toUpperCase();
-      // "BIT-NOT" is three tokens, as is the function "bit-set"
-      if (str === "+" || str === "-" || (str === "BIT" && children[2]?.getFirstToken().getStr().toUpperCase() === "NOT")) {
-        return true;
-      }
-    }
-    return children.some(c => c.get() instanceof Expressions.StringTemplate || c.get() instanceof Expressions.ArithOperator)
+    return isArithmetic(source, {bit: true})
+      || source.findDirectExpression(Expressions.StringTemplate) !== undefined
       || source.findDirectTokenByText("&&") !== undefined;
   }
 
