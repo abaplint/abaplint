@@ -21,6 +21,22 @@ export class TypeUtils {
     this.scope = scope;
   }
 
+  /** f, decfloat16, decfloat34 and the floating point types of the dictionary, not the generic decfloat */
+  public static isFloatingPoint(type: AbstractType | undefined): boolean {
+    return type instanceof FloatType
+      || type instanceof FloatingPointType
+      || type instanceof DecFloat16Type
+      || type instanceof DecFloat34Type;
+  }
+
+  /** a complete numeric type: i, int8, p and the floating point types, not a generic one like numeric or decfloat */
+  public static isNumeric(type: AbstractType | undefined): boolean {
+    return type instanceof IntegerType
+      || type instanceof Integer8Type
+      || type instanceof PackedType
+      || TypeUtils.isFloatingPoint(type);
+  }
+
   /** false for two elementary types which cannot be compared with each other: a date and a time, and a time stamp
    * of type utclong with anything but another one or a text of type c or string */
   public hasComparisonType(type1: AbstractType | undefined, type2: AbstractType | undefined): boolean {
@@ -388,15 +404,8 @@ export class TypeUtils {
    * the same kind as the parameter, numeric types mix, c, n and x only into the same or a longer length.
    * Returns false for a known mismatch of elementary types, true otherwise */
   private isFunctionalResultAssignable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
-    const isNumber = (t: AbstractType | undefined) => t instanceof IntegerType
-      || t instanceof Integer8Type
-      || t instanceof PackedType
-      || t instanceof FloatType
-      || t instanceof DecFloat16Type
-      || t instanceof DecFloat34Type;
-
     let kind: string;
-    if (isNumber(source)) {
+    if (TypeUtils.isNumeric(source)) {
       kind = "number";
     } else if (source instanceof CharacterType) {
       kind = "c";
@@ -418,7 +427,7 @@ export class TypeUtils {
       return true;
     }
 
-    if (isNumber(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
+    if (TypeUtils.isNumeric(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
       return kind === "number";
     } else if (target instanceof CharacterType) {
       return source instanceof CharacterType && source.getLength() <= target.getLength();
