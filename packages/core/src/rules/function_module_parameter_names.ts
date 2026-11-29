@@ -5,7 +5,7 @@ import {IRegistry} from "../_iregistry";
 import {FunctionGroup} from "../objects/function_group";
 import {NamingRuleConfig} from "./_naming_rule_config";
 import {NameValidator} from "../utils/name_validator";
-import {FunctionModuleDefinition, FunctionModuleParameterDirection, IFunctionModuleParameter} from "../abap/types/function_module_definition";
+import {FunctionModuleDefinition, IFunctionModuleParameter} from "../abap/types/function_module_definition";
 import {Position} from "../position";
 import {ABAPFile} from "../abap/abap_file";
 
@@ -97,28 +97,9 @@ ENDFUNCTION.`,
     const ret: Issue[] = [];
 
     for (const p of module.getParameters()) {
-      let expected: string;
-      let regex: RegExp;
-      switch (p.direction) {
-        case FunctionModuleParameterDirection.importing:
-          expected = this.conf.importing;
-          regex = this.regex.importing;
-          break;
-        case FunctionModuleParameterDirection.exporting:
-          expected = this.conf.exporting;
-          regex = this.regex.exporting;
-          break;
-        case FunctionModuleParameterDirection.changing:
-          expected = this.conf.changing;
-          regex = this.regex.changing;
-          break;
-        case FunctionModuleParameterDirection.tables:
-          expected = this.conf.tables;
-          regex = this.regex.tables;
-          break;
-        default:
-          continue;
-      }
+      // the directions are the names of the configured patterns
+      const expected = this.conf[p.direction];
+      const regex = this.regex[p.direction];
       const issue = this.checkParameter(obj, module, p, expected, regex);
       if (issue) {
         ret.push(issue);
