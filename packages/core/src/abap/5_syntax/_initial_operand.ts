@@ -4,6 +4,7 @@ import {UTCLongType} from "../types/basic";
 import {BuiltIn} from "./_builtin";
 import {BuiltInCall} from "./_builtin_call";
 import {SyntaxInput} from "./_syntax_input";
+import {parenthesized} from "./_parenthesized_operand";
 
 // The operand of IS [NOT] INITIAL is not a general expression position. Data objects, method calls, constructor and
 // table expressions are possible, calculations are not. Of the built-in functions only the numeric and length
@@ -16,7 +17,7 @@ export class InitialOperand {
       return "An arithmetic, string or bit expression cannot be the operand of IS INITIAL";
     }
 
-    const inner = this.parenthesized(source);
+    const inner = parenthesized(source);
     if (inner !== undefined) {
       return this.check(inner, input);
     }
@@ -76,7 +77,7 @@ export class InitialOperand {
     if (this.isExpression(source)) {
       return false;
     }
-    const inner = this.parenthesized(source);
+    const inner = parenthesized(source);
     if (inner !== undefined) {
       return this.isDataObject(inner);
     }
@@ -85,17 +86,6 @@ export class InitialOperand {
         || first instanceof Expressions.Constant
         || first instanceof Expressions.TextElement)
       && source.findFirstExpression(Expressions.TableExpression) === undefined;
-  }
-
-  // the source inside the parentheses when the source is exactly "( ... )"
-  private static parenthesized(source: ExpressionNode): ExpressionNode | undefined {
-    const children = source.getChildren();
-    if (children.length === 3
-        && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
-        && children[1] instanceof ExpressionNode && children[1].get() instanceof Expressions.Source) {
-      return children[1];
-    }
-    return undefined;
   }
 
 }
