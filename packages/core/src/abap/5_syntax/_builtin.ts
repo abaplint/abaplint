@@ -760,7 +760,7 @@ export class BuiltIn {
         "prec": IntegerType.get(),
         "mode": IntegerType.get(),
       },
-      return: new FloatType(),
+      return: new DecFloat34Type(),
       release: Release.v702,
     },
 
@@ -784,7 +784,7 @@ export class BuiltIn {
         "prec": IntegerType.get(),
         "mode": IntegerType.get(),
       },
-      return: IntegerType.get(),
+      return: new DecFloat34Type(),
       release: Release.v702,
     },
 
