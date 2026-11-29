@@ -7,7 +7,7 @@ import {ABAPRule} from "./_abap_rule";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ExpressionNode, StructureNode} from "../abap/nodes";
 import {ABAPFile} from "../abap/abap_file";
-import {countLeadingNot} from "../abap/5_syntax/_key_compare";
+import {hasCall, normalizedTokens, splitComparison} from "./_compare";
 
 class Conditions {
   private readonly arr: string[] = [];
@@ -110,24 +110,17 @@ ENDIF.`,
         continue;
       }
       for (const compare of statement.findAllExpressionsRecursive(Expressions.Compare)) {
-        const children = compare.getChildren();
-        const nots = countLeadingNot(compare);
-        const negated = nots % 2 === 1;
-        const rest = children.slice(nots);
-        if (rest.length !== 3
-            || !(rest[0] instanceof ExpressionNode) || !(rest[0].get() instanceof Expressions.Source)
-            || !(rest[1] instanceof ExpressionNode) || !(rest[1].get() instanceof Expressions.CompareOperator)
-            || !(rest[2] instanceof ExpressionNode) || !(rest[2].get() instanceof Expressions.Source)) {
+        const comparison = splitComparison(compare);
+        if (comparison === undefined) {
           continue;
         }
-        const operator = rest[1].concatTokens().toUpperCase().replace(/ /g, "");
-        const value = this.selfValue(operator);
-        const left = this.dataObject(rest[0]);
-        if (value === undefined || left === undefined || left !== this.dataObject(rest[2])) {
+        const value = this.selfValue(comparison.operator);
+        const left = this.dataObject(comparison.left);
+        if (value === undefined || left === undefined || left !== this.dataObject(comparison.right)) {
           continue;
         }
-        const result = value !== negated ? "true" : "false";
-        const message = "Comparison is always " + result + ", " + rest[0].concatTokens() + " is compared with itself";
+        const result = value !== comparison.negated ? "true" : "false";
+        const message = "Comparison is always " + result + ", " + comparison.left.concatTokens() + " is compared with itself";
         issues.push(Issue.atRange(file, compare.getFirstToken().getStart(), compare.getLastToken().getEnd(),
                                   message, this.getMetadata().key, this.conf.severity));
       }
@@ -152,15 +145,10 @@ ENDIF.`,
     if (!(children[0] instanceof ExpressionNode) || !(children[0].get() instanceof Expressions.FieldChain)
         || (children.length === 2 && !(children[1].get() instanceof Expressions.Dereference))
         || children.length > 2
-        || source.findFirstExpression(Expressions.MethodCall) !== undefined
-        || source.findFirstExpression(Expressions.MethodCallChain) !== undefined
-        || source.findFirstExpression(Expressions.NewObject) !== undefined) {
+        || hasCall(source)) {
       return undefined;
     }
-    return source.getTokens().map(t => {
-      const str = t.getStr();
-      return str.startsWith("'") || str.startsWith("`") || str.startsWith("|") || str.startsWith("}") ? str : str.toUpperCase();
-    }).join(" ");
+    return normalizedTokens(source);
   }
 
   private analyzeCond(file: ABAPFile, node: ExpressionNode): Issue[] {
