@@ -116,4 +116,49 @@ ${code}`;
       expect(run(`s = val(${d.bytes / 2}).`)).to.deep.equal([message("F")]);
     });
   }
+
+  // dictionary integers, INT1 and INT2 have the internal types b and s and take 1 and 2 bytes
+  const integers: {datatype: string, length: string, type: string, bytes: number}[] = [
+    {datatype: "INT1", length: "000003", type: "b", bytes: 1},
+    {datatype: "INT2", length: "000005", type: "s", bytes: 2},
+    {datatype: "INT4", length: "000010", type: "I", bytes: 4},
+  ];
+
+  for (const d of integers) {
+    const element = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>ZELEMENT</ROLLNAME>
+    <DATATYPE>${d.datatype}</DATATYPE>
+    <LENG>${d.length}</LENG>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+    const run = (code: string): string[] => runMulti([
+      {filename: "zelement.dtel.xml", contents: element},
+      {filename: "zfoobar.prog.abap", contents: `DATA val TYPE zelement.\nDATA s TYPE string.\n${code}`},
+    ]).map(i => i.getMessage());
+
+    for (const abap of [`s = val(${d.bytes}).`, `s = val+0(${d.bytes}).`, `val(${d.bytes}) = 1.`,
+      `s = val(*).`, `s = val+0.`]) {
+      it(`ok: ${d.datatype}, ${abap}`, () => {
+        expect(run(abap)).to.deep.equal([]);
+      });
+    }
+
+    const wrong = d.bytes === 4 ? [2, 8] : [d.bytes === 1 ? 2 : 1, 4];
+    for (const length of wrong) {
+      it(`error: ${d.datatype}, s = val(${length}).`, () => {
+        expect(run(`s = val(${length}).`)).to.deep.equal([message(d.type)]);
+      });
+    }
+
+    it(`error: ${d.datatype}, s = val+1.`, () => {
+      expect(run(`s = val+1.`)).to.deep.equal([message(d.type)]);
+    });
+  }
 });
