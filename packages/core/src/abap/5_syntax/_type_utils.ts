@@ -10,6 +10,7 @@ import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn} from "./_builtin";
 import {characterLikeLength, characterStartLength} from "./_character_start";
+import {superClassChain} from "./_super_classes";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -259,13 +260,7 @@ export class TypeUtils {
   }
 
   private listAllSupers(cdef: ClassDefinition): string[] {
-    const ret: string[] = [];
-    let sup = cdef.getSuperClass();
-    while (sup !== undefined) {
-      ret.push(sup?.toUpperCase());
-      sup = this.scope.findClassDefinition(sup)?.getSuperClass()?.toUpperCase();
-    }
-    return ret;
+    return superClassChain(cdef, this.scope).supers.map(s => s.name);
   }
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
