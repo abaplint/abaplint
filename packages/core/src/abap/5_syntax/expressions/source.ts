@@ -72,6 +72,8 @@ export class Source {
     let signed = false;
     // the type of a built-in function call that the grammar parses as part of the source, "bit-set( 1 )"
     let called: AbstractType | undefined = undefined;
+    // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
+    let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
     if (first instanceof TokenNode) {
       const token = first.getFirstToken();
@@ -116,8 +118,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "SWITCH":
         {
@@ -128,7 +130,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "COND":
         {
@@ -143,12 +146,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          children.shift();
-          children.shift();
-          children.shift();
-          children.shift();
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "CONV":
         {
@@ -167,12 +166,12 @@ export class Source {
           if (foundType?.isGeneric() && bodyType !== undefined) {
             const derived = this.inferGenericConv(foundType, input) || bodyType;
             this.addIfInferred(node, input, derived);
-            this.traverseRemainingChildren(children, input);
-            return derived;
+            constructed = {type: derived};
+            break;
           }
           this.addIfInferred(node, input, foundType);
-          this.traverseRemainingChildren(children, input);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "REF":
         {
@@ -244,7 +243,8 @@ export class Source {
           }
           CorrespondingBody.runSyntax(node.findDirectExpression(Expressions.CorrespondingBody), input, foundType);
           this.addIfInferred(node, input, foundType);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "EXACT":
         {
@@ -269,13 +269,26 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         default:
           return new UnknownType("todo, Source type " + tok);
       }
     } else if (first === undefined || !(first instanceof ExpressionNode)) {
       return undefined;
+    }
+
+    if (constructed !== undefined) {
+      const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
+        || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
+      if (operator === -1) {
+        return constructed.type;
+      }
+      // the constructor expression is the first operand, go on with the operator
+      called = constructed.type;
+      first = children[operator];
+      children.splice(0, operator + 1);
     }
 
     let context: AbstractType | undefined = called !== undefined ? called : new UnknownType("todo, Source type");
@@ -324,7 +337,8 @@ export class Source {
           const found = FieldChain.runSyntax(first, input, type, allowGenericDeference);
           context = arithmetic === true ? this.infer(context, found, true) : found;
         } else if (get instanceof Expressions.StringTemplate) {
-          context = StringTemplate.runSyntax(first, input);
+          const found = StringTemplate.runSyntax(first, input);
+          context = arithmetic === true ? this.infer(context, found, true) : found;
         } else if (get instanceof Expressions.Source) {
           const found = Source.runSyntax(first, input);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
@@ -389,12 +403,21 @@ export class Source {
       }
     }
 
+    if (constructed !== undefined && constructed.type === undefined) {
+      // nothing can be derived from a constructor expression of unknown type, eg. "DATA(foo) = VALUE #( ) + 1."
+      return undefined;
+    }
+
     if (node.findDirectTokenByText("&&")) {
       return StringType.get();
     }
 
-    if (signed === true && arithmetic === false && this.reportNonNumericOperand(context, operand, input)) {
-      return VoidType.get(CheckSyntaxKey);
+    if (signed === true && arithmetic === false) {
+      if (this.reportNonNumericOperand(context, operand, input)) {
+        return VoidType.get(CheckSyntaxKey);
+      } else if (context !== undefined && this.isCharacterLike(context)) {
+        return new PackedType(8, 0);
+      }
     }
 
     return context;
@@ -444,13 +467,6 @@ export class Source {
     return method?.getParameters().getReturning()?.getType();
   }
 
-  private static traverseRemainingChildren(children: (ExpressionNode | TokenNode)[], input: SyntaxInput) {
-    const last = children[children.length - 1];
-    if (last && last.get() instanceof Expressions.Source) {
-      Source.runSyntax(last as ExpressionNode, input);
-    }
-  }
-
   private static infer(context: AbstractType | undefined, found: AbstractType | undefined, arithmetic = false) {
     if (arithmetic === true) {
       const calculation = this.calculationType(context, found);
@@ -470,11 +486,11 @@ export class Source {
   }
 
   /** The calculation type of an arithmetic expression is the most general of the
-   * operand types. An operand of type c, n, d, t or string is converted into it and
-   * never becomes the result: "lv_f * '0.25'" is a float, not a character field of
-   * length four. Date and time operands count as numbers of days and seconds, type i:
-   * "lv_end - lv_start" is a number of days, not a date. Returns undefined when neither
-   * operand is numeric, leaving the decision to the caller. */
+   * operand types. An operand of type c, n or string counts as p and never becomes the
+   * result: "lv_i * '2'" is p, "lv_f * '0.25'" is a float. Date and time operands count
+   * as numbers of days and seconds, type i: "lv_end - lv_start" is a number of days,
+   * not a date. Returns undefined when neither operand is numeric or character-like,
+   * leaving the decision to the caller. */
   private static calculationType(left: AbstractType | undefined, right: AbstractType | undefined) {
     if (left === undefined || right === undefined) {
       return undefined;
@@ -485,8 +501,6 @@ export class Source {
       return right;
     }
 
-    const dateOrTime = left instanceof DateType || left instanceof TimeType
-      || right instanceof DateType || right instanceof TimeType;
     if (left instanceof DateType || left instanceof TimeType) {
       left = IntegerType.get();
     }
@@ -496,15 +510,18 @@ export class Source {
 
     const leftRank = this.numericRank(left);
     const rightRank = this.numericRank(right);
-    if (leftRank === undefined && rightRank === undefined) {
-      return undefined;
+    if ((this.isCharacterLike(left) && this.isElementaryOperand(right))
+        || (this.isCharacterLike(right) && this.isElementaryOperand(left))) {
+      if (leftRank !== undefined && leftRank >= 3 && leftRank >= (rightRank || 0)) {
+        return left;
+      } else if (rightRank !== undefined && rightRank >= 3) {
+        return right;
+      }
+      return new PackedType(8, 0);
     }
 
-    // a character-like operand next to a date or time counts as p: "lv_date + '5'" is p
-    if (leftRank === undefined && this.isCharacterLike(left) && dateOrTime) {
-      return rightRank! >= 3 ? right : new PackedType(8, 0);
-    } else if (rightRank === undefined && this.isCharacterLike(right) && dateOrTime) {
-      return leftRank! >= 3 ? left : new PackedType(8, 0);
+    if (leftRank === undefined && rightRank === undefined) {
+      return undefined;
     }
 
     if (rightRank === undefined) {
@@ -517,6 +534,11 @@ export class Source {
 
   private static isCharacterLike(type: AbstractType): boolean {
     return type instanceof CharacterType || type instanceof NumericType || type instanceof StringType;
+  }
+
+  private static isElementaryOperand(type: AbstractType): boolean {
+    return this.numericRank(type) !== undefined || this.isCharacterLike(type)
+      || type instanceof HexType || type instanceof XStringType;
   }
 
   private static numericRank(type: AbstractType): number | undefined {
