@@ -19,7 +19,8 @@ import {Position} from "../../position";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {Constant} from "./expressions/constant";
 import {IObjectAndToken} from "../../_iddic_references";
-import {Release, releaseAtLeast} from "../../version";
+import {releaseAtLeast, releaseText} from "../../version";
+import {DDIC} from "../../ddic";
 
 export class BasicTypes {
   private readonly input: SyntaxInput;
@@ -295,19 +296,12 @@ export class BasicTypes {
 
     const chainText = typeName.concatTokens().toUpperCase();
     const f = this.input.scope.getDDIC().lookupBuiltinType(chainText, length, decimals, qualifiedName);
-    if (f instanceof Types.Integer8Type
-        && !releaseAtLeast(this.input.scope.getRelease(), Release.v750)
-        && !this.input.scope.getOpenABAP()) {
-      const message = "Type INT8 requires 7.50";
-      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
-      return VoidType.get(CheckSyntaxKey);
-    } else if (f instanceof Types.UTCLongType
-        && !releaseAtLeast(this.input.scope.getRelease(), Release.v754)
-        && !this.input.scope.getOpenABAP()) {
-      const message = "Type UTCLONG requires 7.54";
-      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
-      return VoidType.get(CheckSyntaxKey);
-    } else if (f !== undefined) {
+    // a built-in type newer than the configured release does not exist, a local type with the same name is used instead
+    const required = f === undefined ? undefined : DDIC.builtinTypeRelease(chainText);
+    const tooNew = required !== undefined
+      && !releaseAtLeast(this.input.scope.getRelease(), required)
+      && !this.input.scope.getOpenABAP();
+    if (f !== undefined && tooNew === false) {
       return f;
     }
 
@@ -331,6 +325,12 @@ export class BasicTypes {
     if (type) {
 //      this.scope.addReference(typeName.getFirstToken(), type, ReferenceType.TypeReference, this.filename);
       return type;
+    }
+
+    if (tooNew === true && required !== undefined) {
+      const message = `Type ${chainText} requires ${releaseText(required)}`;
+      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     }
 
     const ddic = this.input.scope.getDDIC().lookup(chainText);

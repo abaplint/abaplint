@@ -39,6 +39,15 @@ export class Target {
 
     let context = this.findTop(first, input);
     if (context === undefined) {
+      // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
+      if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
+          && node.findDirectExpression(Expressions.FieldLength) !== undefined
+          && !releaseAtLeast(input.scope.getRelease(), Release.v757)
+          && !input.scope.getOpenABAP()) {
+        const message = "Inline declaration FINAL( ) requires 7.57";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
       const message = `"${first.getFirstToken().getStr()}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);

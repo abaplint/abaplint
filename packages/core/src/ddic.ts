@@ -12,6 +12,7 @@ import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
 import {View} from "./objects/view";
 import {DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
+import {ABAPRelease, Release} from "./version";
 
 export interface ILookupResult {
   type: AbstractType;
@@ -65,6 +66,18 @@ export class DDIC {
     return isException;
   }
 
+  /** first release where the built-in ABAP type exists, undefined if it exists in all supported releases */
+  public static builtinTypeRelease(name: string): ABAPRelease | undefined {
+    switch (name.toUpperCase()) {
+      case "INT8":
+        return Release.v750;
+      case "UTCLONG":
+        return Release.v754;
+      default:
+        return undefined;
+    }
+  }
+
   public lookupBuiltinType(name: string, length?: number, decimals?: number, qualifiedName?: string): AbstractType | undefined {
     switch (name) {
       case "STRING":
@@ -107,7 +120,7 @@ export class DDIC {
         return new Types.DataType({qualifiedName: qualifiedName});
       case "NUMERIC":
         return new Types.NumericGenericType({qualifiedName: qualifiedName});
-      case "UTCLONG": // todo, take version into account
+      case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
         return new Types.DecFloat16Type({qualifiedName: qualifiedName});
@@ -117,7 +130,7 @@ export class DDIC {
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":
         return Types.IntegerType.get({qualifiedName: qualifiedName || name});
-      case "INT8": // todo, take version into account
+      case "INT8": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.Integer8Type({qualifiedName: qualifiedName || name});
       case "F":
         /*
