@@ -13,6 +13,10 @@ DATA d TYPE d.
 DATA t TYPE t.
 DATA u TYPE utclong.
 DATA r TYPE string.
+DATA i8 TYPE int8.
+DATA p TYPE p LENGTH 3 DECIMALS 2.
+DATA s TYPE string.
+FIELD-SYMBOLS <p> TYPE p.
 `;
 
 const valid = [
@@ -48,6 +52,27 @@ const valid = [
   `t TIME = (-1)`,
   `u TIMESTAMP = (-1)`,
   `i SIGN = (cl_abap_format=>s_leftplus) ZERO = CONV i( 1 )`,
+  `i STYLE = SCIENTIFIC EXPONENT = 2`,
+  `i8 STYLE = SCIENTIFIC EXPONENT = 2`,
+  `p STYLE = SCIENTIFIC EXPONENT = 2`,
+  `<p> STYLE = SCIENTIFIC EXPONENT = 2`,
+  `-5 STYLE = SCIENTIFIC EXPONENT = 2`,
+  `i EXPONENT = 2 STYLE = SCIENTIFIC`,
+  `i STYLE = (k) EXPONENT = 2`,
+  `i + 1 EXPONENT = 2`,
+  `p * 2 EXPONENT = 2`,
+  `strlen( s ) EXPONENT = 2`,
+  `abs( p ) EXPONENT = 2`,
+];
+
+const exponentErrors = [
+  `i EXPONENT = 2`,
+  `i8 EXPONENT = 2`,
+  `p EXPONENT = 2`,
+  `<p> EXPONENT = 2`,
+  `5 EXPONENT = 2`,
+  `c STYLE = SCIENTIFIC EXPONENT = 2`,
+  `d STYLE = SCIENTIFIC EXPONENT = 2`,
 ];
 
 // unlike runProgram, also reports statements which do not parse
@@ -64,6 +89,13 @@ describe("syntax.ts, string template format options", () => {
     it(`ok, ${code}`, async () => {
       const issues = await run(declarations + `r = |{ ${code} }|.`);
       expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  for (const code of exponentErrors) {
+    it(`error, ${code}`, () => {
+      const issues = runProgram(declarations + `r = |{ ${code} }|.`);
+      expect(issues[0]?.getMessage()).to.contain("Cannot apply EXPONENT to this type");
     });
   }
 

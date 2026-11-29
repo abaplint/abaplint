@@ -1,5 +1,5 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CLikeType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, NumericGenericType, NumericType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CLikeType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, Integer8Type, IntegerType, NumericGenericType, NumericType, PackedType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -8,6 +8,7 @@ import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import * as Tokens from "../../1_lexer/tokens";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
+import {BuiltInCall} from "../_builtin_call";
 
 export class StringTemplate {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
@@ -57,7 +58,7 @@ export class StringTemplate {
         }
 
         if (format) {
-          const message = this.checkStyleExponent(format, type);
+          const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
           if (message) {
             input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
@@ -81,7 +82,7 @@ export class StringTemplate {
     return ret;
   }
 
-  private static checkStyleExponent(format: ExpressionNode, type: AbstractType): string | undefined {
+  private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
     const options: {[name: string]: ExpressionNode | TokenNode | undefined} = {};
@@ -101,19 +102,41 @@ export class StringTemplate {
       if (style instanceof TokenNode && style.concatTokens().toUpperCase() !== "SCIENTIFIC") {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
-      if (!(type instanceof FloatType)
-          && !(type instanceof DecFloatType)
-          && !(type instanceof DecFloat16Type)
-          && !(type instanceof DecFloat34Type)
-          && !(type instanceof UnknownType)
-          && !(type instanceof VoidType)
-          && !(type instanceof AnyType)
-          && !(type instanceof NumericGenericType)) {
+      const floating = type instanceof FloatType
+        || type instanceof DecFloatType
+        || type instanceof DecFloat16Type
+        || type instanceof DecFloat34Type;
+      const generic = type instanceof UnknownType
+        || type instanceof VoidType
+        || type instanceof AnyType
+        || type instanceof NumericGenericType;
+      const numeric = floating
+        || type instanceof IntegerType
+        || type instanceof Integer8Type
+        || type instanceof PackedType;
+      // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
+      // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
+      const ok = generic || floating
+        || (numeric && style !== undefined)
+        || (calculated && style === undefined);
+      if (ok === false) {
         return `Cannot apply EXPONENT to this type (${type.constructor.name})`;
       }
     }
 
     return undefined;
+  }
+
+  // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
+  private static isCalculated(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
+    if (source === undefined) {
+      return false;
+    }
+    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+      return true;
+    }
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltInCall.isNumeric(call);
   }
 
   private static validateEscapeSequences(str: string, input: SyntaxInput, node: TokenNode) {
