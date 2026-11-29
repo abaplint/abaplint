@@ -70,6 +70,7 @@ export class TypeUtils {
   public isCharLikeForCompare(type: AbstractType | undefined): boolean {
     return type === undefined
       || type instanceof StringType
+      || type instanceof SimpleType
       || type instanceof CLikeType
       || type instanceof CSequenceType
       || type instanceof DataType
