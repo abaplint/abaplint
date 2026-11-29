@@ -8,6 +8,7 @@ import {ObjectOriented} from "../_object_oriented";
 import {IEventDefinition} from "../../types/_event_definition";
 import {TypeUtils} from "../_type_utils";
 import {IClassDefinition} from "../../types/_class_definition";
+import {superClassChain} from "../_super_classes";
 
 export class RaiseEvent implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -51,20 +52,12 @@ export class RaiseEvent implements StatementSyntax {
     }
 
     const upper = eventName.toUpperCase();
-    const visited: string[] = [];
-    let current: IClassDefinition | undefined = def;
-    while (current !== undefined && visited.includes(current.getName().toUpperCase()) === false) {
-      visited.push(current.getName().toUpperCase());
-      if (current.getAliases().some(a => a.getName().toUpperCase() === upper)) {
-        return false;
-      }
-      const sup = current.getSuperClass();
-      if (sup === undefined) {
-        return true;
-      }
-      current = input.scope.findClassDefinition(sup);
+    const chain = superClassChain(def, input.scope);
+    const classes = [def, ...chain.supers.map(s => s.definition)];
+    if (classes.some(c => c?.getAliases().some(a => a.getName().toUpperCase() === upper))) {
+      return false;
     }
-    return false;
+    return chain.complete;
   }
 
   // the EXPORTING parameters are passed by value, the actual parameter must be compatible with the typing
