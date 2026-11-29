@@ -9,6 +9,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {FieldOffset} from "./field_offset";
 import {ReferenceType} from "../_reference";
+import {IdentifierMeta} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
 import {FieldLength} from "./field_length";
@@ -19,7 +20,11 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class Target {
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+  /**
+   * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
+   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
+   */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {
@@ -39,8 +44,23 @@ export class Target {
 
     let context = this.findTop(first, input);
     if (context === undefined) {
+      // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
+      if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
+          && node.findDirectExpression(Expressions.FieldLength) !== undefined
+          && !releaseAtLeast(input.scope.getRelease(), Release.v757)
+          && !input.scope.getOpenABAP()) {
+        const message = "Inline declaration FINAL( ) requires 7.57";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
       const message = `"${first.getFirstToken().getStr()}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, input);
+    if (readOnlyMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -167,6 +187,26 @@ export class Target {
   }
 
 /////////////////////////////////
+
+  // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
+  // the object or data a read-only reference points to can, system fields like sy-subrc can be written
+  private static checkReadOnly(first: ExpressionNode, children: readonly INode[], input: SyntaxInput): string | undefined {
+    if (!(first.get() instanceof Expressions.TargetField)) {
+      return undefined;
+    }
+    const name = first.getFirstToken().getStr();
+    const found = input.scope.findVariable(name);
+    const meta = found?.getMeta() ?? [];
+    if (found === undefined
+        || meta.includes(IdentifierMeta.ReadOnly) === false
+        || (meta.includes(IdentifierMeta.BuiltIn) && found.getValue() === undefined)) {
+      return undefined;
+    }
+    if (children.some(c => c.get() instanceof InstanceArrow || c.get() instanceof Dereference)) {
+      return undefined;
+    }
+    return `"${name}" cannot be modified, it is readonly`;
+  }
 
   private static findTop(node: INode | undefined, input: SyntaxInput): AbstractType | undefined {
     if (node === undefined) {
