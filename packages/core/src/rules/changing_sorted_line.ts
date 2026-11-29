@@ -8,15 +8,13 @@ import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {IObject} from "../objects/_iobject";
 import {ABAPObject} from "../objects/_abap_object";
 import {IRegistry} from "../_iregistry";
-import {StructureType, TableAccessType, TableType} from "../abap/types/basic";
+import {TableAccessType, TableType} from "../abap/types/basic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
-import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
-import {Position} from "../position";
 import {INode} from "../abap/nodes/_inode";
+import {chainType, findTypedIdentifier, operandChain} from "./_type_lookup";
 
 export class ChangingSortedLineConf extends BasicRuleConfig {
 }
@@ -111,7 +109,7 @@ MODIFY TABLE lt_sum FROM ls_sum.`,
             continue;
           }
           const table = lines.get(fs.concatTokens().toUpperCase());
-          const type = this.findReference(fs.getFirstToken().getStart(), spaghetti, file)?.getType();
+          const type = findTypedIdentifier(fs.getFirstToken().getStart(), spaghetti, file)?.getType();
           if (table === undefined || type === undefined || type.isGeneric()) {
             continue;
           }
@@ -162,52 +160,16 @@ MODIFY TABLE lt_sum FROM ls_sum.`,
    *  With tableExpression, the chain must end with a table expression, and the type of the chain before it is returned */
   private findTableType(node: ExpressionNode, tableExpression: boolean,
                         spaghetti: ISpaghettiScope, file: ABAPFile): AbstractType | undefined {
-    if (!(node.get() instanceof Expressions.Target)) {
-      const chain = node.getChildren().length === 1 ? node.findDirectExpression(Expressions.FieldChain) : undefined;
-      if (chain === undefined) {
-        return undefined;
-      }
-      node = chain;
+    const chain = operandChain(node);
+    if (chain === undefined) {
+      return undefined;
     }
-
-    const children = [...node.getChildren()];
-    if (tableExpression === true) {
-      if (!(children.pop()?.get() instanceof Expressions.TableExpression)) {
-        return undefined;
-      }
+    const children = [...chain.getChildren()];
+    if (tableExpression === true && !(children.pop()?.get() instanceof Expressions.TableExpression)) {
+      return undefined;
     }
-
-    let type: AbstractType | undefined = undefined;
-    for (const child of children) {
-      const get = child.get();
-      if (get instanceof Expressions.SourceField
-          || get instanceof Expressions.SourceFieldSymbol
-          || get instanceof Expressions.TargetField
-          || get instanceof Expressions.TargetFieldSymbol
-          || get instanceof Expressions.AttributeName) {
-        type = this.findReference(child.getFirstToken().getStart(), spaghetti, file)?.getType();
-      } else if (get instanceof Expressions.ComponentName) {
-        type = type instanceof StructureType ? type.getComponentByName(child.concatTokens()) : undefined;
-      } else if (get instanceof Expressions.ClassName || get instanceof StaticArrow) {
-        continue;
-      } else if (!(get instanceof Dash) && !(get instanceof InstanceArrow)) {
-        return undefined;
-      }
-      if (type === undefined) {
-        return undefined;
-      }
-    }
-    return type;
-  }
-
-  private findReference(start: Position, spaghetti: ISpaghettiScope, file: ABAPFile) {
-    const scope = spaghetti.lookupPosition(start, file.getFilename());
-    for (const r of scope?.getData().references || []) {
-      if (r.position.getStart().equals(start) && r.resolved instanceof TypedIdentifier) {
-        return r.resolved;
-      }
-    }
-    return undefined;
+    const scope = spaghetti.lookupPosition(chain.getFirstToken().getStart(), file.getFilename());
+    return chainType(children, scope);
   }
 
 }

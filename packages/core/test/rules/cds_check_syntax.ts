@@ -4,6 +4,7 @@ import {Issue} from "../../src/issue";
 import {DataDefinition} from "../../src/objects";
 import {Registry} from "../../src/registry";
 import {CDSCheckSyntax} from "../../src/rules";
+import {CharacterType, StructureType, VoidType} from "../../src/abap/types/basic";
 
 const source = `define view entity ZSOURCE as select from mara
 {
@@ -893,5 +894,185 @@ define view ZI_RoleSpace as select from zrole_space_tab {
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.equal('CDS source "zi_missing" not found');
     });
+  });
+
+  describe("parameters", () => {
+    const parameterSource = new MemoryFile("zi_source.ddls.asddls", `define view entity zi_source
+  with parameters p_key : abap.char(4)
+  as select from mara { key matnr }`);
+
+    it("accepts declared parameters", async () => {
+      const issues = await findIssues(`define view entity ZTARGET with parameters p_key : abap.char(4)
+  as select from zi_source( p_key : $parameters.p_key ) {
+  key matnr,
+  $parameters.p_key as key_field
+} where matnr = :p_key`, false, [parameterSource]);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("reports a parameter which is not declared", async () => {
+      const issues = await findIssues(`define view entity ZTARGET with parameters p_key : abap.char(4)
+  as select from mara {
+  key matnr,
+  $parameters.p_other as other
+}`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('CDS parameter "p_other" not found');
+      expect(issues[0].getStart().getRow()).to.equal(4);
+    });
+
+    it("reports a parameter which is not declared, obsolete colon syntax", async () => {
+      const issues = await findIssues(`define view ZTARGET as select from mara {
+  key matnr
+} where matnr = :p_other`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('CDS parameter "p_other" not found');
+    });
+
+    it("an extension refers to the parameters of the extended view", async () => {
+      const issues = await findIssues(`extend view entity zi_source with {
+  $parameters.p_key as key_field
+}`);
+      expect(issues.length).to.equal(0);
+    });
+
+    for (const [title, name] of [["parsed as a function", "zi_source"], ["without underscore", "zsource"]]) {
+      it("reports a parameter passed to a source which it does not declare, " + title, async () => {
+        const dependency = new MemoryFile(name + ".ddls.asddls", `define view entity ${name}
+  with parameters p_key : abap.char(4)
+  as select from mara { key matnr }`);
+        const issues = await findIssues(`define view entity ZTARGET as select from ${name}( p_other : 'A' ) {
+  key matnr
+}`, false, [dependency]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([
+          `CDS parameter "p_other" not found in "${name}"`,
+          `CDS parameter "p_key" of "${name}" must be supplied`,
+        ]);
+      });
+    }
+
+    it("reports a parameter passed with an arrow to a source which it does not declare", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_source( p_other => 'A' ) {
+  key matnr
+}`, false, [parameterSource]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([
+        'CDS parameter "p_other" not found in "zi_source"',
+        'CDS parameter "p_key" of "zi_source" must be supplied',
+      ]);
+    });
+
+    it("reports a parameter of a source which is not supplied", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_source {
+  key matnr
+}`, false, [parameterSource]);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('CDS parameter "p_key" of "zi_source" must be supplied');
+      expect(issues[0].getStart().getRow()).to.equal(1);
+    });
+
+    it("a system field parameter of a source must be supplied in CDS", async () => {
+      const dependency = new MemoryFile("zi_source.ddls.asddls", `define view entity zi_source
+  with parameters @Environment.systemField: #SYSTEM_DATE p_date : abap.dats
+  as select from mara { key matnr }`);
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_source {
+  key matnr
+}`, false, [dependency]);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('CDS parameter "p_date" of "zi_source" must be supplied');
+    });
+
+    it("reports parameters passed to an entity without parameters once", async () => {
+      const dependency = new MemoryFile("zi_plain.ddls.asddls", `define view entity zi_plain as select from mara { key matnr }`);
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_plain( p_key : 'A', p_other : 'B' ) {
+  key matnr
+}`, false, [dependency]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['"zi_plain" has no parameters']);
+      expect(issues[0].getStart().getCol()).to.equal(53);
+    });
+
+    it("reports parameters passed to a database table", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ztab( p_key : 'A' ) {
+  key mandt
+}`, false, [transparentTable("ZTAB", ["MANDT"])]);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('"ztab" has no parameters');
+    });
+
+    it("reports a parameter declared more than once", async () => {
+      const issues = await findIssues(`define view entity ZTARGET with parameters p_key : abap.char(4), P_KEY : abap.char(4)
+  as select from mara {
+  key matnr
+}`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal('CDS parameter "P_KEY" declared more than once');
+      expect(issues[0].getStart().getCol()).to.equal(66);
+    });
+
+    describe("path expressions as source", () => {
+      const head = new MemoryFile("zi_head.ddls.asddls", `define view entity zi_head with parameters p_key : abap.char(4)
+  as select from mara
+  association [0..*] to zi_target as _assoc on _assoc.matnr = mara.matnr
+{
+  key matnr,
+  _assoc
+}`);
+      const plainHead = new MemoryFile("zhead.ddls.asddls", `define view entity zhead as select from mara
+  association [0..*] to zi_target as _assoc on _assoc.matnr = mara.matnr
+{
+  key matnr,
+  _assoc
+}`);
+      const target = new MemoryFile("zi_target.ddls.asddls", `define view entity zi_target with parameters p_other : abap.char(1)
+  as select from mara { key matnr }`);
+
+      it("checks the parameters of the first entity", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zi_head( p_other : 'A' )._assoc as o {
+  key o.matnr
+}`, false, [head, target]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([
+          'CDS parameter "p_other" not found in "zi_head"',
+          'CDS parameter "p_key" of "zi_head" must be supplied',
+        ]);
+      });
+
+      it("parameters of an association are not taken as those of the first entity", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zhead._assoc( p_other : 'A' ) as o {
+  key o.matnr
+}`, false, [plainHead, target]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    });
+
+    // typing (CDSDetermineTypes, from the parsed fields) and the checks (from the tree) read different inputs
+    const references: [string, boolean][] = [
+      ["$parameters.p_key", true], ["$Parameters.P_KEY", true], [":p_key", true], [": p_key", true],
+      ["$parameters.p_other", false], [":p_other", false], [": p_other", false]];
+    for (const [reference, declared] of references) {
+      it("typing and checks agree on the reference " + reference, async () => {
+        const reg = new Registry().addFile(new MemoryFile("ztarget.ddls.asddls", `@AbapCatalog.sqlViewName: 'ZVTARGET'
+define view ZTARGET with parameters p_key : abap.char(4)
+  as select from mara {
+  key matnr,
+  ${reference} as ref_field
+}`));
+        await reg.parseAsync();
+        const ddls = reg.getFirstObject() as DataDefinition;
+        const type = (ddls.parseType(reg) as StructureType).getComponentByName("ref_field");
+        const issues = new CDSCheckSyntax().initialize(reg).run(ddls);
+        const messages = issues.map(i => i.getMessage());
+        if (declared) {
+          expect(type).to.be.instanceOf(CharacterType);
+          expect(messages).to.deep.equal([]);
+        } else {
+          // reported once here, not again by unknown_types where the entity is used
+          expect(type).to.be.instanceOf(VoidType);
+          expect(messages).to.deep.equal(['CDS parameter "p_other" not found']);
+          // at the name of the parameter, the line is "  <reference> as ref_field"
+          expect(issues[0].getStart().getRow()).to.equal(5);
+          expect(issues[0].getStart().getCol()).to.equal(3 + reference.indexOf("p_other"));
+        }
+      });
+    }
+
   });
 });
