@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {IFile} from "../../src/files/_ifile";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Position, Registry, SyntaxLogic} from "../../src";
-import {Class} from "../../src/objects";
+import {Class, Program} from "../../src/objects";
 
 describe("qualified name", () => {
   it("strange", async () => {
@@ -90,6 +90,34 @@ ENDCLASS.`;
       expect(a.getType().getQualifiedName()).to.equal("CHAR1");
       expect(a.getType().getDDICName()).to.equal("CHAR1");
     }
+  });
+
+  it("sy components are typed with data elements", async () => {
+    const prog = `REPORT zfoo.
+DATA d_sy TYPE sy-datum.
+DATA d_like LIKE sy-datum.
+DATA subrc TYPE syst-subrc.
+DATA msgv LIKE sy-msgv2.
+DATA tvar TYPE sy-tvar3.
+DATA langu TYPE sy-langu.
+DATA d_builtin TYPE d.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", prog)).parse();
+
+    const obj = reg.getObject("PROG", "ZFOO") as Program;
+    const scope = new SyntaxLogic(reg, obj).run().spaghetti.lookupPosition(new Position(2, 1), "zfoo.prog.abap");
+
+    const expected = [["d_sy", "SYST_DATUM"], ["d_like", "SYST_DATUM"], ["subrc", "SYST_SUBRC"],
+      ["msgv", "SYST_MSGV"], ["tvar", "SYST_TVAR"], ["langu", "SYST_LANGU"]];
+    for (const [name, dataElement] of expected) {
+      const type = scope!.findVariable(name)!.getType();
+      expect(type.getQualifiedName()).to.equal(dataElement);
+      expect(type.getDDICName()).to.equal(dataElement);
+    }
+
+    const builtin = scope!.findVariable("d_builtin")!.getType();
+    expect(builtin.getQualifiedName()).to.equal("D");
+    expect(builtin.getDDICName()).to.equal(undefined);
+    expect(scope!.findVariable("langu")!.getType().getConversionExit()).to.equal("ISOLA");
   });
 
 });
