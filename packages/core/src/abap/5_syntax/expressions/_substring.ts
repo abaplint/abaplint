@@ -124,10 +124,11 @@ function hasVariablePart(chain: readonly INode[], input: SyntaxInput): boolean {
   });
 }
 
-// the internal type code the ABAP syntax check names: I, 8, P, F, a (decfloat16), e (decfloat34)
+// the internal type code the ABAP syntax check names: I, b (INT1), s (INT2), 8, P, F, a (decfloat16), e (decfloat34)
 function numericTypeName(context: AbstractType | undefined): string | undefined {
   if (context instanceof IntegerType) {
-    return "I";
+    const bytes = context.getBytes();
+    return bytes === 1 ? "b" : bytes === 2 ? "s" : "I";
   } else if (context instanceof Integer8Type) {
     return "8";
   } else if (context instanceof PackedType) {
@@ -152,7 +153,7 @@ function isFullLength(node: INode): boolean {
 // undefined if not known, eg. for the generic type decfloat
 function numericByteLength(context: AbstractType | undefined): number | undefined {
   if (context instanceof IntegerType) {
-    return 4;
+    return context.getBytes();
   } else if (context instanceof PackedType) {
     return context.getLength();
   } else if (context instanceof FloatingPointType) {
