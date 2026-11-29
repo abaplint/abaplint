@@ -9,6 +9,20 @@ target = CONV string( source ).`, cnt: 1},
   {abap: `DATA source TYPE string.
 DATA target TYPE string.
 target = CONV #( source ).`, cnt: 1},
+  // the source is a field symbol or an attribute
+  {abap: `FIELD-SYMBOLS <source> TYPE string.
+DATA(target) = CONV string( <source> ).`, cnt: 1},
+  {abap: `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    DATA attr TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(lo) = NEW lcl( ).
+  DATA(target) = CONV string( lo->attr ).`, cnt: 1},
+  {abap: `FIELD-SYMBOLS <source> TYPE any.
+DATA(target) = CONV string( <source> ).`, cnt: 0},
   {abap: `DATA source TYPE i.
 DATA target TYPE string.
 target = CONV string( source ).`, cnt: 1}, // the target already has the type, see assignmentTarget below

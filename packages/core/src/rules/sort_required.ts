@@ -13,6 +13,7 @@ import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {Severity} from "../severity";
+import {findTypedIdentifier} from "./_type_lookup";
 
 export class SortRequiredConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -129,7 +130,7 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
         if (spaghetti === undefined) {
           spaghetti = new SyntaxLogic(this.reg, obj).run().spaghetti;
         }
-        const id = this.findReference(table, spaghetti, file);
+        const id = findTypedIdentifier(table.getFirstToken().getStart(), spaghetti, file);
         const declaration = id === undefined ? undefined : this.findDeclaration(id, file, statements, start, i);
         const type = id?.getType();
         if (declaration === undefined || !(type instanceof TableType) || this.isStandard(type, declaration) === false) {
@@ -410,17 +411,6 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
     return access === TableAccessType.standard;
   }
 
-  private findReference(node: ExpressionNode, spaghetti: ISpaghettiScope, file: ABAPFile): TypedIdentifier | undefined {
-    const start = node.getFirstToken().getStart();
-    const scope = spaghetti.lookupPosition(start, file.getFilename());
-    for (const r of scope?.getData().references || []) {
-      if (r.position.getStart().equals(start) && r.resolved instanceof TypedIdentifier) {
-        return r.resolved;
-      }
-    }
-    return undefined;
-  }
-
   private procedureStart(index: number, statements: readonly StatementNode[]): number | undefined {
     for (let i = index - 1; i >= 0; i--) {
       const s = statements[i].get();
@@ -467,5 +457,4 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
       || s instanceof Statements.EndWhile
       || s instanceof Statements.EndSelect;
   }
-
 }
