@@ -6,13 +6,14 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {CGenericType} from "../types/basic/cgeneric_type";
 import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
-import {ExpressionNode, TokenNodeRegex} from "../nodes";
+import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
-import {characterStartLength} from "./_character_start";
+import {characterLikeLength, characterStartLength} from "./_character_start";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {superClassChain} from "./_super_classes";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -21,6 +22,45 @@ export class TypeUtils {
 
   public constructor(scope: CurrentScope) {
     this.scope = scope;
+  }
+
+  /** f, decfloat16, decfloat34 and the floating point types of the dictionary, not the generic decfloat */
+  public static isFloatingPoint(type: AbstractType | undefined): boolean {
+    return type instanceof FloatType
+      || type instanceof FloatingPointType
+      || type instanceof DecFloat16Type
+      || type instanceof DecFloat34Type;
+  }
+
+  /** a complete numeric type: i, int8, p and the floating point types, not a generic one like numeric or decfloat */
+  public static isNumeric(type: AbstractType | undefined): boolean {
+    return type instanceof IntegerType
+      || type instanceof Integer8Type
+      || type instanceof PackedType
+      || TypeUtils.isFloatingPoint(type);
+  }
+
+  /** false for two elementary types which cannot be compared with each other: a date and a time, and a time stamp
+   * of type utclong with anything but another one or a text of type c or string */
+  public hasComparisonType(type1: AbstractType | undefined, type2: AbstractType | undefined): boolean {
+    if ((type1 instanceof DateType && type2 instanceof TimeType)
+        || (type1 instanceof TimeType && type2 instanceof DateType)) {
+      return false;
+    }
+    const other = type1 instanceof UTCLongType ? type2 : type2 instanceof UTCLongType ? type1 : undefined;
+    return !(other instanceof IntegerType
+      || other instanceof Integer8Type
+      || other instanceof PackedType
+      || other instanceof FloatType
+      || other instanceof FloatingPointType
+      || other instanceof DecFloat16Type
+      || other instanceof DecFloat34Type
+      || other instanceof DecFloatType
+      || (other instanceof NumericType && !(other instanceof NGenericType))
+      || other instanceof HexType
+      || other instanceof XStringType
+      || other instanceof DateType
+      || other instanceof TimeType);
   }
 
   public isCharLikeStrict(type: AbstractType | undefined): boolean {
@@ -73,6 +113,7 @@ export class TypeUtils {
   public isCharLikeForCompare(type: AbstractType | undefined): boolean {
     return type === undefined
       || type instanceof StringType
+      || type instanceof SimpleType
       || type instanceof CLikeType
       || type instanceof CSequenceType
       || type instanceof DataType
@@ -238,13 +279,7 @@ export class TypeUtils {
   }
 
   private listAllSupers(cdef: ClassDefinition): string[] {
-    const ret: string[] = [];
-    let sup = cdef.getSuperClass();
-    while (sup !== undefined) {
-      ret.push(sup?.toUpperCase());
-      sup = this.scope.findClassDefinition(sup)?.getSuperClass()?.toUpperCase();
-    }
-    return ret;
+    return superClassChain(cdef, this.scope).supers.map(s => s.name);
   }
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
@@ -330,6 +365,11 @@ export class TypeUtils {
     return calculated;
   }
 
+  private isSigned(node: ExpressionNode | undefined): boolean {
+    const first = node?.get() instanceof Expressions.Source ? node.getFirstChild() : undefined;
+    return first instanceof TokenNode && ["+", "-"].includes(first.concatTokens());
+  }
+
   /** the source is only a call of a functional method, not a built-in function,
    * optionally followed by a component of the returned structure, like get( )-comp */
   private isFunctionalMethodResult(node: ExpressionNode): boolean {
@@ -367,15 +407,8 @@ export class TypeUtils {
    * the same kind as the parameter, numeric types mix, c, n and x only into the same or a longer length.
    * Returns false for a known mismatch of elementary types, true otherwise */
   private isFunctionalResultAssignable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
-    const isNumber = (t: AbstractType | undefined) => t instanceof IntegerType
-      || t instanceof Integer8Type
-      || t instanceof PackedType
-      || t instanceof FloatType
-      || t instanceof DecFloat16Type
-      || t instanceof DecFloat34Type;
-
     let kind: string;
-    if (isNumber(source)) {
+    if (TypeUtils.isNumeric(source)) {
       kind = "number";
     } else if (source instanceof CharacterType) {
       kind = "c";
@@ -397,7 +430,7 @@ export class TypeUtils {
       return true;
     }
 
-    if (isNumber(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
+    if (TypeUtils.isNumeric(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
       return kind === "number";
     } else if (target instanceof CharacterType) {
       return source instanceof CharacterType && source.getLength() <= target.getLength();
@@ -661,8 +694,9 @@ export class TypeUtils {
         return false;
       }
     } else if (source instanceof PackedType && target instanceof PackedType) {
-      return source.getLength() === target.getLength()
-        && source.getDecimals() === target.getDecimals();
+      // with a sign, "- foo", the value is calculated, and converted into any packed type
+      return this.isSigned(node)
+        || (source.getLength() === target.getLength() && source.getDecimals() === target.getDecimals());
     } else if (source instanceof FloatType) {
       if (target instanceof IntegerType) {
         return false;
@@ -900,35 +934,11 @@ export class TypeUtils {
       return this.isAssignableStructureTyping(source.getRowType(), target.getRowType());
     } else if (source instanceof CharacterType && target instanceof StructureType) {
       // an elementary actual must be character-like, the formal structure purely character-like
-      const length = this.characterLikeStructureLength(target);
+      const length = characterLikeLength(target);
       return length !== undefined && source.getLength() >= length;
     }
 
     return this.isAssignableStrict(source, target, node);
-  }
-
-  // returns the total length if the structure is flat and purely character-like, otherwise undefined
-  private characterLikeStructureLength(type: StructureType): number | undefined {
-    let length = 0;
-    for (const component of type.getComponents()) {
-      const t = component.type;
-      if (t instanceof CharacterType || t instanceof NumericType) {
-        length += t.getLength();
-      } else if (t instanceof DateType) {
-        length += 8;
-      } else if (t instanceof TimeType) {
-        length += 6;
-      } else if (t instanceof StructureType) {
-        const sub = this.characterLikeStructureLength(t);
-        if (sub === undefined) {
-          return undefined;
-        }
-        length += sub;
-      } else {
-        return undefined;
-      }
-    }
-    return length;
   }
 
   public isAssignable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
