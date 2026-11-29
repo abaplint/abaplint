@@ -57,9 +57,9 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal(`Built-in function "to_upper" cannot be a READ TABLE key operand before 7.40`);
   });
 
-  it("error, v700", () => {
+  it("error, v700, to_lower( ) does not exist before 7.02", () => {
     const issues = runProgram(program(`READ TABLE lt INTO ls WITH KEY url = to_lower( iv_url ).`), [], Release.v700);
-    expect(issues[0]?.getMessage()).to.equal(`Built-in function "to_lower" cannot be a READ TABLE key operand before 7.40`);
+    expect(issues[0]?.getMessage()).to.equal(`to_lower( ) requires 7.02`);
   });
 
   it("ok, a variable", () => {
