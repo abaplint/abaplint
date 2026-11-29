@@ -6,8 +6,11 @@ import {CDSDetermineTypes} from "../cds/cds_determine_types";
 import {CDSLexer} from "../cds/cds_lexer";
 import {defaultRelease} from "../version";
 import {CDSParser} from "../cds/cds_parser";
-import {CDSAnnotate, CDSAnnotation, CDSAs, CDSAssociation, CDSDefineProjection, CDSElement, CDSName, CDSPrefixedName, CDSRelation, CDSSelect, CDSSource} from "../cds/expressions";
-import {readSourceEntity} from "../cds/_cds_nodes";
+import {
+  CDSAnnotate, CDSAnnotation, CDSAs, CDSAssociation, CDSDefineProjection, CDSElement, CDSExtendView, CDSName,
+  CDSPrefixedName, CDSRelation, CDSSelect, CDSSource, CDSWithParameters,
+} from "../cds/expressions";
+import {readParameterDeclarations, readSourceEntity} from "../cds/_cds_nodes";
 import {IRegistry} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IParseResult} from "./_iobject";
@@ -20,6 +23,8 @@ export type ParsedDataDefinition = {
   description: string | undefined;
   /** name is the name of the element, nameInSource the name in the source, if aliased via "as" */
   fields: {key: boolean, name: string, nameInSource?: string, prefix: string, annotations: string[]}[];
+  /** type as written in the source without spaces, eg. "abap.char(10)" or a data element name */
+  parameters: {name: string, type: string, annotations: string[]}[];
   sources: {name: string, as: string | undefined}[];
   associations: {name: string, as: string | undefined}[],
   relations: {name: string, as: string | undefined}[];
@@ -124,6 +129,7 @@ export class DataDefinition extends AbstractObject {
       sourceType: typeof ddls?.SOURCE_TYPE === "string" ? ddls.SOURCE_TYPE.trim() : undefined,
       description: undefined,
       fields: [],
+      parameters: [],
       sources: [],
       relations: [],
       associations: [],
@@ -144,6 +150,7 @@ export class DataDefinition extends AbstractObject {
           break;
         }
       }
+      this.findParameters(this.parsedData.tree);
       this.findSourcesAndRelations(this.parsedData.tree);
       this.findFieldNames(this.parsedData.tree);
     } else {
@@ -267,6 +274,19 @@ export class DataDefinition extends AbstractObject {
         prefix: prefix,
         key: e.findDirectTokenByText("KEY") !== undefined,
       });
+    }
+  }
+
+  private findParameters(tree: ExpressionNode) {
+    if (tree.get() instanceof CDSExtendView) {
+      return;
+    }
+    const withParameters = tree.findDirectExpression(CDSWithParameters);
+    if (withParameters === undefined) {
+      return;
+    }
+    for (const p of readParameterDeclarations(withParameters)) {
+      this.parsedData!.parameters.push({name: p.name, type: p.type, annotations: p.annotations});
     }
   }
 
