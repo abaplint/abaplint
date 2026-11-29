@@ -117,7 +117,7 @@ export class TableType extends AbstractObject {
   public parseType(reg: IRegistry): AbstractType {
     this.parseXML();
 
-    const ddic = new DDIC(reg);
+    const ddic = new DDIC(reg, this);
 
     const references: IObjectAndToken[] = [];
     let type: AbstractType;

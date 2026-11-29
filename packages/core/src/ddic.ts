@@ -13,17 +13,34 @@ import {View} from "./objects/view";
 import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
 import {ABAPRelease, Release, releaseAtLeast} from "./version";
+import {DDICObjectType, DDLS_BY_NAME} from "./_ddic_object_types";
 
 export interface ILookupResult {
   type: AbstractType;
   object?: IObject;
 }
 
+/** the lookups that find the object: by its type and name, a CDS view also by its SQL view name and definition name */
+export function findingLookups(obj: IObject): {type: string, name: string}[] {
+  const ret = [{type: obj.getType(), name: obj.getName()}];
+  if (obj instanceof DataDefinition) {
+    ret.push(...ddlsNames(obj).map(name => ({type: DDLS_BY_NAME, name})));
+  }
+  return ret;
+}
+
+function ddlsNames(ddls: DataDefinition): string[] {
+  return [ddls.getSQLViewName(), ddls.getDefinitionName()?.toUpperCase()].filter(name => name !== undefined);
+}
+
 export class DDIC {
   private readonly reg: IRegistry;
+  private readonly owner: IObject | undefined;
 
-  public constructor(reg: IRegistry) {
+  /** owner: the object whose type is built, its lookups are recorded, see IDDICTypeContext */
+  public constructor(reg: IRegistry, owner?: IObject) {
     this.reg = reg;
+    this.owner = owner;
   }
 
   // the class might be local with a local super class with a global exception class as super
@@ -43,6 +60,7 @@ export class DDIC {
     let i = 0;
     // max depth, make sure not to hit cyclic super class defintions
     while (i++ < 10 && superClassName !== undefined) {
+      // the class hierarchy, not a DDIC type, so not via getObject
       const found = this.reg.getObject("CLAS", superClassName) as ABAPObject | undefined;
       if (found === undefined) {
         break;
@@ -179,7 +197,7 @@ export class DDIC {
   }
 
   public lookupObject(name: string): ILookupResult {
-    const clas = this.reg.getObject("CLAS", name);
+    const clas = this.getObject("CLAS", name);
     const globalClas = clas?.getIdentifier();
     if (globalClas) {
       return {
@@ -187,7 +205,7 @@ export class DDIC {
         object: clas,
       };
     }
-    const intf = this.reg.getObject("INTF", name);
+    const intf = this.getObject("INTF", name);
     const globalIntf = intf?.getIdentifier();
     if (globalIntf) {
       return {
@@ -203,22 +221,22 @@ export class DDIC {
   }
 
   public lookupNoVoid(name: string): ILookupResult | undefined {
-    const foundTABL = this.reg.getObject("TABL", name) as Table | undefined;
+    const foundTABL = this.getObject("TABL", name) as Table | undefined;
     if (foundTABL) {
       return {type: foundTABL.parseType(this.reg), object: foundTABL};
     }
 
-    const foundVIEW = this.reg.getObject("VIEW", name) as Table | undefined;
+    const foundVIEW = this.getObject("VIEW", name) as Table | undefined;
     if (foundVIEW) {
       return {type: foundVIEW.parseType(this.reg), object: foundVIEW};
     }
 
-    const foundTTYP = this.reg.getObject("TTYP", name) as TableType | undefined;
+    const foundTTYP = this.getObject("TTYP", name) as TableType | undefined;
     if (foundTTYP) {
       return {type: foundTTYP.parseType(this.reg), object: foundTTYP};
     }
 
-    const foundDTEL = this.reg.getObject("DTEL", name) as DataElement | undefined;
+    const foundDTEL = this.getObject("DTEL", name) as DataElement | undefined;
     if (foundDTEL) {
       return {type: foundDTEL.parseType(this.reg), object: foundDTEL};
     }
@@ -238,7 +256,7 @@ export class DDIC {
 
   /** CDS type, DRTY: a CDS simple type or a CDS enumerated type */
   public lookupCDSType(name: string): ILookupResult | undefined {
-    const found = this.reg.getObject("DRTY", name) as CDSType | undefined;
+    const found = this.getObject("DRTY", name) as CDSType | undefined;
     if (found) {
       return {type: found.parseType(this.reg), object: found};
     }
@@ -250,14 +268,10 @@ export class DDIC {
       return undefined;
     }
 
-    const upper = name.toUpperCase();
-    for (const obj of this.reg.getObjectsByType("DDLS")) {
-      const ddls = obj as DataDefinition;
-      if (ddls.getSQLViewName() === upper || ddls.getDefinitionName()?.toUpperCase() === upper) {
-        return {type: ddls.parseType(this.reg), object: ddls};
-      }
+    const ddls = this.getDDLSByName(name);
+    if (ddls) {
+      return {type: ddls.parseType(this.reg), object: ddls};
     }
-
     return undefined;
   }
 
@@ -276,7 +290,7 @@ export class DDIC {
   }
 
   public lookupDomain(name: string, dataElement?: string, description?: string): ILookupResult {
-    const found = this.reg.getObject("DOMA", name) as Domain | undefined;
+    const found = this.getObject("DOMA", name) as Domain | undefined;
     if (found) {
       return {type: found.parseDomainType(this.reg, dataElement, description), object: found};
     } else if (this.reg.inErrorNamespace(name)) {
@@ -290,7 +304,7 @@ export class DDIC {
     if (name === undefined) {
       return {type: new Types.UnknownType("undefined, lookupDataElement")};
     }
-    const found = this.reg.getObject("DTEL", name) as DataElement | undefined;
+    const found = this.getObject("DTEL", name) as DataElement | undefined;
     if (found) {
       return {type: found.parseType(this.reg), object: found};
     } else if (this.reg.inErrorNamespace(name)) {
@@ -304,7 +318,7 @@ export class DDIC {
     if (name === undefined) {
       return {type: new Types.UnknownType("undefined, lookupTableOrView")};
     }
-    const foundTABL = this.reg.getObject("TABL", name) as Table | undefined;
+    const foundTABL = this.getObject("TABL", name) as Table | undefined;
     if (foundTABL) {
       return {type: foundTABL.parseType(this.reg), object: foundTABL};
     }
@@ -320,11 +334,11 @@ export class DDIC {
     if (name === undefined) {
       return undefined;
     }
-    const foundTABL = this.reg.getObject("TABL", name) as Table | undefined;
+    const foundTABL = this.getObject("TABL", name) as Table | undefined;
     if (foundTABL) {
       return foundTABL;
     }
-    const foundVIEW = this.reg.getObject("VIEW", name) as View | undefined;
+    const foundVIEW = this.getObject("VIEW", name) as View | undefined;
     if (foundVIEW) {
       return foundVIEW;
     }
@@ -339,7 +353,7 @@ export class DDIC {
     if (name === undefined) {
       return new Types.UnknownType("undefined, lookupTable");
     }
-    const found = this.reg.getObject("TABL", name) as Table | undefined;
+    const found = this.getObject("TABL", name) as Table | undefined;
     if (found) {
       return found.parseType(this.reg);
     } else if (this.reg.inErrorNamespace(name)) {
@@ -353,7 +367,7 @@ export class DDIC {
     if (name === undefined) {
       return {type: new Types.UnknownType("undefined, lookupView")};
     }
-    const found = this.reg.getObject("VIEW", name) as Table | undefined;
+    const found = this.getObject("VIEW", name) as Table | undefined;
     if (found) {
       return {type: found.parseType(this.reg), object: found};
     } else if (this.reg.inErrorNamespace(name)) {
@@ -367,7 +381,7 @@ export class DDIC {
     if (name === undefined) {
       return {type: new Types.UnknownType("undefined, lookupTableType")};
     }
-    const found = this.reg.getObject("TTYP", name) as TableType | undefined;
+    const found = this.getObject("TTYP", name) as TableType | undefined;
     if (found) {
       return {type: found.parseType(this.reg), object: found};
     } else if (this.reg.inErrorNamespace(name)) {
@@ -501,4 +515,31 @@ export class DDIC {
     }
   }
 
+  /** every registry read that DDIC types are resolved from, found or not, is recorded for the owner; its type is
+   * limited to the object types whose changes set the owner dirty, see DDICTypeContext */
+  private getObject(type: DDICObjectType, name: string | undefined): IObject | undefined {
+    if (this.owner && name !== undefined) {
+      this.reg.getDDICTypeContext().addLookup(this.owner, type, name);
+    }
+    return this.reg.getObject(type, name);
+  }
+
+  private getObjectsByType(type: DDICObjectType): Generator<IObject, void, undefined> {
+    return this.reg.getObjectsByType(type);
+  }
+
+  /** a CDS view by its SQL view name or its definition name */
+  private getDDLSByName(name: string): DataDefinition | undefined {
+    if (this.owner) {
+      this.reg.getDDICTypeContext().addLookup(this.owner, DDLS_BY_NAME, name);
+    }
+    const upper = name.toUpperCase();
+    for (const obj of this.getObjectsByType("DDLS")) {
+      const ddls = obj as DataDefinition;
+      if (ddlsNames(ddls).includes(upper)) {
+        return ddls;
+      }
+    }
+    return undefined;
+  }
 }

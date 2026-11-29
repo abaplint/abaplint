@@ -155,7 +155,7 @@ export class DataElement extends AbstractObject {
         return this.parsedType;
       }
 
-      const ddic = new DDIC(reg);
+      const ddic = new DDIC(reg, this);
       const lookupPredefinedType = (): ILookupResult => {
         if (this.parsedXML?.datatype === undefined || this.parsedXML.datatype === "") {
           return {type: new Types.UnknownType("DATATYPE unexpectely empty in " + this.getName())};

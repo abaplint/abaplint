@@ -15,6 +15,8 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
+import {IDDICTypeContext} from "./_iddic_type_context";
+import {DDICTypeContext} from "./ddic_type_context";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
 class ParsingPerformance {
@@ -86,6 +88,7 @@ export class Registry implements IRegistry {
   private ddicReferences: IDDICReferences;
   private msagReferences: IMSAGReferences;
   private macroReferences: IMacroReferences;
+  private ddicTypeContext: DDICTypeContext;
   private errorNamespace: RegExp;
   private conf: IConfiguration;
 
@@ -96,6 +99,10 @@ export class Registry implements IRegistry {
 
   /** clears all objects, keeping the configuration */
   public clear() {
+    // an object kept outside the registry no longer finds the cleared ones
+    for (const obj of this.getObjects()) {
+      obj.setDirty();
+    }
     this.objects = {};
     this.objectsByType = {};
     this.dependencies = {};
@@ -103,6 +110,7 @@ export class Registry implements IRegistry {
     this.ddicReferences = new DDICReferences();
     this.msagReferences = new MSAGReferences();
     this.macroReferences = new MacroReferences();
+    this.ddicTypeContext = new DDICTypeContext(this);
   }
 
   public static abaplintVersion(): string {
@@ -116,6 +124,10 @@ export class Registry implements IRegistry {
 
   public getMSAGReferences() {
     return this.msagReferences;
+  }
+
+  public getDDICTypeContext(): IDDICTypeContext {
+    return this.ddicTypeContext;
   }
 
   public getMacroReferences() {
@@ -217,19 +229,21 @@ export class Registry implements IRegistry {
 
   public updateFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
-    obj.updateFile(file);
+    this.ddicTypeContext.change(obj, () => obj.updateFile(file));
     return this;
   }
 
   public removeFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
-    obj.removeFile(file);
-    this.unindexFile(file.getFilename(), obj);
-    if (obj.getFiles().length === 0) {
-      this.ddicReferences.clear(obj);
-      this.msagReferences.clear(obj);
-      this.removeObject(obj);
-    }
+    this.ddicTypeContext.change(obj, () => {
+      obj.removeFile(file);
+      this.unindexFile(file.getFilename(), obj);
+      if (obj.getFiles().length === 0) {
+        this.ddicReferences.clear(obj);
+        this.msagReferences.clear(obj);
+        this.removeObject(obj);
+      }
+    });
     return this;
   }
 
@@ -254,8 +268,10 @@ export class Registry implements IRegistry {
         found = this.findOrCreate(f.getObjectName(), f.getObjectType());
       }
 
-      found.addFile(f);
-      this.filenameIndex.set(filename.toUpperCase(), found);
+      this.ddicTypeContext.change(found, () => {
+        found.addFile(f);
+        this.filenameIndex.set(filename.toUpperCase(), found);
+      });
     }
     return this;
   }
@@ -307,8 +323,10 @@ export class Registry implements IRegistry {
   }
 
   public removeDependency(obj: IObject) {
-    delete this.dependencies[obj.getType()]?.[obj.getName()];
-    this.removeObject(obj);
+    this.ddicTypeContext.change(obj, () => {
+      delete this.dependencies[obj.getType()]?.[obj.getName()];
+      this.removeObject(obj);
+    });
   }
 
   public isDependency(obj: IObject): boolean {

@@ -195,7 +195,7 @@ export class Table extends AbstractObject {
 
   private buildType(reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
     const components: Types.IStructureComponent[] = [];
-    const ddic = new DDIC(reg);
+    const ddic = new DDIC(reg, this);
     // an .INCLUDE that cannot be resolved makes the full structure unknown or void,
     // the fields after it are still looked at, to collect their references
     let failed: AbstractType | undefined;
