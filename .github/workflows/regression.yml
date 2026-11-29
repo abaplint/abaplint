@@ -32,16 +32,15 @@ jobs:
     - uses: actions/setup-node@v6
 
     - name: compile
-      env:
-        # PR runs compare against the PR's base commit, push runs against main
-        BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
       run: |
         cp .github/regression/run.js ../../run.js
         npm run install && npm run link-local && npm test
         mkdir ../../abaplint_after
         cp packages/cli/build/cli.js ../../abaplint_after/
         rm -rf packages/cli/build/ && rm -rf packages/core/build/
-        git checkout -f "$BASE_SHA"
+        # Always compare against main of abaplint/abaplint, also in forks
+        git fetch https://github.com/abaplint/abaplint.git main
+        git checkout -f FETCH_HEAD
         git reset --hard
         git status
         npm run install && npm run link-local && npm test
