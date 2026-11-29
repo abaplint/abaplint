@@ -1,0 +1,82 @@
+name: Regression Comment
+
+# Posts the result of the "Regression" workflow as a PR comment.
+# Runs in the context of abaplint/abaplint with a write token, which is why it
+# must never check out or execute code from the PR. It only reads the artifact
+# as text. Only the copy of this file on the default branch is used.
+# Pattern recommended by GitHub Security Lab:
+# https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
+on:
+  workflow_run:
+    workflows: ["Regression"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: >-
+      github.repository == 'abaplint/abaplint' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'push') &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: regression-result
+        path: regression-result
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+
+    # Push runs: the PR comes from the event (GitHub fills it in for branches in
+    # this repository). PR runs from forks: it comes from the artifact, which
+    # was written by untrusted code. Either way, check that it is a number and
+    # that the PR's head commit is the one the regression ran on.
+    - name: verify PR number
+      id: pr
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        REPO: ${{ github.repository }}
+        RUN_EVENT: ${{ github.event.workflow_run.event }}
+        EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      run: |
+        if [ "$RUN_EVENT" = "push" ]; then
+          PR_NUMBER="$EVENT_PR"
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No open PR for this branch, nothing to comment on"
+            exit 0
+          fi
+        else
+          PR_NUMBER=$(head -c 20 regression-result/pr-number.txt | tr -d '[:space:]')
+        fi
+        if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+          echo "Invalid PR number"
+          exit 1
+        fi
+        PR_HEAD=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')
+        if [ "$PR_HEAD" != "$HEAD_SHA" ]; then
+          echo "PR #$PR_NUMBER head is $PR_HEAD, regression ran on $HEAD_SHA, skipping"
+          exit 0
+        fi
+        echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+    - name: Find Comment
+      if: steps.pr.outputs.number != ''
+      uses: peter-evans/find-comment@v4
+      id: fc
+      with:
+        issue-number: ${{ steps.pr.outputs.number }}
+        body-includes: Regression test results
+
+    - name: Create comment
+      if: steps.pr.outputs.number != ''
+      uses: peter-evans/create-or-update-comment@v5
+      with:
+        issue-number: ${{ steps.pr.outputs.number }}
+        edit-mode: replace
+        comment-id: ${{ steps.fc.outputs.comment-id }}
+        body-path: regression-result/comment-body.txt

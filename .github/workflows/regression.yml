@@ -1,19 +1,32 @@
 name: Regression
 
+# Runs on branch pushes (in abaplint/abaplint and in forks) and on PRs from
+# forks. The token here can be read-only, so this workflow never comments. It
+# uploads the result as an artifact, and "Regression Comment"
+# (regression-comment.yml) posts it.
+# Pattern recommended by GitHub Security Lab:
+# https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
 on:
   push:
     branches-ignore:
       - 'main'
       - 'release/v**'
+  pull_request:
 
 permissions:
   contents: read
-  pull-requests: write
+
+concurrency:
+  group: regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   regression:
-    # Check if the event is not triggered by a fork, this is stupid but its github
-    if: github.ref != 'refs/heads/main' && github.repository == 'abaplint/abaplint'
+    # PRs from branches in this repository are already covered by the push run,
+    # so pull_request only runs for PRs from forks.
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -23,13 +36,16 @@ jobs:
     - uses: actions/setup-node@v6
 
     - name: compile
+      env:
+        # PR runs compare against the PR's base commit, push runs against main
+        BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
       run: |
         cp .github/regression/run.js ../../run.js
         npm run install && npm run link-local && npm test
         mkdir ../../abaplint_after
         cp packages/cli/build/cli.js ../../abaplint_after/
         rm -rf packages/cli/build/ && rm -rf packages/core/build/
-        git checkout -f main
+        git checkout -f "$BASE_SHA"
         git reset --hard
         git status
         npm run install && npm run link-local && npm test
@@ -42,29 +58,18 @@ jobs:
         ls -salh
         node ./run.js
 
-    - uses: jwalton/gh-find-current-pr@v1
-      id: findPr
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-    - run: echo ${{ steps.findPr.outputs.pr }}
+    - name: prepare result
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/regression-result"
+        cp ../../comment-body.txt "$RUNNER_TEMP/regression-result/comment-body.txt"
+        # Empty on push runs, the comment workflow then finds the PR itself
+        echo "$PR_NUMBER" > "$RUNNER_TEMP/regression-result/pr-number.txt"
+        cat ../../comment-body.txt >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Find Comment
-      if: steps.findPr.outputs.pr != ''
-      uses: peter-evans/find-comment@v4
-      id: fc
+    - uses: actions/upload-artifact@v4
       with:
-        repository: 'abaplint/abaplint'
-        issue-number: '${{steps.findPr.outputs.pr}}'
-        body-includes: Regression test results
-
-    - run: echo ${{ steps.fc.outputs.comment-id }}
-
-    - name: Create comment
-      if: steps.findPr.outputs.pr != ''
-      uses: peter-evans/create-or-update-comment@v5
-      id: create-comment
-      with:
-        issue-number: '${{steps.findPr.outputs.pr}}'
-        edit-mode: replace
-        comment-id: '${{steps.fc.outputs.comment-id}}'
-        body-path: ../../comment-body.txt
+        name: regression-result
+        path: ${{ runner.temp }}/regression-result/
+        retention-days: 5
