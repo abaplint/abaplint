@@ -3,6 +3,7 @@ import {ExpressionNode, StatementNode} from "../../nodes";
 import {Dynamic} from "./dynamic";
 import {DatabaseTable, DatabaseTableSource} from "./database_table";
 import {SyntaxInput} from "../_syntax_input";
+import {SQLCDSParameters} from "./sql_cds_parameters";
 
 export class SQLFrom {
 
@@ -15,9 +16,11 @@ export class SQLFrom {
       }
 
       const dbtab = from.findFirstExpression(Expressions.DatabaseTable);
+      const found = dbtab === undefined ? undefined : DatabaseTable.runSyntax(dbtab, input);
       if (dbtab !== undefined) {
-        ret.push(DatabaseTable.runSyntax(dbtab, input));
+        ret.push(found);
       }
+      SQLCDSParameters.runSyntax(from, found, input);
     }
     return ret;
   }
