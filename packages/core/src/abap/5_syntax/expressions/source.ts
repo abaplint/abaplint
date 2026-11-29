@@ -417,10 +417,34 @@ export class Source {
         return VoidType.get(CheckSyntaxKey);
       } else if (context !== undefined && this.isCharacterLike(context)) {
         return new PackedType(8, 0);
+      } else if (context instanceof DateType || context instanceof TimeType
+          || context instanceof HexType || context instanceof XStringType) {
+        // the operand counts as a number of type i, "- d" is a number of days
+        return IntegerType.get();
       }
     }
 
     return context;
+  }
+
+  /** the source is an arithmetic expression: it has an arithmetic operator, starts with a sign,
+   * "- foo", or is a calculation in parentheses, "( foo + 1 )" */
+  public static isCalculation(node: ExpressionNode): boolean {
+    if (node.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+      return true;
+    }
+    const first = node.getFirstChild();
+    if (!(first instanceof TokenNode)) {
+      return false;
+    }
+    const str = first.getFirstToken().getStr();
+    if (str === "-" || str === "+") {
+      return true;
+    } else if (str === "(") {
+      const inner = node.findDirectExpression(Expressions.Source);
+      return inner !== undefined && this.isCalculation(inner);
+    }
+    return false;
   }
 
   public static isReference(type: AbstractType | undefined): boolean {
