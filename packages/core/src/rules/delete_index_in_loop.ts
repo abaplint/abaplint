@@ -8,6 +8,7 @@ import {StatementNode} from "../abap/nodes/statement_node";
 import {TokenNode} from "../abap/nodes/token_node";
 import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
+import {startsProcedure} from "./_statement_blocks";
 
 export class DeleteIndexInLoopConf extends BasicRuleConfig {
 }
@@ -123,10 +124,7 @@ ENDLOOP.`,
         } else {
           depth--;
         }
-      } else if (s instanceof Statements.MethodImplementation
-          || s instanceof Statements.Form
-          || s instanceof Statements.FunctionModule
-          || s instanceof Statements.Module) {
+      } else if (startsProcedure(statement)) {
         break;
       }
     }
