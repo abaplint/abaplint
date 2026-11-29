@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: regression-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   regression:
     # PRs from branches in this repository are already covered by the push run,

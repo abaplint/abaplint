@@ -34,12 +34,14 @@ jobs:
     # Push runs: the PR comes from the event (GitHub fills it in for branches in
     # this repository). PR runs from forks: it comes from the artifact, which
     # was written by untrusted code. Either way, check that it is a number and
-    # that the PR's head commit is the one the regression ran on.
+    # that the PR comes from the repository and branch the regression ran on.
+    # Every run comments, also for commits that are no longer the PR's head,
+    # the comment includes the SHA it was run for.
     - name: verify PR number
       id: pr
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        RUN_HEAD: ${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}
         REPO: ${{ github.repository }}
         RUN_EVENT: ${{ github.event.workflow_run.event }}
         EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
@@ -57,9 +59,9 @@ jobs:
           echo "Invalid PR number"
           exit 1
         fi
-        PR_HEAD=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')
-        if [ "$PR_HEAD" != "$HEAD_SHA" ]; then
-          echo "PR #$PR_NUMBER head is $PR_HEAD, regression ran on $HEAD_SHA, skipping"
+        PR_HEAD=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name + ":" + .head.ref')
+        if [ "$PR_HEAD" != "$RUN_HEAD" ]; then
+          echo "PR #$PR_NUMBER is from $PR_HEAD, regression ran on $RUN_HEAD, skipping"
           exit 0
         fi
         echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
