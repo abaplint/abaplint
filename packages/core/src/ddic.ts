@@ -10,7 +10,7 @@ import {ABAPObject} from "./objects/_abap_object";
 import {InfoClassDefinition} from "./abap/4_file_information/_abap_file_information";
 import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
 import {View} from "./objects/view";
-import {DataDefinition} from "./objects";
+import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
 import {ABAPRelease, Release, releaseAtLeast} from "./version";
 
@@ -223,11 +223,25 @@ export class DDIC {
       return {type: foundDTEL.parseType(this.reg), object: foundDTEL};
     }
 
+    const foundDRTY = this.lookupCDSType(name);
+    if (foundDRTY) {
+      return foundDRTY;
+    }
+
     const foundDDLS = this.lookupDDLS(name);
     if (foundDDLS) {
       return foundDDLS;
     }
 
+    return undefined;
+  }
+
+  /** CDS type, DRTY: a CDS simple type or a CDS enumerated type */
+  public lookupCDSType(name: string): ILookupResult | undefined {
+    const found = this.reg.getObject("DRTY", name) as CDSType | undefined;
+    if (found) {
+      return {type: found.parseType(this.reg), object: found};
+    }
     return undefined;
   }
 

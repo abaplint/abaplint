@@ -1146,6 +1146,16 @@ define view zi_params
       expect((type.getComponentByName("missing") as VoidType).getVoided()).to.equal("DDLS:parameter:ZI_PARAMS");
     });
 
+    it("parameter typed with a CDS simple type", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params
+  with parameters p_simple : zsimple
+  as select from t000 { key mandt, $parameters.p_simple as simple }`,
+                                      [new MemoryFile("zsimple.drty.acds", "define type zsimple : abap.char(3)")]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("simple")).to.be.instanceOf(CharacterType);
+      expect((type.getComponentByName("simple") as CharacterType).getLength()).to.equal(3);
+    });
+
     it("parameter types: CDS names of built-in types, data elements", async () => {
       const {ddls, reg} = await parse(`define view entity zi_params
   with parameters p_d16 : abap.d16n, p_d34 : abap.d34n, p_flt : abap.fltp, p_utc : abap.utcl, p_id : zperson_id, p_tab : ztest_person,
