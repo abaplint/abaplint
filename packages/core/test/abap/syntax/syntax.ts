@@ -14533,7 +14533,7 @@ INSERT INITIAL LINE INTO lt_table.`;
     const abap = `
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
-    METHODS foo IMPORTING data TYPE data.
+    METHODS foo CHANGING data TYPE data.
 ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
@@ -23624,5 +23624,183 @@ CLASS lcl IMPLEMENTATION.
 ENDCLASS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, release of built-in types, functions and inline FINAL( )", () => {
+  const expectError = (abap: string, release: ABAPRelease, message: string) => {
+    const issues = runProgram(abap, [], release);
+    expect(issues[0]?.getMessage()).to.equal(message);
+  };
+  const expectOk = (abap: string, release?: ABAPRelease) => {
+    const issues = runProgram(abap, [], release);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  };
+
+  it("TYPE utclong, error in 702", () => {
+    expectError(`DATA ts TYPE utclong.`, Release.v702, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, error in 753", () => {
+    expectError(`TYPES ty TYPE utclong.`, Release.v753, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE REF TO utclong, error in 750", () => {
+    expectError(`DATA ts TYPE REF TO utclong.`, Release.v750, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, ok in 754", () => {
+    expectOk(`DATA ts TYPE utclong.`, Release.v754);
+  });
+
+  it("TYPE utclong, ok in open-abap", () => {
+    expectOk(`DATA ts TYPE utclong.`, Release["open-abap"]);
+  });
+
+  it("TYPE utclong, ok in newest", () => {
+    expectOk(`DATA ts TYPE utclong.`);
+  });
+
+  it("TYPE int8, error in 740sp08", () => {
+    expectError(`DATA i TYPE int8.`, Release.v740sp08, "Type INT8 requires 7.50");
+  });
+
+  it("TABLE OF int8, error in 702", () => {
+    expectError(`DATA t TYPE STANDARD TABLE OF int8 WITH DEFAULT KEY.`, Release.v702, "Type INT8 requires 7.50");
+  });
+
+  it("TYPE int8, ok in 750", () => {
+    expectOk(`DATA i TYPE int8.`, Release.v750);
+  });
+
+  it("TYPE int8, local type with the same name, ok in 702", () => {
+    expectOk(`TYPES int8 TYPE i.
+DATA i TYPE int8.`, Release.v702);
+  });
+
+  it("TYPE utclong, local type with the same name, ok in 750", () => {
+    expectOk(`TYPES utclong TYPE p LENGTH 16 DECIMALS 7.
+DATA ts TYPE utclong.`, Release.v750);
+  });
+
+  it("utclong_current( ), error in 750", () => {
+    expectError(`DATA ts TYPE string.
+ts = utclong_current( ).`, Release.v750, "utclong_current( ) requires 7.54");
+  });
+
+  it("utclong_add( ), error in 753", () => {
+    expectError(`DATA ts TYPE string.
+ts = utclong_add( val = ts days = 1 ).`, Release.v753, "utclong_add( ) requires 7.54");
+  });
+
+  it("utclong_diff( ), error in 750", () => {
+    expectError(`DATA d TYPE decfloat34.
+DATA ts TYPE string.
+d = utclong_diff( high = ts low = ts ).`, Release.v750, "utclong_diff( ) requires 7.54");
+  });
+
+  it("utclong_current( ), ok in 754", () => {
+    expectOk(`DATA ts TYPE utclong.
+ts = utclong_current( ).`, Release.v754);
+  });
+
+  it("utclong_current( ), ok in open-abap", () => {
+    expectOk(`DATA ts TYPE utclong.
+ts = utclong_current( ).`, Release["open-abap"]);
+  });
+
+  it("class using utclong, error in 750", () => {
+    const abap = `
+CLASS lcl DEFINITION FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS now RETURNING VALUE(r) TYPE utclong.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD now.
+    r = utclong_current( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    expectError(abap, Release.v750, "Type UTCLONG requires 7.54");
+    expectOk(abap, Release.v754);
+  });
+
+  it("ipow( ), error in 702", () => {
+    expectError(`DATA i TYPE i.
+i = ipow( base = 2 exp = 3 ).`, Release.v702, "ipow( ) requires 7.40 SP02");
+  });
+
+  it("ipow( ), ok in 740sp02", () => {
+    expectOk(`DATA i TYPE i.
+i = ipow( base = 2 exp = 3 ).`, Release.v740sp02);
+  });
+
+  it("xsdbool( ) with a variable, error in 740sp05", () => {
+    expectError(`DATA b TYPE abap_bool.
+DATA c TYPE c LENGTH 1.
+b = xsdbool( c ).`, Release.v740sp05, "xsdbool( ) requires 7.40 SP08");
+  });
+
+  it("xsdbool( ), ok in 740sp08", () => {
+    expectOk(`DATA b TYPE abap_bool.
+b = xsdbool( 1 = 1 ).`, Release.v740sp08);
+  });
+
+  it("local method named like a built-in function, ok in 702", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS xsdbool IMPORTING val TYPE i RETURNING VALUE(r) TYPE abap_bool.
+    METHODS line_exists IMPORTING val TYPE i RETURNING VALUE(r) TYPE abap_bool.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD xsdbool.
+  ENDMETHOD.
+  METHOD line_exists.
+  ENDMETHOD.
+  METHOD run.
+    DATA b TYPE abap_bool.
+    DATA lo TYPE REF TO lcl.
+    b = xsdbool( 1 ).
+    b = lo->line_exists( 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    expectOk(abap, Release.v702);
+  });
+
+  it("built-in names in comments and literals, ok in 702", () => {
+    expectOk(`* utclong_current( ) TYPE utclong
+DATA s TYPE string.
+s = 'utclong_current( ) xsdbool( ) int8'. " TYPE int8`, Release.v702);
+  });
+
+  it("inline FINAL( ), error in 750", () => {
+    expectError(`FINAL(x) = 41.
+WRITE x.`, Release.v750, "Inline declaration FINAL( ) requires 7.57");
+  });
+
+  it("inline FINAL( ), error in 756", () => {
+    expectError(`FINAL(x) = 41.`, Release.v756, "Inline declaration FINAL( ) requires 7.57");
+  });
+
+  it("inline FINAL( ), ok in 757", () => {
+    expectOk(`FINAL(x) = 41.
+WRITE x.`, Release.v757);
+  });
+
+  it("field named final with length, ok in 750", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final(2) = 'ab'.`, Release.v750);
+  });
+
+  it("field named final with offset and length, ok in 702", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final+1(2) = 'ab'.`, Release.v702);
+  });
+
+  it("field named final with length, ok in 757", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final(2) = 'ab'.
+final+1(2) = 'ab'.`, Release.v757);
   });
 });
