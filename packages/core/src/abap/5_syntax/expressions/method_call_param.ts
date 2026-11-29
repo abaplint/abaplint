@@ -15,8 +15,9 @@ import {checkHeaderLine} from "./_check_header_line";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 
 export class MethodCallParam {
-  /** returns the type of the unnamed argument, if any */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType): AbstractType | undefined {
+  /** returns the type of the unnamed argument, if any, the types of "name = value" arguments are added to namedTypes */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType,
+                          namedTypes?: Map<string, AbstractType>): AbstractType | undefined {
     if (!(node.get() instanceof Expressions.MethodCallParam)) {
       const message = "MethodCallParam, unexpected input";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -108,7 +109,7 @@ export class MethodCallParam {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
     } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.ParameterListS) {
-      new MethodParameters().checkExporting(child, input, method);
+      new MethodParameters().checkExporting(child, input, method, true, namedTypes);
     } else if (child.get() instanceof Expressions.MethodParameters) {
       new MethodParameters().runSyntax(child, input, method);
     } else {

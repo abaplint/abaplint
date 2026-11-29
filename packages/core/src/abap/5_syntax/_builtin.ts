@@ -1115,14 +1115,20 @@ export class BuiltIn {
     return BuiltIn.unnamedArgument.has(name.toUpperCase());
   }
 
-  // numeric functions returning a value of the type of the argument
-  private static readonly argumentTypedReturn = new Set(["ABS", "CEIL", "FLOOR", "FRAC", "SIGN", "TRUNC"]);
+  // numeric functions which return a value of the calculation type of these arguments, the exponent
+  // of "ipow" takes no part
+  private static readonly calculationArguments = new Map<string, readonly string[]>([
+    ...["ABS", "CEIL", "FLOOR", "FRAC", "SIGN", "TRUNC"].map(n => [n, ["VAL"]] as const),
+    ["IPOW", ["BASE"]],
+    ...["NMAX", "NMIN"].map(n => [n, [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => "VAL" + i)] as const),
+  ]);
 
-  public static returnsArgumentType(name: string | undefined): boolean {
+  /** the parameters which give the result type of a function, undefined if the result type is fixed */
+  public static getCalculationArguments(name: string | undefined): readonly string[] | undefined {
     if (name === undefined) {
-      return false;
+      return undefined;
     }
-    return BuiltIn.argumentTypedReturn.has(name.toUpperCase());
+    return BuiltIn.calculationArguments.get(name.toUpperCase());
   }
 
   public static isPredicate(name: string | undefined): boolean | undefined {
