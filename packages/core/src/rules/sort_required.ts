@@ -144,14 +144,14 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
           const sortFields = this.sortFields(statements[sortIndex], type);
           if (sortFields !== undefined
               && this.matches(sortFields, fields, binary) === false
-              && this.writtenUnknown(name, statements, sortIndex, i) === false) {
+              && this.filled(name, statements, sortIndex, i, Fill.unknown) === false) {
             const by = sortFields.map(f => f.name.toLowerCase() + (f.descending ? " DESCENDING" : "")).join(" ");
             message = `${verb} on ${table.concatTokens()} needs it sorted by ${fields.join(" ").toLowerCase()}, `
               + `the SORT before is by ${by}`;
           }
         } else if (this.sortedLaterInLoop(name, statements, start, i) === false
-            && this.writtenUnknown(name, statements, start, end) === false
-            && this.filledUnordered(name, statements, start, end) === true) {
+            && this.filled(name, statements, start, end, Fill.unknown) === false
+            && this.filled(name, statements, start, end, Fill.unordered) === true) {
           message = `${verb} on ${table.concatTokens()} needs it sorted by ${fields.join(" ").toLowerCase()}, `
             + `there is no SORT before`;
         }
@@ -305,20 +305,10 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
       && statement.findDirectExpression(Expressions.Target)?.concatTokens().toUpperCase() === name;
   }
 
-  /** true when a statement between from and to fills the table from a source that can be sorted */
-  private writtenUnknown(name: string, statements: readonly StatementNode[], from: number, to: number): boolean {
+  /** true when a statement between from and to, both excluded, fills the table in the given way */
+  private filled(name: string, statements: readonly StatementNode[], from: number, to: number, kind: Fill): boolean {
     for (let i = from + 1; i < to; i++) {
-      if (this.writes(statements[i], name) && this.fillKind(i, statements, name) === Fill.unknown) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** true when a statement in the procedure brings rows in no defined order */
-  private filledUnordered(name: string, statements: readonly StatementNode[], start: number, end: number): boolean {
-    for (let i = start + 1; i < end; i++) {
-      if (this.writes(statements[i], name) && this.fillKind(i, statements, name) === Fill.unordered) {
+      if (this.writes(statements[i], name) && this.fillKind(i, statements, name) === kind) {
         return true;
       }
     }

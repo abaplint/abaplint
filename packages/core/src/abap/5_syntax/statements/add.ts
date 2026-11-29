@@ -5,6 +5,7 @@ import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput} from "../_syntax_input";
 
+/** ADD, also SUBTRACT, MULTIPLY and DIVIDE */
 export class Add implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 
