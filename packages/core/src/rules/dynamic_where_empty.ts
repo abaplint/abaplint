@@ -10,6 +10,7 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
+import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
 
 export class DynamicWhereEmptyConf extends BasicRuleConfig {
   /** Check SELECT and SELECT loops */
@@ -424,32 +425,16 @@ ENDMETHOD.`,
     return false;
   }
 
-  private condition(statement: StatementNode | undefined): string {
-    const cond = statement?.findDirectExpression(Expressions.Cond);
-    if (cond === undefined) {
-      return "";
-    }
-    return " " + cond.getTokens().map(t => t.getStr().toUpperCase()).join(" ") + " ";
-  }
-
-  /** the condition contains lv IS NOT INITIAL or NOT lv IS INITIAL */
+  /** the condition holds only if lv is not initial */
   private isPositive(statement: StatementNode | undefined, name: string): boolean {
-    const cond = this.condition(statement);
-    return cond.includes(` ${name} IS NOT INITIAL `) || cond.includes(` NOT ${name} IS INITIAL `);
+    const cond = statement?.findDirectExpression(Expressions.Cond);
+    return cond !== undefined && condImpliesNotInitial(cond, name);
   }
 
-  /** the condition contains lv IS INITIAL, not negated */
+  /** the condition fails only if lv is not initial */
   private isNegative(statement: StatementNode | undefined, name: string): boolean {
-    const cond = this.condition(statement);
-    const search = ` ${name} IS INITIAL `;
-    let index = cond.indexOf(search);
-    while (index >= 0) {
-      if (cond.substring(0, index).endsWith(" NOT") === false) {
-        return true;
-      }
-      index = cond.indexOf(search, index + 1);
-    }
-    return false;
+    const cond = statement?.findDirectExpression(Expressions.Cond);
+    return cond !== undefined && negationImpliesNotInitial(cond, name);
   }
 }
 

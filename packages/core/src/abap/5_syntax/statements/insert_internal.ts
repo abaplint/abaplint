@@ -6,7 +6,7 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AnyType, CharacterType, DataReference, DataType, DecFloat16Type, DecFloat34Type, FloatType, Integer8Type, IntegerType, PackedType,
+import {AnyType, CharacterType, DataReference, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
 import {InlineData} from "../expressions/inline_data";
@@ -90,12 +90,7 @@ export class InsertInternal implements StatementSyntax {
       } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
           && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
           && source?.findDirectExpression(Expressions.Constant) === undefined
-          && (targetType instanceof IntegerType
-            || targetType instanceof Integer8Type
-            || targetType instanceof PackedType
-            || targetType instanceof FloatType
-            || targetType instanceof DecFloat16Type
-            || targetType instanceof DecFloat34Type)) {
+          && TypeUtils.isNumeric(targetType)) {
         // a character-like data object into a table with a numeric row type, no conversion
         error = true;
       } else if (sourceType instanceof CharacterType

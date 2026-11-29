@@ -22898,6 +22898,7 @@ ENDCLASS.`;
     {name: "method call alone", code: `IF lv_c = lcl=>num( ). ENDIF.`},
     {name: "concatenation", code: `IF lv_c = lv_c && 'a'. ENDIF.`},
     {name: "bit expression", code: `IF lv_xs = lv_xs BIT-AND lv_xs. ENDIF.`},
+    {name: "BIT-NOT", code: `IF lv_xs = BIT-NOT lv_xs. ENDIF.`},
   ];
 
   for (const o of okay) {
