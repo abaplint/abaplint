@@ -496,6 +496,9 @@ const ok = [
   {abap: `lv_ref_bgqc_name->* = me->ms_item-obj_name.`, rel: Release.v756},
   {abap: `DATA(sdf1) = CAST ty( val )->*.`, rel: Release.v740sp08},
   {abap: `DATA(sdf) = VALUE tystru( sdf = CAST tynumc( foo )->* ).`, rel: Release.v740sp08},
+  // before 7.57 this is a field "final" with length "x", check_syntax reports the missing inline FINAL( ) support
+  {abap: `FINAL(x) = 41.`, rel: Release.v756},
+  {abap: `x = utclong_current( ).`, rel: Release.v750},
 ];
 
 statementVersionOk(ok, "MOVE", Statements.Move);
