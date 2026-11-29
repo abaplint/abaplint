@@ -20,6 +20,13 @@ export function characterStartLength(structure: StructureType): number | undefin
   return start.complete ? undefined : start.length;
 }
 
+/** The total length of a purely character-like structure, of type c, n, d and t components only,
+ * otherwise undefined */
+export function characterLikeLength(structure: StructureType): number | undefined {
+  const start = initialPart(structure);
+  return start.complete ? start.length : undefined;
+}
+
 /** true for a structure with a character-like initial part, see characterStartLength */
 export function hasCharacterStart(type: AbstractType | undefined): boolean {
   return type instanceof StructureType && (characterStartLength(type) ?? 0) > 0;

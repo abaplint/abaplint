@@ -6,7 +6,7 @@ import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 const constructors = new Set(["CONV", "VALUE", "COND", "SWITCH", "REDUCE", "REF", "EXACT", "CORRESPONDING", "FILTER"]);
 
 // the source inside the parentheses when the source is exactly "( ... )"
-function parenthesized(source: ExpressionNode): ExpressionNode | undefined {
+export function parenthesized(source: ExpressionNode): ExpressionNode | undefined {
   const children = source.getChildren();
   if (children.length === 3
       && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
