@@ -9,7 +9,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, NGenericType, NumericType,
   StringType, StructureType, TimeType, UTCLongType, XGenericType, XSequenceType, XStringType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
-import {BuiltIn} from "../_builtin";
+import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
@@ -250,9 +250,9 @@ export class Compare {
     }
     const release = input.scope.getRelease();
     const kind = BuiltIn.numericKind(BuiltInCall.callName(call), release);
-    if (kind === "calculation") {
+    if (kind === BuiltinNumericKind.Calculation) {
       return true;
-    } else if (kind !== "unary") {
+    } else if (kind !== BuiltinNumericKind.Unary) {
       return false;
     }
 
@@ -261,7 +261,7 @@ export class Compare {
       return false;
     }
     const inner = BuiltIn.numericKind(this.builtinCallName(argument, input), release);
-    return this.isArithmetic(argument, input) || inner === "unary" || inner === "length";
+    return this.isArithmetic(argument, input) || inner === BuiltinNumericKind.Unary || inner === BuiltinNumericKind.Length;
   }
 
   private static isNonNumeric(type: AbstractType | undefined): boolean {

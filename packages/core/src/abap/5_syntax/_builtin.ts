@@ -23,7 +23,11 @@ interface IBuiltinMethod {
 
 // numeric functions of one argument like "abs", those with further parameters like "ipow", and the
 // length functions like "strlen"
-export type BuiltinNumericKind = "unary" | "calculation" | "length";
+export enum BuiltinNumericKind {
+  Unary = "unary",
+  Calculation = "calculation",
+  Length = "length",
+}
 
 export class BuiltInMethod extends Identifier implements IMethodDefinition, IMethodParameters {
   private readonly method: IBuiltinMethod;
@@ -152,7 +156,7 @@ export class BuiltIn {
   public static readonly methods: {[name: string]: IBuiltinMethod} = {
     "ABS": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -161,7 +165,7 @@ export class BuiltIn {
 
     "ACOS": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -170,7 +174,7 @@ export class BuiltIn {
 
     "ASIN": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -179,7 +183,7 @@ export class BuiltIn {
 
     "ATAN": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -218,7 +222,7 @@ export class BuiltIn {
 
     "CEIL": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -366,7 +370,7 @@ export class BuiltIn {
 
     "COS": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -375,7 +379,7 @@ export class BuiltIn {
 
     "COSH": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -463,7 +467,7 @@ export class BuiltIn {
 
     "EXP": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -538,7 +542,7 @@ export class BuiltIn {
 
     "FLOOR": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -547,7 +551,7 @@ export class BuiltIn {
 
     "FRAC": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -582,7 +586,7 @@ export class BuiltIn {
 
     "IPOW": {
       counter: BuiltIn.counter++,
-      numeric: "calculation",
+      numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "base": new NumericGenericType(),
         "exp": new NumericGenericType(),
@@ -620,7 +624,7 @@ export class BuiltIn {
 
     "LOG": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -629,7 +633,7 @@ export class BuiltIn {
 
     "LOG10": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -669,7 +673,7 @@ export class BuiltIn {
 
     "NMAX": {
       counter: BuiltIn.counter++,
-      numeric: "calculation",
+      numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -689,7 +693,7 @@ export class BuiltIn {
 
     "NMIN": {
       counter: BuiltIn.counter++,
-      numeric: "calculation",
+      numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -709,7 +713,7 @@ export class BuiltIn {
 
     "NUMOFCHAR": {
       counter: BuiltIn.counter++,
-      numeric: "length",
+      numeric: BuiltinNumericKind.Length,
       mandatory: {
         "val": CLikeType.get(),
       },
@@ -747,7 +751,7 @@ export class BuiltIn {
 
     "RESCALE": {
       counter: BuiltIn.counter++,
-      numeric: "calculation",
+      numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -771,7 +775,7 @@ export class BuiltIn {
 
     "ROUND": {
       counter: BuiltIn.counter++,
-      numeric: "calculation",
+      numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -829,7 +833,7 @@ export class BuiltIn {
 
     "SIGN": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -838,7 +842,7 @@ export class BuiltIn {
 
     "SIN": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -847,7 +851,7 @@ export class BuiltIn {
 
     "SINH": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -856,7 +860,7 @@ export class BuiltIn {
 
     "SQRT": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -865,7 +869,7 @@ export class BuiltIn {
 
     "STRLEN": {
       counter: BuiltIn.counter++,
-      numeric: "length",
+      numeric: BuiltinNumericKind.Length,
       mandatory: {
         "val": CLikeType.get(),
       },
@@ -955,7 +959,7 @@ export class BuiltIn {
 
     "TAN": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -964,7 +968,7 @@ export class BuiltIn {
 
     "TANH": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1015,7 +1019,7 @@ export class BuiltIn {
 
     "TRUNC": {
       counter: BuiltIn.counter++,
-      numeric: "unary",
+      numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1064,7 +1068,7 @@ export class BuiltIn {
 
     "XSTRLEN": {
       counter: BuiltIn.counter++,
-      numeric: "length",
+      numeric: BuiltinNumericKind.Length,
       mandatory: {
         "val": new XSequenceType(),
       },
