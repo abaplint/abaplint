@@ -8,8 +8,8 @@ import {IRuleMetadata} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ABAPObject} from "../objects/_abap_object";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
-import * as Tokens from "../abap/1_lexer/tokens";
 import {Severity} from "../severity";
+import {hasCall, normalizedTokens} from "./_compare";
 
 export class UnitTestAssertionsConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -137,10 +137,10 @@ ENDCLASS.`,
     if (call.method === "ASSERT_EQUALS" || call.method === "ASSERT_EQUALS_FLOAT") {
       const act = call.parameters.get("ACT");
       const exp = call.parameters.get("EXP");
-      if (act === undefined || exp === undefined || this.hasCall(act) || this.hasCall(exp)) {
+      if (act === undefined || exp === undefined || hasCall(act) || hasCall(exp)) {
         return undefined;
       }
-      if (this.normalized(act) === this.normalized(exp)) {
+      if (normalizedTokens(act) === normalizedTokens(exp)) {
         return "Assertion cannot fail, act and exp are the same";
       }
     } else if (call.method === "ASSERT_TRUE" || call.method === "ASSERT_FALSE") {
@@ -148,7 +148,7 @@ ENDCLASS.`,
       if (act === undefined) {
         return undefined;
       }
-      const value = this.normalized(act);
+      const value = normalizedTokens(act);
       if (call.method === "ASSERT_TRUE" && (value === "ABAP_TRUE" || value === "'X'")) {
         return "Assertion cannot fail, act is abap_true";
       } else if (call.method === "ASSERT_FALSE"
@@ -216,26 +216,4 @@ ENDCLASS.`,
 
     return {method: methodName.concatTokens().toUpperCase(), parameters: map};
   }
-
-  /** two evaluations of the source can give different values */
-  private hasCall(source: ExpressionNode): boolean {
-    return source.findFirstExpression(Expressions.MethodCallChain) !== undefined
-      || source.findFirstExpression(Expressions.MethodCall) !== undefined
-      || source.findFirstExpression(Expressions.NewObject) !== undefined;
-  }
-
-  /** the tokens of the source, upper case outside of literals */
-  private normalized(source: ExpressionNode): string {
-    return source.getAllTokens().map(token => {
-      if (token instanceof Tokens.StringToken
-          || token instanceof Tokens.StringTemplate
-          || token instanceof Tokens.StringTemplateBegin
-          || token instanceof Tokens.StringTemplateMiddle
-          || token instanceof Tokens.StringTemplateEnd) {
-        return token.getStr();
-      }
-      return token.getStr().toUpperCase();
-    }).join(" ");
-  }
-
 }
