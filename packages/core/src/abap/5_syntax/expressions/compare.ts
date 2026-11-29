@@ -13,6 +13,8 @@ import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
+// the comparison operators for byte-like operands, and those for bit patterns
+const BYTE_OPERATORS = ["BYTE-CO", "BYTE-CN", "BYTE-CA", "BYTE-NA", "BYTE-CS", "BYTE-NS", "O", "Z", "M"];
 
 export class Compare {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -58,10 +60,11 @@ export class Compare {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     } else if (compareOperator === "CS"
         && sourceTypes.length === 2
-        && sourceTypes.some((type) => typeUtils.isCharLikeForCompare(type) === false)) {
+        && this.lacksCharacterOperands(sources, sourceTypes, typeUtils, input)) {
       const message = "CS operands must be character-like (data type C, N, D, T, or STRING)";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     } else if (node.findDirectExpression(Expressions.CompareOperator)
+        && this.isByteOperatorWithNumericFunction(compareOperator, sources, input) === false
         && typeUtils.isCompareable(sourceTypes[0], sourceTypes[1], sources[0], sources[1]) === false
         && sourceTypes.length === 2) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
@@ -102,6 +105,72 @@ export class Compare {
   private static builtinCallName(source: ExpressionNode | undefined, input: SyntaxInput): string | undefined {
     const call = BuiltInCall.fromSource(source, input);
     return call === undefined ? undefined : BuiltInCall.callName(call);
+  }
+
+  // both operands of CS are character-like, with an exception on the right: a numeric built-in function of a data
+  // object, unless the left operand is a character-like expression
+  private static lacksCharacterOperands(sources: readonly ExpressionNode[], types: readonly (AbstractType | undefined)[],
+                                        typeUtils: TypeUtils, input: SyntaxInput): boolean {
+    if (typeUtils.isCharLikeForCompare(types[0]) === false) {
+      return true;
+    }
+    return typeUtils.isCharLikeForCompare(types[1]) === false
+      && (this.isNumericFunctionOfDataObject(sources[1], input) === false
+        || this.isCharacterExpression(sources[0], input));
+  }
+
+  // "x O xstrlen( y )", also when "x" is a method result or another operand which is not a data object, but not
+  // after a bit expression
+  private static isByteOperatorWithNumericFunction(operator: string | undefined, sources: readonly ExpressionNode[],
+                                                   input: SyntaxInput): boolean {
+    return operator !== undefined
+      && BYTE_OPERATORS.includes(operator)
+      && sources.length === 2
+      && this.isNumericFunctionOfDataObject(sources[1], input)
+      && this.isBitExpression(sources[0]) === false;
+  }
+
+  // "strlen( s )" or "lines( tab )"
+  private static isNumericFunctionOfDataObject(source: ExpressionNode, input: SyntaxInput): boolean {
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltInCall.isNumeric(call) && BuiltInCall.hasDataObjectArgument(call);
+  }
+
+  // "a && b", a string template, or a built-in function with a character-like result, "to_upper( a )" or
+  // "boolc( a = b )", also in parentheses
+  private static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
+    const operand = this.withoutParentheses(source);
+    const first = operand.getFirstChild();
+    if (operand.findDirectTokenByText("&&") !== undefined || first?.get() instanceof Expressions.StringTemplate) {
+      return true;
+    } else if (first instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(first.getFirstToken().getStr().toUpperCase())) {
+      return true;
+    }
+    const name = this.builtinCallName(operand, input)?.toUpperCase();
+    const returning = BuiltIn.searchBuiltin(name)?.getParameters().getReturning()?.getType();
+    return returning instanceof StringType || returning instanceof CharacterType;
+  }
+
+  // "a BIT-AND b", "BIT-NOT a", "bit-set( n )" or "boolx( bool = a = b bit = n )", also in parentheses
+  private static isBitExpression(source: ExpressionNode): boolean {
+    const operand = this.withoutParentheses(source);
+    const first = operand.getFirstChild();
+    if (first instanceof TokenNode && ["BIT", "BOOLX"].includes(first.getFirstToken().getStr().toUpperCase())) {
+      return true;
+    }
+    return operand.findDirectExpressions(Expressions.ArithOperator)
+      .some(o => o.concatTokens().toUpperCase().startsWith("BIT-"));
+  }
+
+  private static withoutParentheses(source: ExpressionNode): ExpressionNode {
+    const children = source.getChildren();
+    const first = children[0];
+    const inner = children[1];
+    if (children.length === 3 && first instanceof TokenNode && first.getFirstToken().getStr() === "("
+        && inner instanceof ExpressionNode && inner.get() instanceof Expressions.Source) {
+      return this.withoutParentheses(inner);
+    }
+    return source;
   }
 
   // two operands without a comparison type, eg. a date and a time, also as operand and bound of BETWEEN. The
