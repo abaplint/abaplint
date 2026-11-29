@@ -139,17 +139,12 @@ so the issue is reported only where ORDER BY PRIMARY KEY can be added, https://g
       selected.add(code.includes("~") ? code.substring(code.indexOf("~") + 1) : code);
     }
 
-    const ddic = table.getFields() || [];
-    const isClient = (name: string) => {
-      const field = ddic.find(d => d.FIELDNAME.toUpperCase() === name.toUpperCase());
-      return field?.DATATYPE === "CLNT" || field?.ROLLNAME?.toUpperCase() === "MANDT"
-        || ["MANDT", "CLIENT"].includes(name.toUpperCase());
-    };
     const keys = table.listKeys(this.reg);
     if (keys.length === 0) {
       return false;
     }
-    return keys.every((k, index) => (index === 0 && isClient(k)) || selected.has(k.toUpperCase()));
+    const client = table.getClientField(this.reg);
+    return keys.every(k => k === client || selected.has(k.toUpperCase()));
   }
 
   private isTargetSortedOrHashed(s: StatementNode, spaghetti: ISpaghettiScope, file: ABAPFile): boolean {
