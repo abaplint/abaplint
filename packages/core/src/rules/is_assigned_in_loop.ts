@@ -8,6 +8,7 @@ import {StatementNode} from "../abap/nodes/statement_node";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Severity} from "../severity";
+import {endsLoop, innermostLoop, isProcedureBoundary, startsLoop} from "./_statement_blocks";
 
 export class IsAssignedInLoopConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -69,7 +70,7 @@ ENDLOOP.`,
       }
       const fs = name.toUpperCase();
 
-      const loop = this.innermostLoop(i, statements);
+      const loop = innermostLoop(i, statements);
       if (loop === undefined || this.unassignedBefore(loop, i, statements, fs) === true) {
         continue;
       }
@@ -118,22 +119,6 @@ ENDLOOP.`,
     return undefined;
   }
 
-  /** index of the innermost LOOP, DO, WHILE or SELECT loop around the statement, in the same block */
-  private innermostLoop(index: number, statements: readonly StatementNode[]): number | undefined {
-    let depth = 0;
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
-      if (this.endsLoop(statements[i])) {
-        depth++;
-      } else if (this.startsLoop(statements[i])) {
-        if (depth === 0) {
-          return i;
-        }
-        depth--;
-      }
-    }
-    return undefined;
-  }
-
   private unassignedBefore(loop: number, index: number, statements: readonly StatementNode[], fs: string): boolean {
     for (let i = loop + 1; i < index; i++) {
       if (statements[i].get() instanceof Statements.Unassign && this.mentions(statements[i], fs)) {
@@ -147,11 +132,11 @@ ENDLOOP.`,
    * or another UNASSIGN or binding of it; a check that also reads sy-subrc is fine */
   private nextCheck(index: number, statements: readonly StatementNode[], fs: string): StatementNode | undefined {
     let depth = 0;
-    for (let i = index + 1; i < statements.length && this.startsBlock(statements[i]) === false; i++) {
+    for (let i = index + 1; i < statements.length && isProcedureBoundary(statements[i]) === false; i++) {
       const statement = statements[i];
-      if (this.startsLoop(statement)) {
+      if (startsLoop(statement)) {
         depth++;
-      } else if (this.endsLoop(statement)) {
+      } else if (endsLoop(statement)) {
         if (depth === 0) {
           return undefined;
         }
@@ -178,34 +163,6 @@ ENDLOOP.`,
       .some(t => t.findFirstExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === fs);
   }
 
-  private startsLoop(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.Loop
-      || s instanceof Statements.Do
-      || s instanceof Statements.While
-      || s instanceof Statements.SelectLoop;
-  }
-
-  private endsLoop(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.EndLoop
-      || s instanceof Statements.EndDo
-      || s instanceof Statements.EndWhile
-      || s instanceof Statements.EndSelect;
-  }
-
-  private startsBlock(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.MethodImplementation
-      || s instanceof Statements.Form
-      || s instanceof Statements.FunctionModule
-      || s instanceof Statements.Module
-      || s instanceof Statements.EndMethod
-      || s instanceof Statements.EndForm
-      || s instanceof Statements.EndFunction
-      || s instanceof Statements.EndModule;
-  }
-
   /** UNASSIGN on a line of its own before the statement, with the same indentation */
   private buildFix(file: ABAPFile, statement: StatementNode, name: string): IEdit | undefined {
     if (statement.getColon() !== undefined || statement.findFirstExpression(Expressions.InlineFS) !== undefined) {
@@ -214,5 +171,4 @@ ENDLOOP.`,
     const start = statement.getStart();
     return EditHelper.insertAt(file, start, `UNASSIGN ${name}.\n` + " ".repeat(start.getCol() - 1));
   }
-
 }
