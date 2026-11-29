@@ -12,10 +12,9 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
-import {Dash, InstanceArrow, Punctuation, StaticArrow} from "../abap/1_lexer/tokens";
-import {Position} from "../position";
+import {Punctuation} from "../abap/1_lexer/tokens";
 import {EditHelper, IEdit} from "../edit_helper";
+import {nodeChainType} from "./_type_lookup";
 
 export class SortEmptyKeyConf extends BasicRuleConfig {
   /** Also report READ TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa, which address a row through the empty primary key */
@@ -119,7 +118,7 @@ DELETE result WHERE table_line = \`foo\`.`,
         if (spaghetti === undefined) {
           spaghetti = new SyntaxLogic(this.reg, obj).run().spaghetti;
         }
-        const type = this.findType(target, spaghetti, file);
+        const type = nodeChainType(target, spaghetti, file);
         if (!(type instanceof TableType)
             || type.getOptions().keyType !== TableKeyType.empty
             || type.isGeneric()
@@ -156,42 +155,6 @@ DELETE result WHERE table_line = \`foo\`.`,
       && statement.findDirectTokenByText("USING") === undefined;
   }
 
-  /** The type of a target or field chain built from names, components and attributes only, else undefined */
-  private findType(target: ExpressionNode, spaghetti: ISpaghettiScope, file: ABAPFile): AbstractType | undefined {
-    let type: AbstractType | undefined = undefined;
-    for (const child of target.getChildren()) {
-      const get = child.get();
-      if (get instanceof Expressions.TargetField
-          || get instanceof Expressions.TargetFieldSymbol
-          || get instanceof Expressions.SourceField
-          || get instanceof Expressions.SourceFieldSymbol
-          || get instanceof Expressions.AttributeName) {
-        type = this.findReference(child.getFirstToken().getStart(), spaghetti, file)?.getType();
-      } else if (get instanceof Expressions.ComponentName) {
-        type = type instanceof StructureType ? type.getComponentByName(child.concatTokens()) : undefined;
-      } else if (!(get instanceof Dash)
-          && !(get instanceof InstanceArrow)
-          && !(get instanceof StaticArrow)
-          && !(get instanceof Expressions.ClassName)) {
-        return undefined;
-      }
-      if (type === undefined && !(get instanceof Expressions.ClassName) && !(get instanceof StaticArrow)) {
-        return undefined;
-      }
-    }
-    return type;
-  }
-
-  private findReference(start: Position, spaghetti: ISpaghettiScope, file: ABAPFile) {
-    const scope = spaghetti.lookupPosition(start, file.getFilename());
-    for (const r of scope?.getData().references || []) {
-      if (r.position.getStart().equals(start) && r.resolved instanceof TypedIdentifier) {
-        return r.resolved;
-      }
-    }
-    return undefined;
-  }
-
   private buildFix(file: ABAPFile, statement: StatementNode, rowType: AbstractType, addition: string): IEdit | undefined {
     if (rowType instanceof StructureType
         || rowType instanceof TableType
@@ -207,5 +170,4 @@ DELETE result WHERE table_line = \`foo\`.`,
     }
     return EditHelper.insertAt(file, last.getEnd(), ` ${addition} table_line`);
   }
-
 }

@@ -9,11 +9,10 @@ import {ABAPObject} from "../objects/_abap_object";
 import {StatementNode} from "../abap/nodes";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {GenericObjectReferenceType, ObjectReferenceType, StructureType, VoidType} from "../abap/types/basic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {Position} from "../position";
 import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
+import {findTypedIdentifier} from "./_type_lookup";
 
 export class UseMessageClassConf extends BasicRuleConfig {
   /** Allow MESSAGE with an object reference, eg. an exception, like MESSAGE lx_error TYPE 'E' */
@@ -92,7 +91,7 @@ Void types are only allowed if the type name contains "CX_", as void class refer
       } else if (c instanceof Expressions.SourceField
           || c instanceof Expressions.SourceFieldSymbol
           || c instanceof Expressions.AttributeName) {
-        type = this.findType(child.getFirstToken().getStart(), file, syntax);
+        type = findTypedIdentifier(child.getFirstToken().getStart(), syntax.spaghetti, file)?.getType();
       } else if (c instanceof Expressions.ClassName
           || c instanceof InstanceArrow
           || c instanceof StaticArrow
@@ -111,15 +110,4 @@ Void types are only allowed if the type name contains "CX_", as void class refer
       || type instanceof GenericObjectReferenceType
       || (type instanceof VoidType && /CX_/i.test(type.getVoided() || ""));
   }
-
-  private findType(start: Position, file: ABAPFile, syntax: ISyntaxResult): AbstractType | undefined {
-    const scope = syntax.spaghetti.lookupPosition(start, file.getFilename());
-    for (const r of scope?.getData().references || []) {
-      if (r.position.getStart().equals(start) && r.resolved instanceof TypedIdentifier) {
-        return r.resolved.getType();
-      }
-    }
-    return undefined;
-  }
-
 }
