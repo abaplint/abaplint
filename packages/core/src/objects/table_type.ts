@@ -2,7 +2,7 @@ import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
 import {IRegistry} from "../_iregistry";
-import {DDIC} from "../ddic";
+import {DDIC, ILookupResult} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
 import {DataReference, GenericObjectReferenceType, ITableOptions, TableAccessType} from "../abap/types/basic";
 import {xmlToArray} from "../xml_utils";
@@ -122,38 +122,32 @@ export class TableType extends AbstractObject {
     const references: IObjectAndToken[] = [];
     let type: AbstractType;
     const tableOptions = this.buildTableOptions();
+    const tableOf = (row: AbstractType) => new Types.TableType(row, tableOptions, this.getName(), this.getDescription(), this.getName());
+    const fromLookup = (lookup: ILookupResult) => {
+      if (lookup.object) {
+        references.push({object: lookup.object});
+      }
+      return tableOf(lookup.type);
+    };
 
     if (this.parsedXML === undefined) {
       type = new Types.UnknownType("Table Type, parser error", this.getName());
     } else if (this.parsedXML.rowkind === "S") {
-      const lookup = ddic.lookupTableOrView(this.parsedXML.rowtype);
-      type = new Types.TableType(lookup.type, tableOptions, this.getName(), this.getDescription(), this.getName());
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+      type = fromLookup(ddic.lookupTableOrView(this.parsedXML.rowtype));
     } else if (this.parsedXML.rowkind === "E") {
-      const lookup = ddic.lookupDataElement(this.parsedXML.rowtype);
-      type = new Types.TableType(lookup.type, tableOptions, this.getName(), this.getDescription(), this.getName());
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+      type = fromLookup(ddic.lookupDataElement(this.parsedXML.rowtype));
     } else if (this.parsedXML.rowkind === "L") {
-      const lookup = ddic.lookupTableType(this.parsedXML.rowtype);
-      type = new Types.TableType(lookup.type, tableOptions, this.getName(), this.getDescription(), this.getName());
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+      type = fromLookup(ddic.lookupTableType(this.parsedXML.rowtype));
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype === "OBJECT") {
-      type = new Types.TableType(new GenericObjectReferenceType(), tableOptions, this.getName(), this.getDescription(), this.getName());
+      type = tableOf(new GenericObjectReferenceType());
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype === "DATA") {
       const row = new DataReference(new Types.DataType());
-      type = new Types.TableType(row, tableOptions, this.getName(), this.getDescription(), this.getName());
+      type = tableOf(row);
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype !== undefined) {
-      const lookup = ddic.lookupObject(this.parsedXML.rowtype);
-      type = new Types.TableType(lookup.type, tableOptions, this.getName(), this.getDescription(), this.getName());
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+      type = fromLookup(ddic.lookupObject(this.parsedXML.rowtype));
+    } else if (this.parsedXML.rowkind === "" && this.parsedXML.rowtype !== undefined && this.parsedXML.rowtype !== "") {
+      // ROWTYPE given without ROWKIND, it must refer to a DDIC object, predefined ABAP types like "I" are not allowed
+      type = fromLookup(ddic.lookup(this.parsedXML.rowtype));
     } else if (this.parsedXML.rowkind === "") {
       if (this.parsedXML.datatype === undefined) {
         type = new Types.UnknownType("Table Type, empty DATATYPE" + this.getName(), this.getName());
@@ -164,7 +158,7 @@ export class TableType extends AbstractObject {
           decimals: this.parsedXML.decimals,
           infoText: this.getName(),
         });
-        type = new Types.TableType(row, tableOptions, this.getName(), this.getDescription(), this.getName());
+        type = tableOf(row);
       }
     } else {
       type = new Types.UnknownType("Table Type, unknown kind \"" + this.parsedXML.rowkind + "\"" + this.getName(), this.getName());

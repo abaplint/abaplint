@@ -3,7 +3,6 @@ import * as Statements from "../abap/2_statements/statements";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ExpressionNode} from "../abap/nodes";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {CLikeType, CSequenceType, XSequenceType} from "../abap/types/basic";
 import {EditHelper} from "../edit_helper";
@@ -13,6 +12,7 @@ import {IObject} from "../objects/_iobject";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
 import {IRegistry} from "../_iregistry";
+import {typedIdentifierAt} from "./_type_lookup";
 
 export class InlineGenericSourceConf extends BasicRuleConfig {
 }
@@ -100,10 +100,8 @@ ENDMETHOD.`,
         }
 
         const scope = syntax.spaghetti.lookupPosition(name.getStart(), file.getFilename());
-        const resolved = scope?.getData().references.find(reference =>
-          reference.referenceType === ReferenceType.DataReadReference
-          && reference.position.getStart().equals(operand.getFirstToken().getStart()))?.resolved;
-        if (!(resolved instanceof TypedIdentifier)) {
+        const resolved = typedIdentifierAt(scope, operand.getFirstToken().getStart(), [ReferenceType.DataReadReference]);
+        if (resolved === undefined) {
           continue;
         }
 

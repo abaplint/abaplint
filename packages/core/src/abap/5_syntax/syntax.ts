@@ -18,6 +18,7 @@ import {Types} from "./structures/types";
 import {Statics} from "./structures/statics";
 import {Constants} from "./structures/constants";
 import {Cleanup} from "./structures/cleanup";
+import {Case as CaseStructure} from "./structures/case";
 import {Try} from "./structures/try";
 import {LoopGroupBy} from "./expressions/loop_group_by";
 import {ClassDefinition} from "../types/class_definition";
@@ -43,6 +44,7 @@ import {Call} from "./statements/call";
 import {ClassImplementation} from "./statements/class_implementation";
 import {MethodImplementation} from "./statements/method_implementation";
 import {Move} from "./statements/move";
+import {Compute} from "./statements/compute";
 import {MoveCorresponding} from "./statements/move_corresponding";
 import {Catch} from "./statements/catch";
 import {Loop} from "./statements/loop";
@@ -75,6 +77,8 @@ import {CallFunction} from "./statements/call_function";
 import {Clear} from "./statements/clear";
 import {Refresh} from "./statements/refresh";
 import {Return} from "./statements/return";
+import {Retry} from "./statements/retry";
+import {Hide} from "./statements/hide";
 import {Free} from "./statements/free";
 import {Replace} from "./statements/replace";
 import {GetBit} from "./statements/get_bit";
@@ -190,6 +194,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new ClassImplementation());
   addToMap(new MethodImplementation());
   addToMap(new Move());
+  addToMap(new Compute());
   addToMap(new GetBadi());
   addToMap(new CallBadi());
   addToMap(new GetCursor());
@@ -313,6 +318,8 @@ if (Object.keys(map).length === 0) {
   addToMap(new FieldGroup());
   addToMap(new EditorCall());
   addToMap(new DeleteMemory());
+  addToMap(new Retry());
+  addToMap(new Hide());
 }
 
 // -----------------------------------
@@ -330,8 +337,11 @@ export class SyntaxLogic {
   private scope: CurrentScope;
   private loopTables: LoopTableChange;
   private loopDepth: number;
+  private inCatch: boolean;
   private currentMethod: StructureNode | undefined;
   private sortedLines: SortedKeyWrite;
+  // the operands of the CASE structures around the statement being traversed, innermost last
+  private readonly caseOperands: NonNullable<SyntaxInput["caseOperand"]>[] = [];
 
   private helpers: {
     oooc: ObjectOriented,
@@ -362,6 +372,7 @@ export class SyntaxLogic {
     this.deferred = [];
     this.loopTables = new LoopTableChange();
     this.loopDepth = 0;
+    this.inCatch = false;
     this.sortedLines = new SortedKeyWrite();
     this.reg.getDDICReferences().clear(this.object);
     this.reg.getMSAGReferences().clear(this.object);
@@ -442,6 +453,10 @@ export class SyntaxLogic {
   }
 
   private traverse(node: StructureNode | StatementNode): void {
+    const isCase = node instanceof StructureNode && node.get() instanceof Structures.Case;
+    if (isCase) {
+      this.caseOperands.push({});
+    }
     const loop = node instanceof StructureNode
       && node.get() instanceof Structures.Loop
       && this.loopTables.push(node, this.scope);
@@ -451,6 +466,12 @@ export class SyntaxLogic {
     }
     if (node instanceof StructureNode) {
       this.sortedLines.enter(node, this.currentFile.getFilename());
+    }
+    const wasInCatch = this.inCatch;
+    if (node.get() instanceof Structures.Catch) {
+      this.inCatch = true;
+    } else if (node.get() instanceof Structures.Try || node.get() instanceof Structures.Cleanup) {
+      this.inCatch = false;
     }
 
     for (const child of node.getChildren()) {
@@ -496,6 +517,7 @@ export class SyntaxLogic {
       }
     }
 
+    this.inCatch = wasInCatch;
     if (loop === true) {
       this.loopTables.pop();
     }
@@ -510,6 +532,9 @@ export class SyntaxLogic {
     }
     if (node instanceof StructureNode) {
       this.sortedLines.leave(node);
+    }
+    if (isCase) {
+      this.caseOperands.pop();
     }
   }
 
@@ -566,6 +591,8 @@ export class SyntaxLogic {
       Cleanup.runSyntax(node, input);
     } else if (stru instanceof Structures.Try) {
       Try.runSyntax(node, input);
+    } else if (stru instanceof Structures.Case) {
+      CaseStructure.runSyntax(node, input);
     } else if (stru instanceof Structures.Method) {
       this.currentMethod = node;
     }
@@ -580,10 +607,12 @@ export class SyntaxLogic {
 
     const input: SyntaxInput = {
       scope: this.scope,
+      caseOperand: this.caseOperands[this.caseOperands.length - 1],
       filename,
       issues: this.issues,
       deferred: this.deferred,
       inLoop: this.loopDepth > 0,
+      inCatch: this.inCatch,
     };
 
     // todo, refactor

@@ -9,6 +9,7 @@ import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Severity} from "../severity";
+import {isProcedureBoundary} from "./_statement_blocks";
 
 export class SubrcAfterAssignConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -115,7 +116,7 @@ ENDIF.`,
 
   private insideLoop(index: number, statements: readonly StatementNode[]): boolean {
     let depth = 0;
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
+    for (let i = index - 1; i >= 0 && isProcedureBoundary(statements[i]) === false; i--) {
       const s = statements[i].get();
       if (s instanceof Statements.EndLoop || s instanceof Statements.EndDo || s instanceof Statements.EndWhile) {
         depth++;
@@ -131,7 +132,7 @@ ENDIF.`,
 
   /** any earlier statement in the block with the field symbol as target, eg. ASSIGN, LOOP or READ TABLE ASSIGNING */
   private boundEarlier(index: number, statements: readonly StatementNode[], fs: string): boolean {
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
+    for (let i = index - 1; i >= 0 && isProcedureBoundary(statements[i]) === false; i--) {
       for (const target of statements[i].findAllExpressions(Expressions.FSTarget)) {
         if (target.findFirstExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === fs) {
           return true;
@@ -142,25 +143,13 @@ ENDIF.`,
   }
 
   private declaredInBlock(index: number, statements: readonly StatementNode[], fs: string): boolean {
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
+    for (let i = index - 1; i >= 0 && isProcedureBoundary(statements[i]) === false; i--) {
       if (statements[i].get() instanceof Statements.FieldSymbol
           && statements[i].findDirectExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === fs) {
         return true;
       }
     }
     return false;
-  }
-
-  private startsBlock(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.MethodImplementation
-      || s instanceof Statements.Form
-      || s instanceof Statements.FunctionModule
-      || s instanceof Statements.Module
-      || s instanceof Statements.EndMethod
-      || s instanceof Statements.EndForm
-      || s instanceof Statements.EndFunction
-      || s instanceof Statements.EndModule;
   }
 
   /** replaces "sy-subrc = 0" or "sy-subrc <> 0" in place, also inside a longer condition */
@@ -185,5 +174,4 @@ ENDIF.`,
     }
     return undefined;
   }
-
 }

@@ -1551,6 +1551,16 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("used after a constructor expression in a calculation", async () => {
+    const abap = `
+DATA only TYPE i.
+DATA i TYPE i.
+i = VALUE i( ) + only.
+WRITE i.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("SEPARATED BY", async () => {
     const abap = `
 INTERFACE lif.
