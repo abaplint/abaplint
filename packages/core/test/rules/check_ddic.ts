@@ -379,7 +379,7 @@ ENDINTERFACE.`;
 
 });
 
-describe("Rule: check_ddic, UTCLONG before 7.54", () => {
+describe("Rule: check_ddic, UTCLONG and INT8 before their release", () => {
   const dtel = (datatype: string) => `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
@@ -463,6 +463,20 @@ describe("Rule: check_ddic, UTCLONG before 7.54", () => {
 
   it("DTEL UTCL, ok in Cloud", () => {
     expect(run("zutcl.dtel.xml", dtel("UTCL"), Version.Cloud).length).to.equal(0);
+  });
+
+  it("DTEL INT8, error in 740sp08", () => {
+    const issues = run("zutcl.dtel.xml", dtel("INT8"), Version.v740sp08);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("INT8 requires 7.50");
+  });
+
+  it("DTEL INT8, ok in 750", () => {
+    expect(run("zutcl.dtel.xml", dtel("INT8"), Version.v750).length).to.equal(0);
+  });
+
+  it("DTEL INT8, ok in open-abap", () => {
+    expect(run("zutcl.dtel.xml", dtel("INT8"), Version.OpenABAP).length).to.equal(0);
   });
 
   it("DOMA UTCL, error in 750", () => {

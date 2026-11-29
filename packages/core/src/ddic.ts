@@ -363,6 +363,11 @@ export class DDIC {
     }
   }
 
+  // DDIC types newer than the configured release do not exist, open-abap supports them
+  private beforeRelease(required: ABAPRelease): boolean {
+    return !releaseAtLeast(this.reg.getConfig().getRelease(), required) && !this.reg.getConfig().isOpenABAP();
+  }
+
   public textToType(input: {
       text: string | undefined,
       length: string | undefined,
@@ -412,7 +417,7 @@ export class DDIC {
         return new Types.CharacterType(3, extra);
       case "UTCL":
       case "UTCLONG":
-        if (!releaseAtLeast(this.reg.getConfig().getRelease(), Release.v754) && !this.reg.getConfig().isOpenABAP()) {
+        if (this.beforeRelease(Release.v754)) {
           return new Types.UnknownType(input.text + " requires 7.54", input.infoText);
         }
         return new Types.UTCLongType(extra);
@@ -455,6 +460,9 @@ export class DDIC {
       case "INT4":
         return Types.IntegerType.get(extra);
       case "INT8":
+        if (this.beforeRelease(Release.v750)) {
+          return new Types.UnknownType(input.text + " requires 7.50", input.infoText);
+        }
         return new Types.Integer8Type(extra);
       case "SSTR":    // 1 <= len <= 1333
       case "SSTRING": // 1 <= len <= 1333
