@@ -610,7 +610,7 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
-    found = this.assignWithTable(low, high, lowFile);
+    found = this.assignWithTable(low, high, lowFile, highSyntax);
     if (found) {
       return found;
     }
@@ -2483,7 +2483,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     return Issue.atToken(lowFile, high.getFirstToken(), "Downport, REF", this.getMetadata().key, this.conf.severity, fix);
   }
 
-  private assignWithTable(low: StatementNode, high: StatementNode, lowFile: ABAPFile): Issue | undefined {
+  private assignWithTable(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (!(low.get() instanceof Unknown)) {
       return undefined;
     }
@@ -2494,7 +2494,14 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
       return undefined;
     }
 
-    const fieldChain = high.findDirectExpression(Expressions.AssignSource)?.findDirectExpression(Expressions.Source)?.findDirectExpression(Expressions.FieldChain);
+    const assignSource = high.findDirectExpression(Expressions.AssignSource);
+    // ASSIGN COMPONENT comp OF STRUCTURE itab[ ... ] TO <fs>: the table expression is the structure,
+    // the last Source - the component is assigned from the row, not the row itself
+    const isComponent = assignSource?.getFirstToken().getStr().toUpperCase() === "COMPONENT";
+    const structure = isComponent === true
+      ? assignSource?.findDirectExpressions(Expressions.Source).slice(-1)[0]
+      : assignSource?.findDirectExpression(Expressions.Source);
+    const fieldChain = structure?.findDirectExpression(Expressions.FieldChain);
     const tableExpression = fieldChain?.getLastChild();
     if (tableExpression === undefined
         || !(tableExpression.get() instanceof Expressions.TableExpression)
@@ -2525,7 +2532,28 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     }
 
     const fsTarget = high.findDirectExpression(Expressions.FSTarget);
-    const code = `READ TABLE ${pre} ${condition} ASSIGNING ${fsTarget?.concatTokens()}.`;
+    let code = `READ TABLE ${pre} ${condition} ASSIGNING ${fsTarget?.concatTokens()}.`;
+    if (isComponent === true) {
+      if (structure !== assignSource?.getLastChild()) {
+        return undefined;
+      }
+      // everything between ASSIGN and the structure: COMPONENT comp OF STRUCTURE
+      let component = "";
+      for (const c of assignSource!.getChildren()) {
+        if (c === structure) {
+          break;
+        }
+        component += (component === "" ? "" : " ") + c.concatTokens();
+      }
+      const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const rowName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax, true);
+      // not found: sy-subrc 4 and the target as it was, as ASSIGN with a table expression leaves it
+      code = `FIELD-SYMBOLS ${rowName} TYPE any.\n` +
+        indentation + `READ TABLE ${pre} ${condition} ASSIGNING ${rowName}.\n` +
+        indentation + `IF sy-subrc = 0.\n` +
+        indentation + `  ASSIGN ${component} ${rowName} TO ${fsTarget?.concatTokens()}.\n` +
+        indentation + `ENDIF.`;
+    }
 
     const fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
 

@@ -4772,6 +4772,58 @@ READ TABLE tab INDEX 1 ASSIGNING <row>.`;
     testFix(abap, expected);
   });
 
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, the component of the row", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE tab[ 2 ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE tab INDEX 2 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, field symbol table and a key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE <tab>[ name = 'A' ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE <tab> WITH KEY name = 'A' ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
   it("lower case INTO", async () => {
     const abap = `
 data initial_numbers type standard table of i with default key.
