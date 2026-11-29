@@ -5,7 +5,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, GenericObjectReferenceType, DataType, UTCLongType, TableType} from "../../types/basic";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, GenericObjectReferenceType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
@@ -72,6 +72,8 @@ export class Source {
     let signed = false;
     // the type of a built-in function call that the grammar parses as part of the source, "bit-set( 1 )"
     let called: AbstractType | undefined = undefined;
+    // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
+    let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
     if (first instanceof TokenNode) {
       const token = first.getFirstToken();
@@ -116,8 +118,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "SWITCH":
         {
@@ -128,7 +130,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "COND":
         {
@@ -143,12 +146,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          children.shift();
-          children.shift();
-          children.shift();
-          children.shift();
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "CONV":
         {
@@ -167,12 +166,12 @@ export class Source {
           if (foundType?.isGeneric() && bodyType !== undefined) {
             const derived = this.inferGenericConv(foundType, input) || bodyType;
             this.addIfInferred(node, input, derived);
-            this.traverseRemainingChildren(children, input);
-            return derived;
+            constructed = {type: derived};
+            break;
           }
           this.addIfInferred(node, input, foundType);
-          this.traverseRemainingChildren(children, input);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "REF":
         {
@@ -244,7 +243,8 @@ export class Source {
           }
           CorrespondingBody.runSyntax(node.findDirectExpression(Expressions.CorrespondingBody), input, foundType);
           this.addIfInferred(node, input, foundType);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "EXACT":
         {
@@ -257,19 +257,38 @@ export class Source {
         case "VALUE":
         {
           const foundType = this.determineType(node, input, targetType);
+          const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
+          if (inferred !== "#" && this.isTableTypeWithoutKey(foundType)) {
+            const message = `A value of the generic type "${inferred?.toUpperCase()}" cannot be constructed`;
+            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+            return VoidType.get(CheckSyntaxKey);
+          }
           const bodyType = ValueBody.runSyntax(node.findDirectExpression(Expressions.ValueBody), input, foundType);
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         default:
           return new UnknownType("todo, Source type " + tok);
       }
     } else if (first === undefined || !(first instanceof ExpressionNode)) {
       return undefined;
+    }
+
+    if (constructed !== undefined) {
+      const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
+        || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
+      if (operator === -1) {
+        return constructed.type;
+      }
+      // the constructor expression is the first operand, go on with the operator
+      called = constructed.type;
+      first = children[operator];
+      children.splice(0, operator + 1);
     }
 
     let context: AbstractType | undefined = called !== undefined ? called : new UnknownType("todo, Source type");
@@ -383,6 +402,11 @@ export class Source {
       }
     }
 
+    if (constructed !== undefined && constructed.type === undefined) {
+      // nothing can be derived from a constructor expression of unknown type, eg. "DATA(foo) = VALUE #( ) + 1."
+      return undefined;
+    }
+
     if (node.findDirectTokenByText("&&")) {
       return StringType.get();
     }
@@ -436,13 +460,6 @@ export class Source {
       }
     }
     return method?.getParameters().getReturning()?.getType();
-  }
-
-  private static traverseRemainingChildren(children: (ExpressionNode | TokenNode)[], input: SyntaxInput) {
-    const last = children[children.length - 1];
-    if (last && last.get() instanceof Expressions.Source) {
-      Source.runSyntax(last as ExpressionNode, input);
-    }
   }
 
   private static infer(context: AbstractType | undefined, found: AbstractType | undefined, arithmetic = false) {
@@ -576,6 +593,20 @@ export class Source {
       return input.scope.getDDIC().lookupBuiltinType("DECFLOAT34", undefined, undefined, "DECFLOAT34");
     }
     return undefined;
+  }
+
+  /** "TYPES ty TYPE [STANDARD] TABLE OF row." without any key is generic with respect to the
+   * primary key, the same shape for DATA gets the standard key, so this is only checked where
+   * the type is given by name */
+  private static isTableTypeWithoutKey(type: AbstractType | undefined): boolean {
+    if (!(type instanceof TableType) || type.getDDICName() !== undefined) {
+      return false;
+    }
+    const options = type.getOptions();
+    return options.keyType === TableKeyType.user
+      && options.primaryKey?.type === TableAccessType.standard
+      && options.primaryKey.keyFields.length === 0
+      && (options.secondary === undefined || options.secondary.length === 0);
   }
 
   private static determineType(
