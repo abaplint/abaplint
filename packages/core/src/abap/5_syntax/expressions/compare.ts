@@ -1,11 +1,12 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {Source} from "./source";
+import {InitialOperand} from "../_initial_operand";
 import {MethodCallChain} from "./method_call_chain";
 import {SourceFieldSymbol} from "./source_field_symbol";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, IntegerType, NGenericType, NumericType,
+import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, NGenericType, NumericType,
   StringType, StructureType, TimeType, XGenericType, XSequenceType, XStringType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn} from "../_builtin";
@@ -59,21 +60,11 @@ export class Compare {
     } else if (node.findDirectExpression(Expressions.CompareOperator)
         && typeUtils.isCompareable(sourceTypes[0], sourceTypes[1], sources[0], sources[1]) === false
         && sourceTypes.length === 2) {
-      let message = "Incompatible types for comparison";
-      if ((sourceTypes[0] instanceof DateType
-          && sourceTypes[1] instanceof IntegerType
-          && sources[1].findFirstExpression(Expressions.ArithOperator))
-          || (sourceTypes[1] instanceof DateType
-          && sourceTypes[0] instanceof IntegerType
-          && sources[0].findFirstExpression(Expressions.ArithOperator))) {
-        message = "Date cannot be compared with arithmetic result of type Integer";
-      }
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     }
   }
 
-  // a built-in function with a character-like result cannot be the operand of IS [NOT] INITIAL,
-  // "Unexpected operator IS" on a system, while one with a numeric result, lines( ), can
+  // the operand of IS [NOT] INITIAL, see InitialOperand
   private static checkInitialOperand(node: ExpressionNode, input: SyntaxInput): string | undefined {
     if (input.scope.getOpenABAP()) {
       return undefined;
@@ -82,18 +73,8 @@ export class Compare {
     if (tokens.includes("IS") === false || tokens[tokens.length - 1] !== "INITIAL") {
       return undefined;
     }
-    const chain = node.findDirectExpression(Expressions.Source)?.getChildren();
-    // xsdbool( ) and boolc( ) are their own form in the Source grammar, a condition in parentheses
-    const first = chain?.[0]?.getFirstToken().getStr().toUpperCase();
-    if (chain?.length === 4 && chain[0] instanceof TokenNode && (first === "XSDBOOL" || first === "BOOLC")) {
-      return `Built-in function "${chain[0].getFirstToken().getStr()}" cannot be the operand of IS INITIAL`;
-    }
-    const name = this.builtinCallName(node.findDirectExpression(Expressions.Source), input);
-    const returning = BuiltIn.searchBuiltin(name)?.getParameters().getReturning()?.getType();
-    if (returning instanceof StringType || returning instanceof CharacterType) {
-      return `Built-in function "${name}" cannot be the operand of IS INITIAL`;
-    }
-    return undefined;
+    const source = node.findDirectExpression(Expressions.Source);
+    return source === undefined ? undefined : InitialOperand.check(source, input);
   }
 
   // a predicate function, contains( ) or line_exists( ), is a relational expression and not a value,

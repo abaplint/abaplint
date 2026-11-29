@@ -17,8 +17,10 @@ import {Field, FieldSub, TypeTableKey} from "../2_statements/expressions";
 import {BuiltIn} from "./_builtin";
 import {Position} from "../../position";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {Constant} from "./expressions/constant";
 import {IObjectAndToken} from "../../_iddic_references";
-import {Release, releaseAtLeast} from "../../version";
+import {releaseAtLeast, releaseText} from "../../version";
+import {DDIC} from "../../ddic";
 
 export class BasicTypes {
   private readonly input: SyntaxInput;
@@ -294,13 +296,12 @@ export class BasicTypes {
 
     const chainText = typeName.concatTokens().toUpperCase();
     const f = this.input.scope.getDDIC().lookupBuiltinType(chainText, length, decimals, qualifiedName);
-    if (f instanceof Types.Integer8Type
-        && !releaseAtLeast(this.input.scope.getRelease(), Release.v750)
-        && !this.input.scope.getOpenABAP()) {
-      const message = "Type INT8 requires 7.50";
-      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
-      return VoidType.get(CheckSyntaxKey);
-    } else if (f !== undefined) {
+    // a built-in type newer than the configured release does not exist, a local type with the same name is used instead
+    const required = f === undefined ? undefined : DDIC.builtinTypeRelease(chainText);
+    const tooNew = required !== undefined
+      && !releaseAtLeast(this.input.scope.getRelease(), required)
+      && !this.input.scope.getOpenABAP();
+    if (f !== undefined && tooNew === false) {
       return f;
     }
 
@@ -324,6 +325,12 @@ export class BasicTypes {
     if (type) {
 //      this.scope.addReference(typeName.getFirstToken(), type, ReferenceType.TypeReference, this.filename);
       return type;
+    }
+
+    if (tooNew === true && required !== undefined) {
+      const message = `Type ${chainText} requires ${releaseText(required)}`;
+      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     }
 
     const ddic = this.input.scope.getDDIC().lookup(chainText);
@@ -500,6 +507,8 @@ export class BasicTypes {
         {name: "high", type: found},
       ]);
       options.primaryKey!.type = TableAccessType.standard;
+      // ranges tables always have the standard key
+      options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options, name);
     } else if (text.startsWith("LIKE RANGE OF ")) {
       const sub = node.findFirstExpression(Expressions.FieldChain);
@@ -514,6 +523,8 @@ export class BasicTypes {
         {name: "high", type: found},
       ], name);
       options.primaryKey!.type = TableAccessType.standard;
+      // ranges tables always have the standard key
+      options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
       return this.rapTableFor(typename.concatTokens(), options);
@@ -1078,6 +1089,12 @@ export class BasicTypes {
     const found = this.resolveTypeName(chain);
     if (found && found instanceof Types.VoidType) {
       return found;
+    } else if (found
+        && found.isGeneric() === true
+        && !(found instanceof Types.DataType)
+        && !(found instanceof Types.TableType)) {
+      // "REF TO data" is the only generic type allowed, generic tables are handled elsewhere
+      throw new Error(`A generic type cannot be specified after "REF TO"`);
     } else if (found && !(found instanceof Types.UnknownType)) {
       return new Types.DataReference(found);
     } else if (chain.concatTokens().toUpperCase() === "DATA") {
@@ -1113,6 +1130,7 @@ export class BasicTypes {
     if (constant) {
       const conc = val.findFirstExpression(Expressions.ConcatenatedConstant);
       if (conc) {
+        Constant.checkConcatenatedLength(conc, this.input);
         const first = conc.getFirstToken().getStr().substring(0, 1);
         let result = "";
         for (const token of conc.getAllTokens()) {

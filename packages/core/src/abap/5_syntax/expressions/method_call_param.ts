@@ -1,5 +1,5 @@
 import {ExpressionNode} from "../../nodes";
-import {VoidType} from "../../types/basic";
+import {DataType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
@@ -12,7 +12,7 @@ import {Constant} from "./constant";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
-import {BuiltInMethod} from "../_builtin";
+import {BuiltIn, BuiltInMethod} from "../_builtin";
 
 export class MethodCallParam {
   /** returns the type of the unnamed argument, if any */
@@ -90,12 +90,23 @@ export class MethodCallParam {
         return;
       } else if (checkHeaderLine(child, sourceType, targetType, method, input)) {
         return;
+      } else if (method instanceof BuiltInMethod
+          && targetType instanceof TableType
+          && sourceType instanceof DataType) {
+        // "data" is generic, but not generic enough to be an internal table, eg. "lines( <fs> )"
+        const message = `"${child.concatTokens()}" is not an internal table`;
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
       } else if (this.isAssignable(sourceType, targetType, child, method, input) === false) {
         const message = "Method parameter type not compatible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
       return sourceType;
+    } else if (this.takesOnlyUnnamedArgument(method)) {
+      const message = `Built-in function "${method.getName().toLowerCase()}" takes its argument without a parameter name`;
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.ParameterListS) {
       new MethodParameters().checkExporting(child, input, method);
     } else if (child.get() instanceof Expressions.MethodParameters) {
@@ -106,6 +117,14 @@ export class MethodCallParam {
       return;
     }
     return undefined;
+  }
+
+  // "abs( val = i )" is expected to be a syntax error. The argument of boolc( ) is a logical expression,
+  // where "a = b" is a comparison, which parses as a named argument before 7.02
+  private static takesOnlyUnnamedArgument(method: IMethodDefinition | VoidType): method is BuiltInMethod {
+    return method instanceof BuiltInMethod
+      && method.getName().toUpperCase() !== "BOOLC"
+      && BuiltIn.hasUnnamedArgument(method.getName());
   }
 
   private static isAssignable(sourceType: AbstractType, targetType: AbstractType | undefined, child: ExpressionNode,

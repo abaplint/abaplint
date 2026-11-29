@@ -8,7 +8,6 @@ import {StatementSyntax} from "../_statement_syntax";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
-import {IdentifierMeta} from "../../types/_typed_identifier";
 import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 
@@ -30,16 +29,6 @@ export class Move implements StatementSyntax {
       }
     }
 
-    if (inline === undefined && firstTarget !== undefined) {
-// hmm, does this do the scoping correctly? handle constants etc? todo
-      const found = input.scope.findVariable(firstTarget.concatTokens());
-      if (found && found.getMeta().includes(IdentifierMeta.ReadOnly)) {
-        const message = `"${firstTarget.concatTokens()}" cannot be modified, it is readonly`;
-        input.issues.push(syntaxIssue(input, firstTarget.getFirstToken(), message));
-        return;
-      }
-    }
-
     const source = node.findDirectExpression(Expressions.Source);
     let sourceType = source ? Source.runSyntax(source, input, targetType) : undefined;
     if (sourceType === undefined) {
@@ -53,6 +42,12 @@ export class Move implements StatementSyntax {
         && Move.isRefInferIntoGenericFieldSymbol(targets, source, targetType)) {
       const message = "REF #( ) cannot infer a type from a generic target, use REF data( ) or a named type";
       input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
+      return;
+    }
+
+    if (firstTarget && Move.isCalculationAssignment(node)
+        && (Source.reportNonNumericOperand(targetType, firstTarget, input)
+          || Source.reportNonNumericOperand(sourceType, source!, input))) {
       return;
     }
 
@@ -87,6 +82,12 @@ export class Move implements StatementSyntax {
       return;
     }
 
+  }
+
+  /** "+=", "-=", "*=" and "/=" calculate with the target and the source */
+  private static isCalculationAssignment(node: StatementNode): boolean {
+    const operator = node.getChildren().filter(c => c instanceof TokenNode).map(c => c.concatTokens()).join("");
+    return /^[-+*\/]=/.test(operator);
   }
 
   /** target = REF #( ... ), with the single target being a field symbol typed "any" or "data",

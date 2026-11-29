@@ -301,6 +301,18 @@ define view entity I_foo1 as projection on I_foo2
     ddls.parseType(reg);
   });
 
+  it("redirected association without blank before redirected", async () => {
+    const source = `define view entity I_foo1 as projection on I_foo2
+{
+  key Field1,
+  _Foo:redirected to I_sdfsd
+}`;
+    const reg = new Registry().addFiles([new MemoryFile("i_foo1.ddls.asddls", source)]);
+    await reg.parseAsync();
+    const ddls = reg.getFirstObject()! as DataDefinition;
+    expect(ddls.getParsedData()?.fields.map(f => [f.name, f.nameInSource])).to.deep.equal([["Field1", "Field1"], ["_Foo", undefined]]);
+  });
+
   it("parse type, union", async () => {
     const source = `
 @Metadata.ignorePropagatedAnnotations: true
@@ -932,6 +944,135 @@ define view entity zi_test_person as select from ztest_person
       const type = parsed.getComponentByName(name);
       expect(type).to.be.instanceof(VoidType);
       expect((type as VoidType).getVoided()).to.equal("DDLS:fieldname:ZI_TEST_PERSON");
+    }
+  });
+
+  describe("description", () => {
+    function ddlsXml(ddtext: string | undefined): string {
+      return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DDLS" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DDLS>
+    <DDLNAME>ZI_TEST</DDLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>${ddtext === undefined ? "" : `\n    <DDTEXT>${ddtext}</DDTEXT>`}
+    <SOURCE_TYPE>W</SOURCE_TYPE>
+   </DDLS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    }
+
+    async function getDescription(source: string, ddtext: string | undefined, parserError = false): Promise<string | undefined> {
+      const reg = new Registry().addFiles([
+        new MemoryFile("zi_test.ddls.xml", ddlsXml(ddtext)),
+        new MemoryFile("zi_test.ddls.asddls", source),
+      ]);
+      await reg.parseAsync();
+      const ddls = reg.getFirstObject()! as DataDefinition;
+      expect(ddls.hasParserError() === true).to.equal(parserError);
+      return ddls.getDescription();
+    }
+
+    it("no label in hierarchy source, DDTEXT in XML", async () => {
+      const source = `define hierarchy ZI_TEST
+  as parent child hierarchy (
+    source ZI_ORGUNIT
+    child to parent association _Parent
+    siblings order by OrgUnitName ascending
+  )
+{
+  key NodeID,
+  ParentNodeID
+}`;
+      expect(await getDescription(source, "XCO test hierarchy")).to.equal("XCO test hierarchy");
+    });
+
+    it("no label in view entity source, DDTEXT in XML", async () => {
+      const source = `define view entity ZI_TEST as select from tadir { key pgmid }`;
+      expect(await getDescription(source, "From XML")).to.equal("From XML");
+    });
+
+    it("label wins over DDTEXT", async () => {
+      const source = `@EndUserText.label: 'From source'
+define view entity ZI_TEST as select from tadir { key pgmid }`;
+      expect(await getDescription(source, "From XML")).to.equal("From source");
+    });
+
+    it("label with escaped apostrophe, slash and umlaut", async () => {
+      const source = `@AccessControl.authorizationCheck: #NOT_REQUIRED
+@EndUserText.label: 'Kunde\\'s Bestellung / Übersicht'
+define view entity ZI_TEST as select from tadir { key pgmid }`;
+      expect(await getDescription(source, "From XML")).to.equal("Kunde's Bestellung / Übersicht");
+    });
+
+    it("field label is not the entity description", async () => {
+      const source = `@AccessControl.authorizationCheck: #NOT_REQUIRED
+define view entity ZI_TEST as select from tadir {
+  key pgmid,
+  @EndUserText.label: 'Amount'
+  object
+}`;
+      expect(await getDescription(source, "From XML")).to.equal("From XML");
+    });
+
+    it("field label only and no DDTEXT", async () => {
+      const source = `define view entity ZI_TEST as select from tadir {
+  @EndUserText.label: 'Amount'
+  key pgmid
+}`;
+      expect(await getDescription(source, undefined)).to.equal(undefined);
+    });
+
+    it("no label and no DDTEXT", async () => {
+      const source = `define view entity ZI_TEST as select from tadir { key pgmid }`;
+      expect(await getDescription(source, undefined)).to.equal(undefined);
+    });
+
+    it("parser error, label in source", async () => {
+      const source = `@EndUserText.label: 'From source'
+define view entity ZI_TEST as select from tadir { key pgmid, this is not CDS }`;
+      expect(await getDescription(source, "From XML", true)).to.equal("From source");
+    });
+
+    it("parser error, no label, DDTEXT in XML", async () => {
+      const source = `define view entity ZI_TEST as select from tadir { key pgmid, this is not CDS }`;
+      expect(await getDescription(source, "From XML", true)).to.equal("From XML");
+    });
+  });
+  describe("sources", () => {
+    async function parse(source: string, extra: MemoryFile[] = []) {
+      const reg = new Registry().addFiles([new MemoryFile("zi_params.ddls.asddls", source), ...extra]);
+      await reg.parseAsync();
+      const ddls = reg.getObject("DDLS", "ZI_PARAMS") as DataDefinition;
+      return {ddls, reg};
+    }
+
+    it("source name of a path expression is written out, its target is not resolved", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from zi_head._assoc as o { key o.matnr }`);
+      expect(ddls.listSources()).to.deep.equal([{name: "ZI_HEAD._ASSOC", as: "O"}]);
+    });
+
+    it("source name of a function call", async () => {
+      const {ddls} = await parse(`define view entity zi_params with parameters p_from : abap.dats
+  as select from series_generate_date( date_start => :p_from, increment => interval 1 day ) as s { key s.element as date_val }`);
+      expect(ddls.listSources()).to.deep.equal([{name: "SERIES_GENERATE_DATE", as: "S"}]);
+    });
+
+    for (const source of ["zi_other( p_key : $parameters.p_key )", "zother( p_key : $parameters.p_key )"]) {
+      it("source name without its parameters: " + source, async () => {
+        const name = source.substring(0, source.indexOf("(")).trim();
+        const other = new MemoryFile(name + ".ddls.asddls", `define view entity ${name}
+  with parameters p_key : abap.char(4)
+  as select from ztest_person { key name as key_field }`);
+        const {ddls, reg} = await parse(`define view entity zi_params
+  with parameters p_key : abap.char(4)
+  as select from ${source} as o { key o.key_field }`, [other, personTabl, personDtel]);
+        expect(ddls.listSources()).to.deep.equal([{name: name.toUpperCase(), as: "O"}]);
+        const type = ddls.parseType(reg) as StructureType;
+        expect(type.getComponentByName("key_field")).to.be.instanceOf(CharacterType);
+        expect((type.getComponentByName("key_field") as CharacterType).getLength()).to.equal(40);
+      });
     }
   });
 });

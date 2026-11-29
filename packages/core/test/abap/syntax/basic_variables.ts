@@ -2449,6 +2449,20 @@ ENDCASE.`;
     expect(identifier?.getType()).to.be.instanceof(Basic.CharacterType);
   });
 
+  it("bit-set inline", () => {
+    const abap = `DATA(foo) = bit-set( 3 ).`;
+    const identifier = resolveVariable(abap, "foo");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
+  it("boolx inline", () => {
+    const abap = `DATA(foo) = boolx( bool = 1 = 2 bit = 3 ).`;
+    const identifier = resolveVariable(abap, "foo");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
   it("FIND RESULTS inline", () => {
     const abap = `
     DATA lv_string TYPE string.
@@ -2598,13 +2612,13 @@ DATA(sdf) = ref->*-int.`;
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
   });
 
-  it("loop at ANY should give ANY", () => {
+  it("loop at ANY TABLE, inline field symbol is typed data", () => {
     const abap = `
     FIELD-SYMBOLS <tab> TYPE ANY TABLE.
     LOOP AT <tab> ASSIGNING FIELD-SYMBOL(<sdf>).
     ENDLOOP.`;
     const identifier = resolveVariable(abap, "<sdf>");
-    expect(identifier?.getType()).to.be.instanceof(Basic.AnyType);
+    expect(identifier?.getType()).to.be.instanceof(Basic.DataType);
   });
 
   it("data reference via NEW", () => {
@@ -2977,12 +2991,12 @@ DATA(res) = val * cha.`;
     expect(identifier!.getType()).to.be.instanceof(Basic.FloatType);
   });
 
-  it("arithmetic, integer stays integer next to a character literal", () => {
+  it("arithmetic, an integer and a character literal give packed", () => {
     const abap = `DATA val TYPE i.
 DATA(res) = val * '0.25'.`;
     const identifier = resolveVariable(abap, "res");
     expect(identifier).to.not.equal(undefined);
-    expect(identifier!.getType()).to.be.instanceof(Basic.IntegerType);
+    expect(identifier!.getType()).to.be.instanceof(Basic.PackedType);
   });
 
   it("arithmetic, packed stays packed next to a character literal", () => {
@@ -3185,6 +3199,12 @@ DATA(res) = cha && cha.`;
   CONVERT UTCLONG ts TIME ZONE 'CET' INTO DATE DATA(date) TIME DATA(time) DAYLIGHT SAVING TIME DATA(dst).`, "dst")?.getType();
     expect(type).to.be.instanceof(Basic.CharacterType);
     expect((type as Basic.CharacterType).getLength()).to.equal(1);
+  });
+
+  it("inline DATA, CONVERT UTCLONG with FRACTIONAL SECONDS", () => {
+    const type = resolveVariable(`DATA ts TYPE utclong.
+  CONVERT UTCLONG ts INTO DATE DATA(date) TIME DATA(time) FRACTIONAL SECONDS DATA(frac) DAYLIGHT SAVING TIME DATA(dst) TIME ZONE sy-zonlo.`, "frac")?.getType();
+    expect(type).to.be.instanceof(Basic.DecFloat34Type);
   });
 
 });

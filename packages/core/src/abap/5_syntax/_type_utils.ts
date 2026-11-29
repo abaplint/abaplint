@@ -6,9 +6,10 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {CGenericType} from "../types/basic/cgeneric_type";
 import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
-import {ExpressionNode, TokenNodeRegex} from "../nodes";
+import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn} from "./_builtin";
+import {characterStartLength} from "./_character_start";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -138,6 +139,11 @@ export class TypeUtils {
       return true;
     }
     return false;
+  }
+
+  /** a number literal beyond the range of i */
+  public isPackedConstant(type: AbstractType | undefined): boolean {
+    return type instanceof PackedType && type.getAbstractTypeData()?.derivedFromConstant === true;
   }
 
   public isOOAssignable(source: ObjectReferenceType, target: ObjectReferenceType): boolean {
@@ -270,13 +276,8 @@ export class TypeUtils {
       return false;
     }
 
-    if (source1 instanceof DateType && this.isCalculated(node2) && source2 instanceof IntegerType) {
-      return false;
-    }
-    if (source2 instanceof DateType && this.isCalculated(node1) && source1 instanceof IntegerType) {
-      return false;
-    }
-
+    // a date compared with an arithmetic expression is reported by Compare, a date compared with
+    // a function or method result of type i is compared like a date compared with a data object of type i
     return true;
   }
 
@@ -326,9 +327,24 @@ export class TypeUtils {
     return calculated;
   }
 
-  /** the source is only a call of a functional method, not a built-in function */
+  private isSigned(node: ExpressionNode | undefined): boolean {
+    const first = node?.get() instanceof Expressions.Source ? node.getFirstChild() : undefined;
+    return first instanceof TokenNode && ["+", "-"].includes(first.concatTokens());
+  }
+
+  /** the source is only a call of a functional method, not a built-in function,
+   * optionally followed by a component of the returned structure, like get( )-comp */
   private isFunctionalMethodResult(node: ExpressionNode): boolean {
-    if (!(node.get() instanceof Expressions.Source) || node.getChildren().length !== 1) {
+    if (!(node.get() instanceof Expressions.Source)) {
+      return false;
+    }
+    const sourceChildren = node.getChildren();
+    if (sourceChildren.length === 3) {
+      if (sourceChildren[1].concatTokens() !== "-"
+          || !(sourceChildren[2].get() instanceof Expressions.ComponentChain)) {
+        return false;
+      }
+    } else if (sourceChildren.length !== 1) {
       return false;
     }
     const chain = node.getFirstChild();
@@ -491,6 +507,22 @@ export class TypeUtils {
       return this.isAssignable(source, target);
     }
 
+    // a number literal of type p fits a packed parameter of any length without decimals
+    if (this.isPackedConstant(source)) {
+      if (target instanceof PackedType) {
+        return target.getDecimals() === 0;
+      } else if (target instanceof StringType
+          || target instanceof DateType
+          || target instanceof CharacterType
+          || target instanceof CGenericType
+          || target instanceof CSequenceType
+          || target instanceof XStringType
+          || target instanceof XGenericType
+          || (target instanceof StructureType && target.containsVoid() === false)) {
+        return false;
+      }
+    }
+
     // an elementary text field is not compatible with a structure, also not with a flat character-like one
     if (target instanceof StructureType
         && target.containsVoid() === false
@@ -555,6 +587,10 @@ export class TypeUtils {
         return false;
       }
     } else if (source instanceof DateType || source instanceof TimeType) {
+      if (target instanceof CharacterType || target instanceof StringType) {
+        return false;
+      }
+    } else if (source instanceof NumericType) {
       if (target instanceof CharacterType || target instanceof StringType) {
         return false;
       }
@@ -627,8 +663,9 @@ export class TypeUtils {
         return false;
       }
     } else if (source instanceof PackedType && target instanceof PackedType) {
-      return source.getLength() === target.getLength()
-        && source.getDecimals() === target.getDecimals();
+      // with a sign, "- foo", the value is calculated, and converted into any packed type
+      return this.isSigned(node)
+        || (source.getLength() === target.getLength() && source.getDecimals() === target.getDecimals());
     } else if (source instanceof FloatType) {
       if (target instanceof IntegerType) {
         return false;
@@ -841,6 +878,10 @@ export class TypeUtils {
       return this.isUTCLongAssignable(source, target);
     }
 
+    if (this.fitsCharacterStart(source, target) || this.fitsCharacterStart(target, source)) {
+      return true;
+    }
+
     if (target instanceof TableType) {
       if (target.isWithHeader()) {
         return this.isAssignable(source, target.getRowType());
@@ -974,6 +1015,16 @@ export class TypeUtils {
     }
 
     return true;
+  }
+
+  // a field of type c can be assigned to and from a flat structure, if it is not longer than the
+  // character-like initial part of the structure
+  private fitsCharacterStart(field: AbstractType, structure: AbstractType): boolean {
+    if (!(field instanceof CharacterType) || !(structure instanceof StructureType)) {
+      return false;
+    }
+    const start = characterStartLength(structure);
+    return start !== undefined && field.getLength() <= start;
   }
 
   // utclong can only be converted to and from character like types

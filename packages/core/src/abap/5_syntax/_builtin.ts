@@ -30,6 +30,11 @@ export class BuiltInMethod extends Identifier implements IMethodDefinition, IMet
     this.row = row;
   }
 
+  /** first release where the built-in function exists, undefined if not known */
+  public getRelease(): ABAPRelease | undefined {
+    return this.method.release;
+  }
+
   public getRequiredParameters(): readonly TypedIdentifier[] {
     const ret: TypedIdentifier[] = [];
     for (const i in this.method.mandatory) {
@@ -540,7 +545,7 @@ export class BuiltIn {
         "val": CLikeType.get()},
       optional: {
         "case": new CharacterType(1),
-        "sep": IntegerType.get(),
+        "sep": CLikeType.get(),
         "min": IntegerType.get(),
       },
       return: StringType.get(),
