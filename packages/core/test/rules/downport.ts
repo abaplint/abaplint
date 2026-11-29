@@ -4048,7 +4048,11 @@ ENDIF.`;
     const abap = keyedTable + `i = line_index( it[ KEY sec_key INDEX 1 ] ).`;
     const expected = keyedTable + `DATA temp1 LIKE sy-subrc.
 READ TABLE it INDEX 1 USING KEY sec_key TRANSPORTING NO FIELDS.
-temp1 = sy-tabix.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
 i = temp1.`;
     testFix(abap, expected);
   });
