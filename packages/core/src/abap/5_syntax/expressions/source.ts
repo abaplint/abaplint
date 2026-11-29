@@ -72,6 +72,8 @@ export class Source {
     let signed = false;
     // the type of a built-in function call that the grammar parses as part of the source, "bit-set( 1 )"
     let called: AbstractType | undefined = undefined;
+    // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
+    let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
     if (first instanceof TokenNode) {
       const token = first.getFirstToken();
@@ -116,8 +118,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "SWITCH":
         {
@@ -128,7 +130,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "COND":
         {
@@ -143,12 +146,8 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          children.shift();
-          children.shift();
-          children.shift();
-          children.shift();
-          this.traverseRemainingChildren(children, input);
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         case "CONV":
         {
@@ -167,12 +166,12 @@ export class Source {
           if (foundType?.isGeneric() && bodyType !== undefined) {
             const derived = this.inferGenericConv(foundType, input) || bodyType;
             this.addIfInferred(node, input, derived);
-            this.traverseRemainingChildren(children, input);
-            return derived;
+            constructed = {type: derived};
+            break;
           }
           this.addIfInferred(node, input, foundType);
-          this.traverseRemainingChildren(children, input);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "REF":
         {
@@ -244,7 +243,8 @@ export class Source {
           }
           CorrespondingBody.runSyntax(node.findDirectExpression(Expressions.CorrespondingBody), input, foundType);
           this.addIfInferred(node, input, foundType);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "EXACT":
         {
@@ -269,13 +269,26 @@ export class Source {
           } else {
             this.addIfInferred(node, input, foundType);
           }
-          return foundType ? foundType : bodyType;
+          constructed = {type: foundType ? foundType : bodyType};
+          break;
         }
         default:
           return new UnknownType("todo, Source type " + tok);
       }
     } else if (first === undefined || !(first instanceof ExpressionNode)) {
       return undefined;
+    }
+
+    if (constructed !== undefined) {
+      const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
+        || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
+      if (operator === -1) {
+        return constructed.type;
+      }
+      // the constructor expression is the first operand, go on with the operator
+      called = constructed.type;
+      first = children[operator];
+      children.splice(0, operator + 1);
     }
 
     let context: AbstractType | undefined = called !== undefined ? called : new UnknownType("todo, Source type");
@@ -390,6 +403,11 @@ export class Source {
       }
     }
 
+    if (constructed !== undefined && constructed.type === undefined) {
+      // nothing can be derived from a constructor expression of unknown type, eg. "DATA(foo) = VALUE #( ) + 1."
+      return undefined;
+    }
+
     if (node.findDirectTokenByText("&&")) {
       return StringType.get();
     }
@@ -447,13 +465,6 @@ export class Source {
       }
     }
     return method?.getParameters().getReturning()?.getType();
-  }
-
-  private static traverseRemainingChildren(children: (ExpressionNode | TokenNode)[], input: SyntaxInput) {
-    const last = children[children.length - 1];
-    if (last && last.get() instanceof Expressions.Source) {
-      Source.runSyntax(last as ExpressionNode, input);
-    }
   }
 
   private static infer(context: AbstractType | undefined, found: AbstractType | undefined, arithmetic = false) {

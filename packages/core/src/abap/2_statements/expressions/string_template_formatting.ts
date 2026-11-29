@@ -9,7 +9,7 @@ export class StringTemplateFormatting extends Expression {
   public getRunnable(): IStatementRunnable {
 
     // https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-us/abapcompute_string_format_options.html
-    const alphaOptions = altPrio("OUT", "RAW", "IN", Source);
+    const alphaOptions = altPrio("OUT", "RAW", "IN", Source, Dynamic);
 
     const alignOptions = altPrio("LEFT", "RIGHT", "CENTER", Source, Dynamic);
 
@@ -19,11 +19,11 @@ export class StringTemplateFormatting extends Expression {
 
     const numberOptions = altPrio("RAW", "USER", "ENVIRONMENT", Source, Dynamic);
 
-    const signOptions = altPrio("LEFT", "LEFTPLUS", "LEFTSPACE", "RIGHT", "RIGHTPLUS", "RIGHTSPACE", Source);
+    const signOptions = altPrio("LEFT", "LEFTPLUS", "LEFTSPACE", "RIGHT", "RIGHTPLUS", "RIGHTSPACE", Source, Dynamic);
 
     const caseOptions = altPrio("RAW", "UPPER", "LOWER", Source, Dynamic);
 
-    const zeroXSDOptions = altPrio("YES", "NO", Source);
+    const zeroXSDOptions = altPrio("YES", "NO", Source, Dynamic);
 
     const styleOptions = altPrio("SIMPLE",
                                  "SIGN_AS_POSTFIX",
@@ -32,7 +32,8 @@ export class StringTemplateFormatting extends Expression {
                                  "SCIENTIFIC_WITH_LEADING_ZERO",
                                  "SCALE_PRESERVING_SCIENTIFIC",
                                  "ENGINEERING",
-                                 Source);
+                                 Source,
+                                 Dynamic);
 
     const width = seq("WIDTH =", Source);
     const align = seq("ALIGN =", alignOptions);
@@ -48,13 +49,15 @@ export class StringTemplateFormatting extends Expression {
     const currency = seq("CURRENCY =", Source);
     const style = seq("STYLE =", styleOptions);
 
-    const formatting = altPrio(seq("TIME =", dateTimeOptions),
-                               seq("DATE =", dateTimeOptions),
-                               seq("CASE =", caseOptions),
-                               seq("ZERO =", zeroXSDOptions),
-                               xsd,
-                               per(sign, number, decimals, width, pad, alpha, align, country, currency, style, seq("EXPONENT =", Source)),
-                               per(timezone, timestamp));
+    const exponent = seq("EXPONENT =", Source);
+    const casing = seq("CASE =", caseOptions);
+    const zero = seq("ZERO =", zeroXSDOptions);
+    const date = seq("DATE =", dateTimeOptions);
+    const time = seq("TIME =", dateTimeOptions);
+
+    // options which exclude each other are not distinguished here
+    const formatting = per(sign, number, decimals, width, pad, alpha, align, country, currency, style, exponent,
+                           casing, zero, xsd, date, time, timezone, timestamp);
 
     return formatting;
   }
