@@ -185,6 +185,18 @@ export function releaseAtLeast(running: ABAPRelease, required: ABAPRelease): boo
   return running.ordinal >= required.ordinal;
 }
 
+/** Human readable on-prem release, e.g. "7.40 SP08" or "7.54", for use in messages. */
+export function releaseText(release: ABAPRelease): string {
+  const sp = release.name.match(/^v740(sp\d\d)$/i);
+  if (sp) {
+    return "7.40 " + sp[1].toUpperCase();
+  }
+  if (release.op !== null) {
+    return Math.floor(release.op / 100) + "." + String(release.op % 100).padStart(2, "0");
+  }
+  return release.abap ?? release.name;
+}
+
 // ---------------------------------------------------------------------------
 // Deprecated compatibility layer — keeps existing callers working
 // ---------------------------------------------------------------------------
