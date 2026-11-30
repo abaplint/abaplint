@@ -69,7 +69,7 @@ export class CDSDetermineTypes {
     if (found === undefined) {
       return VoidType.get("DDLS:parameter:" + ddlsName);
     }
-    return resolveCDSType(ddic, found.type, ddlsName);
+    return resolveCDSType(ddic, found.type, ddlsName).type;
   }
 
   /** unprefixed field, take the type from the first source containing it, void or unknown sources are skipped */
