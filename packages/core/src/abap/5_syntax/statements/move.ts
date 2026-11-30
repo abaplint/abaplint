@@ -12,6 +12,7 @@ import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -66,7 +67,7 @@ export class Move implements StatementSyntax {
         return;
       }
       if (sourceType instanceof PackedType && source !== undefined
-          && (Source.isCalculation(source) || Move.isCalculatingFunction(source, input))) {
+          && (isArithmetic(withoutParentheses(source), {bit: true}) || Move.isCalculatingFunction(source, input))) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);

@@ -160,6 +160,14 @@ describe("Rule: cds_check_syntax", () => {
     expect(issues[0].getMessage()).to.equal('CDS type "ZMISSING" not found');
   });
 
+  it("accepts a CDS simple type", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  Field : ZSIMPLE;
+}`, false, [new MemoryFile("zsimple.drty.acds", "define type zsimple : abap.int4")]);
+    expect(issues.length).to.equal(0);
+  });
+
   it("accepts ABAP built-in and unresolved standard types", async () => {
     const issues = await findIssues(`define abstract entity ZTARGET
 {

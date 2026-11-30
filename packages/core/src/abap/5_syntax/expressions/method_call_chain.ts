@@ -134,7 +134,7 @@ export class MethodCallChain {
           const namedTypes = new Map<string, AbstractType>();
           const argumentType = MethodCallParam.runSyntax(param, input, method, namedTypes);
           if (method instanceof BuiltInMethod) {
-            checkBuiltinParentheses(param, method, input);
+            checkBuiltinParentheses(current, method, input);
             const names = BuiltIn.getCalculationArguments(methodName);
             if (names !== undefined) {
               const types = argumentType !== undefined ? [argumentType]
