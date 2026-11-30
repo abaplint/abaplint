@@ -3,7 +3,7 @@ import {StatementNode} from "../../nodes";
 import {Source} from "../expressions/source";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {isDeep} from "../_character_start";
+import {TypeUtils} from "../_type_utils";
 
 // HIDE stores the field in the hide area of the list line, deep fields are not possible
 export class Hide implements StatementSyntax {
@@ -14,7 +14,7 @@ export class Hide implements StatementSyntax {
     }
 
     const type = Source.runSyntax(source, input);
-    if (type !== undefined && isDeep(type)) {
+    if (type !== undefined && TypeUtils.isDeep(type)) {
       const message = `"${source.concatTokens()}" cannot be a table, a reference, a string, or contain any of these objects`;
       input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
     }

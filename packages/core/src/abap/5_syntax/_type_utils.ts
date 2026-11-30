@@ -32,6 +32,24 @@ export class TypeUtils {
       || type instanceof DecFloat34Type;
   }
 
+  /** a data or object reference */
+  public static isReference(type: AbstractType | undefined): boolean {
+    return type instanceof DataReference
+      || type instanceof ObjectReferenceType
+      || type instanceof GenericObjectReferenceType;
+  }
+
+  /** a deep type: a string, an xstring, a table, a reference, or a structure with one of these */
+  public static isDeep(type: AbstractType | undefined): boolean {
+    if (type instanceof StructureType) {
+      return type.getComponents().some(c => TypeUtils.isDeep(c.type));
+    }
+    return type instanceof StringType
+      || type instanceof XStringType
+      || type instanceof TableType
+      || TypeUtils.isReference(type);
+  }
+
   /** a complete numeric type: i, int8, p and the floating point types, not a generic one like numeric or decfloat */
   public static isNumeric(type: AbstractType | undefined): boolean {
     return type instanceof IntegerType
@@ -48,13 +66,7 @@ export class TypeUtils {
       return false;
     }
     const other = type1 instanceof UTCLongType ? type2 : type2 instanceof UTCLongType ? type1 : undefined;
-    return !(other instanceof IntegerType
-      || other instanceof Integer8Type
-      || other instanceof PackedType
-      || other instanceof FloatType
-      || other instanceof FloatingPointType
-      || other instanceof DecFloat16Type
-      || other instanceof DecFloat34Type
+    return !(TypeUtils.isNumeric(other)
       || other instanceof DecFloatType
       || (other instanceof NumericType && !(other instanceof NGenericType))
       || other instanceof HexType
@@ -132,27 +144,21 @@ export class TypeUtils {
         }
       }
       return true;
-    } else if (type instanceof StringType
+    } else if (TypeUtils.isNumeric(type)
+        || type instanceof StringType
         || type instanceof CharacterType
         || type instanceof VoidType
         || type instanceof AnyType
         || type instanceof UnknownType
         || type instanceof NumericType
-        || type instanceof IntegerType
-        || type instanceof Integer8Type
         || type instanceof SimpleType
-        || type instanceof FloatType
-        || type instanceof FloatingPointType
         || type instanceof DecFloatType
-        || type instanceof DecFloat16Type
-        || type instanceof DecFloat34Type
         || type instanceof NumericGenericType
         || type instanceof CSequenceType
         || type instanceof CGenericType
         || type instanceof DateType
         || type instanceof DataType
         || type instanceof CLikeType
-        || type instanceof PackedType
         || type instanceof PGenericType
         || type instanceof TimeType
         || type instanceof EnumType) {
@@ -531,9 +537,7 @@ export class TypeUtils {
     // a structure, table or reference returned by a functional method follows the same rule as a variable
     const strictResult = functionalResult && (source instanceof StructureType
       || source instanceof TableType
-      || source instanceof DataReference
-      || source instanceof ObjectReferenceType
-      || source instanceof GenericObjectReferenceType);
+      || TypeUtils.isReference(source));
     if (calculated && strictResult === false) {
       return this.isAssignable(source, target);
     }
@@ -1077,9 +1081,7 @@ export class TypeUtils {
         return true;
       } else if (source instanceof StructureType) {
         return this.isCharLikeStrict(source);
-      } else if (source instanceof DataReference
-          || source instanceof ObjectReferenceType
-          || source instanceof GenericObjectReferenceType) {
+      } else if (TypeUtils.isReference(source)) {
         return false;
       }
       return true;

@@ -133,7 +133,7 @@ export class MethodCallChain {
         if (param && method) {
           const argumentType = MethodCallParam.runSyntax(param, input, method);
           if (method instanceof BuiltInMethod) {
-            checkBuiltinParentheses(param, method, input);
+            checkBuiltinParentheses(current, method, input);
           }
           if (method instanceof BuiltInMethod
               && BuiltIn.returnsArgumentType(methodName)
