@@ -42,9 +42,9 @@ export class Help {
     content += obj.getDescription() + "\n";
     content += obj.getParsingIssues().map(i => i.getMessage()).join("<br>\n");
     content += `<hr>\n`;
+    // a copy without the tree, the parsed data is cached in the object
     const parsed = obj.getParsedData();
-    delete parsed?.tree;
-    content += `<pre>` + JSON.stringify(parsed, null, 2) + "</pre>\n";
+    content += `<pre>` + JSON.stringify(parsed === undefined ? undefined : {...parsed, tree: undefined}, null, 2) + "</pre>\n";
     content += `<hr>\n`;
     content += `<pre>` + obj.parseType(reg).toText(0) + "</pre>\n";
     content += `<hr>\n`;
