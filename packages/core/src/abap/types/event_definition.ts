@@ -3,7 +3,6 @@ import {IEventDefinition} from "./_event_definition";
 import * as Expressions from "../2_statements/expressions";
 import {Visibility} from "../4_file_information/visibility";
 import {StatementNode} from "../nodes/statement_node";
-import {ExpressionNode} from "../nodes";
 import {Events} from "../2_statements/statements/events";
 import {TypedIdentifier} from "./_typed_identifier";
 import {MethodParam as MethodParamExpression} from "../2_statements/expressions";
@@ -43,7 +42,7 @@ export class EventDefinition extends Identifier implements IEventDefinition {
   private parse(node: StatementNode, input: SyntaxInput) {
     for (const e of node.findAllExpressions(MethodParamExpression)) {
       const name = e.findDirectExpression(Expressions.MethodParamName)?.concatTokens() ?? "";
-      if (this.isPassByValue(e) === false) {
+      if (MethodParam.isPassByValue(e) === false) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event parameter " + name + " must be passed by VALUE"));
       }
       // instance events have an implicit output parameter SENDER
@@ -52,12 +51,6 @@ export class EventDefinition extends Identifier implements IEventDefinition {
       }
       this.parameters.push(MethodParam.runSyntax(e, input, []));
     }
-  }
-
-  // event parameters can only be passed by value
-  private isPassByValue(param: ExpressionNode): boolean {
-    const first = param.getFirstToken().getStr().toUpperCase();
-    return first === "VALUE" || first === "!VALUE";
   }
 
 }

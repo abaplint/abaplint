@@ -22339,6 +22339,17 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
   });
+
+  it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
+    const abap = `DATA lv_x TYPE xstring.
+FIELD-SYMBOLS <data> TYPE data.
+FIELD-SYMBOLS <simple> TYPE simple.
+REPLACE ALL OCCURRENCES OF <simple> IN <data> WITH <data> IN BYTE MODE.
+CONCATENATE <data> <simple> INTO lv_x IN BYTE MODE.
+CONCATENATE lv_x lv_x INTO <data> IN BYTE MODE.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
 });
 
 describe("syntax.ts, arithmetic with a reference, #3234", () => {

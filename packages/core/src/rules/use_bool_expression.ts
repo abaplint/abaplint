@@ -82,7 +82,7 @@ DATA(fsdf) = xsdbool( foo <> bar ).`,
 
       let bodyTarget = bodyStatement.findFirstExpression(Expressions.Target)?.concatTokens();
       if (bodyTarget?.startsWith("DATA(")) {
-        bodyTarget = bodyTarget.substr(5, bodyTarget.length - 6);
+        bodyTarget = bodyTarget.slice(5, -1);
       }
       const elseTarget = elseStatement.findFirstExpression(Expressions.Target)?.concatTokens();
       if (bodyTarget === undefined

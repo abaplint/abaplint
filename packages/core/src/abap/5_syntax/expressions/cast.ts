@@ -3,7 +3,6 @@ import {DataReference, GenericObjectReferenceType, ObjectReferenceType, UnknownT
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Source} from "./source";
-import {TypeUtils} from "../_type_utils";
 import {BasicTypes} from "../basic_types";
 import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -17,7 +16,7 @@ export class Cast {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    const sourceType = Source.runSyntax(sourceNode, input);
+    Source.runSyntax(sourceNode, input);
     let tt: AbstractType | undefined = undefined;
 
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
@@ -58,12 +57,6 @@ export class Cast {
       }
     }
     Source.addIfInferred(node, input, tt);
-
-    if (new TypeUtils(input.scope).isCastable(sourceType, tt) === false) {
-      const message = "Cast, incompatible types";
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return VoidType.get(CheckSyntaxKey);
-    }
 
     return tt!;
   }
