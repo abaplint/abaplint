@@ -206,10 +206,6 @@ export class TypeUtils {
     if (tname === sname) {
       return true;
     }
-/*
-    console.dir(sid);
-    console.dir(tid);
-*/
     if (!(sid instanceof ClassDefinition || sid instanceof InterfaceDefinition)) {
       const found = this.scope.findObjectDefinition(sid.getName());
       if (found) {
@@ -298,17 +294,8 @@ export class TypeUtils {
     return this.isAssignable(source, target);
   }
 
-  public isCastable(_source: AbstractType | undefined, _target: AbstractType | undefined): boolean {
-// todo
-    return true;
-  }
-
   public isCompareable(source1: AbstractType | undefined, source2: AbstractType | undefined,
                        node1: ExpressionNode, node2: ExpressionNode): boolean {
-    /*
-    console.dir(source1);
-    console.dir(source2);
-    */
     if (source1 === undefined || source2 === undefined) {
       return true;
     }
@@ -344,13 +331,6 @@ export class TypeUtils {
   }
 
   private isCalculated(node: ExpressionNode): boolean {
-    /*
-    if (node.getChildren().length === 1
-        && node.get() instanceof Expressions.Source
-        && node.getFirstChild()?.get() instanceof Expressions.MethodCallChain) {
-      return false;
-    }
-    */
 
     if (node.getChildren().length === 4
         && node.getFirstChild() instanceof TokenNodeRegex
@@ -503,11 +483,6 @@ export class TypeUtils {
                             node?: ExpressionNode,
                             builtin = false): boolean {
     const calculated = node ? this.isCalculated(node) : false;
-/*
-    console.dir(source);
-    console.dir(target);
-    console.dir(calculated);
-*/
     if (calculated && source instanceof StringType
         && (target instanceof XStringType || target instanceof XSequenceType)) {
       return false;
@@ -950,10 +925,6 @@ export class TypeUtils {
       return true;
     }
 
-/*
-    console.dir(source);
-    console.dir(target);
-*/
     if (source instanceof UTCLongType || target instanceof UTCLongType) {
       return this.isUTCLongAssignable(source, target);
     }

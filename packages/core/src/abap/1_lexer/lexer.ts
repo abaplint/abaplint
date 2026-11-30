@@ -115,7 +115,7 @@ export class Lexer {
         } else {
           tok = new Identifier(pos, s);
         }
-      } else if (s.length > 2 && s.substr(0, 2) === "##") {
+      } else if (s.length > 2 && s.startsWith("##")) {
         tok = new Pragma(pos, s);
       } else if (s.length === 1) {
         if (s === "." || s === ",") {

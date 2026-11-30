@@ -137,10 +137,6 @@ export class Source {
         {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = CondBody.runSyntax(node.findDirectExpression(Expressions.CondBody), input, foundType);
-          /*
-          console.log("COND BODY type;:");
-          console.dir(bodyType);
-          */
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
           } else {
@@ -178,12 +174,6 @@ export class Source {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const s = Source.runSyntax(node.findDirectExpression(Expressions.Source), input);
-          /*
-          console.dir(node.concatTokens());
-          console.dir(s);
-          console.dir(foundType);
-          console.dir(targetType);
-          */
 
           if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
@@ -199,13 +189,6 @@ export class Source {
           } else if (foundType && targetType === undefined) {
             foundType = new DataReference(foundType);
           }
-
-          /*
-          if (targetType && !(targetType instanceof DataReference)) {
-            const message = `REF: Types not compatible, ` + targetType.constructor.name;
-            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          }
-          */
 
           this.addIfInferred(node, input, foundType);
           return foundType;
@@ -610,12 +593,6 @@ export class Source {
     const basic = new BasicTypes(input);
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeToken = typeExpression?.getFirstToken();
-//    const typeName = typeToken?.getStr();
-
-    /*
-    console.dir(inferredType);
-    console.dir(typeToken);
-    */
 
     if (inferredType && typeToken) {
       const found = basic.lookupQualifiedName(inferredType.getQualifiedName());
