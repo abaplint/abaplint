@@ -9,6 +9,8 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DataReference, StructureType, TableType} from "../abap/types/basic";
 import {ABAPFile} from "../abap/abap_file";
 import {Position} from "../position";
+import {VirtualPosition} from "../virtual_position";
+import {MethodDefinition} from "../abap/types";
 
 /** What the reference at the position resolves to, optionally only references of the given types */
 export function resolvedAt(scope: ISpaghettiScopeNode | undefined, start: Position,
@@ -88,4 +90,28 @@ export function nodeChainType(node: ExpressionNode, spaghetti: ISpaghettiScope, 
                               throughRows = false): AbstractType | undefined {
   const scope = spaghetti.lookupPosition(node.getFirstToken().getStart(), file.getFilename());
   return chainType(node.getChildren(), scope, throughRows);
+}
+
+/** A key for a position in a file, a position inside a macro call also includes the position in the macro */
+export function positionKey(p: Position): string {
+  if (p instanceof VirtualPosition) {
+    return p.getRow() + ":" + p.getCol() + ":" + p.vrow + ":" + p.vcol;
+  }
+  return p.getRow() + ":" + p.getCol();
+}
+
+/** The methods referenced in the file, by positionKey( ) of the method name, from the scope and all below it */
+export function methodReferences(scope: ISpaghettiScopeNode, filename: string,
+                                 found = new Map<string, MethodDefinition>()): Map<string, MethodDefinition> {
+  for (const r of scope.getData().references) {
+    if (r.referenceType === ReferenceType.MethodReference
+        && r.position.getFilename() === filename
+        && r.resolved instanceof MethodDefinition) {
+      found.set(positionKey(r.position.getStart()), r.resolved);
+    }
+  }
+  for (const child of scope.getChildren()) {
+    methodReferences(child, filename, found);
+  }
+  return found;
 }

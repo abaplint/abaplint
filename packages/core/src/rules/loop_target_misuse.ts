@@ -9,7 +9,7 @@ import {ExpressionNode} from "../abap/nodes/expression_node";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {MacroCall, Unknown} from "../abap/2_statements/statements/_statement";
-import {endsProcedure, findClosing, isProcedureBoundary, startsProcedure} from "./_statement_blocks";
+import {findClosing, isProcedureBoundary, procedureEnd, procedureStart} from "./_statement_blocks";
 
 const LOOPS = [Statements.Loop, Statements.LoopAtScreen, Statements.LoopExtract];
 
@@ -250,17 +250,15 @@ ENDIF.`,
   /** true when the field symbol is declared in the block around the statement and every binding of it
    * in that block is an ASSIGNING, so it can only point to a table row */
   private onlyBoundToRows(statements: readonly StatementNode[], index: number, name: string): boolean {
-    let start = index;
-    while (start > 0 && isProcedureBoundary(statements[start]) === false) {
-      start--;
-    }
-    if (startsProcedure(statements[start]) === false) {
+    const start = procedureStart(index, statements);
+    if (start === undefined) {
       return false;
     }
 
     let declared = false;
     let assigning = false;
-    for (let i = start + 1; i < statements.length && endsProcedure(statements[i]) === false; i++) {
+    const end = procedureEnd(index, statements);
+    for (let i = start + 1; i < end; i++) {
       const statement = statements[i];
       if (statement.get() instanceof Statements.FieldSymbol) {
         if (statement.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === name) {

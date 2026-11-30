@@ -4,8 +4,8 @@ import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {isDeep} from "../_character_start";
 import {TableType} from "../../types/basic";
+import {TypeUtils} from "../_type_utils";
 
 export class Clear implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -29,7 +29,7 @@ export class Clear implements StatementSyntax {
       if (type instanceof TableType && type.isWithHeader() && t.concatTokens().endsWith("[]") === false) {
         type = type.getRowType();
       }
-      if (withNull && type !== undefined && isDeep(type)) {
+      if (withNull && type !== undefined && TypeUtils.isDeep(type)) {
         const message = `CLEAR WITH NULL needs a flat data object, "${t.concatTokens()}" is deep`;
         input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
       }

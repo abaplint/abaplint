@@ -10,6 +10,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -63,7 +64,7 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source !== undefined && Source.isCalculation(source)) {
+      if (sourceType instanceof PackedType && source !== undefined && isArithmetic(withoutParentheses(source), {bit: true})) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);
