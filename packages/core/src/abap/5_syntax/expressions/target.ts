@@ -120,7 +120,6 @@ export class Target {
       } else if (current.get() instanceof Expressions.TableBody) {
         if (!(context instanceof TableType)
             && !(context instanceof VoidType)
-            && !(context instanceof UnknownType)
             && !(context instanceof UnknownType)) {
           const message = `Not an internal table, "${node.concatTokens()}"`;
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

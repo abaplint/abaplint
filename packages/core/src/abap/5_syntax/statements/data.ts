@@ -6,6 +6,7 @@ import {UnknownType} from "../../types/basic/unknown_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {VoidType} from "../../types/basic";
 import {checkReservedName} from "../_reserved_names";
+import {voidIfGeneric} from "../_generic_definition";
 
 export class Data {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier | undefined {
@@ -24,13 +25,11 @@ export class Data {
         const message = "DATA name too long, " + id.getName();
         input.issues.push(syntaxIssue(input, id.getToken(), message));
       }
-      if (id?.getType().isGeneric() === true
-          && id?.getType().containsVoid() === false) {
-        const message = "DATA definition cannot be generic, " + name?.concatTokens();
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return new TypedIdentifier(id.getToken(), input.filename, VoidType.get(CheckSyntaxKey));
+      if (id === undefined) {
+        return undefined;
       }
-      return id;
+      const message = "DATA definition cannot be generic, " + name?.concatTokens();
+      return voidIfGeneric(id.getToken(), id.getType(), message, node, input) ?? id;
     }
 
     if (name) {

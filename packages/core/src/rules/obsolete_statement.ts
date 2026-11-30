@@ -520,24 +520,14 @@ ENDIF.`,
     return undefined;
   }
 
+  /** TRANSLATE target TO UPPER|LOWER CASE, no fix for TRANSLATE target USING source */
   private getTranslateFix(file: ABAPFile, statementNode: StatementNode): IEdit | undefined {
-    const tokens = statementNode.getTokens();
-    // tokens: TRANSLATE <target> TO UPPER|LOWER CASE .
-    // or:     TRANSLATE <target> USING <source> .
-    if (tokens.length < 4) {
+    const target = statementNode.findDirectExpression(Expressions.Target)?.concatTokens();
+    const upper = statementNode.findDirectTokenByText("UPPER") !== undefined;
+    if (target === undefined || (upper === false && statementNode.findDirectTokenByText("LOWER") === undefined)) {
       return undefined;
     }
-    const thirdToken = tokens[2].getStr().toUpperCase();
-    if (thirdToken !== "TO") {
-      return undefined;
-    }
-    const targetStr = tokens[1].getStr();
-    const directionToken = tokens[3].getStr().toUpperCase();
-    if (directionToken === "UPPER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_upper( " + targetStr + " ).");
-    } else if (directionToken === "LOWER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_lower( " + targetStr + " ).");
-    }
-    return undefined;
+    const replacement = `${target} = ${upper ? "to_upper" : "to_lower"}( ${target} ).`;
+    return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), replacement);
   }
 }

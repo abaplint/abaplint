@@ -25,8 +25,8 @@ export class Clear implements StatementSyntax {
         return;
       }
       let type = Target.runSyntax(t, input);
-      // without brackets, the name of a table with a header line is the header line
-      if (type instanceof TableType && type.isWithHeader() && t.concatTokens().endsWith("[]") === false) {
+      // without brackets, the name of a table with a header line is the header line, Target removes it for "tab[]"
+      if (type instanceof TableType && type.isWithHeader()) {
         type = type.getRowType();
       }
       if (withNull && type !== undefined && TypeUtils.isDeep(type)) {

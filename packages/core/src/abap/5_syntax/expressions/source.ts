@@ -237,7 +237,8 @@ export class Source {
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;
           this.addIfInferred(node, input, exactType);
-          return exactType;
+          constructed = {type: exactType};
+          break;
         }
         case "VALUE":
         {

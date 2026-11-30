@@ -102,9 +102,7 @@ export class Procedural {
       if (module.isGlobalParameters() === false) {
         continue;
       }
-      // console.dir(fg.getSequencedFiles());
-
-      const fmFile = fg.getSequencedFiles().find((f) => { return f.getFilename().endsWith(".fugr." + module.getName().toLowerCase().replace(/\//g, "#") + ".abap"); });
+      const fmFile = fg.getModuleFile(module);
       if (fmFile === undefined) {
         continue;
       }

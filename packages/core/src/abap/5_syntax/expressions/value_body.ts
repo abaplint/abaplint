@@ -203,20 +203,8 @@ export class ValueBody {
   }
 
   private static numericKind(type: AbstractType | undefined): string | undefined {
-    if (type instanceof IntegerType) {
-      return "i";
-    } else if (type instanceof Integer8Type) {
-      return "int8";
-    } else if (type instanceof FloatType) {
-      return "f";
-    } else if (type instanceof DecFloat16Type) {
-      return "decfloat16";
-    } else if (type instanceof DecFloat34Type) {
-      return "decfloat34";
-    } else if (type instanceof DecFloatType) {
-      return "decfloat";
-    }
-    return undefined;
+    const kinds = [IntegerType, Integer8Type, FloatType, DecFloat16Type, DecFloat34Type, DecFloatType];
+    return type !== undefined && kinds.some(k => type instanceof k) ? type.toABAP() : undefined;
   }
 
   private static characterOrHexLength(type: AbstractType | undefined): {abap: string, length: number} | undefined {
