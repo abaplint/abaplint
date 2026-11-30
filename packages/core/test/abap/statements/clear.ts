@@ -12,6 +12,10 @@ const tests = [
   "CLEAR value+l_pos(*).",
   "CLEAR <l_byte> WITH byte IN BYTE MODE.",
   "CLEAR $foo$.",
+  "CLEAR foo WITH NULL.",
+  "CLEAR foo WITH null IN CHARACTER MODE.",
+  "CLEAR foo WITH null+0(1).",
+  "CLEAR foo WITH null-bar.",
 ];
 
 statementType(tests, "CLEAR", Statements.Clear);
