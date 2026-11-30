@@ -1077,6 +1077,23 @@ export class BuiltIn {
   };
 
   private row = 1;
+  private readonly dataElements: ReadonlySet<string>;
+  private static dataElementsCacheKey = "";
+  private static systDataElementNames: readonly string[] | undefined = undefined;
+
+  /** dataElements: the data elements of SYST that the registry has, see systDataElements() */
+  public constructor(dataElements: ReadonlySet<string> = new Set()) {
+    this.dataElements = dataElements;
+  }
+
+  /** the data elements that type the components of SYST */
+  public static systDataElements(): readonly string[] {
+    if (BuiltIn.systDataElementNames === undefined) {
+      const sy = new BuiltIn().buildSY()[0].getType() as StructureType;
+      BuiltIn.systDataElementNames = [...new Set(sy.getComponents().map(c => BuiltIn.systDataElement(c.name)))];
+    }
+    return BuiltIn.systDataElementNames;
+  }
 
   private static buildDefinition(method: IBuiltinMethod, name: string): IMethodDefinition {
     if (method.cache) {
@@ -1154,6 +1171,7 @@ export class BuiltIn {
 
   public getTypes(): TypedIdentifier[] {
     // the identifiers are identical for every object, share them to reduce memory usage
+    this.checkCacheKey();
     if (BuiltIn.typesCache === undefined) {
       const ret: TypedIdentifier[] = this.buildSY();
 
@@ -1176,6 +1194,7 @@ export class BuiltIn {
   public get(extras: string[]): TypedIdentifier[] {
     const ret: TypedIdentifier[] = [];
 
+    this.checkCacheKey();
     if (BuiltIn.getCache.length === 0) {
       BuiltIn.getCache.push(...this.buildSY());
 
@@ -1235,10 +1254,28 @@ export class BuiltIn {
     return new TypedIdentifier(id, BuiltIn.filename, VoidType.get(name), [IdentifierMeta.BuiltIn]);
   }
 
+  // the cached sy depends on the data elements of SYST that the registry has
+  private checkCacheKey() {
+    const key = [...this.dataElements].sort().join(",");
+    if (key !== BuiltIn.dataElementsCacheKey) {
+      BuiltIn.dataElementsCacheKey = key;
+      BuiltIn.getCache.length = 0;
+      BuiltIn.typesCache = undefined;
+    }
+  }
+
   /** the components of SYST are typed with data elements, TVAR0 to TVAR9 and MSGV1 to MSGV4 share one */
-  private systData(component: string): AbstractTypeData {
-    const name = "SYST_" + component.replace(/^(tvar|msgv)[0-9]$/, "$1").toUpperCase();
-    return {qualifiedName: name, ddicName: name};
+  private static systDataElement(component: string): string {
+    return "SYST_" + component.replace(/^(tvar|msgv)[0-9]$/, "$1").toUpperCase();
+  }
+
+  /** the data element is only named if the registry has it, so a consumer can always resolve the name */
+  private systData(component: string, fallback?: string): AbstractTypeData | undefined {
+    const name = BuiltIn.systDataElement(component);
+    if (this.dataElements.has(name)) {
+      return {qualifiedName: name, ddicName: name};
+    }
+    return fallback === undefined ? undefined : {qualifiedName: fallback};
   }
 
   private buildSY(): TypedIdentifier[] {
@@ -1296,21 +1333,21 @@ export class BuiltIn {
     components.push({name: "ccurt", type: new PackedType(5, 0, this.systData("ccurt"))});
     components.push({name: "debug", type: new CharacterType(1, this.systData("debug"))});
     components.push({name: "ctype", type: new CharacterType(1, this.systData("ctype"))});
-    components.push({name: "input", type: new CharacterType(1, this.systData("input"))});
-    components.push({name: "langu", type: new CharacterType(1, {...this.systData("langu"), conversionExit: "ISOLA"})});
+    components.push({name: "input", type: new CharacterType(1, this.systData("input", "sy-input"))});
+    components.push({name: "langu", type: new CharacterType(1, {...this.systData("langu", "sy-langu"), conversionExit: "ISOLA"})});
     components.push({name: "modno", type: IntegerType.get(this.systData("modno"))});
-    components.push({name: "batch", type: new CharacterType(1, this.systData("batch"))});
-    components.push({name: "binpt", type: new CharacterType(1, this.systData("binpt"))});
-    components.push({name: "calld", type: new CharacterType(1, this.systData("calld"))});
-    components.push({name: "dynnr", type: new CharacterType(4, this.systData("dynnr"))});
-    components.push({name: "dyngr", type: new CharacterType(4, this.systData("dyngr"))});
+    components.push({name: "batch", type: new CharacterType(1, this.systData("batch", "sy-batch"))});
+    components.push({name: "binpt", type: new CharacterType(1, this.systData("binpt", "sy-binpt"))});
+    components.push({name: "calld", type: new CharacterType(1, this.systData("calld", "sy-calld"))});
+    components.push({name: "dynnr", type: new CharacterType(4, this.systData("dynnr", "sy-dynnr"))});
+    components.push({name: "dyngr", type: new CharacterType(4, this.systData("dyngr", "sy-dyngr"))});
     components.push({name: "newpa", type: new CharacterType(1, this.systData("newpa"))});
     components.push({name: "pri40", type: new CharacterType(1, this.systData("pri40"))});
     components.push({name: "rstrt", type: new CharacterType(1, this.systData("rstrt"))});
-    components.push({name: "wtitl", type: new CharacterType(1, this.systData("wtitl"))});
+    components.push({name: "wtitl", type: new CharacterType(1, this.systData("wtitl", "sy-wtitl"))});
     components.push({name: "cpage", type: IntegerType.get(this.systData("cpage"))});
-    components.push({name: "dbnam", type: new CharacterType(20, this.systData("dbnam"))});
-    components.push({name: "mandt", type: new CharacterType(3, this.systData("mandt"))});
+    components.push({name: "dbnam", type: new CharacterType(20, this.systData("dbnam", "sy-dbnam"))});
+    components.push({name: "mandt", type: new CharacterType(3, this.systData("mandt", "sy-mandt"))});
     components.push({name: "prefx", type: new CharacterType(3, this.systData("prefx"))});
     components.push({name: "fmkey", type: new CharacterType(3, this.systData("fmkey"))});
     components.push({name: "pexpi", type: new NumericType(1, this.systData("pexpi"))});
@@ -1322,12 +1359,12 @@ export class BuiltIn {
     components.push({name: "playp", type: new CharacterType(1, this.systData("playp"))});
     components.push({name: "prnew", type: new CharacterType(1, this.systData("prnew"))});
     components.push({name: "prlog", type: new CharacterType(1, this.systData("prlog"))});
-    components.push({name: "pdest", type: new CharacterType(4, this.systData("pdest"))});
+    components.push({name: "pdest", type: new CharacterType(4, this.systData("pdest", "sy-pdest"))});
     components.push({name: "plist", type: new CharacterType(12, this.systData("plist"))});
     components.push({name: "pauth", type: new NumericType(2, this.systData("pauth"))});
     components.push({name: "prdsn", type: new CharacterType(6, this.systData("prdsn"))});
     components.push({name: "pnwpa", type: new CharacterType(1, this.systData("pnwpa"))});
-    components.push({name: "callr", type: new CharacterType(8, this.systData("callr"))});
+    components.push({name: "callr", type: new CharacterType(8, this.systData("callr", "sy-callr"))});
     components.push({name: "repi2", type: new CharacterType(40, this.systData("repi2"))});
     components.push({name: "rtitl", type: new CharacterType(70, this.systData("rtitl"))});
     components.push({name: "prrec", type: new CharacterType(12, this.systData("prrec"))});
@@ -1345,23 +1382,23 @@ export class BuiltIn {
     components.push({name: "batzw", type: new CharacterType(1, this.systData("batzw"))});
     components.push({name: "batzm", type: new CharacterType(1, this.systData("batzm"))});
     components.push({name: "ctabl", type: new CharacterType(4, this.systData("ctabl"))});
-    components.push({name: "dbsys", type: new CharacterType(10, this.systData("dbsys"))});
+    components.push({name: "dbsys", type: new CharacterType(10, this.systData("dbsys", "sy-dbsys"))});
     components.push({name: "dcsys", type: new CharacterType(4, this.systData("dcsys"))});
     components.push({name: "macdb", type: new CharacterType(4, this.systData("macdb"))});
-    components.push({name: "sysid", type: new CharacterType(8, this.systData("sysid"))});
-    components.push({name: "opsys", type: new CharacterType(10, this.systData("opsys"))});
-    components.push({name: "pfkey", type: new CharacterType(20, this.systData("pfkey"))});
-    components.push({name: "saprl", type: new CharacterType(4, this.systData("saprl"))});
-    components.push({name: "tcode", type: new CharacterType(20, this.systData("tcode"))});
-    components.push({name: "ucomm", type: new CharacterType(70, this.systData("ucomm"))});
+    components.push({name: "sysid", type: new CharacterType(8, this.systData("sysid", "sy-sysid"))});
+    components.push({name: "opsys", type: new CharacterType(10, this.systData("opsys", "sy-opsys"))});
+    components.push({name: "pfkey", type: new CharacterType(20, this.systData("pfkey", "sy-pfkey"))});
+    components.push({name: "saprl", type: new CharacterType(4, this.systData("saprl", "sy-saprl"))});
+    components.push({name: "tcode", type: new CharacterType(20, this.systData("tcode", "sy-tcode"))});
+    components.push({name: "ucomm", type: new CharacterType(70, this.systData("ucomm", "sy-ucomm"))});
     components.push({name: "cfwae", type: new CharacterType(5, this.systData("cfwae"))});
     components.push({name: "chwae", type: new CharacterType(5, this.systData("chwae"))});
-    components.push({name: "spono", type: new CharacterType(10, this.systData("spono"))});
+    components.push({name: "spono", type: new CharacterType(10, this.systData("spono", "sy-spono"))});
     components.push({name: "sponr", type: new NumericType(10, this.systData("sponr"))});
     components.push({name: "waers", type: new CharacterType(5, this.systData("waers"))});
     components.push({name: "cdate", type: new DateType(this.systData("cdate"))});
     components.push({name: "datum", type: new DateType(this.systData("datum"))});
-    components.push({name: "slset", type: new CharacterType(14, this.systData("slset"))});
+    components.push({name: "slset", type: new CharacterType(14, this.systData("slset", "sy-slset"))});
     components.push({name: "subty", type: new HexType(1, this.systData("subty"))});
     components.push({name: "subcs", type: new CharacterType(1, this.systData("subcs"))});
     components.push({name: "group", type: new CharacterType(1, this.systData("group"))});
@@ -1370,51 +1407,51 @@ export class BuiltIn {
     components.push({name: "dsnam", type: new CharacterType(8, this.systData("dsnam"))});
     components.push({name: "tabid", type: new CharacterType(8, this.systData("tabid"))});
     components.push({name: "tfdsn", type: new CharacterType(8, this.systData("tfdsn"))});
-    components.push({name: "uname", type: new CharacterType(12, this.systData("uname"))});
+    components.push({name: "uname", type: new CharacterType(12, this.systData("uname", "sy-uname"))});
     components.push({name: "lstat", type: new CharacterType(16, this.systData("lstat"))});
-    components.push({name: "abcde", type: new CharacterType(26, this.systData("abcde"))});
+    components.push({name: "abcde", type: new CharacterType(26, this.systData("abcde", "sy-abcde"))});
     components.push({name: "marky", type: new CharacterType(1, this.systData("marky"))});
     components.push({name: "sfnam", type: new CharacterType(30, this.systData("sfnam"))});
     components.push({name: "tname", type: new CharacterType(30, this.systData("tname"))});
-    components.push({name: "msgli", type: new CharacterType(60, this.systData("msgli"))});
-    components.push({name: "title", type: new CharacterType(70, this.systData("title"))});
+    components.push({name: "msgli", type: new CharacterType(60, this.systData("msgli", "sy-msgli"))});
+    components.push({name: "title", type: new CharacterType(70, this.systData("title", "sy-title"))});
     components.push({name: "entry", type: new CharacterType(72, this.systData("entry"))});
-    components.push({name: "lisel", type: new CharacterType(255, this.systData("lisel"))});
-    components.push({name: "uline", type: new CharacterType(255, this.systData("uline"))});
+    components.push({name: "lisel", type: new CharacterType(255, this.systData("lisel", "sy-lisel"))});
+    components.push({name: "uline", type: new CharacterType(255, this.systData("uline", "sy-uline"))});
     components.push({name: "xcode", type: new CharacterType(70, this.systData("xcode"))});
-    components.push({name: "cprog", type: new CharacterType(40, this.systData("cprog"))});
+    components.push({name: "cprog", type: new CharacterType(40, this.systData("cprog", "sy-cprog"))});
     components.push({name: "xprog", type: new CharacterType(40, this.systData("xprog"))});
     components.push({name: "xform", type: new CharacterType(30, this.systData("xform"))});
-    components.push({name: "ldbpg", type: new CharacterType(40, this.systData("ldbpg"))});
-    components.push({name: "tvar0", type: new CharacterType(20, this.systData("tvar0"))});
-    components.push({name: "tvar1", type: new CharacterType(20, this.systData("tvar1"))});
-    components.push({name: "tvar2", type: new CharacterType(20, this.systData("tvar2"))});
-    components.push({name: "tvar3", type: new CharacterType(20, this.systData("tvar3"))});
-    components.push({name: "tvar4", type: new CharacterType(20, this.systData("tvar4"))});
-    components.push({name: "tvar5", type: new CharacterType(20, this.systData("tvar5"))});
-    components.push({name: "tvar6", type: new CharacterType(20, this.systData("tvar6"))});
-    components.push({name: "tvar7", type: new CharacterType(20, this.systData("tvar7"))});
-    components.push({name: "tvar8", type: new CharacterType(20, this.systData("tvar8"))});
-    components.push({name: "tvar9", type: new CharacterType(20, this.systData("tvar9"))});
-    components.push({name: "msgid", type: new CharacterType(20, this.systData("msgid"))});
-    components.push({name: "msgty", type: new CharacterType(1, this.systData("msgty"))});
-    components.push({name: "msgno", type: new NumericType(3, this.systData("msgno"))});
-    components.push({name: "msgv1", type: new CharacterType(50, this.systData("msgv1"))});
-    components.push({name: "msgv2", type: new CharacterType(50, this.systData("msgv2"))});
-    components.push({name: "msgv3", type: new CharacterType(50, this.systData("msgv3"))});
-    components.push({name: "msgv4", type: new CharacterType(50, this.systData("msgv4"))});
+    components.push({name: "ldbpg", type: new CharacterType(40, this.systData("ldbpg", "sy-ldbpg"))});
+    components.push({name: "tvar0", type: new CharacterType(20, this.systData("tvar0", "sy-tvar0"))});
+    components.push({name: "tvar1", type: new CharacterType(20, this.systData("tvar1", "sy-tvar1"))});
+    components.push({name: "tvar2", type: new CharacterType(20, this.systData("tvar2", "sy-tvar2"))});
+    components.push({name: "tvar3", type: new CharacterType(20, this.systData("tvar3", "sy-tvar3"))});
+    components.push({name: "tvar4", type: new CharacterType(20, this.systData("tvar4", "sy-tvar4"))});
+    components.push({name: "tvar5", type: new CharacterType(20, this.systData("tvar5", "sy-tvar5"))});
+    components.push({name: "tvar6", type: new CharacterType(20, this.systData("tvar6", "sy-tvar6"))});
+    components.push({name: "tvar7", type: new CharacterType(20, this.systData("tvar7", "sy-tvar7"))});
+    components.push({name: "tvar8", type: new CharacterType(20, this.systData("tvar8", "sy-tvar8"))});
+    components.push({name: "tvar9", type: new CharacterType(20, this.systData("tvar9", "sy-tvar9"))});
+    components.push({name: "msgid", type: new CharacterType(20, this.systData("msgid", "sy-msgid"))});
+    components.push({name: "msgty", type: new CharacterType(1, this.systData("msgty", "sy-msgty"))});
+    components.push({name: "msgno", type: new NumericType(3, this.systData("msgno", "sy-msgno"))});
+    components.push({name: "msgv1", type: new CharacterType(50, this.systData("msgv1", "sy-msgv1"))});
+    components.push({name: "msgv2", type: new CharacterType(50, this.systData("msgv2", "sy-msgv2"))});
+    components.push({name: "msgv3", type: new CharacterType(50, this.systData("msgv3", "sy-msgv3"))});
+    components.push({name: "msgv4", type: new CharacterType(50, this.systData("msgv4", "sy-msgv4"))});
     components.push({name: "oncom", type: new CharacterType(1, this.systData("oncom"))});
-    components.push({name: "vline", type: new CharacterType(1, this.systData("vline"))});
+    components.push({name: "vline", type: new CharacterType(1, this.systData("vline", "sy-vline"))});
     components.push({name: "winsl", type: new CharacterType(79, this.systData("winsl"))});
     components.push({name: "staco", type: IntegerType.get(this.systData("staco"))});
     components.push({name: "staro", type: IntegerType.get(this.systData("staro"))});
-    components.push({name: "datar", type: new CharacterType(1, this.systData("datar"))});
-    components.push({name: "host", type: new CharacterType(32, this.systData("host"))});
+    components.push({name: "datar", type: new CharacterType(1, this.systData("datar", "sy-datar"))});
+    components.push({name: "host", type: new CharacterType(32, this.systData("host", "sy-host"))});
     components.push({name: "locdb", type: new CharacterType(1, this.systData("locdb"))});
     components.push({name: "locop", type: new CharacterType(1, this.systData("locop"))});
     components.push({name: "datlo", type: new DateType(this.systData("datlo"))});
     components.push({name: "timlo", type: new TimeType(this.systData("timlo"))});
-    components.push({name: "zonlo", type: new CharacterType(6, this.systData("zonlo"))});
+    components.push({name: "zonlo", type: new CharacterType(6, this.systData("zonlo", "sy-zonlo"))});
 
     const type = new StructureType(components);
 
