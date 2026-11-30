@@ -2,7 +2,8 @@ import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
 import {BasicTypes} from "../basic_types";
 import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
-import {UnknownType} from "../../types/basic";
+import {Integer8Type, IntegerType, NumericType, PackedType, UnknownType} from "../../types/basic";
+import {AbstractType} from "../../types/basic/_abstract_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {VoidType} from "../../types/basic";
@@ -12,7 +13,7 @@ export class Constant {
     const basic = new BasicTypes(input);
     const found = basic.simpleType(node);
     if (found) {
-      const val = basic.findValue(node);
+      const val = basic.findValue(node) ?? this.initialNumber(node, found.getType());
       const meta = [IdentifierMeta.ReadOnly, IdentifierMeta.Static];
       if (this.isOnlyDigits(found.getName()) && this.allowOnlyDigitsName(node, input) === false) {
         const message = "not possible to have a name with only digits";
@@ -40,6 +41,17 @@ export class Constant {
     }
 
     throw new AssertError("Statement Constant: unexpected structure");
+  }
+
+  // the value of VALUE IS INITIAL is known for the types of whole numbers
+  private initialNumber(node: StatementNode, type: AbstractType): string | undefined {
+    const value = node.findFirstExpression(Expressions.Value)?.concatTokens().toUpperCase();
+    if (value === "VALUE IS INITIAL"
+        && (type instanceof IntegerType || type instanceof Integer8Type || type instanceof NumericType
+        || (type instanceof PackedType && type.getDecimals() === 0))) {
+      return "0";
+    }
+    return undefined;
   }
 
   private isNameTooLong(name: string): boolean {
