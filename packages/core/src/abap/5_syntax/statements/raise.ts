@@ -93,11 +93,11 @@ export class Raise implements StatementSyntax {
       RaiseWith.runSyntax(s, input);
     }
 
-    for (const s of node.findDirectExpressions(Expressions.Source)) {
-      Source.runSyntax(s, input);
-    }
-    for (const s of node.findDirectExpressions(Expressions.SimpleSource2)) {
-      Source.runSyntax(s, input);
+    // the exception object after EXCEPTION is checked above
+    for (const s of [...node.findDirectExpressions(Expressions.Source), ...node.findDirectExpressions(Expressions.SimpleSource2)]) {
+      if (s !== c) {
+        Source.runSyntax(s, input);
+      }
     }
 
     for (const s of node.findDirectExpressions(Expressions.MessageSource)) {
