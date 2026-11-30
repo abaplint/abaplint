@@ -3,8 +3,8 @@ import {StatementNode} from "../../nodes";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {DataDefinition} from "../expressions/data_definition";
 import {UnknownType} from "../../types/basic/unknown_type";
-import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {VoidType} from "../../types/basic";
+import {SyntaxInput} from "../_syntax_input";
+import {voidIfGeneric} from "../_generic_definition";
 import {checkReservedName} from "../_reserved_names";
 
 export class ClassData {
@@ -16,11 +16,9 @@ export class ClassData {
         return undefined;
       }
       checkReservedName(found.getToken(), input);
-      if (found?.getType().isGeneric() === true
-          && found?.getType().containsVoid() === false) {
-        const message = "DATA definition cannot be generic, " + found.getName();
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return new TypedIdentifier(found.getToken(), input.filename, VoidType.get(CheckSyntaxKey));
+      const generic = voidIfGeneric(found.getToken(), found.getType(), "DATA definition cannot be generic, " + found.getName(), node, input);
+      if (generic) {
+        return generic;
       }
       const meta = [...found.getMeta(), IdentifierMeta.Static];
       return new TypedIdentifier(found.getToken(), input.filename, found.getType(), meta, found.getValue());

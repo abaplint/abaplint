@@ -8,7 +8,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {INode} from "../../nodes/_inode";
 import {Source} from "./source";
 import {TypeUtils} from "../_type_utils";
-import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {CheckSyntaxKey, SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
@@ -283,11 +283,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListS, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const source = c.findDirectExpression(Expressions.Source);
       if (source === undefined) {
@@ -349,11 +345,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListT, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const target = c.findDirectExpression(Expressions.Target);
       if (target === undefined) {
