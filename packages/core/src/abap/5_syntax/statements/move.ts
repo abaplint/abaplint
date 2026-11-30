@@ -74,13 +74,9 @@ export class Move implements StatementSyntax {
       targetType = sourceType;
     }
 
-    if (node.findDirectTokenByText("?=")) {
-      if (new TypeUtils(input.scope).isCastable(sourceType, targetType) === false) {
-        const message = "Incompatible types";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      }
-    } else if (new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
+    // a down cast, "?=", is checked at runtime
+    if (node.findDirectTokenByText("?=") === undefined
+        && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
