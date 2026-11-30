@@ -40,6 +40,32 @@ export function countOperators(tokens: readonly AbstractToken[]): number {
   return count;
 }
 
+// a system refuses a statement longer than 28 kilobytes, "The length of the current statement is greater
+// than the allowed maximum length of 28 kilobytes", measured here on the condensed statement
+export const STATEMENT_MAX_LENGTH = 28000;
+
+/** the length of the condensed statement: the tokens joined with one blank where the source has whitespace,
+ * pragmas left out, as StatementNode.concatTokens( ) - stops counting at STATEMENT_MAX_LENGTH + 1 */
+export function statementLength(tokens: readonly AbstractToken[]): number {
+  let length = 0;
+  let prev: AbstractToken | undefined;
+  for (const token of tokens) {
+    if (token instanceof Tokens.Pragma) {
+      continue;
+    }
+    length += token.getStr().length;
+    if (prev !== undefined
+        && (prev.getRow() !== token.getRow() || prev.getCol() + prev.getStr().length !== token.getCol())) {
+      length++;
+    }
+    if (length > STATEMENT_MAX_LENGTH) {
+      return length;
+    }
+    prev = token;
+  }
+  return length;
+}
+
 const EMPTY_PRAGMAS: readonly AbstractToken[] = Object.freeze([]);
 
 class StatementMap {
@@ -268,6 +294,9 @@ export class StatementParser {
     } else if (statement.get() instanceof Unknown) {
       if (length > STATEMENT_MAX_OPERATORS && countOperators(input.getTokens()) > STATEMENT_MAX_OPERATORS) {
         // matching would exceed the call stack, give up, parser_error reports it
+        statement = input;
+      } else if (statementLength(input.getTokens()) > STATEMENT_MAX_LENGTH) {
+        // longer than a system accepts, parser_error reports it
         statement = input;
       } else if (isPunctuation) {
         statement = this.match(statement);
