@@ -1629,27 +1629,49 @@ ${indentation}`);
     return [];
   }
 
+  /** The READ TABLE addition that finds the row of a table expression, with a trailing space:
+   *
+   *    tab[ 1 ], tab[ INDEX 1 ]                    INDEX 1
+   *    tab[ KEY sec INDEX 1 ]                      INDEX 1 USING KEY sec
+   *    tab[ comp = 1 ]                             WITH KEY comp = 1
+   *    tab[ KEY sec [COMPONENTS] comp = 1 ]        WITH KEY sec COMPONENTS comp = 1
+   *    tab[ KEY primary_key [COMPONENTS] k = 1 ]   WITH KEY k = 1
+   *
+   * "WITH KEY sec COMPONENTS", not "WITH TABLE KEY sec COMPONENTS": like the table expression
+   * it takes the leading part of a sorted key, WITH TABLE KEY wants every component of the key.
+   *
+   * The primary key is read with the free key "WITH KEY k = 1", which is valid for every table
+   * category and every set of components. It finds the same row: a sorted or hashed table is
+   * still searched through its primary key when the components cover it, and a standard table
+   * is searched linearly either way. */
   private tableCondition(tableExpression: ExpressionNode) {
     let condition = "";
     let keyName = "";
     for (const c of tableExpression.getChildren() || []) {
+      const keyword = c instanceof TokenNode ? c.getFirstToken().getStr().toUpperCase() : "";
       if (c.getFirstToken().getStr() === "[" || c.getFirstToken().getStr() === "]") {
         continue;
-      } else if (c.get() instanceof Expressions.ComponentChainSimple && condition === "") {
+      } else if (keyword === "KEY" || keyword === "COMPONENTS" || keyword === "INDEX") {
+        continue;
+      } else if (c.get() instanceof Expressions.SimpleName) {
+        if (c.concatTokens().toUpperCase() !== "PRIMARY_KEY") {
+          keyName = c.concatTokens();
+        }
+        continue;
+      } else if ((c.get() instanceof Expressions.ComponentChainSimple || c.get() instanceof Expressions.Dynamic)
+          && condition === "") {
         if (keyName === "") {
           condition = "WITH KEY ";
         } else {
-          condition = "WITH TABLE KEY " + keyName + " COMPONENTS ";
+          condition = "WITH KEY " + keyName + " COMPONENTS ";
         }
       } else if (c.get() instanceof Expressions.Source && condition === "") {
         condition = "INDEX ";
-      } else if (c instanceof TokenNode && c.getFirstToken().getStr().toUpperCase() === "KEY") {
-        continue;
-      } else if (c.get() instanceof Expressions.SimpleName) {
-        keyName = c.concatTokens();
-        continue;
       }
       condition += c.concatTokens() + " ";
+    }
+    if (keyName !== "" && condition.startsWith("INDEX ")) {
+      condition += "USING KEY " + keyName + " ";
     }
     return condition;
   }
@@ -2262,7 +2284,43 @@ ${indentation}${uniqueName2}->if_t100_message~t100key = ${uniqueName1}.\n`;
     }
 
     let code: string;
-    if (sourceRef.findFirstExpression(Expressions.TableExpression)) {
+    const optional = high.findDirectExpression(Expressions.Source)?.findDirectTokenByText("OPTIONAL") !== undefined;
+    const fieldChain = sourceRef.findDirectExpression(Expressions.FieldChain);
+    const tableExpression = fieldChain?.findDirectExpression(Expressions.TableExpression);
+    if (optional === true && fieldChain !== undefined && tableExpression !== undefined) {
+      // REF #( tab[ ... ] OPTIONAL ) is an initial reference when the row is not found, nothing is raised
+      const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax, true);
+      const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+
+      // "tab[ ... ]" is assigned, what follows the table expression is read from the assigned row
+      let row = "";
+      let after = "";
+      let seen = false;
+      for (const c of fieldChain.getChildren()) {
+        if (seen === false) {
+          row += c.concatTokens();
+          seen = c === tableExpression;
+        } else {
+          after += c.concatTokens();
+        }
+      }
+
+      const targetCode = target.concatTokens();
+      // "DATA(ref)" is declared by the statement that sets it, and cleared by its name
+      const targetName = target.findDirectExpression(Expressions.InlineData)
+        ?.findDirectExpression(Expressions.TargetField)?.concatTokens() || targetCode;
+      // a further table expression is again OPTIONAL, and downported by the next run of this method
+      const found = fieldChain.findDirectExpressions(Expressions.TableExpression).length > 1
+        ? `${targetCode} = REF #( ${uniqueName}${after} OPTIONAL ).`
+        : `GET REFERENCE OF ${uniqueName}${after} INTO ${targetCode}.`;
+
+      code = `ASSIGN ${row} TO FIELD-SYMBOL(${uniqueName}).
+${indentation}IF sy-subrc = 0.
+${indentation}  ${found}
+${indentation}ELSE.
+${indentation}  CLEAR ${targetName}.
+${indentation}ENDIF`;
+    } else if (sourceRef.findFirstExpression(Expressions.TableExpression)) {
       const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
       code = `ASSIGN ${sourceRef.concatTokens()} TO FIELD-SYMBOL(<${uniqueName}>).
 IF sy-subrc <> 0.
@@ -2466,19 +2524,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
       return undefined;
     }
 
-    let condition: string;
-    if (tableExpression.getChildren().length === 3) {
-      const index = tableExpression.findDirectExpression(Expressions.Source);
-      if (index === undefined) {
-        return undefined;
-      }
-      condition = `INDEX ${index.concatTokens()}`;
-    } else {
-      let concat = tableExpression.concatTokens();
-      concat = concat.substring(2);
-      concat = concat.substring(0, concat.length - 2);
-      condition = `WITH KEY ${concat}`;
-    }
+    const condition = this.tableCondition(tableExpression);
 
     let pre = "";
     for (const c of fieldChain!.getChildren()) {
@@ -2489,7 +2535,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     }
 
     const fsTarget = high.findDirectExpression(Expressions.FSTarget);
-    const code = `READ TABLE ${pre} ${condition} ASSIGNING ${fsTarget?.concatTokens()}.`;
+    const code = `READ TABLE ${pre} ${condition}ASSIGNING ${fsTarget?.concatTokens()}.`;
 
     const fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
 
@@ -3387,6 +3433,16 @@ ${indentation}    output = ${uniqueName}.\n`;
                 added = true;
               }
               body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks() + ".\n";
+            } else if (b instanceof ExpressionNode && b.get() instanceof Expressions.Source && this.isTextLiteral(b)) {
+              // INSERT INTO TABLE does not convert its operand like VALUE does: a text literal is only compatible with
+              // a row of type c of the same length, so it is assigned to the work area, which converts it
+              if (added === false) {
+                body += data;
+                added = true;
+              }
+              body += indentation + structureName + " = " + b.concatTokens() + ".\n";
+              body += indentation + `INSERT ${structureName} INTO TABLE ${uniqueName}.\n`;
+              skip = true;
             } else if (b.get() instanceof Expressions.Source) {
 // note: it wont work with APPEND for Hashed/Sorted Tables, so use INSERT,
               body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
@@ -3408,7 +3464,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
       }
 
-      if (body === "" && valueBody?.getLastChild()?.getFirstToken().getStr().toUpperCase() === "OPTIONAL") {
+      // "VALUE #( itab[ ... ] OPTIONAL )" or "VALUE #( itab[ ... ] DEFAULT source )", the addition follows the Source
+      const addition = valueBody?.getChildren()[1]?.concatTokens().toUpperCase();
+      if (body === "" && valueBody !== undefined && (addition === "OPTIONAL" || addition === "DEFAULT")) {
         const fieldChain = valueBody.findFirstExpression(Expressions.FieldChain);
         const rowName = this.uniqueName(firstToken.getStart(), lowFile.getFilename(), highSyntax);
 
@@ -3425,18 +3483,19 @@ ${indentation}    output = ${uniqueName}.\n`;
           }
         }
 
-        let condition: string;
-        if (tableExpression?.getChildren().length === 3) {
-          condition = "INDEX " + tableExpression?.findDirectExpression(Expressions.Source)?.concatTokens();
-        } else {
-          condition = "WITH KEY " + tableExpression?.concatTokens().replace("[ ", "").replace(" ]", "");
-        }
+        const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression).trim();
 
         body +=
           indentation + `READ TABLE ${tabName} INTO DATA(${rowName}) ${condition}.\n` +
           indentation + `IF sy-subrc = 0.\n` +
-          indentation + `  ${uniqueName} = ${rowName}${after}.\n` +
-          indentation + `ENDIF.\n`;
+          indentation + `  ${uniqueName} = ${rowName}${after}.\n`;
+        if (addition === "DEFAULT") {
+          // the default is only evaluated when the row is not found
+          body +=
+            indentation + `ELSE.\n` +
+            indentation + `  ${uniqueName} = ${valueBody.getLastChild()?.concatTokens()}.\n`;
+        }
+        body += indentation + `ENDIF.\n`;
 
         if (type.includes("LIKE DATA(")) {
           type = `LIKE LINE OF ${tabName}`;
@@ -3474,7 +3533,12 @@ ${indentation}    output = ${uniqueName}.\n`;
   private valueRowsNeedClear(valueBody: ExpressionNode): boolean {
     let shape: string | undefined = undefined;
     let rowSeen = false;
+    let literalSeen = false;
     for (const c of valueBody.getChildren()) {
+      const source = c instanceof ExpressionNode ? c.findDirectExpression(Expressions.Source) : undefined;
+      if (c.get() instanceof Expressions.ValueBodyLine && source !== undefined && this.isTextLiteral(source)) {
+        literalSeen = true;
+      }
       if (c.get() instanceof Expressions.FieldAssignment) {
         if (rowSeen === true) {
           return true;
@@ -3493,7 +3557,8 @@ ${indentation}    output = ${uniqueName}.\n`;
         shape = current;
       }
     }
-    return false;
+    // a text literal row is assigned to the work area, which an empty row "( )" expects to be initial
+    return literalSeen && rowSeen;
   }
 
   private outlineLet(node: ExpressionNode, indentation: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string {
@@ -3570,6 +3635,14 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  /** a source that is one text literal, like 'abc' */
+  private isTextLiteral(source: ExpressionNode): boolean {
+    const children = source.getChildren();
+    return children.length === 1
+      && children[0].get() instanceof Expressions.Constant
+      && children[0].getFirstToken().getStr().startsWith("'");
   }
 
   private findType(i: ExpressionNode, lowFile: ABAPFile, highSyntax: ISyntaxResult, ref = false): string | undefined {
@@ -4304,24 +4377,13 @@ ${indentation}    output = ${uniqueName}.\n`;
           continue;
         }
 
-        let condition = "";
-        for (const c of expression?.findFirstExpression(Expressions.TableExpression)?.getChildren() || []) {
-          if (c.getFirstToken().getStr() === "[" || c.getFirstToken().getStr() === "]") {
-            continue;
-          } else if (c.get() instanceof Expressions.ComponentChainSimple && condition === "") {
-            condition = "WITH KEY ";
-          } else if (c.get() instanceof Expressions.Source && condition === "") {
-            condition = "INDEX ";
-          }
-          condition += c.concatTokens() + " ";
-        }
+        const tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression);
 
         const tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
 
         const uniqueName = this.uniqueName(node.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
         const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
-
-        const sy = func === "LINE_EXISTS" ? "sy-subrc" : "sy-tabix";
 
         let insertAt: Position | undefined = node.getFirstToken().getStart();
         if (node.get() instanceof ElseIf) {
@@ -4346,7 +4408,14 @@ ${indentation}    output = ${uniqueName}.\n`;
           keep.map(k => indentation + `DATA ${k.name} LIKE ${k.field}.\n`).join("") +
           keep.map(k => indentation + `${k.name} = ${k.field}.\n`).join("") +
           indentation + `READ TABLE ${tableName} ${condition}TRANSPORTING NO FIELDS.\n` +
-          indentation + uniqueName + ` = ${sy}.\n` +
+          (func === "LINE_EXISTS"
+            ? indentation + `${uniqueName} = sy-subrc.\n`
+            // line_index( ) is zero when the row is not found, sy-tabix is not, eg. after a binary search
+            : indentation + `IF sy-subrc = 0.\n` +
+              indentation + `  ${uniqueName} = sy-tabix.\n` +
+              indentation + `ELSE.\n` +
+              indentation + `  ${uniqueName} = 0.\n` +
+              indentation + `ENDIF.\n`) +
           keep.map(k => indentation + `${k.field} = ${k.name}.\n`).join("") +
           indentation ;
         const fix1 = EditHelper.insertAt(lowFile, insertAt, code);
@@ -4491,10 +4560,11 @@ ${indentation}`;
       // must be at top level of the source for quickfix to work(todo: handle more scenarios)
       if (target
           && found
-          && source.concatTokens() === found.concatTokens()
-          && target.findDirectExpression(Expressions.InlineData) === undefined) {
-        const abap = this.newDataReference(high, target, found, lowFile, highSyntax)
-          ?? this.newParameters(found, target.concatTokens(), highSyntax, lowFile);
+          && source.concatTokens() === found.concatTokens()) {
+        let abap = this.newDataReference(high, target, found, lowFile, highSyntax);
+        if (abap === undefined && target.findDirectExpression(Expressions.InlineData) === undefined) {
+          abap = this.newParameters(found, target.concatTokens(), highSyntax, lowFile);
+        }
         if (abap !== undefined) {
           fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), abap);
         }
@@ -4536,18 +4606,13 @@ ${indentation}`;
     }
   }
 
-  /** NEW into a data reference creates data, CREATE OBJECT cannot: "target = NEW #|type( [value] )"
-   *  with a target typed REF TO a data type becomes CREATE DATA plus the assignment of the value */
+  /** NEW into a data reference creates data, CREATE OBJECT cannot: "target = NEW #|type( [content] )"
+   *  with a target typed REF TO a data type becomes CREATE DATA plus the assignment of the content,
+   *  a single value as it is, components and rows as VALUE, which is downported afterwards */
   private newDataReference(high: StatementNode, target: ExpressionNode, found: ExpressionNode,
                            lowFile: ABAPFile, highSyntax: ISyntaxResult): string | undefined {
-    const children = found.getChildren();
-    const value = found.findDirectExpression(Expressions.Source);
-    // NEW, the type, "(", optionally one value, ")"
-    if (children.length !== 4 + (value ? 1 : 0)) {
-      return undefined;
-    }
-
-    const name = target.concatTokens();
+    const inline = target.findDirectExpression(Expressions.InlineData)?.findDirectExpression(Expressions.TargetField);
+    const name = inline ? inline.concatTokens() : target.concatTokens();
     const typeExpr = found.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeName = typeExpr?.concatTokens();
     const spag = highSyntax.spaghetti.lookupPosition(high.getFirstToken().getStart(), lowFile.getFilename());
@@ -4558,26 +4623,41 @@ ${indentation}`;
       const resolved = spag?.getData().references.find(r => r.referenceType === ReferenceType.InferredType
         && r.position.getStart().equals(typeToken.getStart()))?.resolved;
       type = resolved instanceof TypedIdentifier ? resolved.getType() : undefined;
-    } else if (target.getChildren().length === 1 && target.getFirstChild()?.get() instanceof Expressions.TargetField) {
+    } else if (inline || (target.getChildren().length === 1 && target.getFirstChild()?.get() instanceof Expressions.TargetField)) {
       type = spag?.findVariable(name)?.getType();
     }
     if (!(type instanceof DataReference)) {
       return undefined;
     }
 
+    // what is between the parentheses: NEW, the type, "(", the content, ")"
+    const content = found.getChildren().slice(3, -1);
+    let value = content.map(c => c.concatTokens()).join(" ");
+    // one table row "( val )" parses as a Source too
+    const singleValue = content.length === 1
+      && content[0].get() instanceof Expressions.Source
+      && !(type.getType() instanceof TableType && value.startsWith("("));
+    if (singleValue === false) {
+      // structure components or table rows
+      value = `VALUE ${typeName}( ${value} )`;
+    }
+
     const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
     let abap = `CREATE DATA ${name}` + (typeName === "#" ? "" : ` TYPE ${typeName}`) + ".";
-    if (value === undefined) {
+    if (inline) {
+      abap = `DATA ${name} TYPE REF TO ${typeName}.\n` + indentation + abap;
+    }
+    if (content.length === 0) {
       return abap;
     } else if (type.getType().isGeneric() === false) {
-      return abap + `\n${indentation}${name}->* = ${value.concatTokens()}.`;
+      return abap + `\n${indentation}${name}->* = ${value}.`;
     }
     // a generic reference cannot be dereferenced as a target below v756
     const fs = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax, true);
     abap = `FIELD-SYMBOLS ${fs} TYPE any.\n` +
       indentation + abap + "\n" +
       indentation + `ASSIGN ${name}->* TO ${fs}.\n` +
-      indentation + `${fs} = ${value.concatTokens()}.`;
+      indentation + `${fs} = ${value}.`;
     return abap;
   }
 

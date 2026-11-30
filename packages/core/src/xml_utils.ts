@@ -19,3 +19,9 @@ export function unescape(str: unknown): string {
   result = result.replace(/&apos;/g, "'");
   return result;
 }
+
+/** the integer value of an XML field, undefined if empty or not a number */
+export function toNumber(value: string | undefined): number | undefined {
+  const parsed = parseInt(value ?? "", 10);
+  return isNaN(parsed) ? undefined : parsed;
+}

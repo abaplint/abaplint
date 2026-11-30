@@ -1199,6 +1199,117 @@ DATA(result) = lines( FILTER #( cells USING KEY key_alive WHERE alive = abap_tru
     expect(issues.length).to.equals(0);
   });
 
+  it("RAISE EVENT, EXPORTING parameter not type-compatible", () => {
+    const abap = `
+TYPES ty_value TYPE c LENGTH 128.
+
+CLASS lcl_sender DEFINITION.
+  PUBLIC SECTION.
+    EVENTS onf4
+      EXPORTING
+        VALUE(e_fieldvalue) TYPE ty_value OPTIONAL.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl_sender IMPLEMENTATION.
+  METHOD run.
+    DATA lv_text TYPE string.
+    lv_text = \`hello\`.
+    RAISE EVENT onf4 EXPORTING e_fieldvalue = lv_text.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  NEW lcl_sender( )->run( ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("E_FIELDVALUE");
+    expect(issues[0].getStart().getRow()).to.equal(16);
+  });
+
+  it("RAISE EVENT, EXPORTING parameters, ok", () => {
+    const abap = `
+TYPES ty_value TYPE c LENGTH 128.
+
+INTERFACE lif.
+  EVENTS changed EXPORTING VALUE(iv_count) TYPE i.
+ENDINTERFACE.
+
+CLASS lcl_sender DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+    EVENTS onf4
+      EXPORTING
+        VALUE(e_fieldvalue) TYPE ty_value OPTIONAL.
+    CLASS-EVENTS static_event EXPORTING VALUE(iv_text) TYPE string.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl_sender IMPLEMENTATION.
+  METHOD run.
+    DATA lv_value TYPE ty_value.
+    RAISE EVENT onf4 EXPORTING e_fieldvalue = lv_value.
+    RAISE EVENT onf4 EXPORTING e_fieldvalue = 'literal'.
+    RAISE EVENT onf4.
+    RAISE EVENT static_event EXPORTING iv_text = |hello { lv_value }|.
+    RAISE EVENT lif~changed EXPORTING iv_count = 2.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("RAISE EVENT, event only declared in subclass", () => {
+    const abap = `
+CLASS lcl_base DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl_sub DEFINITION INHERITING FROM lcl_base.
+  PUBLIC SECTION.
+    EVENTS ev.
+ENDCLASS.
+
+CLASS lcl_base IMPLEMENTATION.
+  METHOD run.
+* The event is declared in the subclass only, not in lcl_base.
+    RAISE EVENT ev.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_sub IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("ev");
+    expect(issues[0].getStart().getRow()).to.equal(15);
+  });
+
+  it("RAISE EVENT, event declared in super class, ok", () => {
+    const abap = `
+CLASS lcl_base DEFINITION.
+  PUBLIC SECTION.
+    EVENTS ev.
+ENDCLASS.
+
+CLASS lcl_sub DEFINITION INHERITING FROM lcl_base.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl_base IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_sub IMPLEMENTATION.
+  METHOD run.
+    RAISE EVENT ev.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("event handler parameter", () => {
     const abap = "CLASS zcl_moo DEFINITION CREATE PUBLIC.\n" +
       "  PUBLIC SECTION.\n" +
@@ -4481,6 +4592,35 @@ ENDCLASS.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("VALUE #, character literal in standard table of numc, error", () => {
+    const abap = `
+TYPES ty TYPE n LENGTH 4.
+DATA lt_screens TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+lt_screens = VALUE #( ( '0100' ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("not compatible with row type n LENGTH 4");
+  });
+
+  it("VALUE #, string literal in standard table of c, error", () => {
+    const abap = `
+TYPES ty TYPE c LENGTH 20.
+DATA active_ucomm TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+active_ucomm = VALUE #( ( \`BACK\` ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("not compatible with row type c LENGTH 20");
+  });
+
+  it("VALUE #, converted character literal in standard table of numc, ok", () => {
+    const abap = `
+TYPES ty TYPE n LENGTH 4.
+DATA lt_screens TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+lt_screens = VALUE #( ( CONV #( '0100' ) ) ).`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.length).to.equals(0, issues.map(i => i.getMessage()).join(", "));
+  });
+
   it("VALUE #, too short hex in sorted table, error", () => {
     const abap = `
 CLASS lcl DEFINITION.
@@ -6120,6 +6260,39 @@ DATA(sdf) = CONV clike( foo ).`;
     expect(issues[0].getMessage()).to.contain("generic");
   });
 
+  it("VALUE of generic table type, no key", () => {
+    const abap = `
+TYPES: BEGIN OF ty_name_value,
+         name  TYPE string,
+         value TYPE string,
+       END OF ty_name_value.
+TYPES ty_table TYPE TABLE OF ty_name_value.
+DATA(sdf) = VALUE ty_table(
+  ( name = 'key' value = 'a b!' )
+  ( name = 'mode' value = 'x' ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("generic");
+  });
+
+  it("VALUE of table types with keys, and VALUE # of DATA without key, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_name_value,
+         name  TYPE string,
+         value TYPE string,
+       END OF ty_name_value.
+TYPES ty_default TYPE TABLE OF ty_name_value WITH DEFAULT KEY.
+TYPES ty_empty TYPE STANDARD TABLE OF ty_name_value WITH EMPTY KEY.
+TYPES ty_user TYPE STANDARD TABLE OF ty_name_value WITH NON-UNIQUE KEY name.
+DATA(default) = VALUE ty_default( ( name = 'key' value = 'a' ) ).
+DATA(empty) = VALUE ty_empty( ( name = 'key' value = 'a' ) ).
+DATA(user) = VALUE ty_user( ( name = 'key' value = 'a' ) ).
+DATA tab TYPE TABLE OF ty_name_value.
+tab = VALUE #( ( name = 'key' value = 'a' ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, deferred friend exists", () => {
     const abap = `
 CLASS ltcl_xml DEFINITION DEFERRED.
@@ -6338,6 +6511,69 @@ ENDCLASS.
 
 START-OF-SELECTION.
   lcl_factory=>create( ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("subclass inherits CREATE PROTECTED from superclass, error", () => {
+    const abap = `
+CLASS lcl_parent DEFINITION CREATE PROTECTED.
+ENDCLASS.
+CLASS lcl_parent IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_child DEFINITION INHERITING FROM lcl_parent.
+ENDCLASS.
+CLASS lcl_child IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_user DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl_user IMPLEMENTATION.
+  METHOD run.
+    DATA(lo_child) = NEW lcl_child( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("lcl_child cannot be instantiated, class is defined as protected");
+  });
+
+  it("subclass inherits CREATE PROTECTED from superclass, instantiated in itself, ok", () => {
+    const abap = `
+CLASS lcl_parent DEFINITION CREATE PROTECTED.
+ENDCLASS.
+CLASS lcl_parent IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_child DEFINITION INHERITING FROM lcl_parent.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl_child IMPLEMENTATION.
+  METHOD run.
+    DATA(lo_child) = NEW lcl_child( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("subclass overrides inherited CREATE PROTECTED with CREATE PUBLIC, ok", () => {
+    const abap = `
+CLASS lcl_parent DEFINITION CREATE PROTECTED.
+ENDCLASS.
+CLASS lcl_parent IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_child DEFINITION INHERITING FROM lcl_parent CREATE PUBLIC.
+ENDCLASS.
+CLASS lcl_child IMPLEMENTATION.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA(lo_child) = NEW lcl_child( ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -7471,6 +7707,31 @@ ENDCLASS.`;
   READ TABLE mt_list INDEX index TRANSPORTING NO FIELDS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.contain("READ TABLE, INDEX must be simple");
+  });
+
+  it("READ TABLE INDEX on generic ANY TABLE, error", () => {
+    const abap = `
+DATA gt_data TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA gr_data TYPE REF TO data.
+
+FORM run.
+  FIELD-SYMBOLS <any_tab> TYPE ANY TABLE.
+  FIELD-SYMBOLS <line> TYPE any.
+
+  ASSIGN gr_data->* TO <any_tab>.
+
+* index access on a generic ANY TABLE: expected syntax error
+  READ TABLE <any_tab> ASSIGNING <line> INDEX 1.
+ENDFORM.
+
+START-OF-SELECTION.
+  APPEND 1 TO gt_data.
+  GET REFERENCE OF gt_data INTO gr_data.
+  PERFORM run.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("index operations cannot be used");
+    expect(issues[0].getStart().getRow()).to.equal(12);
   });
 
   it("READ TABLE, table_line, ok", () => {
@@ -13724,10 +13985,16 @@ PARAMETERS p_view TYPE c AS LISTBOX VISIBLE LENGTH 18 USER-COMMAND view.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("DATA REF TO ANY is generic", () => {
-    const abap = `DATA foo TYPE REF TO any.`;
+  it("CLASS-DATA REF TO ANY is generic", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-DATA foo TYPE REF TO any.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
     const issues = runProgram(abap);
-    expect(issues[0]?.getMessage()).to.contain("DATA definition cannot be generic");
+    expect(issues[0]?.getMessage()).to.equal(`A generic type cannot be specified after "REF TO"`);
   });
 
   it("ok changing type DATA", () => {
@@ -14266,7 +14533,7 @@ INSERT INITIAL LINE INTO lt_table.`;
     const abap = `
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
-    METHODS foo IMPORTING data TYPE data.
+    METHODS foo CHANGING data TYPE data.
 ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
@@ -20201,6 +20468,60 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("friendship of the super class, not via a reference typed with the sub class", () => {
+    const abap = `
+CLASS lcl_friend DEFINITION DEFERRED.
+
+CLASS lcl_super DEFINITION FRIENDS lcl_friend.
+  PROTECTED SECTION.
+    DATA mv_value TYPE i.
+    METHODS prot_method.
+ENDCLASS.
+
+CLASS lcl_super IMPLEMENTATION.
+  METHOD prot_method.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_sub DEFINITION INHERITING FROM lcl_super.
+ENDCLASS.
+
+CLASS lcl_sub IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl_friend DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl_friend IMPLEMENTATION.
+  METHOD run.
+    DATA lo_super TYPE REF TO lcl_super.
+    DATA lo_sub TYPE REF TO lcl_sub.
+
+    lo_sub = NEW #( ).
+    lo_super = lo_sub.
+
+* static type = class granting friendship: expected OK
+    lo_super->mv_value = 1.
+    lo_super->prot_method( ).
+
+* static type = subclass, which grants no friendship: expected syntax error
+    lo_sub->mv_value = 2.
+    lo_sub->prot_method( ).
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  NEW lcl_friend( )->run( ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(2);
+    expect(issues[0].getMessage()).to.equal(`Attribute "mv_value" is protected and cannot be accessed`);
+    expect(issues[0].getStart().getRow()).to.equal(39);
+    expect(issues[1].getMessage()).to.equal(`Method "prot_method" is protected and cannot be accessed`);
+    expect(issues[1].getStart().getRow()).to.equal(40);
+  });
+
   it("ok, interface attribute", () => {
     const abap = `
 INTERFACE lif.
@@ -20795,19 +21116,33 @@ INSERT LINES OF lt_std INTO TABLE lt_map.`));
 
   it("ok, APPEND TO generic tables", () => {
     const issues = runProgram(`
-FORM foo CHANGING ct_any TYPE ANY TABLE ct_index TYPE INDEX TABLE ct_sorted TYPE SORTED TABLE.
+FORM foo CHANGING ct_index TYPE INDEX TABLE ct_sorted TYPE SORTED TABLE.
   DATA ls TYPE i.
-  FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
   FIELD-SYMBOLS <lt_index> TYPE INDEX TABLE.
   APPEND INITIAL LINE TO ct_index ASSIGNING FIELD-SYMBOL(<lv_index>).
-  APPEND INITIAL LINE TO ct_any ASSIGNING FIELD-SYMBOL(<lv_any>).
   APPEND INITIAL LINE TO ct_sorted ASSIGNING FIELD-SYMBOL(<lv_sorted>).
-  ASSIGN ct_any TO <lt_any>.
-  APPEND ls TO <lt_any>.
   ASSIGN ct_index TO <lt_index>.
   APPEND ls TO <lt_index>.
 ENDFORM.`);
     expect(issues.length).to.equal(0);
+  });
+
+  it("error, APPEND INITIAL LINE TO generic ANY TABLE parameter", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  APPEND INITIAL LINE TO ct_any ASSIGNING FIELD-SYMBOL(<lv_any>).
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, APPEND TO ANY TABLE field symbol", () => {
+    const issues = runProgram(`
+DATA ls TYPE i.
+FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
+APPEND ls TO <lt_any>.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
   });
 
   it("error, APPEND TO generic HASHED TABLE", () => {
@@ -21614,6 +21949,166 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal("Event parameter iv_other must be passed by VALUE");
   });
 
+  it("EVENTS, parameter sender is implicitly declared, error", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    EVENTS clicked
+      EXPORTING
+        VALUE(sender) TYPE REF TO lcl.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal("Event parameter sender is implicitly declared");
+  });
+
+  it("METHODS, parameter TYPE REF TO any, error", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS bar IMPORTING foo TYPE REF TO any.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`A generic type cannot be specified after "REF TO"`);
+  });
+
+  it("DATA TYPE REF TO any, error", () => {
+    const abap = `DATA foo TYPE REF TO any.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`A generic type cannot be specified after "REF TO"`);
+  });
+
+  it("DATA TYPE REF TO clike, error", () => {
+    const abap = `DATA foo TYPE REF TO clike.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`A generic type cannot be specified after "REF TO"`);
+  });
+
+  it("method implemented in super class, not redefined, error", () => {
+    const abap = `
+CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS free.
+ENDCLASS.
+CLASS sup IMPLEMENTATION.
+  METHOD free.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD free.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("use REDEFINITION");
+  });
+
+  it("RECEIVING, parameter name does not exist, error", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS describe RETURNING VALUE(p_descr_ref) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD describe.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lo_type TYPE i.
+  lcl=>describe(
+    RECEIVING
+      type = lo_type ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`Method returning parameter "TYPE" does not exist`);
+  });
+
+  it("APPEND INITIAL LINE to ANY TABLE, error", () => {
+    const abap = `
+FIELD-SYMBOLS <lt_ranges> TYPE ANY TABLE.
+FIELD-SYMBOLS <ls_group> TYPE any.
+APPEND INITIAL LINE TO <lt_ranges> ASSIGNING <ls_group>.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("APPEND INITIAL LINE to INDEX TABLE, ok", () => {
+    const abap = `
+FIELD-SYMBOLS <lt_ranges> TYPE INDEX TABLE.
+FIELD-SYMBOLS <ls_group> TYPE any.
+APPEND INITIAL LINE TO <lt_ranges> ASSIGNING <ls_group>.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("numc passed to string importing parameter, not compatible", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS bar IMPORTING foo TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD bar.
+    DATA numc TYPE n LENGTH 4.
+    bar( numc ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("not compatible");
+  });
+
+  it("CORRESPONDING #( ) with generic table types, ok", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS prepare
+      IMPORTING initial_data TYPE table
+      CHANGING  initial_keys TYPE table.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD prepare.
+    initial_keys = CORRESPONDING #( initial_data ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.length).to.equal(0, issues.map(i => i.getMessage()).join(", "));
+  });
+
+  it("RECEIVING, parameter name ok", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS describe RETURNING VALUE(p_descr_ref) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD describe.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lo_type TYPE i.
+  lcl=>describe(
+    RECEIVING
+      p_descr_ref = lo_type ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("INTERFACE EVENTS, parameter not passed by VALUE, error", () => {
     const abap = `
 INTERFACE lif.
@@ -22093,6 +22588,87 @@ START-OF-SELECTION.
   });
 });
 
+describe("syntax.ts, component of a functional method result passed to a parameter", () => {
+  function build(call: string): string {
+    return `REPORT zraising_repro.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_s,
+             screen TYPE n LENGTH 4,
+             text   TYPE c LENGTH 4,
+           END OF ty_s.
+    TYPES ty TYPE c LENGTH 4.
+    TYPES ty_n TYPE n LENGTH 4.
+    METHODS target IMPORTING dynnr TYPE ty.
+    METHODS target_n IMPORTING dynnr TYPE ty_n.
+    METHODS get RETURNING VALUE(rs) TYPE ty_s.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD target.
+  ENDMETHOD.
+  METHOD target_n.
+  ENDMETHOD.
+  METHOD get.
+  ENDMETHOD.
+  METHOD run.
+    DATA ls TYPE ty_s.
+    ${call}
+  ENDMETHOD.
+ENDCLASS.`;
+  }
+
+  const errors = [
+    "target( get( )-screen ).",
+    "target( dynnr = get( )-screen ).",
+    "target_n( get( )-text ).",
+    "target( ls-screen ).",
+  ];
+  for (const call of errors) {
+    it("error, " + call, () => {
+      const issues = runProgram(build(call));
+      expect(issues.length).to.equals(1);
+      expect(issues[0].getMessage()).to.contain("Method parameter type not compatible");
+    });
+  }
+
+  const ok = [
+    "target( get( )-text ).",
+    "target_n( get( )-screen ).",
+    "target( ls-text ).",
+  ];
+  for (const call of ok) {
+    it("ok, " + call, () => {
+      const issues = runProgram(build(call));
+      expect(issues.length).to.equals(0);
+    });
+  }
+});
+
+describe("syntax.ts, FORM parameter TYPE SORTED TABLE OF", () => {
+  it("ok, OF and the type name are two more untyped parameters", () => {
+    const issues = runProgram(`REPORT zraising_repro.
+
+FORM show USING it_sorted TYPE SORTED TABLE of ty_order.
+  CLEAR of.
+  CLEAR ty_order.
+ENDFORM.`);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("ok, the name after OF is a parameter, also when it is a built-in type", () => {
+    const issues = runProgram(`REPORT zraising_repro.
+
+FORM show USING it_sorted TYPE SORTED TABLE of i.
+  DATA lv_int TYPE i.
+  READ TABLE it_sorted INDEX 1 INTO lv_int.
+  lv_int = i.
+ENDFORM.`);
+    expect(issues.length).to.equals(0);
+  });
+});
+
 describe("syntax.ts, actual parameter compatible with a fully typed formal parameter, #4676", () => {
   function build(call: string): string {
     return `CLASS lcl DEFINITION.
@@ -22322,6 +22898,7 @@ ENDCLASS.`;
     {name: "method call alone", code: `IF lv_c = lcl=>num( ). ENDIF.`},
     {name: "concatenation", code: `IF lv_c = lv_c && 'a'. ENDIF.`},
     {name: "bit expression", code: `IF lv_xs = lv_xs BIT-AND lv_xs. ENDIF.`},
+    {name: "BIT-NOT", code: `IF lv_xs = BIT-NOT lv_xs. ENDIF.`},
   ];
 
   for (const o of okay) {
@@ -22883,5 +23460,348 @@ ENDCLASS.`;
     FIELD-SYMBOLS <tab> TYPE string_table.
     FIELD-SYMBOLS <copy> LIKE <tab>.`));
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, LIKE a generically typed data object, STATICS", () => {
+  const form = (body: string) => `FORM bar USING it TYPE ANY TABLE.
+  FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+  FIELD-SYMBOLS <any> TYPE any.
+  DATA typed TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA refs TYPE STANDARD TABLE OF REF TO data WITH DEFAULT KEY.
+  DATA objs TYPE STANDARD TABLE OF REF TO object WITH DEFAULT KEY.
+  ${body}
+ENDFORM.`;
+
+  const errors = [
+    {code: `STATICS row LIKE LINE OF <tab>.`, message: "STATICS definition cannot be generic"},
+    {code: `STATICS row LIKE <any>.`, message: "STATICS definition cannot be generic"},
+    {code: `STATICS row TYPE STANDARD TABLE.`, message: "STATICS definition cannot be generic"},
+  ];
+  for (const e of errors) {
+    it("error, " + e.code, () => {
+      const issues = runProgram(form(e.code));
+      expect(issues[0]?.getMessage()).to.include(e.message);
+    });
+  }
+
+  const fine = [
+    `FIELD-SYMBOLS <row> LIKE LINE OF typed.`,
+    // a row that is a generic reference is a complete type
+    `FIELD-SYMBOLS <row> LIKE LINE OF refs.`,
+    `FIELD-SYMBOLS <row> LIKE LINE OF objs.`,
+    `FIELD-SYMBOLS <row> TYPE any.`,
+    `STATICS row LIKE LINE OF typed.`,
+    `STATICS row LIKE LINE OF refs.`,
+    `STATICS row TYPE REF TO data.`,
+    `STATICS row TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`,
+  ];
+  for (const code of fine) {
+    it("ok, " + code, () => {
+      const issues = runProgram(form(code));
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+});
+
+describe("syntax.ts, CORRESPONDING into row of generic table", () => {
+  it("APPEND INITIAL LINE ASSIGNING, then CORRESPONDING #( ), ok", () => {
+    const abap = `
+DATA msg_display TYPE string_table.
+FIELD-SYMBOLS <display_tab> TYPE table.
+APPEND INITIAL LINE TO <display_tab> ASSIGNING FIELD-SYMBOL(<display_row>).
+<display_row> = CORRESPONDING #( msg_display ).`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.length).to.equal(0, issues.map(i => i.getMessage()).join(", "));
+  });
+
+  it("APPEND INITIAL LINE ASSIGNING, then lines( ) of the row, error", () => {
+    const abap = `
+FIELD-SYMBOLS <display_tab> TYPE table.
+APPEND INITIAL LINE TO <display_tab> ASSIGNING FIELD-SYMBOL(<display_row>).
+ASSERT lines( <display_row> ) = 1.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(`"<display_row>" is not an internal table`);
+  });
+});
+
+describe("syntax.ts, APPEND VALUE with a data object named value", () => {
+  const program = (name: string) => `
+TYPES: BEGIN OF ty_column,
+         columnname TYPE string,
+         r_column   TYPE REF TO object,
+       END OF ty_column,
+       ty_columns TYPE STANDARD TABLE OF ty_column WITH DEFAULT KEY.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS get RETURNING VALUE(${name}) TYPE ty_columns.
+  PRIVATE SECTION.
+    DATA mt_columns TYPE ty_columns.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+    LOOP AT mt_columns INTO DATA(ls_column).
+      APPEND VALUE #( columnname = ls_column-columnname
+                      r_column   = ls_column-r_column ) TO ${name}.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("returning parameter named value, error", () => {
+    const issues = runProgram(program("value"));
+    expect(issues[0]?.getMessage()).to.equal(`An explicit work area is necessary in the OO context. Use "APPEND wa TO VALUE [SORTED BY]".`);
+  });
+
+  it("returning parameter named result, ok", () => {
+    const issues = runProgram(program("result"));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, protected attribute via reference typed with a subclass", () => {
+  const program = (refType: string) => `
+CLASS lcl_container DEFINITION DEFERRED.
+
+CLASS lcl_control DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING parent TYPE REF TO ${refType}.
+  PROTECTED SECTION.
+    DATA control_id TYPE string.
+  PRIVATE SECTION.
+    CLASS-METHODS initialize IMPORTING parent TYPE REF TO ${refType}.
+ENDCLASS.
+
+CLASS lcl_container DEFINITION INHERITING FROM lcl_control.
+ENDCLASS.
+
+CLASS lcl_control IMPLEMENTATION.
+  METHOD run.
+    initialize( parent ).
+  ENDMETHOD.
+  METHOD initialize.
+    DATA(lv_id) = parent->control_id.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_container IMPLEMENTATION.
+ENDCLASS.`;
+
+  it("accessed in the declaring class via a subclass reference, error", () => {
+    const issues = runProgram(program("lcl_container"));
+    expect(issues[0]?.getMessage()).to.equal(`Attribute "control_id" is protected and cannot be accessed`);
+  });
+
+  it("accessed in the declaring class via a reference of its own type, ok", () => {
+    const issues = runProgram(program("lcl_control"));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, APPEND VALUE with a data object named value in scope, other target", () => {
+  it("value is a string or a table, target is another table, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         name TYPE string,
+       END OF ty_row,
+       ty_rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS value_is_string IMPORTING value TYPE string.
+    METHODS value_is_table IMPORTING value TYPE ty_rows.
+  PRIVATE SECTION.
+    DATA mt_rows TYPE ty_rows.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD value_is_string.
+    APPEND VALUE #( name = value ) TO mt_rows.
+  ENDMETHOD.
+  METHOD value_is_table.
+    APPEND VALUE #( name = 'A' ) TO mt_rows.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, release of built-in types, functions and inline FINAL( )", () => {
+  const expectError = (abap: string, release: ABAPRelease, message: string) => {
+    const issues = runProgram(abap, [], release);
+    expect(issues[0]?.getMessage()).to.equal(message);
+  };
+  const expectOk = (abap: string, release?: ABAPRelease) => {
+    const issues = runProgram(abap, [], release);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  };
+
+  it("TYPE utclong, error in 702", () => {
+    expectError(`DATA ts TYPE utclong.`, Release.v702, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, error in 753", () => {
+    expectError(`TYPES ty TYPE utclong.`, Release.v753, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE REF TO utclong, error in 750", () => {
+    expectError(`DATA ts TYPE REF TO utclong.`, Release.v750, "Type UTCLONG requires 7.54");
+  });
+
+  it("TYPE utclong, ok in 754", () => {
+    expectOk(`DATA ts TYPE utclong.`, Release.v754);
+  });
+
+  it("TYPE utclong, ok in open-abap", () => {
+    expectOk(`DATA ts TYPE utclong.`, Release["open-abap"]);
+  });
+
+  it("TYPE utclong, ok in newest", () => {
+    expectOk(`DATA ts TYPE utclong.`);
+  });
+
+  it("TYPE int8, error in 740sp08", () => {
+    expectError(`DATA i TYPE int8.`, Release.v740sp08, "Type INT8 requires 7.50");
+  });
+
+  it("TABLE OF int8, error in 702", () => {
+    expectError(`DATA t TYPE STANDARD TABLE OF int8 WITH DEFAULT KEY.`, Release.v702, "Type INT8 requires 7.50");
+  });
+
+  it("TYPE int8, ok in 750", () => {
+    expectOk(`DATA i TYPE int8.`, Release.v750);
+  });
+
+  it("TYPE int8, local type with the same name, ok in 702", () => {
+    expectOk(`TYPES int8 TYPE i.
+DATA i TYPE int8.`, Release.v702);
+  });
+
+  it("TYPE utclong, local type with the same name, ok in 750", () => {
+    expectOk(`TYPES utclong TYPE p LENGTH 16 DECIMALS 7.
+DATA ts TYPE utclong.`, Release.v750);
+  });
+
+  it("utclong_current( ), error in 750", () => {
+    expectError(`DATA ts TYPE string.
+ts = utclong_current( ).`, Release.v750, "utclong_current( ) requires 7.54");
+  });
+
+  it("utclong_add( ), error in 753", () => {
+    expectError(`DATA ts TYPE string.
+ts = utclong_add( val = ts days = 1 ).`, Release.v753, "utclong_add( ) requires 7.54");
+  });
+
+  it("utclong_diff( ), error in 750", () => {
+    expectError(`DATA d TYPE decfloat34.
+DATA ts TYPE string.
+d = utclong_diff( high = ts low = ts ).`, Release.v750, "utclong_diff( ) requires 7.54");
+  });
+
+  it("utclong_current( ), ok in 754", () => {
+    expectOk(`DATA ts TYPE utclong.
+ts = utclong_current( ).`, Release.v754);
+  });
+
+  it("utclong_current( ), ok in open-abap", () => {
+    expectOk(`DATA ts TYPE utclong.
+ts = utclong_current( ).`, Release["open-abap"]);
+  });
+
+  it("class using utclong, error in 750", () => {
+    const abap = `
+CLASS lcl DEFINITION FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS now RETURNING VALUE(r) TYPE utclong.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD now.
+    r = utclong_current( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    expectError(abap, Release.v750, "Type UTCLONG requires 7.54");
+    expectOk(abap, Release.v754);
+  });
+
+  it("ipow( ), error in 702", () => {
+    expectError(`DATA i TYPE i.
+i = ipow( base = 2 exp = 3 ).`, Release.v702, "ipow( ) requires 7.40 SP02");
+  });
+
+  it("ipow( ), ok in 740sp02", () => {
+    expectOk(`DATA i TYPE i.
+i = ipow( base = 2 exp = 3 ).`, Release.v740sp02);
+  });
+
+  it("xsdbool( ) with a variable, error in 740sp05", () => {
+    expectError(`DATA b TYPE abap_bool.
+DATA c TYPE c LENGTH 1.
+b = xsdbool( c ).`, Release.v740sp05, "xsdbool( ) requires 7.40 SP08");
+  });
+
+  it("xsdbool( ), ok in 740sp08", () => {
+    expectOk(`DATA b TYPE abap_bool.
+b = xsdbool( 1 = 1 ).`, Release.v740sp08);
+  });
+
+  it("local method named like a built-in function, ok in 702", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS xsdbool IMPORTING val TYPE i RETURNING VALUE(r) TYPE abap_bool.
+    METHODS line_exists IMPORTING val TYPE i RETURNING VALUE(r) TYPE abap_bool.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD xsdbool.
+  ENDMETHOD.
+  METHOD line_exists.
+  ENDMETHOD.
+  METHOD run.
+    DATA b TYPE abap_bool.
+    DATA lo TYPE REF TO lcl.
+    b = xsdbool( 1 ).
+    b = lo->line_exists( 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    expectOk(abap, Release.v702);
+  });
+
+  it("built-in names in comments and literals, ok in 702", () => {
+    expectOk(`* utclong_current( ) TYPE utclong
+DATA s TYPE string.
+s = 'utclong_current( ) xsdbool( ) int8'. " TYPE int8`, Release.v702);
+  });
+
+  it("inline FINAL( ), error in 750", () => {
+    expectError(`FINAL(x) = 41.
+WRITE x.`, Release.v750, "Inline declaration FINAL( ) requires 7.57");
+  });
+
+  it("inline FINAL( ), error in 756", () => {
+    expectError(`FINAL(x) = 41.`, Release.v756, "Inline declaration FINAL( ) requires 7.57");
+  });
+
+  it("inline FINAL( ), ok in 757", () => {
+    expectOk(`FINAL(x) = 41.
+WRITE x.`, Release.v757);
+  });
+
+  it("field named final with length, ok in 750", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final(2) = 'ab'.`, Release.v750);
+  });
+
+  it("field named final with offset and length, ok in 702", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final+1(2) = 'ab'.`, Release.v702);
+  });
+
+  it("field named final with length, ok in 757", () => {
+    expectOk(`DATA final TYPE c LENGTH 10.
+final(2) = 'ab'.
+final+1(2) = 'ab'.`, Release.v757);
   });
 });
