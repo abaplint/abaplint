@@ -11,20 +11,6 @@ export class CharacterType extends AbstractType {
     this.length = length;
   }
 
-  public cloneType(input: {qualifiedName?: string, ddicName?: string, derivedFromConstant?: boolean}) {
-    const clone = {...this.getAbstractTypeData()};
-    if (input.qualifiedName) {
-      clone.qualifiedName = input.qualifiedName;
-    }
-    if (input.ddicName) {
-      clone.ddicName = input.ddicName;
-    }
-    if (input.derivedFromConstant) {
-      clone.derivedFromConstant = input.derivedFromConstant;
-    }
-    return new CharacterType(this.length, clone);
-  }
-
   public getLength() {
     return this.length;
   }
