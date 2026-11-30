@@ -31,7 +31,7 @@ export class Compare extends Expression {
 
 // predicate functions, https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/abennews-71-logical_expressions.htm
 // the release of each function is in the built-in definitions, and checked in syntax
-    const predicateFunction = ver(Release.v702, seq(nextIs1("CONTAINS", "CONTAINS_ANY_OF", "CONTAINS_ANY_NOT_OF", "MATCHES", "LINE_EXISTS"), MethodCallChain));
+    const predicateFunction = seq(nextIs1("CONTAINS", "CONTAINS_ANY_OF", "CONTAINS_ANY_NOT_OF", "MATCHES", "LINE_EXISTS"), MethodCallChain);
 
     const predicate = altPrio(predicateMethod, predicateFunction);
 

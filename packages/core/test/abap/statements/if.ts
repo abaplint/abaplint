@@ -121,14 +121,20 @@ const versionsOk = [
 
 statementVersionOk(versionsOk, "IF", Statements.If);
 
-const versions = [
-  {abap: "IF contains( val = s sub = `a` ).", rel: Release.v702},
-  {abap: "IF NOT contains( val = s sub = `a` ).", rel: Release.v702},
-  {abap: "IF contains_any_of( val = s sub = `ab` ).", rel: Release.v702},
-  {abap: "IF contains_any_not_of( val = s sub = `ab` ).", rel: Release.v702},
-  {abap: "IF matches( val = s regex = `a` ).", rel: Release.v702},
-  {abap: "IF foo = bar AND matches( val = s regex = `a` ).", rel: Release.v702},
+// the predicate functions parse in any release, their release is checked in syntax
+const predicateFunctions = [
+  {abap: "IF contains( val = s sub = `a` ).", rel: Release.v700},
+  {abap: "IF NOT contains( val = s sub = `a` ).", rel: Release.v700},
+  {abap: "IF contains_any_of( val = s sub = `ab` ).", rel: Release.v700},
+  {abap: "IF contains_any_not_of( val = s sub = `ab` ).", rel: Release.v700},
+  {abap: "IF matches( val = s regex = `a` ).", rel: Release.v700},
+  {abap: "IF foo = bar AND matches( val = s regex = `a` ).", rel: Release.v700},
   {abap: "IF line_exists( t[ 1 ] ).", rel: Release.v740sp02},
+];
+
+statementVersionOk(predicateFunctions, "IF", Statements.If);
+
+const versions = [
   {abap: "IF foo( ).", rel: Release.v740sp08},
 ];
 

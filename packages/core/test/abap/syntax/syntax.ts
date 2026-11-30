@@ -23746,6 +23746,18 @@ i = ipow( base = 2 exp = 3 ).`, Release.v702, "ipow( ) requires 7.40 SP02");
 i = ipow( base = 2 exp = 3 ).`, Release.v740sp02);
   });
 
+  it("contains( ) as a condition, error in 700", () => {
+    expectError(`DATA s TYPE string.
+IF contains( val = s sub = \`a\` ).
+ENDIF.`, Release.v700, "contains( ) requires 7.02");
+  });
+
+  it("contains( ) as a condition, ok in 702", () => {
+    expectOk(`DATA s TYPE string.
+IF contains( val = s sub = \`a\` ).
+ENDIF.`, Release.v702);
+  });
+
   it("xsdbool( ) with a variable, error in 740sp05", () => {
     expectError(`DATA b TYPE abap_bool.
 DATA c TYPE c LENGTH 1.
