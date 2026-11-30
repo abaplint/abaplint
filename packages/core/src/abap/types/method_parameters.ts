@@ -327,7 +327,7 @@ export class MethodParameters implements IMethodParameters {
         continue;
       }
       const extraMeta: IdentifierMeta[] = [];
-      if (this.isPassByValue(p)) {
+      if (MethodParam.isPassByValue(p)) {
         extraMeta.push(IdentifierMeta.PassByValue);
       } else if (meta.includes(IdentifierMeta.MethodImporting)) {
         extraMeta.push(IdentifierMeta.ReadOnly);
@@ -365,7 +365,7 @@ export class MethodParameters implements IMethodParameters {
 
     const params = source.findAllExpressions(Expressions.MethodParam);
     for (const param of params) {
-      const extraMeta = this.isPassByValue(param) ? [IdentifierMeta.PassByValue] : [];
+      const extraMeta = MethodParam.isPassByValue(param) ? [IdentifierMeta.PassByValue] : [];
       const id = MethodParam.runSyntax(param, input, [...meta, ...extraMeta]);
       if (this.isDuplicateName(id, input) === false) {
         target.push(id);
@@ -420,13 +420,6 @@ export class MethodParameters implements IMethodParameters {
 
       previousHasAddition = optional || param.findFirstExpression(Expressions.Default) !== undefined;
     }
-  }
-
-  private isPassByValue(param: ExpressionNode): boolean {
-    // "!" is the identifier escape, generated code has eg. "IMPORTING !VALUE(iv_foo)"
-    const first = param.getFirstToken().getStr().toUpperCase();
-    return (first === "VALUE" || first === "!VALUE")
-      && param.getChildren()[1]?.getFirstToken().getStr() === "(";
   }
 
 }

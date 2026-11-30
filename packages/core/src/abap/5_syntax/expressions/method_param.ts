@@ -9,6 +9,14 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 
 export class MethodParam {
+  /** "VALUE( name )", the name of a parameter can also be "value" */
+  public static isPassByValue(param: ExpressionNode): boolean {
+    // "!" is the identifier escape, generated code has eg. "IMPORTING !VALUE(iv_foo)"
+    const first = param.getFirstToken().getStr().toUpperCase();
+    return (first === "VALUE" || first === "!VALUE")
+      && param.getChildren()[1]?.getFirstToken().getStr() === "(";
+  }
+
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[]): TypedIdentifier {
     const name = node.findDirectExpression(Expressions.MethodParamName);
     if (name === undefined) {
