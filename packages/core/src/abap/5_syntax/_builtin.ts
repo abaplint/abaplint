@@ -9,6 +9,7 @@ import {Identifier} from "../4_file_information/_identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {IMethodParameters} from "../types/_method_parameters";
 import {ABAPRelease, Release, releaseAtLeast} from "../../version";
+import {IRegistry} from "../../_iregistry";
 
 interface IBuiltinMethod {
   counter: number,
@@ -1092,13 +1093,13 @@ export class BuiltIn {
   private static dataElementsCacheKey = "";
   private static systDataElementNames: readonly string[] | undefined = undefined;
 
-  /** dataElements: the data elements of SYST that the registry has, see systDataElements() */
-  public constructor(dataElements: ReadonlySet<string> = new Set()) {
-    this.dataElements = dataElements;
+  /** reg: the components of sy are named with the data elements of SYST that the registry has */
+  public constructor(reg?: IRegistry) {
+    this.dataElements = new Set(reg === undefined ? [] : BuiltIn.systDataElements().filter(name => reg.getObject("DTEL", name) !== undefined));
   }
 
   /** the data elements that type the components of SYST */
-  public static systDataElements(): readonly string[] {
+  private static systDataElements(): readonly string[] {
     if (BuiltIn.systDataElementNames === undefined) {
       const sy = new BuiltIn().buildSY()[0].getType() as StructureType;
       BuiltIn.systDataElementNames = [...new Set(sy.getComponents().map(c => BuiltIn.systDataElement(c.name)))];

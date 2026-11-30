@@ -59,8 +59,7 @@ export class CurrentScope {
   }
 
   private static addBuiltIn(s: CurrentScope, extras: string[]) {
-    const dataElements = BuiltIn.systDataElements().filter(name => s.reg.getObject("DTEL", name) !== undefined);
-    const b = new BuiltIn(new Set(dataElements));
+    const b = new BuiltIn(s.reg);
     const builtin = b.get(extras);
     s.addList(builtin);
     for (const t of b.getTypes()) {
