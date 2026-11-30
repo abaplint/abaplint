@@ -113,12 +113,12 @@ If the statement contains a JOIN it is not checked`,
           continue;
         }
         const keys = table.listKeys(this.reg);
+        const client = table.getClientField(this.reg);
 
         const cond = s.findFirstExpression(Expressions.SQLCond);
         const set = new Set<string>();
         for (const key of keys) {
-          if (key === "MANDT") {
-            // todo, it should check for the correct type instead
+          if (key === client) {
             continue;
           }
           set.add(key);
