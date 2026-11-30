@@ -7,15 +7,13 @@ import {Dash, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
 import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, XStringType, StringType, GenericObjectReferenceType, CharacterType} from "../../types/basic";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
-import {FieldOffset} from "./field_offset";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
-import {FieldLength} from "./field_length";
 import {Cast} from "./cast";
 import {checkMeInStaticMethod} from "./source_field";
-import {isFieldSymbolItself, substringType} from "./_substring";
+import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {targetReference} from "./_target_reference";
@@ -154,30 +152,15 @@ export class Target {
 
     // the substring is checked, but the type of the whole field is returned
     let substring = context;
-    const offset = node.findDirectExpression(Expressions.FieldOffset);
-    if (offset) {
-      if (context instanceof XStringType || context instanceof StringType) {
-        const message = "xstring/string offset/length in writer position not possible";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return VoidType.get(CheckSyntaxKey);
-      }
-      const value = FieldOffset.runSyntax(offset, input);
-      if (!isFieldSymbolItself(substring, children, children.indexOf(offset))) {
-        substring = substringType(substring, value, undefined, offset, children, input);
-      }
+    const parts = [node.findDirectExpression(Expressions.FieldOffset), node.findDirectExpression(Expressions.FieldLength)]
+      .filter(p => p !== undefined);
+    if (parts.length > 0 && (context instanceof XStringType || context instanceof StringType)) {
+      const message = "xstring/string offset/length in writer position not possible";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     }
-
-    const length = node.findDirectExpression(Expressions.FieldLength);
-    if (length) {
-      if (context instanceof XStringType || context instanceof StringType) {
-        const message = "xstring/string offset/length in writer position not possible";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return VoidType.get(CheckSyntaxKey);
-      }
-      const value = FieldLength.runSyntax(length, input);
-      if (value === 0 || !isFieldSymbolItself(substring, children, children.indexOf(length))) {
-        substring = substringType(substring, undefined, value, length, children, input);
-      }
+    for (const part of parts) {
+      substring = offsetLengthType(substring, part, children, input);
     }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
       return substring;

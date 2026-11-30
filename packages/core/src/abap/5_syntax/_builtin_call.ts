@@ -3,7 +3,8 @@ import {ExpressionNode} from "../nodes";
 import {SyntaxInput} from "./_syntax_input";
 import {BuiltIn} from "./_builtin";
 import {ObjectOriented} from "./_object_oriented";
-import {DecFloat34Type, FloatType, IntegerType} from "../types/basic";
+import {AbstractType} from "../types/basic/_abstract_type";
+import {TypeUtils} from "./_type_utils";
 
 export class BuiltInCall {
 
@@ -41,14 +42,46 @@ export class BuiltInCall {
     return call.findDirectExpression(Expressions.MethodName)?.concatTokens().replace(/^!/, "");
   }
 
+  // the name of the built-in function when the source is exactly one call of it
+  public static nameOfSource(source: ExpressionNode | undefined, input: SyntaxInput): string | undefined {
+    const call = this.fromSource(source, input);
+    return call === undefined ? undefined : this.callName(call);
+  }
+
+  public static returnType(call: ExpressionNode): AbstractType | undefined {
+    // upper case, the definition is cached with the name it is first searched with
+    return BuiltIn.searchBuiltin(this.callName(call)?.toUpperCase())?.getParameters().getReturning()?.getType();
+  }
+
   public static isNumeric(call: ExpressionNode): boolean {
-    const returning = BuiltIn.searchBuiltin(this.callName(call)?.toUpperCase())?.getParameters().getReturning()?.getType();
-    return returning instanceof IntegerType || returning instanceof FloatType || returning instanceof DecFloat34Type;
+    return TypeUtils.isNumeric(this.returnType(call));
+  }
+
+  // the argument without a parameter name, "abs( i )"
+  public static unnamedArgument(call: ExpressionNode): ExpressionNode | undefined {
+    return call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.Source);
+  }
+
+  // all arguments, the name is undefined for an argument without a parameter name
+  public static callArguments(call: ExpressionNode): {name: string | undefined, source: ExpressionNode}[] {
+    const unnamed = this.unnamedArgument(call);
+    if (unnamed !== undefined) {
+      return [{name: undefined, source: unnamed}];
+    }
+    const ret: {name: string | undefined, source: ExpressionNode}[] = [];
+    const list = call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.ParameterListS);
+    for (const p of list?.findDirectExpressions(Expressions.ParameterS) || []) {
+      const source = p.findDirectExpression(Expressions.Source);
+      if (source !== undefined) {
+        ret.push({name: p.findDirectExpression(Expressions.ParameterName)?.concatTokens(), source});
+      }
+    }
+    return ret;
   }
 
   // the call has a single argument, without a parameter name, that is a data object and not an expression
   public static hasDataObjectArgument(call: ExpressionNode): boolean {
-    const argument = call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.Source);
+    const argument = this.unnamedArgument(call);
     const children = argument?.getChildren() || [];
     // a literal or a text symbol, text-001
     if (children.length === 1
