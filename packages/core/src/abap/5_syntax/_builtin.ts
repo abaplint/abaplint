@@ -17,6 +17,8 @@ interface IBuiltinMethod {
   release?: ABAPRelease,
   predicate?: boolean,
   numeric?: BuiltinNumericKind,
+  // the parameters whose calculation type is the type of the result, undefined if the result type is fixed
+  calculationArguments?: string[],
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
 }
@@ -157,6 +159,7 @@ export class BuiltIn {
     "ABS": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -223,6 +226,7 @@ export class BuiltIn {
     "CEIL": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -543,6 +547,7 @@ export class BuiltIn {
     "FLOOR": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -552,6 +557,7 @@ export class BuiltIn {
     "FRAC": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -587,6 +593,7 @@ export class BuiltIn {
     "IPOW": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["base"],
       mandatory: {
         "base": new NumericGenericType(),
         "exp": new NumericGenericType(),
@@ -674,6 +681,7 @@ export class BuiltIn {
     "NMAX": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["val1", "val2", "val3", "val4", "val5", "val6", "val7", "val8", "val9"],
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -694,6 +702,7 @@ export class BuiltIn {
     "NMIN": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["val1", "val2", "val3", "val4", "val5", "val6", "val7", "val8", "val9"],
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -834,6 +843,7 @@ export class BuiltIn {
     "SIGN": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1020,6 +1030,7 @@ export class BuiltIn {
     "TRUNC": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1115,14 +1126,12 @@ export class BuiltIn {
     return BuiltIn.unnamedArgument.has(name.toUpperCase());
   }
 
-  // numeric functions returning a value of the type of the argument
-  private static readonly argumentTypedReturn = new Set(["ABS", "CEIL", "FLOOR", "FRAC", "SIGN", "TRUNC"]);
-
-  public static returnsArgumentType(name: string | undefined): boolean {
+  /** the parameters which give the result type of a function, undefined if the result type is fixed */
+  public static getCalculationArguments(name: string | undefined): readonly string[] | undefined {
     if (name === undefined) {
-      return false;
+      return undefined;
     }
-    return BuiltIn.argumentTypedReturn.has(name.toUpperCase());
+    return BuiltIn.methods[name.toUpperCase()]?.calculationArguments?.map(n => n.toUpperCase());
   }
 
   public static isPredicate(name: string | undefined): boolean | undefined {

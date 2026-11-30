@@ -5,7 +5,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType} from "../../types/basic";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
@@ -530,6 +530,39 @@ export class Source {
       return right;
     }
     return leftRank >= rightRank ? left : right;
+  }
+
+  /** the calculation type of the arguments of a numeric function, "nmax( val1 = i val2 = p )",
+   * undefined if it cannot be derived from one of them */
+  public static functionCalculationType(types: readonly AbstractType[]): AbstractType | undefined {
+    let result: AbstractType | undefined = undefined;
+    for (const type of types) {
+      const operand = this.argumentCalculationType(type);
+      if (operand === undefined) {
+        return undefined;
+      }
+      result = result === undefined ? operand : this.calculationType(result, operand);
+    }
+    return result;
+  }
+
+  private static argumentCalculationType(type: AbstractType): AbstractType | undefined {
+    if (type instanceof VoidType || type instanceof UnknownType) {
+      return type;
+    } else if (type instanceof FloatingPointType) {
+      // the dictionary float
+      return new FloatType();
+    } else if (type instanceof AnyType || type instanceof DataType
+        || type instanceof NumericGenericType || type instanceof DecFloatType) {
+      // the type of the data object is only known at runtime
+      return new DecFloat34Type();
+    } else if (this.isCharacterLike(type) || type instanceof PGenericType) {
+      return new PackedType(8, 0);
+    } else if (type instanceof IntegerType || type instanceof DateType || type instanceof TimeType
+        || type instanceof HexType || type instanceof XStringType) {
+      return IntegerType.get();
+    }
+    return this.numericRank(type) === undefined ? undefined : type;
   }
 
   private static isCharacterLike(type: AbstractType): boolean {
