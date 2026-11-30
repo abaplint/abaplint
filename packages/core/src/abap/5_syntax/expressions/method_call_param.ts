@@ -1,5 +1,5 @@
 import {ExpressionNode} from "../../nodes";
-import {VoidType} from "../../types/basic";
+import {DataType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
@@ -13,6 +13,7 @@ import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
+import {TypedIdentifier} from "../../types/_typed_identifier";
 
 export class MethodCallParam {
   /** returns the type of the unnamed argument, if any */
@@ -56,6 +57,7 @@ export class MethodCallParam {
         }
       }
       let targetType: AbstractType | undefined = undefined;
+      let parameter: TypedIdentifier | undefined = undefined;
       if (!(method instanceof VoidType)) {
         const name = method.getParameters().getDefaultImporting();
         if (name === undefined) {
@@ -66,6 +68,7 @@ export class MethodCallParam {
         for (const i of method.getParameters().getImporting()) {
           if (i.getName().toUpperCase() === name) {
             targetType = i.getType();
+            parameter = i;
             break;
           }
         }
@@ -90,9 +93,18 @@ export class MethodCallParam {
         return;
       } else if (checkHeaderLine(child, sourceType, targetType, method, input)) {
         return;
+      } else if (method instanceof BuiltInMethod
+          && targetType instanceof TableType
+          && sourceType instanceof DataType) {
+        // "data" is generic, but not generic enough to be an internal table, eg. "lines( <fs> )"
+        const message = `"${child.concatTokens()}" is not an internal table`;
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
       } else if (this.isAssignable(sourceType, targetType, child, method, input) === false) {
         const message = "Method parameter type not compatible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      } else if (new TypeUtils(input.scope).checkReferenceCompatible(child, sourceType, parameter, method, input)) {
         return;
       }
       return sourceType;

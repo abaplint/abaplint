@@ -5,9 +5,10 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {ABAPRule} from "./_abap_rule";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {StatementNode} from "../abap/nodes/statement_node";
-import {Comment, IStatement} from "../abap/2_statements/statements/_statement";
+import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper} from "../edit_helper";
+import {findClosing} from "./_statement_blocks";
 
 export class CheckSubrcConf extends BasicRuleConfig {
   public openDataset: boolean = true;
@@ -68,6 +69,67 @@ after the statement`,
     this.conf = conf;
   }
 
+  /** "fix" if the statement sets sy-subrc which is not checked afterwards, "noFix" if it is also not to be
+   * ignored with a pragma, which does not make sense for OPEN DATASET and AUTHORITY-CHECK */
+  private uncheckedKind(statement: StatementNode, index: number, statements: readonly StatementNode[]): "fix" | "noFix" | undefined {
+    const config = this.getConfig();
+    const get = statement.get();
+    const concat = get instanceof Statements.Select ? statement.concatTokens().toUpperCase() : "";
+    let relevant: boolean;
+    let fix = true;
+    // sy-dbcnt can be checked instead
+    let dbcnt = false;
+    if (get instanceof Statements.OpenDataset) {
+      relevant = config.openDataset === true;
+      fix = false;
+    } else if (get instanceof Statements.AuthorityCheck) {
+      relevant = config.authorityCheck === true;
+      fix = false;
+    } else if (get instanceof Statements.Select && concat.startsWith("SELECT SINGLE ")) {
+      relevant = config.selectSingle === true && concat.startsWith("SELECT SINGLE @ABAP_TRUE FROM ") === false;
+      dbcnt = true;
+    } else if (get instanceof Statements.Select) {
+      relevant = config.selectTable === true
+        && concat.startsWith("SELECT COUNT( * ) ") === false
+        && concat.startsWith("SELECT COUNT(*) ") === false;
+      dbcnt = true;
+    } else if (get instanceof Statements.UpdateDatabase) {
+      relevant = config.updateDatabase === true;
+      dbcnt = true;
+    } else if (get instanceof Statements.DeleteDatabase) {
+      relevant = config.deleteDatabase === true;
+      dbcnt = true;
+    } else if (get instanceof Statements.InsertDatabase) {
+      relevant = config.insertDatabase === true;
+      dbcnt = true;
+    } else if (get instanceof Statements.ModifyDatabase) {
+      relevant = config.modifyDatabase === true;
+      dbcnt = true;
+    } else if (get instanceof Statements.ReadTable) {
+      relevant = config.readTable === true;
+    } else if (get instanceof Statements.Assign) {
+      relevant = config.assign === true && this.isSimpleAssign(statement) === false;
+    } else if (get instanceof Statements.Find) {
+      relevant = config.find === true && this.isExemptedFind(statement) === false;
+    } else if (get instanceof Statements.CallFunction) {
+      relevant = config.callFunction === true
+        && statement.getPragmas().some(t => t.getStr().toUpperCase() === "##FM_SUBRC_OK") === false
+        && this.isUpdateOrBackgroundTask(statement) === false
+        && this.mapsExceptionToNonZero(statement) === true;
+    } else if (get instanceof Statements.Call) {
+      relevant = config.callMethod === true && this.mapsExceptionToNonZero(statement) === true;
+    } else {
+      return undefined;
+    }
+
+    if (relevant === false
+        || this.isChecked(index, statements) === true
+        || (dbcnt === true && this.checksDbcnt(index, statements) === true)) {
+      return undefined;
+    }
+    return fix ? "fix" : "noFix";
+  }
+
   private buildFix(file: ABAPFile, statement: StatementNode) {
     return {
       description: "Add ##SUBRC_OK",
@@ -79,7 +141,6 @@ after the statement`,
     const issues: Issue[] = [];
     const statements = file.getStatements();
     const message = "Check sy-subrc";
-    const config = this.getConfig();
 
     for (let i = 0; i < statements.length; i++) {
       const statement = statements[i];
@@ -88,92 +149,12 @@ after the statement`,
         continue;
       }
 
-      if (config.openDataset === true
-          && statement.get() instanceof Statements.OpenDataset
-          && this.isChecked(i, statements) === false) {
-// it doesnt make sense to ignore the subrc for open dataset, so no quick fix
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity));
-      } else if (config.authorityCheck === true
-          && statement.get() instanceof Statements.AuthorityCheck
-          && this.isChecked(i, statements) === false) {
-// it doesnt make sense to ignore the subrc for authority checks, so no quick fix
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity));
-      } else if (config.selectSingle === true
-          && statement.get() instanceof Statements.Select
-          && statement.concatTokens().toUpperCase().startsWith("SELECT SINGLE ")
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const concat = statement.concatTokens().toUpperCase();
-        if (concat.startsWith("SELECT SINGLE @ABAP_TRUE FROM ")) {
-          continue;
-        }
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.selectTable === true
-          && statement.get() instanceof Statements.Select
-          && statement.concatTokens().toUpperCase().startsWith("SELECT SINGLE ") === false
-          && statement.concatTokens().toUpperCase().startsWith("SELECT COUNT( * ) ") === false
-          && statement.concatTokens().toUpperCase().startsWith("SELECT COUNT(*) ") === false
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.updateDatabase === true
-          && statement.get() instanceof Statements.UpdateDatabase
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.deleteDatabase === true
-          && statement.get() instanceof Statements.DeleteDatabase
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.insertDatabase === true
-          && statement.get() instanceof Statements.InsertDatabase
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.modifyDatabase === true
-          && statement.get() instanceof Statements.ModifyDatabase
-          && this.isChecked(i, statements) === false
-          && this.checksDbcnt(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.readTable === true
-          && statement.get() instanceof Statements.ReadTable
-          && this.isChecked(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.assign === true
-          && statement.get() instanceof Statements.Assign
-          && this.isSimpleAssign(statement) === false
-          && this.isChecked(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.find === true
-          && statement.get() instanceof Statements.Find
-          && this.isExemptedFind(statement) === false
-          && this.isChecked(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.callFunction === true
-          && statement.get() instanceof Statements.CallFunction
-          && statement.getPragmas().some(t => t.getStr().toUpperCase() === "##FM_SUBRC_OK") === false
-          && this.isUpdateOrBackgroundTask(statement) === false
-          && this.mapsExceptionToNonZero(statement) === true
-          && this.isChecked(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
-      } else if (config.callMethod === true
-          && statement.get() instanceof Statements.Call
-          && this.mapsExceptionToNonZero(statement) === true
-          && this.isChecked(i, statements) === false) {
-        const fix = this.buildFix(file, statement);
-        issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, [fix]));
+      const unchecked = this.uncheckedKind(statement, i, statements);
+      if (unchecked === undefined) {
+        continue;
       }
+      const fix = unchecked === "fix" ? [this.buildFix(file, statement)] : undefined;
+      issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, undefined, fix));
     }
 
     return issues;
@@ -231,24 +212,6 @@ after the statement`,
     return false;
   }
 
-  /** index of the end statement that closes the block the statement at index is in */
-  private findEnd(index: number, statements: readonly StatementNode[],
-                  open: (new () => IStatement)[], close: new () => IStatement): number {
-    let depth = 0;
-    for (let i = index + 1; i < statements.length; i++) {
-      const statement = statements[i].get();
-      if (open.some(o => statement instanceof o)) {
-        depth++;
-      } else if (statement instanceof close) {
-        if (depth === 0) {
-          return i;
-        }
-        depth--;
-      }
-    }
-    return statements.length;
-  }
-
   /** a method call like check_subrc( ), the method reads sy-subrc */
   private callsSubrcMethod(statement: StatementNode): boolean {
     return statement.get() instanceof Statements.Call
@@ -282,14 +245,14 @@ after the statement`,
       } else if (statement.get() instanceof Statements.Else
           || statement.get() instanceof Statements.ElseIf) {
 // the other branches are not run after this one, continue after ENDIF
-        i = this.findEnd(i, statements, [Statements.If], Statements.EndIf);
+        i = findClosing(i, statements, [Statements.If], Statements.EndIf, false) ?? statements.length;
       } else if (statement.get() instanceof Statements.When
           || statement.get() instanceof Statements.WhenOthers
           || statement.get() instanceof Statements.WhenType) {
-        i = this.findEnd(i, statements, [Statements.Case, Statements.CaseType], Statements.EndCase);
+        i = findClosing(i, statements, [Statements.Case, Statements.CaseType], Statements.EndCase, false) ?? statements.length;
       } else if (statement.get() instanceof Statements.Catch
           || statement.get() instanceof Statements.Cleanup) {
-        i = this.findEnd(i, statements, [Statements.Try], Statements.EndTry);
+        i = findClosing(i, statements, [Statements.Try], Statements.EndTry, false) ?? statements.length;
       } else {
         if (assigned && concat.includes(assigned)) {
           return true;
@@ -304,5 +267,4 @@ after the statement`,
     }
     return false;
   }
-
 }

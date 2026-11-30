@@ -1,7 +1,7 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {VoidType, ObjectReferenceType, IntegerType, Integer8Type, PackedType, FloatType, FloatingPointType, DecFloatType, DecFloat16Type, DecFloat34Type} from "../../types/basic";
+import {VoidType, ObjectReferenceType, DecFloatType} from "../../types/basic";
 import {FieldChain} from "./field_chain";
 import {INode} from "../../nodes/_inode";
 import {ObjectOriented} from "../_object_oriented";
@@ -15,6 +15,8 @@ import {AttributeName} from "./attribute_name";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
+import {builtinReleaseMessage} from "./_builtin_release";
+import {TypeUtils} from "../_type_utils";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -72,6 +74,11 @@ export class MethodCallChain {
         let {method, def: foundDef} = helper.searchMethodName(def, methodName);
         if (method === undefined && current === first) {
           method = BuiltIn.searchBuiltin(methodName?.toUpperCase());
+          const builtinMessage = builtinReleaseMessage(method, methodName, input);
+          if (builtinMessage !== undefined) {
+            input.issues.push(syntaxIssue(input, methodToken!, builtinMessage));
+            return VoidType.get(CheckSyntaxKey);
+          }
           if (method) {
             input.scope.addReference(methodToken, method, ReferenceType.BuiltinMethodReference, input.filename);
           }
@@ -126,11 +133,11 @@ export class MethodCallChain {
         if (param && method) {
           const argumentType = MethodCallParam.runSyntax(param, input, method);
           if (method instanceof BuiltInMethod) {
-            checkBuiltinParentheses(param, method, input);
+            checkBuiltinParentheses(current, method, input);
           }
           if (method instanceof BuiltInMethod
               && BuiltIn.returnsArgumentType(methodName)
-              && this.isNumeric(argumentType)) {
+              && (TypeUtils.isNumeric(argumentType) || argumentType instanceof DecFloatType)) {
             context = argumentType;
           }
         } else if (param && context instanceof VoidType) {
@@ -149,17 +156,6 @@ export class MethodCallChain {
   }
 
 //////////////////////////////////////
-
-  private static isNumeric(type: AbstractType | undefined): boolean {
-    return type instanceof IntegerType
-      || type instanceof Integer8Type
-      || type instanceof PackedType
-      || type instanceof FloatType
-      || type instanceof FloatingPointType
-      || type instanceof DecFloatType
-      || type instanceof DecFloat16Type
-      || type instanceof DecFloat34Type;
-  }
 
   private static findTop(first: INode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType | undefined {
     if (first.get() instanceof Expressions.ClassName) {
@@ -193,5 +189,4 @@ export class MethodCallChain {
     }
     return undefined;
   }
-
 }

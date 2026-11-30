@@ -22,6 +22,7 @@ import {Alias} from "./alias";
 import {SpaghettiScopeNode} from "../5_syntax/spaghetti_scope";
 import {checkAliasNameConflicts} from "./_alias_conflicts";
 import {Class} from "../../objects/class";
+import {superClassChain} from "../5_syntax/_super_classes";
 
 export class ClassDefinition extends Identifier implements IClassDefinition {
   private readonly methodDefs: MethodDefinitions;
@@ -90,6 +91,11 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     if (concat.includes(" CREATE PRIVATE")) {
       this.createVisibilityValue = Visibility.Private;
     } else if (concat.includes(" CREATE PROTECTED")) {
+      this.createVisibilityValue = Visibility.Protected;
+    } else if (!concat.includes(" CREATE PUBLIC")
+        && this.superClass !== undefined
+        && input.scope.findClassDefinition(this.superClass)?.getCreateVisibility() === Visibility.Protected) {
+// without its own CREATE addition, a subclass inherits CREATE PROTECTED from its superclass
       this.createVisibilityValue = Visibility.Protected;
     } else {
       this.createVisibilityValue = Visibility.Public;
@@ -197,20 +203,9 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     if (this.testing === true) {
       return true;
     }
-    const visited = new Set<string>();
-    let sup = this.superClass;
-    while (sup !== undefined && visited.has(sup.toUpperCase()) === false) {
-      visited.add(sup.toUpperCase());
-      const def = input.scope.findClassDefinition(sup);
-      if (def === undefined) {
-        // void or unknown super class, cannot tell
-        return true;
-      } else if (def.isForTesting()) {
-        return true;
-      }
-      sup = def.getSuperClass();
-    }
-    return false;
+    // a void or unknown super class, cannot tell
+    return superClassChain(this, input.scope).supers
+      .some(s => s.definition === undefined || s.definition.isForTesting());
   }
 
   // the local types, classes and interfaces of a class pool can only be used in the PRIVATE SECTION of the global class

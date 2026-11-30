@@ -187,7 +187,7 @@ ENDWHILE.`,
       return undefined;
     }
     for (const call of node.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      if (this.isBuiltinCall(procedure, call) === false) {
+      if (procedure.isBuiltinCall(call) === false) {
         return undefined;
       }
     }
@@ -222,15 +222,6 @@ ENDWHILE.`,
       }
     }
     return ret;
-  }
-
-  private isBuiltinCall(procedure: Procedure, call: ExpressionNode): boolean {
-    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    if (name === undefined) {
-      return false;
-    }
-    const references = procedure.analysis.referencesAt(procedure.file.getFilename(), name);
-    return references.length > 0 && references.every(r => r.referenceType === ReferenceType.BuiltinMethodReference);
   }
 
   /** statements in the loop body that leave the loop or go to its next iteration */
@@ -314,7 +305,7 @@ ENDWHILE.`,
         return true;
       }
       for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-        if (this.isBuiltinCall(procedure, call) === false
+        if (procedure.isBuiltinCall(call) === false
             && this.localReceiver(procedure, tokens, call.getFirstToken(), receivers) === false) {
           return true;
         }

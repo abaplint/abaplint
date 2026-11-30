@@ -13,6 +13,8 @@ import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {ScopeType} from "../abap/5_syntax/_scope_type";
 import {Position} from "../position";
+import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
+import {structurePath} from "./_structure_path";
 
 export class UnsecureFAEConf extends BasicRuleConfig {
 }
@@ -105,7 +107,7 @@ ENDIF.`,
     if (name === undefined || /^[\w/<>~]+((->|=>)[\w/~]+)?$/.test(name) === false) {
       return false;
     }
-    const path = this.findPath(root, statement, []);
+    const path = structurePath(root, statement);
     if (path === undefined) {
       return false;
     }
@@ -124,7 +126,7 @@ ENDIF.`,
       if ((type instanceof Structures.If || type instanceof Structures.ElseIf) && child.get() instanceof Structures.Body) {
         const header = node.findDirectStatement(type instanceof Structures.If ? Statements.If : Statements.ElseIf);
         const cond = header?.findDirectExpression(Expressions.Cond);
-        if (header && cond && this.notInitial(cond, name)
+        if (header && cond && condImpliesNotInitial(cond, name)
             && this.unchanged(file, inner, statement, header.getEnd(), name, local)) {
           return true;
         }
@@ -152,20 +154,6 @@ ENDIF.`,
     return false;
   }
 
-  private findPath(node: StructureNode, target: StatementNode, path: StructureNode[]): StructureNode[] | undefined {
-    for (const child of node.getChildren()) {
-      if (child === target) {
-        return [...path, node];
-      } else if (child instanceof StructureNode) {
-        const found = this.findPath(child, target, [...path, node]);
-        if (found) {
-          return found;
-        }
-      }
-    }
-    return undefined;
-  }
-
   /** local variable or parameter of the procedure, calls cannot change it */
   private isLocal(file: ABAPFile, name: string, position: Position, spaghetti: ISpaghettiScope): boolean {
     if (name.includes("->") || name.includes("=>") || name.startsWith("<")) {
@@ -182,48 +170,11 @@ ENDIF.`,
     return scope?.getData().vars[name] !== undefined;
   }
 
-  /** "itab IS NOT INITIAL" or "lines( itab ) > 0", possibly combined with AND */
-  private notInitial(cond: ExpressionNode, name: string): boolean {
-    const children = cond.getChildren();
-    if (children.some(c => ["OR", "EQUIV"].includes(c.concatTokens().toUpperCase()))) {
-      return false;
-    }
-    for (const child of children) {
-      if (child instanceof ExpressionNode && child.get() instanceof Expressions.Compare) {
-        const text = this.normalize(child);
-        if ([`${name} IS NOT INITIAL`, `NOT ${name} IS INITIAL`,
-          `LINES( ${name} ) > 0`, `LINES( ${name} ) GT 0`, `LINES( ${name} ) <> 0`, `LINES( ${name} ) NE 0`,
-          `LINES( ${name} ) >= 1`, `LINES( ${name} ) GE 1`].includes(text)) {
-          return true;
-        }
-      } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.CondSub
-          && child.getFirstToken().getStr().toUpperCase() !== "NOT") {
-        const sub = child.findDirectExpression(Expressions.Cond);
-        if (sub && this.notInitial(sub, name)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  /** "itab IS INITIAL" or "lines( itab ) = 0", possibly combined with OR */
-  private initial(cond: ExpressionNode, name: string): boolean {
-    const children = cond.getChildren();
-    if (children.some(c => ["AND", "EQUIV"].includes(c.concatTokens().toUpperCase()))) {
-      return false;
-    }
-    return children.some(c => c instanceof ExpressionNode && c.get() instanceof Expressions.Compare
-      && [`${name} IS INITIAL`, `NOT ${name} IS NOT INITIAL`,
-        `LINES( ${name} ) = 0`, `LINES( ${name} ) EQ 0`, `LINES( ${name} ) < 1`, `LINES( ${name} ) LT 1`]
-        .includes(this.normalize(c)));
-  }
-
   /** "IF itab IS INITIAL. RETURN. ENDIF." or "CHECK itab IS NOT INITIAL." */
   private leavesIfInitial(node: StructureNode | StatementNode, name: string): boolean {
     if (node instanceof StatementNode) {
       const cond = node.get() instanceof Statements.Check ? node.findDirectExpression(Expressions.Cond) : undefined;
-      return cond !== undefined && this.notInitial(cond, name);
+      return cond !== undefined && condImpliesNotInitial(cond, name);
     }
     if (!(node.get() instanceof Structures.If)
         || node.findDirectStructure(Structures.Else) !== undefined
@@ -235,11 +186,7 @@ ENDIF.`,
       return false;
     }
     const cond = node.findDirectStatement(Statements.If)?.findDirectExpression(Expressions.Cond);
-    return cond !== undefined && this.initial(cond, name);
-  }
-
-  private normalize(node: ExpressionNode): string {
-    return node.concatTokens().toUpperCase().replace(/\s+/g, " ");
+    return cond !== undefined && negationImpliesNotInitial(cond, name);
   }
 
   /** the driver table is not changed after the check and before the SELECT, nor in a loop around the SELECT

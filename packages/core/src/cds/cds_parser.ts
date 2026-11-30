@@ -14,9 +14,7 @@ export class CDSParser {
       return undefined;
     }
 
-    let tokens = CDSLexer.run(file);
-    tokens = tokens.filter(t => !(t instanceof Comment));
-
+    const tokens = this.tokens(file);
     let res = Combi.run(new Expressions.CDSDefineView(), tokens, defaultRelease);
     if (res === undefined || !(res[0] instanceof ExpressionNode)) {
       res = Combi.run(new Expressions.CDSDefineAbstract(), tokens, defaultRelease);
@@ -49,6 +47,19 @@ export class CDSParser {
       return undefined;
     }
     return res[0];
+  }
+
+  /** the source of a CDS type, DRTY, DEFINE TYPE is the only statement allowed */
+  public parseType(file: IFile | undefined) {
+    if (file === undefined) {
+      return undefined;
+    }
+    const res = Combi.run(new Expressions.CDSDefineType(), this.tokens(file), defaultRelease);
+    return res?.[0] instanceof ExpressionNode ? res[0] : undefined;
+  }
+
+  private tokens(file: IFile) {
+    return CDSLexer.run(file).filter(t => !(t instanceof Comment));
   }
 
 }

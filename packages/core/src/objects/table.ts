@@ -141,6 +141,21 @@ export class Table extends AbstractObject {
     return ret;
   }
 
+  /** returns the name of the client field, if the first key field is a client field */
+  public getClientField(reg: IRegistry): string | undefined {
+    const first = this.listKeys(reg)[0];
+    if (first === undefined) {
+      return undefined;
+    }
+    const field = this.getFields()?.find(d => d.FIELDNAME.toUpperCase() === first.toUpperCase());
+    if (field?.DATATYPE === "CLNT"
+        || field?.ROLLNAME?.toUpperCase() === "MANDT"
+        || ["MANDT", "CLIENT"].includes(first.toUpperCase())) {
+      return first;
+    }
+    return undefined;
+  }
+
   public parseType(reg: IRegistry): AbstractType {
     if (this.parsedData === undefined) {
       this.parseXML();

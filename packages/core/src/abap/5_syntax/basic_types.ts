@@ -1,4 +1,4 @@
-import {TypedIdentifier, IdentifierMeta} from "../types/_typed_identifier";
+import {TypedIdentifier} from "../types/_typed_identifier";
 import {StatementNode, ExpressionNode} from "../nodes";
 import * as Expressions from "../2_statements/expressions";
 import * as Statements from "../2_statements/statements";
@@ -7,10 +7,10 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {ScopeType} from "./_scope_type";
 import {ObjectOriented} from "./_object_oriented";
 import {ClassConstant} from "../types/class_constant";
-import {ClassAttribute} from "../types/class_attribute";
+import {isConstant} from "./_constant_operand";
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens/identifier";
 import {ReferenceType} from "./_reference";
-import {CharacterType, ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
+import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {Field, FieldSub, TypeTableKey} from "../2_statements/expressions";
@@ -19,7 +19,9 @@ import {Position} from "../../position";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {Constant} from "./expressions/constant";
 import {IObjectAndToken} from "../../_iddic_references";
-import {Release, releaseAtLeast} from "../../version";
+import {releaseAtLeast, releaseText} from "../../version";
+import {DDIC} from "../../ddic";
+import {cloneType} from "../types/basic/_clone_type";
 
 export class BasicTypes {
   private readonly input: SyntaxInput;
@@ -237,50 +239,6 @@ export class BasicTypes {
     return type;
   }
 
-  private cloneType(type: AbstractType, qualifiedName?: string): AbstractType {
-    // nested types(containing "-") will inherit the qualified names if possible
-    // todo, this needs to be extended to all AbstractTypes
-    if (!qualifiedName || qualifiedName.includes("-") === true) {
-      return type;
-    }
-    // TYPES creates a new type, it is no longer the DDIC type
-    const data = {...type.getAbstractTypeData(), qualifiedName, ddicName: undefined};
-    if (type instanceof CharacterType) {
-      type = new CharacterType(type.getLength(), data);
-    } else if (type instanceof Types.IntegerType) {
-      type = Types.IntegerType.get(data);
-    } else if (type instanceof Types.StringType) {
-      type = Types.StringType.get(data);
-    } else if (type instanceof Types.XStringType) {
-      type = Types.XStringType.get(data);
-    } else if (type instanceof Types.Integer8Type) {
-      type = new Types.Integer8Type(data);
-    } else if (type instanceof Types.NumericType) {
-      type = new Types.NumericType(type.getLength(), data);
-    } else if (type instanceof Types.HexType) {
-      type = new Types.HexType(type.getLength(), data);
-    } else if (type instanceof Types.FloatingPointType) {
-      type = new Types.FloatingPointType(type.getLength(), data);
-    } else if (type instanceof Types.DateType) {
-      type = new Types.DateType(data);
-    } else if (type instanceof Types.TimeType) {
-      type = new Types.TimeType(data);
-    } else if (type instanceof Types.PackedType) {
-      type = new Types.PackedType(type.getLength(), type.getDecimals(), data);
-    } else if (type instanceof Types.DecFloat16Type) {
-      type = new Types.DecFloat16Type(data);
-    } else if (type instanceof Types.DecFloat34Type) {
-      type = new Types.DecFloat34Type(data);
-    } else if (type instanceof Types.UTCLongType) {
-      type = new Types.UTCLongType(data);
-    } else if (type instanceof StructureType) {
-      type = new StructureType(type.getComponents().slice(), qualifiedName, undefined, type.getDescription());
-    } else if (type instanceof TableType) {
-      type = new TableType(type.getRowType(), type.getOptions(), qualifiedName, type.getDescription());
-    }
-    return type;
-  }
-
   public resolveTypeName(typeName: ExpressionNode | undefined,
                          length?: number, decimals?: number, qualifiedName?: string): AbstractType | undefined {
 
@@ -290,18 +248,17 @@ export class BasicTypes {
 
     const chain = this.resolveTypeChain(typeName);
     if (chain) {
-      return this.cloneType(chain, qualifiedName);
+      return cloneType(chain, qualifiedName);
     }
 
     const chainText = typeName.concatTokens().toUpperCase();
     const f = this.input.scope.getDDIC().lookupBuiltinType(chainText, length, decimals, qualifiedName);
-    if (f instanceof Types.Integer8Type
-        && !releaseAtLeast(this.input.scope.getRelease(), Release.v750)
-        && !this.input.scope.getOpenABAP()) {
-      const message = "Type INT8 requires 7.50";
-      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
-      return VoidType.get(CheckSyntaxKey);
-    } else if (f !== undefined) {
+    // a built-in type newer than the configured release does not exist, a local type with the same name is used instead
+    const required = f === undefined ? undefined : DDIC.builtinTypeRelease(chainText);
+    const tooNew = required !== undefined
+      && !releaseAtLeast(this.input.scope.getRelease(), required)
+      && !this.input.scope.getOpenABAP();
+    if (f !== undefined && tooNew === false) {
       return f;
     }
 
@@ -318,13 +275,19 @@ export class BasicTypes {
       }
 
       this.input.scope.addReference(token, typ, ReferenceType.TypeReference, this.input.filename);
-      return this.cloneType(typ.getType(), qualifiedName);
+      return cloneType(typ.getType(), qualifiedName);
     }
 
     const type = this.input.scope.findTypePoolType(chainText)?.getType();
     if (type) {
 //      this.scope.addReference(typeName.getFirstToken(), type, ReferenceType.TypeReference, this.filename);
       return type;
+    }
+
+    if (tooNew === true && required !== undefined) {
+      const message = `Type ${chainText} requires ${releaseText(required)}`;
+      this.input.issues.push(syntaxIssue(this.input, typeName.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     }
 
     const ddic = this.input.scope.getDDIC().lookup(chainText);
@@ -337,7 +300,7 @@ export class BasicTypes {
         this.input.scope.addReference(typeName.getFirstToken(), undefined, ReferenceType.VoidType, this.input.filename);
       }
 
-      return this.cloneType(ddic.type, qualifiedName);
+      return cloneType(ddic.type, qualifiedName);
     }
 
     return undefined;
@@ -501,6 +464,8 @@ export class BasicTypes {
         {name: "high", type: found},
       ]);
       options.primaryKey!.type = TableAccessType.standard;
+      // ranges tables always have the standard key
+      options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options, name);
     } else if (text.startsWith("LIKE RANGE OF ")) {
       const sub = node.findFirstExpression(Expressions.FieldChain);
@@ -515,6 +480,8 @@ export class BasicTypes {
         {name: "high", type: found},
       ], name);
       options.primaryKey!.type = TableAccessType.standard;
+      // ranges tables always have the standard key
+      options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
       return this.rapTableFor(typename.concatTokens(), options);
@@ -957,7 +924,7 @@ export class BasicTypes {
         return undefined;
       }
       this.input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, this.input.filename);
-      if (this.isConstant(found) === false) {
+      if (isConstant(found, {builtIn: true}) === false) {
         const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
         this.input.issues.push(syntaxIssue(this.input, firstToken, message));
         return undefined;
@@ -976,7 +943,7 @@ export class BasicTypes {
         return undefined;
       }
       this.input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, this.input.filename);
-      if (this.isConstant(found) === false) {
+      if (isConstant(found, {builtIn: true}) === false) {
         const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
         this.input.issues.push(syntaxIssue(this.input, token, message));
         return undefined;
@@ -1023,22 +990,6 @@ export class BasicTypes {
     }
   }
 
-  private isConstant(identifier: TypedIdentifier): boolean {
-    if (identifier instanceof ClassAttribute) {
-      return false;
-    }
-    const meta = identifier.getMeta();
-    if (meta.includes(IdentifierMeta.ReadOnly) === false) {
-      return false;
-    }
-    if (meta.includes(IdentifierMeta.Static)) {
-      return true;
-    }
-    // Built-in constants and built-in system fields share ReadOnly/BuiltIn metadata.
-    // Only the constants have a value; system fields such as SY-INDEX do not.
-    return meta.includes(IdentifierMeta.BuiltIn) && identifier.getValue() !== undefined;
-  }
-
   private constantValue(expr: ExpressionNode, value: string | {[index: string]: string} | undefined): string | undefined {
     if (typeof value === "string") {
       return value;
@@ -1079,6 +1030,12 @@ export class BasicTypes {
     const found = this.resolveTypeName(chain);
     if (found && found instanceof Types.VoidType) {
       return found;
+    } else if (found
+        && found.isGeneric() === true
+        && !(found instanceof Types.DataType)
+        && !(found instanceof Types.TableType)) {
+      // "REF TO data" is the only generic type allowed, generic tables are handled elsewhere
+      throw new Error(`A generic type cannot be specified after "REF TO"`);
     } else if (found && !(found instanceof Types.UnknownType)) {
       return new Types.DataReference(found);
     } else if (chain.concatTokens().toUpperCase() === "DATA") {

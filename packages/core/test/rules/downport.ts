@@ -2,7 +2,7 @@
 import {expect} from "chai";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
-import {Downport} from "../../src/rules";
+import {CheckSyntax, Downport, ParserError} from "../../src/rules";
 import {Config} from "../../src/config";
 import {testRuleFixAll, testRuleFixCount} from "./_utils";
 import {IConfiguration} from "../../src/_config";
@@ -206,6 +206,256 @@ result-ref = NEW #( ).`;
     const expected = `TYPES: BEGIN OF ty, ref TYPE REF TO string, END OF ty.
 DATA result TYPE ty.
 CREATE DATA result-ref.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( ) into a typed data reference, CREATE DATA", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, b TYPE string, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( a = 1 b = \`x\` ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, b TYPE string, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+lrs->* = VALUE ty_s( a = 1 b = \`x\` ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( rows ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( ( \`a\` ) ( \`b\` ) ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = VALUE ty_t( ( \`a\` ) ( \`b\` ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( rows ) into a data reference, all the way down", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( ( \`a\` ) ( \`b\` ) ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+DATA temp1 TYPE ty_t.
+CLEAR temp1.
+INSERT \`a\` INTO TABLE temp1.
+INSERT \`b\` INTO TABLE temp1.
+lr->* = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW type( one row ) into a data reference, a row and not a value", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( ( \`a\` ) ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = VALUE ty_t( ( \`a\` ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( table ) into a data reference, the value as it is", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( lt ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = lt.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+lr = NEW #( ( a = 1 ) ( a = 2 ) ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr.
+lr->* = VALUE #( ( a = 1 ) ( a = 2 ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW #( components ) into a data reference component, all the way down", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+result-ref = NEW #( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+CREATE DATA result-ref.
+CLEAR result-ref->*.
+result-ref->*-a = 1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW type( components ) into a generic data reference, VALUE through a field symbol", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA md TYPE REF TO data.
+md = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA md TYPE REF TO data.
+FIELD-SYMBOLS <temp1> TYPE any.
+CREATE DATA md TYPE ty_s.
+ASSIGN md->* TO <temp1>.
+<temp1> = VALUE ty_s( a = 1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( ) of a table type into an inline declaration, CREATE DATA", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA(lr) = NEW ty_t( ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( rows ) into an inline declaration, indented", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+IF 1 = 2.
+  DATA(lr) = NEW ty_t( ( \`a\` ) ( \`b\` ) ).
+ENDIF.`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+IF 1 = 2.
+  DATA lr TYPE REF TO ty_t.
+  CREATE DATA lr TYPE ty_t.
+  lr->* = VALUE ty_t( ( \`a\` ) ( \`b\` ) ).
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into an inline declaration, all the way down", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA(lrs) = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+DATA temp1 TYPE ty_s.
+CLEAR temp1.
+temp1-a = 1.
+lrs->* = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW of a type of a class into an inline declaration, all the way down", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(lr) = NEW lcl=>ty_t( ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lr TYPE REF TO lcl=>ty_t.
+  CREATE DATA lr TYPE lcl=>ty_t.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW of a type of an interface with rows, CREATE DATA and VALUE", async () => {
+    const abap = `INTERFACE lif.
+  TYPES ty TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+ENDINTERFACE.
+DATA lr TYPE REF TO lif=>ty.
+lr = NEW lif=>ty( ( \`a\` ) ( \`b\` ) ).`;
+    const expected = `INTERFACE lif.
+  TYPES ty TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+ENDINTERFACE.
+DATA lr TYPE REF TO lif=>ty.
+CREATE DATA lr TYPE lif=>ty.
+lr->* = VALUE lif=>ty( ( \`a\` ) ( \`b\` ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW of a class into an inline declaration stays CREATE OBJECT", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING a TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(lo) = NEW lcl( a = 1 ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING a TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  CREATE OBJECT lo TYPE lcl EXPORTING a = 1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW of a class with parameters into a declared object reference stays CREATE OBJECT", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING a TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  lo = NEW #( a = 1 ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING a TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  CREATE OBJECT lo EXPORTING a = 1.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW of a void type with parameters stays CREATE OBJECT", async () => {
+    const abap = `DATA lv TYPE REF TO cl_voided.
+lv = NEW cl_voided( a = 1 ).`;
+    const expected = `DATA lv TYPE REF TO cl_voided.
+CREATE OBJECT lv TYPE cl_voided EXPORTING a = 1.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW of a void type into an inline declaration, outlined as before", async () => {
+    const abap = `DATA(lv) = NEW cl_voided( a = 1 ).`;
+    const expected = `DATA temp1 TYPE REF TO cl_voided.
+CREATE OBJECT temp1 TYPE cl_voided EXPORTING a = 1.
+DATA(lv) = temp1.`;
     testFix(abap, expected);
   });
 
@@ -1304,6 +1554,90 @@ DATA(sdf) = temp1.`;
     testFix(abap, expected);
   });
 
+  it("VALUE text literal rows, assigned to the work area, the result has no syntax error in 702", async () => {
+    const abap = `
+TYPES c5 TYPE c LENGTH 5.
+DATA t2 TYPE STANDARD TABLE OF c5 WITH DEFAULT KEY.
+t2 = VALUE #( ( 'abc' ) ( 'de' ) ).`;
+
+    const expected = `
+TYPES c5 TYPE c LENGTH 5.
+DATA t2 TYPE STANDARD TABLE OF c5 WITH DEFAULT KEY.
+DATA temp1 LIKE t2.
+CLEAR temp1.
+DATA temp2 LIKE LINE OF temp1.
+temp2 = 'abc'.
+INSERT temp2 INTO TABLE temp1.
+temp2 = 'de'.
+INSERT temp2 INTO TABLE temp1.
+t2 = temp1.`;
+
+    testFix(abap, expected);
+
+    // INSERT 'abc' INTO TABLE temp1 is "Types not compatible", the literal is c LENGTH 3
+    const reg = new Registry(buildConfig(Version.v702)).addFile(new MemoryFile("zdownport.prog.abap", expected)).parse();
+    for (const rule of [new CheckSyntax(), new ParserError()]) {
+      const issues = rule.initialize(reg).run(reg.getFirstObject()!);
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    }
+  });
+
+  it("VALUE text literal row into a table of strings", async () => {
+    const abap = `
+DATA result TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+result = VALUE #( ( 'abc' ) ).`;
+
+    const expected = `
+DATA result TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA temp1 LIKE result.
+CLEAR temp1.
+DATA temp2 LIKE LINE OF temp1.
+temp2 = 'abc'.
+INSERT temp2 INTO TABLE temp1.
+result = temp1.`;
+
+    testFix(abap, expected);
+  });
+
+  it("VALUE text literal row followed by an empty row, the work area is cleared", async () => {
+    const abap = `
+TYPES c5 TYPE c LENGTH 5.
+DATA t2 TYPE STANDARD TABLE OF c5 WITH DEFAULT KEY.
+t2 = VALUE #( ( 'abc' ) ( ) ).`;
+
+    const expected = `
+TYPES c5 TYPE c LENGTH 5.
+DATA t2 TYPE STANDARD TABLE OF c5 WITH DEFAULT KEY.
+DATA temp1 LIKE t2.
+CLEAR temp1.
+DATA temp2 LIKE LINE OF temp1.
+temp2 = 'abc'.
+INSERT temp2 INTO TABLE temp1.
+CLEAR temp2.
+INSERT temp2 INTO TABLE temp1.
+t2 = temp1.`;
+
+    testFix(abap, expected);
+  });
+
+  it("VALUE string literal and variable rows, unchanged", async () => {
+    const abap = `
+DATA str TYPE string.
+DATA result TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+result = VALUE #( ( \`abc\` ) ( str ) ).`;
+
+    const expected = `
+DATA str TYPE string.
+DATA result TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA temp1 LIKE result.
+CLEAR temp1.
+INSERT \`abc\` INTO TABLE temp1.
+INSERT str INTO TABLE temp1.
+result = temp1.`;
+
+    testFix(abap, expected);
+  });
+
   it("VALUE with LET", async () => {
     const abap = `
 TYPES: BEGIN OF params,
@@ -2189,7 +2523,11 @@ ENDFORM.`;
   DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
   DATA temp1 LIKE sy-subrc.
   READ TABLE lt_list WITH KEY table_line = 123 TRANSPORTING NO FIELDS.
-  temp1 = sy-tabix.
+  IF sy-subrc = 0.
+    temp1 = sy-tabix.
+  ELSE.
+    temp1 = 0.
+  ENDIF.
   IF temp1 = 2.
     WRITE / 'hello'.
   ENDIF.
@@ -3569,7 +3907,7 @@ ENDCLASS.`;
     FIELD-SYMBOLS <temp1> LIKE LINE OF cipher_dict.
     DATA temp2 LIKE sy-tabix.
     temp2 = sy-tabix.
-    READ TABLE cipher_dict WITH TABLE KEY cipher_key COMPONENTS cipher = '' ASSIGNING <temp1>.
+    READ TABLE cipher_dict WITH KEY cipher_key COMPONENTS cipher = '' ASSIGNING <temp1>.
     sy-tabix = temp2.
     IF sy-subrc <> 0.
       RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
@@ -3577,6 +3915,239 @@ ENDCLASS.`;
     foo = <temp1>-plain.`;
     testFix(abap, expected);
   });
+
+  const keyedTable = `TYPES: BEGIN OF ty_row,
+         k TYPE i,
+         v TYPE i,
+       END OF ty_row.
+DATA it TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY k WITH NON-UNIQUE SORTED KEY sec_key COMPONENTS v.
+DATA st TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA s TYPE ty_row.
+DATA r TYPE REF TO ty_row.
+DATA i TYPE i.
+FIELD-SYMBOLS <fs> TYPE ty_row.
+`;
+
+  it("table expression, KEY primary_key COMPONENTS", async () => {
+    const abap = keyedTable + `s = it[ KEY primary_key COMPONENTS k = 1 ].`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> LIKE LINE OF it.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE it WITH KEY k = 1 ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+s = <temp1>.`;
+    testFix(abap, expected);
+  });
+
+  it("table expression, KEY primary_key without COMPONENTS, standard table", async () => {
+    const abap = keyedTable + `s = st[ KEY primary_key k = 1 v = 2 ].`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> LIKE LINE OF st.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE st WITH KEY k = 1 v = 2 ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+s = <temp1>.`;
+    testFix(abap, expected);
+  });
+
+  it("table expression, KEY secondary key COMPONENTS", async () => {
+    const abap = keyedTable + `i = it[ KEY sec_key COMPONENTS v = 1 ]-k.`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> LIKE LINE OF it.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE it WITH KEY sec_key COMPONENTS v = 1 ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+i = <temp1>-k.`;
+    testFix(abap, expected);
+  });
+
+  it("table expression, KEY secondary key INDEX", async () => {
+    const abap = keyedTable + `s = it[ KEY sec_key INDEX 1 ].`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> LIKE LINE OF it.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE it INDEX 1 USING KEY sec_key ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+s = <temp1>.`;
+    testFix(abap, expected);
+  });
+
+  it("table expression as target, KEY primary_key", async () => {
+    const abap = keyedTable + `it[ KEY primary_key k = 1 ]-v = 2.`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> LIKE LINE OF it.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE it WITH KEY k = 1 ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+<temp1>-v = 2.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN table expression, KEY primary_key COMPONENTS", async () => {
+    const abap = keyedTable + `ASSIGN it[ KEY primary_key COMPONENTS k = 1 ] TO <fs>.`;
+    const expected = keyedTable + `READ TABLE it WITH KEY k = 1 ASSIGNING <fs>.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN table expression, KEY secondary key", async () => {
+    const abap = keyedTable + `ASSIGN it[ KEY sec_key v = 1 ] TO <fs>.`;
+    const expected = keyedTable + `READ TABLE it WITH KEY sec_key COMPONENTS v = 1 ASSIGNING <fs>.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN table expression, KEY secondary key INDEX", async () => {
+    const abap = keyedTable + `ASSIGN it[ KEY sec_key INDEX 1 ] TO <fs>.`;
+    const expected = keyedTable + `READ TABLE it INDEX 1 USING KEY sec_key ASSIGNING <fs>.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN table expression, INDEX", async () => {
+    const abap = keyedTable + `ASSIGN it[ INDEX 1 ] TO <fs>.`;
+    const expected = keyedTable + `READ TABLE it INDEX 1 ASSIGNING <fs>.`;
+    testFix(abap, expected);
+  });
+
+  it("line_exists(), KEY primary_key COMPONENTS", async () => {
+    const abap = keyedTable + `IF line_exists( it[ KEY primary_key COMPONENTS k = 1 ] ).
+ENDIF.`;
+    const expected = keyedTable + `DATA temp1 LIKE sy-subrc.
+READ TABLE it WITH KEY k = 1 TRANSPORTING NO FIELDS.
+temp1 = sy-subrc.
+IF temp1 = 0.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("line_exists(), KEY secondary key", async () => {
+    const abap = keyedTable + `IF line_exists( it[ KEY sec_key v = 1 ] ).
+ENDIF.`;
+    const expected = keyedTable + `DATA temp1 LIKE sy-subrc.
+READ TABLE it WITH KEY sec_key COMPONENTS v = 1 TRANSPORTING NO FIELDS.
+temp1 = sy-subrc.
+IF temp1 = 0.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("line_index(), KEY secondary key INDEX", async () => {
+    const abap = keyedTable + `i = line_index( it[ KEY sec_key INDEX 1 ] ).`;
+    const expected = keyedTable + `DATA temp1 LIKE sy-subrc.
+READ TABLE it INDEX 1 USING KEY sec_key TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+i = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE OPTIONAL, KEY primary_key COMPONENTS", async () => {
+    const abap = keyedTable + `s = VALUE #( it[ KEY primary_key COMPONENTS k = 1 ] OPTIONAL ).`;
+    const expected = keyedTable + `DATA temp1 TYPE ty_row.
+CLEAR temp1.
+DATA temp2 TYPE ty_row.
+READ TABLE it INTO temp2 WITH KEY k = 1.
+IF sy-subrc = 0.
+  temp1 = temp2.
+ENDIF.
+s = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("VALUE OPTIONAL, KEY secondary key COMPONENTS", async () => {
+    const abap = keyedTable + `s = VALUE #( it[ KEY sec_key COMPONENTS v = 1 ] OPTIONAL ).`;
+    const expected = keyedTable + `DATA temp1 TYPE ty_row.
+CLEAR temp1.
+DATA temp2 TYPE ty_row.
+READ TABLE it INTO temp2 WITH KEY sec_key COMPONENTS v = 1.
+IF sy-subrc = 0.
+  temp1 = temp2.
+ENDIF.
+s = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("REF table expression, KEY primary_key", async () => {
+    const abap = keyedTable + `r = REF #( it[ KEY primary_key k = 1 ] ).`;
+    const expected = keyedTable + `FIELD-SYMBOLS <temp1> TYPE ty_row.
+READ TABLE it WITH KEY k = 1 ASSIGNING <temp1>.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+GET REFERENCE OF <temp1> INTO r.`;
+    testFixAll(abap, expected);
+  });
+
+  it("ASSIGN table expression, dynamic component", async () => {
+    const abap = keyedTable + `ASSIGN it[ ('K') = 1 ] TO <fs>.`;
+    const expected = keyedTable + `READ TABLE it WITH KEY ('K') = 1 ASSIGNING <fs>.`;
+    testFix(abap, expected);
+  });
+
+  // every form of a table expression with a key, in every statement that lowers one:
+  // the downported code has no finding from check_syntax and parser_error at 702
+  const keyForms = [
+    "KEY primary_key COMPONENTS k = 1",
+    "KEY primary_key k = 1",
+    "KEY PRIMARY_KEY COMPONENTS k = 1 v = 2",
+    "KEY primary_key INDEX 1",
+    "KEY sec_key COMPONENTS v = 1",
+    "KEY sec_key v = 1",
+    "KEY sec_key INDEX 1"];
+  const keyStatements = [
+    "s = it[ # ].",
+    "s = st[ # ].",
+    "it[ # ]-v = 2.",
+    "ASSIGN it[ # ] TO <fs>.",
+    "IF line_exists( it[ # ] ).\nENDIF.",
+    "i = line_index( it[ # ] ).",
+    "s = VALUE #( it[ # ] OPTIONAL ).",
+    "r = REF #( it[ # ] )."];
+
+  for (const statement of keyStatements) {
+    for (const form of keyForms) {
+      const abap = keyedTable + statement.replace("[ # ]", "[ " + form + " ]");
+      it("valid 702 after downport, " + abap.split("\n")[10], async () => {
+        const reg = new Registry(buildConfig(Version.v702)).addFile(new MemoryFile("zfoo.prog.abap", abap));
+        reg.parse();
+        const rule = new Downport();
+        for (let iteration = 0; iteration < 20; iteration++) {
+          const issues = rule.initialize(reg).run(reg.getFirstObject()!).filter(issue => issue.getDefaultFix() !== undefined);
+          if (issues.length === 0) {
+            break;
+          }
+          for (const issue of [...issues].reverse()) {
+            applyEditSingle(reg, issue.getDefaultFix()!);
+          }
+          reg.parse();
+        }
+        const fixed = reg.getFirstObject()!.getFiles()[0].getRaw();
+        expect(fixed).to.not.include("[");
+
+        const conf = Config.getDefault().get();
+        conf.syntax.version = Version.v702;
+        conf.rules = {"check_syntax": true, "parser_error": true};
+        const found = new Registry(new Config(JSON.stringify(conf))).addFile(new MemoryFile("zfoo.prog.abap", fixed)).parse().findIssues();
+        expect(found.map(issue => issue.getMessage()).join("\n")).to.equal("", fixed);
+      });
+    }
+  }
 
   it("REDUCE, str should be TYPE string", async () => {
     const abap = `
@@ -4374,6 +4945,98 @@ foo = temp1.`;
     testFix(abap, expected);
   });
 
+  it("VALUE table expression, default, index", async () => {
+    const abap = `
+  DATA lt_prime_numbers TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA input TYPE i.
+  DATA result TYPE i.
+  result = VALUE i( lt_prime_numbers[ input ] DEFAULT 5 ).`;
+    const expected = `
+  DATA lt_prime_numbers TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA input TYPE i.
+  DATA result TYPE i.
+  DATA temp1 TYPE i.
+  CLEAR temp1.
+  READ TABLE lt_prime_numbers INTO DATA(temp2) INDEX input.
+  IF sy-subrc = 0.
+    temp1 = temp2.
+  ELSE.
+    temp1 = 5.
+  ENDIF.
+  result = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE table expression, default, component", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         ext TYPE i,
+         int TYPE string,
+       END OF ty_row.
+DATA table TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA foo TYPE string.
+foo = VALUE #( table[ ext = 2 ]-int DEFAULT \`OK\` ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         ext TYPE i,
+         int TYPE string,
+       END OF ty_row.
+DATA table TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA foo TYPE string.
+DATA temp1 TYPE string.
+CLEAR temp1.
+READ TABLE table INTO DATA(temp2) WITH KEY ext = 2.
+IF sy-subrc = 0.
+  temp1 = temp2-int.
+ELSE.
+  temp1 = \`OK\`.
+ENDIF.
+foo = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE table expression, default, method call only evaluated when not found", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS fallback RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD fallback.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM run.
+  DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA(choice) = VALUE string( tab[ 1 ] DEFAULT lcl=>fallback( ) ).
+ENDFORM.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS fallback RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD fallback.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM run.
+  DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA temp1 TYPE string.
+  CLEAR temp1.
+  DATA temp2 TYPE string.
+  READ TABLE tab INTO temp2 INDEX 1.
+  IF sy-subrc = 0.
+    temp1 = temp2.
+  ELSE.
+    temp1 = lcl=>fallback( ).
+  ENDIF.
+  DATA choice LIKE temp1.
+  choice = temp1.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
   it("SQL, INTO field list", async () => {
     const abap = `
 SELECT SINGLE foo, bar INTO (@ls_result-foo, @ls_result-bar)
@@ -5084,6 +5747,162 @@ IF sy-subrc <> 0.
 ENDIF.
 GET REFERENCE OF <temp2> INTO temp1.`;
     testFix(abap, expected);
+  });
+
+  it("REF table expression OPTIONAL, initial when the row is not found", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO ty.
+ref = REF #( aggregated_data[ group = 0 ] OPTIONAL ).`;
+    const step = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO ty.
+ASSIGN aggregated_data[ group = 0 ] TO FIELD-SYMBOL(<temp1>).
+IF sy-subrc = 0.
+  GET REFERENCE OF <temp1> INTO ref.
+ELSE.
+  CLEAR ref.
+ENDIF.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO ty.
+FIELD-SYMBOLS <temp1> TYPE ty.
+READ TABLE aggregated_data WITH KEY group = 0 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  GET REFERENCE OF <temp1> INTO ref.
+ELSE.
+  CLEAR ref.
+ENDIF.`;
+    testFix(abap, step);
+    testFixAll(abap, expected);
+  });
+
+  it("REF table expression OPTIONAL, inline declaration in a loop", async () => {
+    const abap = `
+FORM run.
+  TYPES: BEGIN OF ty,
+           group TYPE i,
+         END OF ty.
+  DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+  DO 2 TIMES.
+    DATA(ref) = REF #( aggregated_data[ sy-index ] OPTIONAL ).
+  ENDDO.
+ENDFORM.`;
+    const expected = `
+FORM run.
+  TYPES: BEGIN OF ty,
+           group TYPE i,
+         END OF ty.
+  DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+  DO 2 TIMES.
+    FIELD-SYMBOLS <temp1> TYPE ty.
+    READ TABLE aggregated_data INDEX sy-index ASSIGNING <temp1>.
+    IF sy-subrc = 0.
+      DATA ref LIKE REF TO <temp1>.
+      GET REFERENCE OF <temp1> INTO ref.
+    ELSE.
+      CLEAR ref.
+    ENDIF.
+  ENDDO.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("REF table expression OPTIONAL, component of the row", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO i.
+ref = REF #( aggregated_data[ group = 0 ]-group OPTIONAL ).`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO i.
+FIELD-SYMBOLS <temp1> TYPE ty.
+READ TABLE aggregated_data WITH KEY group = 0 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  GET REFERENCE OF <temp1>-group INTO ref.
+ELSE.
+  CLEAR ref.
+ENDIF.`;
+    testFixAll(abap, expected);
+  });
+
+  it("REF table expression OPTIONAL, chained table expressions", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_sub,
+         name TYPE string,
+       END OF ty_sub.
+TYPES: BEGIN OF ty,
+         group TYPE i,
+         subs  TYPE STANDARD TABLE OF ty_sub WITH DEFAULT KEY,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO ty_sub.
+ref = REF #( aggregated_data[ group = 0 ]-subs[ 1 ] OPTIONAL ).`;
+    const expected = `
+TYPES: BEGIN OF ty_sub,
+         name TYPE string,
+       END OF ty_sub.
+TYPES: BEGIN OF ty,
+         group TYPE i,
+         subs  TYPE STANDARD TABLE OF ty_sub WITH DEFAULT KEY,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA ref TYPE REF TO ty_sub.
+FIELD-SYMBOLS <temp1> TYPE ty.
+READ TABLE aggregated_data WITH KEY group = 0 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  FIELD-SYMBOLS <temp2> TYPE ty_sub.
+  READ TABLE <temp1>-subs INDEX 1 ASSIGNING <temp2>.
+  IF sy-subrc = 0.
+    GET REFERENCE OF <temp2> INTO ref.
+  ELSE.
+    CLEAR ref.
+  ENDIF.
+ELSE.
+  CLEAR ref.
+ENDIF.`;
+    testFixAll(abap, expected);
+  });
+
+  it("REF table expression OPTIONAL, not a simple move", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+IF REF #( aggregated_data[ group = 0 ] OPTIONAL ) IS INITIAL.
+ENDIF.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         group TYPE i,
+       END OF ty.
+DATA aggregated_data TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <temp1> TYPE ty.
+READ TABLE aggregated_data WITH KEY group = 0 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  DATA temp1 LIKE REF TO <temp1>.
+  GET REFERENCE OF <temp1> INTO temp1.
+ELSE.
+  CLEAR temp1.
+ENDIF.
+IF temp1 IS INITIAL.
+ENDIF.`;
+    testFixAll(abap, expected);
   });
 
   it("REDUCE, sequencing", async () => {
@@ -5886,13 +6705,83 @@ FORM run.
   temp2 = sy-subrc.
   temp3 = sy-tabix.
   READ TABLE tab WITH KEY table_line = 'moo' TRANSPORTING NO FIELDS.
-  temp1 = sy-tabix.
+  IF sy-subrc = 0.
+    temp1 = sy-tabix.
+  ELSE.
+    temp1 = 0.
+  ENDIF.
   sy-subrc = temp2.
   sy-tabix = temp3.
   idx = temp1.
   WRITE / sy-subrc.
   WRITE / sy-tabix.
 ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("line_index(), zero when the row is not found", async () => {
+    const abap = `
+DATA tab TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
+DATA idx TYPE i.
+idx = line_index( tab[ table_line = 'moo' ] ).`;
+    const expected = `
+DATA tab TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
+DATA idx TYPE i.
+DATA temp1 LIKE sy-subrc.
+READ TABLE tab WITH KEY table_line = 'moo' TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+idx = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("line_index() in a larger expression", async () => {
+    const abap = `
+DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA idx TYPE i.
+idx = line_index( tab[ table_line = 'moo' ] ) + line_index( tab[ table_line = 'boo' ] ) * 2.`;
+    const expected = `
+DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA idx TYPE i.
+DATA temp1 LIKE sy-subrc.
+READ TABLE tab WITH KEY table_line = 'moo' TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+DATA temp2 LIKE sy-subrc.
+READ TABLE tab WITH KEY table_line = 'boo' TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp2 = sy-tabix.
+ELSE.
+  temp2 = 0.
+ENDIF.
+idx = temp1 + temp2 * 2.`;
+    testFixAll(abap, expected);
+  });
+
+  it("line_index() in ELSEIF", async () => {
+    const abap = `
+DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+IF 1 = 2.
+ELSEIF line_index( tab[ table_line = 'boo' ] ) > 0.
+ENDIF.`;
+    const expected = `
+DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA temp1 LIKE sy-subrc.
+READ TABLE tab WITH KEY table_line = 'boo' TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+IF 1 = 2.
+ELSEIF temp1 > 0.
+ENDIF.`;
     testFix(abap, expected);
   });
 
@@ -9924,6 +10813,21 @@ IF sy-subrc <> 0.
   ASSERT 1 = 0.
 ENDIF.
 GET REFERENCE OF <temp1> INTO ref.`;
+    testFixNotFound(abap, expected, "ASSERT 1 = 0.");
+  });
+
+  it("REF of a table expression OPTIONAL, nothing is raised", () => {
+    const abap = types + `
+DATA ref TYPE REF TO ty_type.
+ref = REF #( tab[ 1 ] OPTIONAL ).`;
+    const expected = types + `
+DATA ref TYPE REF TO ty_type.
+ASSIGN tab[ 1 ] TO FIELD-SYMBOL(<temp1>).
+IF sy-subrc = 0.
+  GET REFERENCE OF <temp1> INTO ref.
+ELSE.
+  CLEAR ref.
+ENDIF.`;
     testFixNotFound(abap, expected, "ASSERT 1 = 0.");
   });
 

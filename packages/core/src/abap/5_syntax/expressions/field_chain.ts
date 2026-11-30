@@ -7,14 +7,12 @@ import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, 
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
-import {FieldOffset} from "./field_offset";
-import {FieldLength} from "./field_length";
 import {TableExpression} from "./table_expression";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
 import {SourceField} from "./source_field";
-import {isFieldSymbolItself, substringType} from "./_substring";
+import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
@@ -132,16 +130,9 @@ export class FieldChain {
         }
       } else if (current.get() instanceof Expressions.AttributeName) {
         context = AttributeName.runSyntax(context, current, input, refType);
-      } else if (current.get() instanceof Expressions.FieldOffset && current instanceof ExpressionNode) {
-        const offset = FieldOffset.runSyntax(current, input);
-        if (!isFieldSymbolItself(context, children, i)) {
-          context = substringType(context, offset, undefined, current, children, input);
-        }
-      } else if (current.get() instanceof Expressions.FieldLength && current instanceof ExpressionNode) {
-        const length = FieldLength.runSyntax(current, input);
-        if (!isFieldSymbolItself(context, children, i)) {
-          context = substringType(context, undefined, length, current, children, input);
-        }
+      } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
+          && current instanceof ExpressionNode) {
+        context = offsetLengthType(context, current, children, input);
       }
 
       prev = current.concatTokens();
