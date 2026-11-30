@@ -34,6 +34,17 @@ export function syntaxIssue(input: SyntaxInput, token: AbstractToken, message: s
   return Issue.atTokenFilename(input.filename, token, message, CheckSyntaxKey, Severity.Error, fix);
 }
 
+/** reports the name when it is already in supplied, then adds it: "Exception "X" is supplied more than once" */
+export function checkSuppliedOnce(input: SyntaxInput, token: AbstractToken | undefined, name: string | undefined,
+                                  supplied: Set<string>, what: string): void {
+  if (token === undefined || name === undefined) {
+    return;
+  } else if (supplied.has(name)) {
+    input.issues.push(syntaxIssue(input, token, `${what} "${name}" is supplied more than once`));
+  }
+  supplied.add(name);
+}
+
 /** the name in front of "=>" is looked up as a class or interface only, data objects are not considered.
  * Call when no class or interface of the name was found: if a data object of the name is visible,
  * it is not an unknown global class, so report it. Returns true if an issue was added */

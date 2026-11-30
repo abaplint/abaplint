@@ -187,8 +187,7 @@ after the statement`,
   }
 
   private isUpdateOrBackgroundTask(statement: StatementNode): boolean {
-    const concat = statement.concatTokens().toUpperCase();
-    return concat.includes(" IN UPDATE TASK") || concat.includes(" IN BACKGROUND ");
+    return statement.findDirectTokenByText("UPDATE") !== undefined || statement.findDirectTokenByText("BACKGROUND") !== undefined;
   }
 
   private isExemptedFind(s: StatementNode): boolean {
