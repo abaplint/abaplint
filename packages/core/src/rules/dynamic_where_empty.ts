@@ -11,6 +11,7 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
+import {structurePath} from "./_structure_path";
 
 export class DynamicWhereEmptyConf extends BasicRuleConfig {
   /** Check SELECT and SELECT loops */
@@ -223,7 +224,7 @@ ENDMETHOD.`,
       }
     }
 
-    const path = this.findPath(procedure, statement);
+    const path = structurePath(procedure, statement);
     if (path === undefined) {
       return false;
     }
@@ -321,20 +322,6 @@ ENDMETHOD.`,
       assigned = this.apply(assigned, child as StructureNode | StatementNode, name);
     }
     return assigned;
-  }
-
-  private findPath(node: StructureNode, statement: StatementNode): StructureNode[] | undefined {
-    for (const child of node.getChildren()) {
-      if (child === statement) {
-        return [node];
-      } else if (child instanceof StructureNode) {
-        const found = this.findPath(child, statement);
-        if (found !== undefined) {
-          return [node, ...found];
-        }
-      }
-    }
-    return undefined;
   }
 
   /** DATA lv in the procedure, not a component of a DATA BEGIN OF structure */

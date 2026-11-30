@@ -11,7 +11,7 @@ import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
-import {isArithmetic, parenthesized} from "../_parenthesized_operand";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for byte-like operands, and those for bit patterns
@@ -93,19 +93,13 @@ export class Compare {
     }
     let message: string | undefined = undefined;
     for (const source of sources) {
-      const name = this.builtinCallName(source, input);
+      const name = BuiltInCall.nameOfSource(source, input);
       if (BuiltIn.isPredicate(name) === true) {
         Source.predicateReported(source);
         message = message ?? `Predicate function "${name}" cannot be the operand of a comparison`;
       }
     }
     return message;
-  }
-
-  // the name of the built-in function when the source is exactly one call of it, not hidden by a method of the same name
-  private static builtinCallName(source: ExpressionNode | undefined, input: SyntaxInput): string | undefined {
-    const call = BuiltInCall.fromSource(source, input);
-    return call === undefined ? undefined : BuiltInCall.callName(call);
   }
 
   // both operands of CS are character-like, with an exception on the right: a numeric built-in function of a data
@@ -140,32 +134,27 @@ export class Compare {
   // "a && b", a string template, or a built-in function with a character-like result, "to_upper( a )" or
   // "boolc( a = b )", also in parentheses
   private static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
-    const operand = this.withoutParentheses(source);
+    const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (operand.findDirectTokenByText("&&") !== undefined || first?.get() instanceof Expressions.StringTemplate) {
       return true;
     } else if (first instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(first.getFirstToken().getStr().toUpperCase())) {
       return true;
     }
-    const name = this.builtinCallName(operand, input)?.toUpperCase();
-    const returning = BuiltIn.searchBuiltin(name)?.getParameters().getReturning()?.getType();
+    const call = BuiltInCall.fromSource(operand, input);
+    const returning = call === undefined ? undefined : BuiltInCall.returnType(call);
     return returning instanceof StringType || returning instanceof CharacterType;
   }
 
   // "a BIT-AND b", "BIT-NOT a", "bit-set( n )" or "boolx( bool = a = b bit = n )", also in parentheses
   private static isBitExpression(source: ExpressionNode): boolean {
-    const operand = this.withoutParentheses(source);
+    const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (first instanceof TokenNode && ["BIT", "BOOLX"].includes(first.getFirstToken().getStr().toUpperCase())) {
       return true;
     }
     return operand.findDirectExpressions(Expressions.ArithOperator)
       .some(o => o.concatTokens().toUpperCase().startsWith("BIT-"));
-  }
-
-  private static withoutParentheses(source: ExpressionNode): ExpressionNode {
-    const inner = parenthesized(source);
-    return inner === undefined ? source : this.withoutParentheses(inner);
   }
 
   // two operands without a comparison type, eg. a date and a time, also as operand and bound of BETWEEN. The
@@ -216,11 +205,8 @@ export class Compare {
   // "a + b", "- a", "( a * b )", "ipow( base = a exp = b )" or "abs( a + b )",
   // but not "( a )", "abs( a )", "a && b" or "a BIT-AND b"
   public static isArithmetic(source: ExpressionNode, input: SyntaxInput): boolean {
-    const inner = parenthesized(source);
-    if (inner !== undefined) {
-      return this.isArithmetic(inner, input);
-    }
-    return isArithmetic(source, {bit: false}) || this.isArithmeticFunction(source, input);
+    const operand = withoutParentheses(source);
+    return isArithmetic(operand, {bit: false}) || this.isArithmeticFunction(operand, input);
   }
 
   // a built-in numeric function is part of a calculation when it has several parameters, or when its argument
@@ -238,11 +224,11 @@ export class Compare {
       return false;
     }
 
-    const argument = call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.Source);
+    const argument = BuiltInCall.unnamedArgument(call);
     if (argument === undefined) {
       return false;
     }
-    const inner = BuiltIn.numericKind(this.builtinCallName(argument, input), release);
+    const inner = BuiltIn.numericKind(BuiltInCall.nameOfSource(argument, input), release);
     return this.isArithmetic(argument, input) || inner === BuiltinNumericKind.Unary || inner === BuiltinNumericKind.Length;
   }
 

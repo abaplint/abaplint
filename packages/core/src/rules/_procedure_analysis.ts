@@ -581,17 +581,18 @@ export class Procedure {
     if (!CALL_FREE.some(t => type instanceof t)) {
       return false;
     }
-    for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-      if (name === undefined) {
-        return false;
-      }
-      const references = this.analysis.referencesAt(this.file.getFilename(), name);
-      if (references.length === 0 || references.some(r => r.referenceType !== ReferenceType.BuiltinMethodReference)) {
-        return false;
-      }
+    return statement.findAllExpressionsRecursive(Expressions.MethodCall).every(c => this.isBuiltinCall(c))
+      && statement.findFirstExpression(Expressions.NewObject) === undefined;
+  }
+
+  /** the MethodCall is a call of a built-in function, "lines( tab )" */
+  public isBuiltinCall(call: ExpressionNode): boolean {
+    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
+    if (name === undefined) {
+      return false;
     }
-    return statement.findFirstExpression(Expressions.NewObject) === undefined;
+    const references = this.analysis.referencesAt(this.file.getFilename(), name);
+    return references.length > 0 && references.every(r => r.referenceType === ReferenceType.BuiltinMethodReference);
   }
 
   /** the method or builtin function called at the method name token */
@@ -1294,10 +1295,7 @@ export function passedByValue(procedure: Procedure, statement: StatementNode, to
     return false;
   }
   for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    const builtin = name === undefined ? false : procedure.analysis.referencesAt(procedure.file.getFilename(), name)
-      .some(r => r.referenceType === ReferenceType.BuiltinMethodReference);
-    if (call !== formal.call && builtin === false) {
+    if (call !== formal.call && procedure.isBuiltinCall(call) === false) {
       return false;
     }
   }
