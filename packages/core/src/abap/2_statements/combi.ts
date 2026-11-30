@@ -1336,3 +1336,34 @@ class StopBefore1 implements IStatementRunnable {
 export function stopBefore1(...words: string[]): IStatementRunnable {
   return new StopBefore1(words);
 }
+
+// Passes through results where the next token is one of the words, nothing is consumed
+class NextIs1 implements IStatementRunnable {
+  private readonly words: string[];
+  public constructor(words: string[]) { this.words = words.map(w => w.toUpperCase()); }
+  public listKeywords(): string[] { return []; }
+  public getUsing(): string[] { return []; }
+  public run(r: Result[]): Result[] {
+    // only copy when something is filtered out
+    let result: Result[] | undefined = undefined;
+    for (let i = 0; i < r.length; i++) {
+      const input = r[i];
+      const next = input.peek()?.getUpperStr();
+      if (next === undefined || this.words.includes(next) === false) {
+        if (result === undefined) {
+          result = r.slice(0, i);
+        }
+        continue;
+      }
+      result?.push(input);
+    }
+    return result ?? r;
+  }
+  public railroad() { return "Railroad.Terminal('nextIs(" + this.words.join("|") + ")')"; }
+  public toStr() { return "nextIs(" + this.words.join(",") + ")"; }
+  public first() { return [""]; }
+}
+
+export function nextIs1(...words: string[]): IStatementRunnable {
+  return new NextIs1(words);
+}
