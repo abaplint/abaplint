@@ -4,6 +4,7 @@ import {DDIC} from "../ddic";
 import {ParsedDataDefinition} from "../objects";
 import {resolveCDSType} from "./_cds_types";
 import {parameterReference} from "./_cds_nodes";
+import {findNamed} from "./_names";
 import {sessionVariableType} from "./_session";
 
 type Field = ParsedDataDefinition["fields"][number];
@@ -39,15 +40,11 @@ export class CDSDetermineTypes {
     return this.prefixedType(ddic, parsedData, f, ddlsName);
   }
 
-  /** "prefix.name", the prefix is a source, its alias or an association */
+  /** "prefix.name", the prefix names a source or an association, see findNamed */
   private prefixedType(ddic: DDIC, parsedData: ParsedDataDefinition, f: Field, ddlsName: string): AbstractType {
-    const prefixUpper = f.prefix.toUpperCase();
-    const source = parsedData.sources.find((s) => s.as?.toUpperCase() === prefixUpper)
-      ?? parsedData.sources.find((s) => s.name.toUpperCase() === prefixUpper);
+    const source = findNamed(parsedData.sources, f.prefix);
     if (source === undefined) {
-      const association = parsedData.associations.some((a) =>
-        a.name.toUpperCase() === prefixUpper || a.as?.toUpperCase() === prefixUpper);
-      if (association || prefixUpper.startsWith("_")) {
+      if (findNamed(parsedData.associations, f.prefix) !== undefined || f.prefix.startsWith("_")) {
         return VoidType.get("DDLS:association");
       }
       return new UnknownType("CDS parser error, unknown source, " + f.name + ", " + ddlsName);
