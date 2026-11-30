@@ -6,6 +6,7 @@ import {Version} from "../src/version";
 import {Config} from "../src/config";
 import {MemoryFile} from "../src/files/memory_file";
 import {Class, DataElement} from "../src/objects";
+import * as Objects from "../src/objects";
 import {AttributeLevel, Duration, RiskLevel} from "../src/abap/4_file_information/_abap_file_information";
 import {Visibility} from "../src/abap/4_file_information/visibility";
 import {IRegistry} from "../src/_iregistry";
@@ -797,7 +798,7 @@ describe("Registry, parse runs only after changes", () => {
     return reg.getDDICReferences().listUsing(reg.getObject("TTYP", "ZTTYP")!).map(u => u.object?.getName());
   }
 
-  function countPasses(callback: () => void): number {
+  async function countPasses(callback: () => unknown): Promise<number> {
     const original = FindGlobalDefinitions.prototype.run;
     let count = 0;
     FindGlobalDefinitions.prototype.run = function (...args) {
@@ -805,35 +806,115 @@ describe("Registry, parse runs only after changes", () => {
       return original.apply(this, args);
     };
     try {
-      callback();
+      await callback();
     } finally {
       FindGlobalDefinitions.prototype.run = original;
     }
     return count;
   }
 
-  it("parse() and findIssuesObject() without changes do not repeat the pass", () => {
+
+  it("every object type is clean after parse()", () => {
+    const reg = new Registry();
+    for (const key in Objects) {
+      const constructor = (Objects as any)[key];
+      if (typeof constructor === "function") {
+        const type = new constructor("DUMMY").getType().toLowerCase();
+        reg.addFile(new MemoryFile("zdirty." + type + ".xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0"><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values/></asx:abap></abapGit>`));
+      }
+    }
+    reg.parse();
+    expect([...reg.getObjects()].filter(o => o.isDirty()).map(o => o.getType())).to.deep.equal([]);
+  });
+
+  it("parseAsync() without changes does not repeat the pass", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(1);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(0);
+  });
+
+  it("parse() and findIssuesObject() without changes do not repeat the pass", async () => {
     const reg = new Registry().addFiles([dtel, ttyp, new MemoryFile("zfoo.prog.abap", "WRITE 'hello'.")]);
-    expect(countPasses(() => reg.parse())).to.equal(1);
-    expect(countPasses(() => {
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+    expect(await countPasses(() => {
       reg.parse();
       reg.findIssuesObject(reg.getObject("PROG", "ZFOO")!);
       reg.findIssues();
     })).to.equal(0);
   });
 
-  it("updateFile, the next parse() runs the pass", () => {
+  it("updateFile, the next parse() runs the pass", async () => {
     const reg = new Registry().addFiles([dtel, ttyp]);
     reg.parse();
     reg.updateFile(new MemoryFile("zdtel.dtel.xml", dtelXML.replace("testing", "changed")));
-    expect(countPasses(() => reg.parse())).to.equal(1);
+    expect(await countPasses(() => reg.parse())).to.equal(1);
   });
 
-  it("setConfig, the next parse() runs the pass", () => {
+  it("setConfig, the objects parsed on demand, the next parse() runs the pass", async () => {
+    const reg = new Registry().addFile(dtel);
+    reg.parse();
+    reg.setConfig(Config.getDefault());
+    // a getter parses the data element on demand
+    expect((reg.getObject("DTEL", "ZDTEL") as DataElement).getDataType()).to.equal("CHAR");
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("updateFile while parseAsync() waits for the progress, the next parse() runs the pass", async () => {
+    const prog = (text: string) => new MemoryFile("zfoo.prog.abap", text);
+    const reg = new Registry().addFiles([prog("WRITE 'a'."), new MemoryFile("zbar.prog.abap", "WRITE 'b'.")]);
+    let ticks = 0;
+    // like the language server, its progress gives other requests a chance to run
+    const progress = {
+      set: () => undefined,
+      tickSync: () => undefined,
+      tick: async () => {
+        ticks++;
+        if (ticks === 2) {
+          reg.updateFile(prog("WRITE 'c'."));
+          LSPUtils.getABAPFile(reg, "zfoo.prog.abap");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+      },
+    };
+    await reg.parseAsync({progress});
+    expect(ticks).to.be.greaterThan(1);
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("the pass fails, the next parse() runs it again", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    const original = FindGlobalDefinitions.prototype.run;
+    FindGlobalDefinitions.prototype.run = () => { throw new Error("pass failed"); };
+    try {
+      expect(() => reg.parse()).to.throw("pass failed");
+    } finally {
+      FindGlobalDefinitions.prototype.run = original;
+    }
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("the pass fails in parseAsync(), the next parseAsync() runs it again", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    const original = FindGlobalDefinitions.prototype.run;
+    FindGlobalDefinitions.prototype.run = () => { throw new Error("pass failed"); };
+    let failed = false;
+    try {
+      await reg.parseAsync();
+    } catch {
+      failed = true;
+    } finally {
+      FindGlobalDefinitions.prototype.run = original;
+    }
+    expect(failed).to.equal(true);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(1);
+  });
+
+  it("setConfig, the next parse() runs the pass", async () => {
     const reg = new Registry().addFiles([dtel, ttyp]);
     reg.parse();
     reg.setConfig(Config.getDefault());
-    expect(countPasses(() => reg.parse())).to.equal(1);
+    expect(await countPasses(() => reg.parse())).to.equal(1);
   });
 
   it("removed object, references to it are updated", () => {
@@ -842,6 +923,16 @@ describe("Registry, parse runs only after changes", () => {
     expect(ttypReferences(reg)).to.deep.equal(["ZDTEL"]);
 
     reg.removeFile(dtel);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal([]);
+  });
+
+  it("removeDependency, references to the object are updated", () => {
+    const reg = new Registry().addFile(ttyp).addDependency(dtel);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal(["ZDTEL"]);
+
+    reg.removeDependency(reg.getObject("DTEL", "ZDTEL")!);
     reg.parse();
     expect(ttypReferences(reg)).to.deep.equal([]);
   });
@@ -877,6 +968,22 @@ ENDCLASS.`;
     LSPUtils.getABAPFile(reg, "zcl_foo.clas.abap");
     reg.parse();
     expect(clas.getDefinition()?.getMethodDefinitions().getByName("BAZ")).to.not.equal(undefined);
+  });
+
+  it("removeFile, the object keeps a file and is parsed on demand, the next parse() runs the pass", async () => {
+    const main = new MemoryFile("zcl_bar.clas.abap", `CLASS zcl_bar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_bar IMPLEMENTATION.
+ENDCLASS.`);
+    const locals = new MemoryFile("zcl_bar.clas.locals_imp.abap", `CLASS lcl_bar DEFINITION.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([main, locals]);
+    reg.parse();
+    reg.removeFile(locals);
+    LSPUtils.getABAPFile(reg, "zcl_bar.clas.abap");
+    expect(await countPasses(() => reg.parse())).to.equal(1);
   });
 
   it("objects set dirty directly, findIssues() parses them again", () => {

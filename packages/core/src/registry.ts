@@ -88,8 +88,11 @@ export class Registry implements IRegistry {
   private macroReferences: IMacroReferences;
   private errorNamespace: RegExp;
   private conf: IConfiguration;
-  /** revision of each object at the end of the last parse pass */
-  private parsedRevisions = new Map<IObject, number>();
+  /** increases when files or the configuration change */
+  private changes = 0;
+  /** the changes made before the last finished parse pass started: a change made during a pass, eg. while
+   * parseAsync() waits for its progress, leads to the next pass, and so does a pass that failed */
+  private parsedChanges = -1;
 
   public constructor(conf?: IConfiguration) {
     this.setConfig(conf ? conf : Config.getDefault());
@@ -205,6 +208,7 @@ export class Registry implements IRegistry {
       obj.setDirty();
     }
     this.conf = conf;
+    this.changes++;
     this.errorNamespace = new RegExp(this.getConfig().getSyntaxSetttings().errorNamespace, "i");
     return this;
   }
@@ -220,12 +224,14 @@ export class Registry implements IRegistry {
   public updateFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
+    this.changes++;
     return this;
   }
 
   public removeFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
+    this.changes++;
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -257,6 +263,7 @@ export class Registry implements IRegistry {
       }
 
       found.addFile(f);
+      this.changes++;
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -367,6 +374,7 @@ export class Registry implements IRegistry {
       return this;
     }
 
+    const changes = this.changes;
     ParsingPerformance.clear();
 
     for (const o of this.getObjects()) {
@@ -374,7 +382,7 @@ export class Registry implements IRegistry {
     }
     new CrossIncludeMacros(this).run();
     new FindGlobalDefinitions(this).run();
-    this.recordParsedRevisions();
+    this.parsedChanges = changes;
 
     return this;
   }
@@ -384,6 +392,7 @@ export class Registry implements IRegistry {
       return this;
     }
 
+    const changes = this.changes;
     ParsingPerformance.clear();
     input?.progress?.set(this.getObjectCount().total, "Lexing and parsing");
 
@@ -396,7 +405,7 @@ export class Registry implements IRegistry {
     }
     new CrossIncludeMacros(this).run();
     new FindGlobalDefinitions(this).run(input?.progress);
-    this.recordParsedRevisions();
+    this.parsedChanges = changes;
 
     return this;
   }
@@ -411,24 +420,18 @@ export class Registry implements IRegistry {
     ParsingPerformance.push(input, result);
   }
 
-  // the object dirty flags are not used: XML-only objects never clear theirs, objects parsed on demand clear
-  // theirs before the registry pass ran, and removed objects are not in the registry anymore
+  // the registry changes cover what the object flags miss: an object parsed on demand cleared its flag before the
+  // registry pass ran, and a removed object is not in the registry anymore
   private isDirty(): boolean {
-    let count = 0;
+    if (this.changes !== this.parsedChanges) {
+      return true;
+    }
     for (const o of this.getObjects()) {
-      if (this.parsedRevisions.get(o) !== o.getRevision()) {
+      if (o.isDirty() === true) {
         return true;
       }
-      count++;
     }
-    return count !== this.parsedRevisions.size;
-  }
-
-  private recordParsedRevisions(): void {
-    this.parsedRevisions = new Map();
-    for (const o of this.getObjects()) {
-      this.parsedRevisions.set(o, o.getRevision());
-    }
+    return false;
   }
 
   private findOrCreate(name: string, type?: string): IObject {
@@ -461,6 +464,7 @@ export class Registry implements IRegistry {
     if (this.objects[remove.getName()][remove.getType()] === undefined) {
       throw new Error("removeObject: object not found");
     }
+    this.changes++;
 
     for (const f of remove.getFiles()) {
       this.unindexFile(f.getFilename(), remove);
