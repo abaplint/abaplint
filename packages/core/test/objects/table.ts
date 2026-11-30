@@ -1270,3 +1270,82 @@ describe("Table, parse XML", () => {
   });
 
 });
+
+describe("Table, getClientField", () => {
+  const builtinClient = `<DD03P>
+     <FIELDNAME>CLIENT</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000006</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CLNT</DATATYPE>
+     <LENG>000003</LENG>
+    </DD03P>`;
+  const mandtDataElement = `<DD03P>
+     <FIELDNAME>MANDT</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <ROLLNAME>MANDT</ROLLNAME>
+     <NOTNULL>X</NOTNULL>
+     <COMPTYPE>E</COMPTYPE>
+    </DD03P>`;
+  const charKey = (name: string) => `<DD03P>
+     <FIELDNAME>${name}</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000004</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000002</LENG>
+    </DD03P>`;
+  const clntKey = (name: string) => `<DD03P>
+     <FIELDNAME>${name}</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000006</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CLNT</DATATYPE>
+     <LENG>000003</LENG>
+    </DD03P>`;
+
+  async function getClientField(fields: string) {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZCLIENT</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>test</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    ${fields}
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const reg = new Registry().addFile(new MemoryFile("zclient.tabl.xml", xml));
+    await reg.parseAsync();
+    const tabl = reg.getFirstObject()! as Table;
+    return tabl.getClientField(reg);
+  }
+
+  it("built-in CLNT type, field named CLIENT", async () => {
+    expect(await getClientField(builtinClient + charKey("KEY1"))).to.equal("CLIENT");
+  });
+
+  it("data element MANDT", async () => {
+    expect(await getClientField(mandtDataElement + charKey("KEY1"))).to.equal("MANDT");
+  });
+
+  it("no client field", async () => {
+    expect(await getClientField(charKey("KEY1") + charKey("KEY2"))).to.equal(undefined);
+  });
+
+  it("CLNT typed field not first in key", async () => {
+    expect(await getClientField(charKey("KEY1") + clntKey("TARGET"))).to.equal(undefined);
+  });
+
+});

@@ -194,9 +194,15 @@ export class MethodParameters {
   }
 
   public checkExporting(node: INode, input: SyntaxInput,
-                        method: IMethodDefinition | VoidType, errors = true): void {
+                        method: IMethodDefinition | VoidType, errors = true,
+                        types?: Map<string, AbstractType>): void {
 
     const items = this.parameterListS(node, input, method);
+    for (const item of items) {
+      if (item.sourceType !== undefined) {
+        types?.set(item.name, item.sourceType);
+      }
+    }
     if (method instanceof VoidType) {
       return;
     }
@@ -227,6 +233,8 @@ export class MethodParameters {
           || isTimeStampExtremum(method, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      } else if (new TypeUtils(input.scope).checkReferenceCompatible(item.source, item.sourceType, parameter, method, input)) {
         return;
       }
     }

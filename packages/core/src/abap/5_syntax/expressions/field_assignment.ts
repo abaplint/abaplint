@@ -49,7 +49,7 @@ export class FieldAssignment {
 
     checkParenthesizedOperand(s, input);
     const sourceType = Source.runSyntax(s, input, type);
-    if (Source.isReference(type)
+    if (TypeUtils.isReference(type)
         && !(type instanceof ObjectReferenceType && sourceType instanceof ObjectReferenceType)
         && new TypeUtils(input.scope).isAssignable(sourceType, type) === false) {
 // a reference component only takes a reference, values like '' or 1 are not converted

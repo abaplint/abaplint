@@ -190,14 +190,9 @@ export class Select {
       selected.add(code.toUpperCase());
     }
 
-    const ddic = source.getFields() || [];
-    const isClient = (name: string) => {
-      const field = ddic.find(d => d.FIELDNAME.toUpperCase() === name.toUpperCase());
-      return field?.DATATYPE === "CLNT" || field?.ROLLNAME?.toUpperCase() === "MANDT"
-        || ["MANDT", "CLIENT"].includes(name.toUpperCase());
-    };
     const keys = source.listKeys(input.scope.getRegistry());
-    const missing = keys.filter((k, index) => !(index === 0 && isClient(k)) && selected.has(k.toUpperCase()) === false);
+    const client = source.getClientField(input.scope.getRegistry());
+    const missing = keys.filter(k => k !== client && selected.has(k.toUpperCase()) === false);
     if (missing.length > 0) {
       const message = `FOR ALL ENTRIES with ORDER BY PRIMARY KEY: the field list must contain the primary key, missing ${missing.join(", ").toLowerCase()}`;
       input.issues.push(syntaxIssue(input, orderBy.getFirstToken(), message));

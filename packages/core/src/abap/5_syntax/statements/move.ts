@@ -10,6 +10,9 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {BuiltIn} from "../_builtin";
+import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -63,7 +66,8 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source !== undefined && Source.isCalculation(source)) {
+      if (sourceType instanceof PackedType && source !== undefined
+          && (isArithmetic(withoutParentheses(source), {bit: true}) || Move.isCalculatingFunction(source, input))) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);
@@ -82,6 +86,12 @@ export class Move implements StatementSyntax {
       return;
     }
 
+  }
+
+  /** the source is a call of a built-in function which calculates in the calculation type, "abs( foo )" */
+  private static isCalculatingFunction(source: ExpressionNode, input: SyntaxInput): boolean {
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltIn.getCalculationArguments(BuiltInCall.callName(call)) !== undefined;
   }
 
   /** "+=", "-=", "*=" and "/=" calculate with the target and the source */
