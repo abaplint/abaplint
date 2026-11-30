@@ -192,7 +192,6 @@ export class CurrentScope {
     }
     const upper = name.toUpperCase();
     if (this.current.getData().vars[upper] !== undefined) {
-//      console.dir(new Error().stack);
       throw new Error(`Variable name "${name}" already defined`);
     } else if (this.isOO() && this.current.getData().types[upper] !== undefined) {
       throw new Error(`"${name}" already defined`);
@@ -214,7 +213,6 @@ export class CurrentScope {
 
     const upper = name.toUpperCase();
     if (parent.getData().vars[upper] !== undefined) {
-//      console.dir(new Error().stack);
       throw new Error(`Variable name "${name}" already defined`);
     } else if (this.isOO() && parent.getData().types[upper] !== undefined) {
       throw new Error(`"${name}" already defined`);
@@ -563,8 +561,6 @@ export class CurrentScope {
   public push(stype: ScopeType, sname: string, start: Position, filename: string): void {
     const identifier: IScopeIdentifier = {stype, sname, start, filename, end: undefined};
 
-//    console.dir("push scope, " + stype);
-
     if (this.current === undefined) {
       // the top node
       this.current = new SpaghettiScopeNode(identifier, undefined);
@@ -740,7 +736,6 @@ export class CurrentScope {
   }
 
   public pop(end: Position): SpaghettiScope {
-//    console.dir("pop scope, " + this.current?.getIdentifier().stype);
 
     this.allowHeaderUse = undefined;
     if (this.current === undefined) {

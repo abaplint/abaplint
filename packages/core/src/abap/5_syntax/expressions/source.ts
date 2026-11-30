@@ -137,10 +137,6 @@ export class Source {
         {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = CondBody.runSyntax(node.findDirectExpression(Expressions.CondBody), input, foundType);
-          /*
-          console.log("COND BODY type;:");
-          console.dir(bodyType);
-          */
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
           } else {
@@ -178,12 +174,6 @@ export class Source {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const s = Source.runSyntax(node.findDirectExpression(Expressions.Source), input);
-          /*
-          console.dir(node.concatTokens());
-          console.dir(s);
-          console.dir(foundType);
-          console.dir(targetType);
-          */
 
           if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
@@ -199,13 +189,6 @@ export class Source {
           } else if (foundType && targetType === undefined) {
             foundType = new DataReference(foundType);
           }
-
-          /*
-          if (targetType && !(targetType instanceof DataReference)) {
-            const message = `REF: Types not compatible, ` + targetType.constructor.name;
-            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          }
-          */
 
           this.addIfInferred(node, input, foundType);
           return foundType;
@@ -254,7 +237,8 @@ export class Source {
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;
           this.addIfInferred(node, input, exactType);
-          return exactType;
+          constructed = {type: exactType};
+          break;
         }
         case "VALUE":
         {
@@ -507,6 +491,8 @@ export class Source {
     if (right instanceof DateType || right instanceof TimeType) {
       right = IntegerType.get();
     }
+    left = this.builtinFloat(left);
+    right = this.builtinFloat(right);
 
     const leftRank = this.numericRank(left);
     const rightRank = this.numericRank(right);
@@ -550,8 +536,7 @@ export class Source {
     if (type instanceof VoidType || type instanceof UnknownType) {
       return type;
     } else if (type instanceof FloatingPointType) {
-      // the dictionary float
-      return new FloatType();
+      return this.builtinFloat(type);
     } else if (type instanceof AnyType || type instanceof DataType
         || type instanceof NumericGenericType || type instanceof DecFloatType) {
       // the type of the data object is only known at runtime
@@ -572,6 +557,15 @@ export class Source {
   private static isElementaryOperand(type: AbstractType): boolean {
     return this.numericRank(type) !== undefined || this.isCharacterLike(type)
       || type instanceof HexType || type instanceof XStringType;
+  }
+
+  // a dictionary floating point type is calculated like the built-in type it stands for, f, or decfloat34 for
+  // the length 34. The decimal floating point types of length 16 cannot be told apart from FLTP, they count as f
+  private static builtinFloat(type: AbstractType): AbstractType {
+    if (type instanceof FloatingPointType) {
+      return type.getLength() === 34 ? new DecFloat34Type() : new FloatType();
+    }
+    return type;
   }
 
   private static numericRank(type: AbstractType): number | undefined {
@@ -599,12 +593,6 @@ export class Source {
     const basic = new BasicTypes(input);
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeToken = typeExpression?.getFirstToken();
-//    const typeName = typeToken?.getStr();
-
-    /*
-    console.dir(inferredType);
-    console.dir(typeToken);
-    */
 
     if (inferredType && typeToken) {
       const found = basic.lookupQualifiedName(inferredType.getQualifiedName());

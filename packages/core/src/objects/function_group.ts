@@ -53,18 +53,19 @@ export class FunctionGroup extends ABAPObject {
     const sequence = [main];
 
     for (const m of this.getModules()) {
-      const search = "." + m.getName().toLocaleLowerCase().replace(/\//g, "#") + ".abap";
-      for (const f of this.getABAPFiles()) {
-        if (f.getFilename().toLocaleLowerCase().endsWith(search)) {
-          if (sequence.indexOf(f) < 0) {
-            sequence.push(f);
-          }
-          break;
-        }
+      const f = this.getModuleFile(m);
+      if (f !== undefined && sequence.indexOf(f) < 0) {
+        sequence.push(f);
       }
     }
 
     return sequence;
+  }
+
+  /** the file holding the source of the function module */
+  public getModuleFile(module: FunctionModuleDefinition): ABAPFile | undefined {
+    const search = "." + module.getName().toLowerCase().replace(/\//g, "#") + ".abap";
+    return this.getABAPFiles().find(f => f.getFilename().toLowerCase().endsWith(search));
   }
 
   public getModules(): FunctionModuleDefinition[] {

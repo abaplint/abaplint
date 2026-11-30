@@ -60,7 +60,7 @@ https://docs.abapopenchecks.org/checks/14/`,
         if (code === "") {
           posStart = new Position(i + 1, 1);
         }
-        code = code + rows[i].trim().substr(1) + "\n";
+        code = code + rows[i].trim().substring(1) + "\n";
         posEnd = new Position(i + 1, rows[i].length + 1);
       } else if (code !== "" && posStart && posEnd) {
         issues = issues.concat(this.check(code.trim(), file, posStart, posEnd, obj));
@@ -134,7 +134,7 @@ https://docs.abapopenchecks.org/checks/14/`,
   }
 
   private isCommentLine(text: string): boolean {
-    return (text.substr(0, 1) === "*")
-      || (text.trim().substr(0, 1) === "\"" && text.trim().substr(1, 1) !== "!");
+    return text.startsWith("*")
+      || (text.trim().startsWith("\"") && text.trim().charAt(1) !== "!");
   }
 }

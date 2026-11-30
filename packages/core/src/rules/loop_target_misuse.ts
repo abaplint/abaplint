@@ -10,6 +10,7 @@ import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {MacroCall, Unknown} from "../abap/2_statements/statements/_statement";
 import {findClosing, isProcedureBoundary, procedureEnd, procedureStart} from "./_statement_blocks";
+import {isComponentName} from "./_type_lookup";
 
 const LOOPS = [Statements.Loop, Statements.LoopAtScreen, Statements.LoopExtract];
 
@@ -169,6 +170,8 @@ ENDIF.`,
         }
         const grouped = statement.findDirectExpression(Expressions.LoopGroupBy) !== undefined;
         open.push({index: i, key: grouped ? undefined : key});
+      } else if (s instanceof Statements.LoopAtScreen || s instanceof Statements.LoopExtract) {
+        open.push({index: i, key: undefined});
       }
     }
 
@@ -205,10 +208,9 @@ ENDIF.`,
       }
       const tokens = statement.getTokens();
       for (let j = 0; j < tokens.length; j++) {
-        const previous = j > 0 ? tokens[j - 1].getStr() : "";
         if (tokens[j].getStr().toUpperCase() === name
             && whole.has(tokens[j]) === false
-            && ["-", "->", "=>", "~"].includes(previous) === false) {
+            && isComponentName(tokens, j) === false) {
           return s instanceof Statements.Unassign ? false : true;
         }
       }
@@ -454,8 +456,7 @@ ENDIF.`,
     const tokens = statement.getTokens();
     for (let i = 0; i < tokens.length; i++) {
       const str = tokens[i].getStr().toUpperCase();
-      const previous = i > 0 ? tokens[i - 1].getStr() : "";
-      if (["-", "->", "=>", "~"].includes(previous)) {
+      if (isComponentName(tokens, i)) {
         continue;
       }
       if ((str === "SY" && tokens[i + 1]?.getStr() === "-" && tokens[i + 2]?.getStr().toUpperCase() === "SUBRC")

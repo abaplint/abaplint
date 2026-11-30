@@ -1,11 +1,10 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {Source} from "./source";
 import {Target} from "./target";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
-import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {SyntaxInput, checkSuppliedOnce} from "../_syntax_input";
 
 export class FunctionParameters {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -59,14 +58,14 @@ export class FunctionParameters {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
         const token = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName)?.getFirstToken() : undefined;
-        this.checkDuplicate(token, token?.getStr().toUpperCase(), supplied, "Function module parameter", input);
+        checkSuppliedOnce(input, token, token?.getStr().toUpperCase(), supplied, "Function module parameter");
       }
     }
 
     const exceptions = node.findDirectExpression(Expressions.ParameterListExceptions);
     const supplied = new Set<string>();
     for (const e of exceptions?.findDirectExpressions(Expressions.ParameterException) || []) {
-      this.checkDuplicate(e.getFirstToken(), this.exceptionName(e), supplied, "Exception", input);
+      checkSuppliedOnce(input, e.getFirstToken(), this.exceptionName(e), supplied, "Exception");
     }
   }
 
@@ -79,15 +78,5 @@ export class FunctionParameters {
       name += c.concatTokens();
     }
     return name.toUpperCase();
-  }
-
-  private static checkDuplicate(token: AbstractToken | undefined, name: string | undefined,
-                                supplied: Set<string>, what: string, input: SyntaxInput): void {
-    if (token === undefined || name === undefined) {
-      return;
-    } else if (supplied.has(name)) {
-      input.issues.push(syntaxIssue(input, token, `${what} "${name}" is supplied more than once`));
-    }
-    supplied.add(name);
   }
 }
