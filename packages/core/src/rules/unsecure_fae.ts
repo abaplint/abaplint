@@ -14,6 +14,7 @@ import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {ScopeType} from "../abap/5_syntax/_scope_type";
 import {Position} from "../position";
 import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
+import {structurePath} from "./_structure_path";
 
 export class UnsecureFAEConf extends BasicRuleConfig {
 }
@@ -106,7 +107,7 @@ ENDIF.`,
     if (name === undefined || /^[\w/<>~]+((->|=>)[\w/~]+)?$/.test(name) === false) {
       return false;
     }
-    const path = this.findPath(root, statement, []);
+    const path = structurePath(root, statement);
     if (path === undefined) {
       return false;
     }
@@ -151,20 +152,6 @@ ENDIF.`,
       }
     }
     return false;
-  }
-
-  private findPath(node: StructureNode, target: StatementNode, path: StructureNode[]): StructureNode[] | undefined {
-    for (const child of node.getChildren()) {
-      if (child === target) {
-        return [...path, node];
-      } else if (child instanceof StructureNode) {
-        const found = this.findPath(child, target, [...path, node]);
-        if (found) {
-          return found;
-        }
-      }
-    }
-    return undefined;
   }
 
   /** local variable or parameter of the procedure, calls cannot change it */

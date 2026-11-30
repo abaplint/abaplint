@@ -160,6 +160,14 @@ describe("Rule: cds_check_syntax", () => {
     expect(issues[0].getMessage()).to.equal('CDS type "ZMISSING" not found');
   });
 
+  it("accepts a CDS simple type", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  Field : ZSIMPLE;
+}`, false, [new MemoryFile("zsimple.drty.acds", "define type zsimple : abap.int4")]);
+    expect(issues.length).to.equal(0);
+  });
+
   it("accepts ABAP built-in and unresolved standard types", async () => {
     const issues = await findIssues(`define abstract entity ZTARGET
 {
@@ -777,6 +785,82 @@ ${elements}
     });
   });
 
+  describe("data sources", () => {
+    const table = transparentTable("ztab", ["id", "name"], ["id"]);
+
+    it("reports a field not found via an alias without AS", async () => {
+      const issues = await findIssues(`@AbapCatalog.sqlViewName: 'ZVTARGET'
+define view ZTARGET as select from ztab t {
+  key t.id,
+  t.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "missing" not found in "ztab"']);
+    });
+
+    it("the entity name of an aliased source is not checked as a prefix", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ztab as t {
+  key t.id,
+  ztab.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("reports a field not found in a parenthesized join", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from
+  ( ztab as a inner join ztab as b on a.id = b.id ) {
+  key a.id,
+  b.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "missing" not found in "ztab"']);
+    });
+
+    for (const relation of ["association [0..1] to zassoc_tab as _a on _a.id = ztab.id", "composition [0..*] of zassoc_tab as _a"]) {
+      it("the target name of an aliased association or composition is checked as a field, " + relation, async () => {
+        const issues = await findIssues(`define root view entity ZTARGET as select from ztab
+  ${relation}
+{
+  key id,
+  _a,
+  zassoc_tab
+}`, false, [table, transparentTable("zassoc_tab", ["id"], ["id"])]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "zassoc_tab" not found in "ztab"']);
+      });
+    }
+
+    describe("path expression", () => {
+      const head = new MemoryFile("zhead.ddls.asddls", `define view entity zhead as select from ztab
+  association [0..*] to ztarget_tab as _assoc on _assoc.id = ztab.id
+{
+  key id,
+  _assoc
+}`);
+      const targetTable = transparentTable("ztarget_tab", ["id", "only_in_target"], ["id"]);
+
+      it("fields are not looked up in its first entity, with alias", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zhead._assoc as o {
+  key o.id,
+  o.only_in_target
+}`, false, [table, head, targetTable]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+
+      it("fields are not looked up in its first entity, unprefixed", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zhead._assoc {
+  key id,
+  only_in_target
+}`, false, [table, head, targetTable]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+
+      it("its first entity must exist", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zmissing._assoc as o {
+  key o.id
+}`, false, [table]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS source "zmissing" not found']);
+      });
+    });
+  });
+
   describe("SOURCE_TYPE in XML", () => {
     function ddlsXml(sourceType: string): string {
       return `<?xml version="1.0" encoding="utf-8"?>
@@ -893,6 +977,15 @@ define view ZI_RoleSpace as select from zrole_space_tab {
 }`);
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.equal('CDS source "zi_missing" not found');
+    });
+
+    it("reports missing parameters of a joined source", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_source( p_key : 'A' ) as a
+  inner join zi_source as b on a.matnr = b.matnr {
+  key a.matnr
+}`, false, [parameterSource]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS parameter "p_key" of "zi_source" must be supplied']);
+      expect(issues[0].getStart().getRow()).to.equal(2);
     });
   });
 

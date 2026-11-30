@@ -635,9 +635,7 @@ lo_meta = NEW zcl_meta( iv_key = |abapdoc| ).`,
       if (name === undefined) {
         return false;
       }
-      const builtin = procedure.analysis.referencesAt(procedure.file.getFilename(), name)
-        .some(r => r.referenceType === ReferenceType.BuiltinMethodReference);
-      if (builtin && NUMERIC_FUNCTIONS.has(name.getStr().toLowerCase())) {
+      if (procedure.isBuiltinCall(call) && NUMERIC_FUNCTIONS.has(name.getStr().toLowerCase())) {
         return false;
       }
     }

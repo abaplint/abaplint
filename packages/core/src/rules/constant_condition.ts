@@ -14,6 +14,7 @@ import {IFoldCandidate, IOccurrence, ObjectAnalysis, OccurrenceKind, PredicateKi
   characterConstant, deleteStatement, foldIf, foldIssues, initialDeclaration, isImmutable, mergeEdits, plainClear,
   plainMove, sameCharacters, simplePredicate, textLiteral} from "./_procedure_analysis";
 import {hasCall, splitComparison} from "./_compare";
+import {nodeChainType, operandChain} from "./_type_lookup";
 
 export class ConstantConditionConf extends BasicRuleConfig {
   /** Report x <> a OR x <> b, always true, and x = a AND x = b, always false, for different character values a and b */
@@ -284,38 +285,8 @@ ENDIF.`,
 
   /** type of a field, field symbol, attribute or component chain, without calls, offsets or table expressions */
   private subjectType(procedure: Procedure, source: ExpressionNode): AbstractType | undefined {
-    const chain = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.FieldChain) : undefined;
-    const children = chain?.getChildren() ?? [];
-    let identifier: Identifier | undefined;
-    let next: number;
-    if (children[0] instanceof ExpressionNode
-        && (children[0].get() instanceof Expressions.SourceField || children[0].get() instanceof Expressions.SourceFieldSymbol)) {
-      identifier = procedure.identifierAt(children[0].getFirstToken());
-      next = 1;
-    } else if (children[0] instanceof ExpressionNode && children[0].get() instanceof Expressions.ClassName
-        && children[1]?.getFirstToken().getStr() === "=>" && children[2] instanceof ExpressionNode) {
-      identifier = procedure.identifierAt(children[2].getFirstToken());
-      next = 3;
-    } else {
-      return undefined;
-    }
-    let type = identifier instanceof TypedIdentifier ? identifier.getType() : undefined;
-    for (let i = next; i < children.length; i += 2) {
-      const separator = children[i];
-      const name = children[i + 1];
-      if (!(separator instanceof TokenNode) || !(name instanceof ExpressionNode) || type === undefined) {
-        return undefined;
-      } else if (separator.getFirstToken().getStr() === "->" && name.get() instanceof Expressions.AttributeName) {
-        const attribute = procedure.identifierAt(name.getFirstToken());
-        type = attribute instanceof TypedIdentifier ? attribute.getType() : undefined;
-      } else if (separator.getFirstToken().getStr() === "-" && name.get() instanceof Expressions.ComponentName
-          && type instanceof StructureType) {
-        type = type.getComponentByName(name.getFirstToken().getStr());
-      } else {
-        return undefined;
-      }
-    }
-    return type;
+    const chain = operandChain(source);
+    return chain === undefined ? undefined : nodeChainType(chain, procedure.analysis.spaghetti, procedure.file);
   }
 
   /** value of a character literal, a character constant or a character component of a constant structure */
