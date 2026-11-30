@@ -280,7 +280,6 @@ export class BasicTypes {
 
     const type = this.input.scope.findTypePoolType(chainText)?.getType();
     if (type) {
-//      this.scope.addReference(typeName.getFirstToken(), type, ReferenceType.TypeReference, this.filename);
       return type;
     }
 
@@ -859,7 +858,6 @@ export class BasicTypes {
       if (foundType === undefined) {
         const typePoolType = this.input.scope.findTypePoolType(subs[0])?.getType();
         if (typePoolType) {
-//          this.scope.addReference(typeName.getFirstToken(), typePoolType, ReferenceType.TypeReference, this.filename);
           foundType = typePoolType;
         }
 
@@ -1050,7 +1048,6 @@ export class BasicTypes {
     }
 
     if (this.input.scope.getDDIC()?.inErrorNamespace(name) === false) {
-//      this.scope.addReference(chain.getFirstToken(), undefined, ReferenceType.VoidType, this.filename);
       return Types.VoidType.get(name);
     }
 
