@@ -1,7 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
-import {TableType, StringType, VoidType, UnknownType, TableKeyType, XStringType, DataType, SimpleType} from "../../types/basic";
-import {AbstractType} from "../../types/basic/_abstract_type";
+import {TableType, StringType, VoidType, UnknownType, TableKeyType, XStringType} from "../../types/basic";
 import {InlineData} from "../expressions/inline_data";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
@@ -36,7 +35,7 @@ export class Split implements StatementSyntax {
             targetType = targetType.getRowType();
           }
         }
-        const compatible = byteMode ? this.isByteLike(targetType, utils) : utils.isCharLikeStrict(targetType);
+        const compatible = utils.isCharOrByteLike(targetType, byteMode);
         if (compatible === false) {
           const message = "Incompatible, target not " + (byteMode ? "byte" : "character") + " like";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -47,17 +46,12 @@ export class Split implements StatementSyntax {
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       const sourceType = Source.runSyntax(s, input);
-      if (byteMode && sourceType !== undefined && this.isByteLike(sourceType, utils) === false) {
+      if (byteMode && sourceType !== undefined && utils.isCharOrByteLike(sourceType, true) === false) {
         const message = "Incompatible, source not byte like";
         input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
         return;
       }
     }
 
-  }
-
-  private isByteLike(type: AbstractType | undefined, utils: TypeUtils): boolean {
-    // the actual type behind "data" and "simple" is only known at runtime
-    return utils.isHexLike(type) || type instanceof DataType || type instanceof SimpleType;
   }
 }

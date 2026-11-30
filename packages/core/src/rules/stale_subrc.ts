@@ -137,14 +137,10 @@ ENDIF.`,
     return false;
   }
 
+  /** EXCEPTIONS, or EXCEPTION-TABLE which is lexed as EXCEPTION - TABLE */
   private hasClassicExceptions(statement: StatementNode): boolean {
-    for (const token of statement.getTokens()) {
-      const str = token.getStr().toUpperCase();
-      if (str === "EXCEPTIONS" || str === "EXCEPTION-TABLE") {
-        return true;
-      }
-    }
-    return false;
+    return statement.getTokens().some(t => t.getStr().toUpperCase() === "EXCEPTIONS")
+      || statement.findFirstExpression(Expressions.MethodCallBody)?.findDirectTokenByText("EXCEPTION") !== undefined;
   }
 
 }
