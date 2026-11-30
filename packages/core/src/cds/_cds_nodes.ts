@@ -1,6 +1,6 @@
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ExpressionNode, TokenNode} from "../abap/nodes";
-import {CDSAnnotation, CDSFunction, CDSName, CDSParametersSelect, CDSPrefixedName, CDSType} from "./expressions";
+import {CDSAnnotation, CDSAs, CDSFunction, CDSName, CDSParametersSelect, CDSPrefixedName, CDSSource, CDSType} from "./expressions";
 
 export type CDSParameterDeclaration = {
   name: string,
@@ -47,7 +47,7 @@ export type CDSSourceEntity = {
 } & ({kind: "entity" | "path", parameters: ExpressionNode[]} | {kind: "function"});
 
 /** the entity of a CDSSource node and the parameters passed to it, undefined for a parenthesized join */
-export function readSourceEntity(source: ExpressionNode): CDSSourceEntity | undefined {
+function readSourceEntity(source: ExpressionNode): CDSSourceEntity | undefined {
   const first = source.getFirstChild();
   if (first instanceof ExpressionNode && first.get() instanceof CDSFunction) {
     // arguments which are not CDS parameter passing, eg. "=>" with "interval 1 day"
@@ -66,6 +66,57 @@ export function readSourceEntity(source: ExpressionNode): CDSSourceEntity | unde
   const parameters = list instanceof ExpressionNode && list.get() instanceof CDSParametersSelect ? formalParameterNames(list) : [];
   const path = children.some(c => c instanceof TokenNode && c.getFirstToken().getStr() === ".");
   return {kind: path ? "path" : "entity", name: compactName(nameNode), token: nameNode.getFirstToken(), parameters};
+}
+
+/** a data source of a select, "name" is the name it is listed under in ParsedDataDefinition: the entity name, for a
+ * path expression the path as written as its target is not resolved, "alias" is given with or without "AS" */
+export type CDSSourceRead = {
+  entity: CDSSourceEntity,
+  name: string,
+  alias: string | undefined,
+};
+
+/** every data source in the tree, also inside parenthesized joins and in each branch of a union */
+export function readSources(tree: ExpressionNode): CDSSourceRead[] {
+  const ret: CDSSourceRead[] = [];
+  for (const node of tree.findAllExpressionsRecursive(CDSSource)) {
+    const found = readSource(node);
+    if (found !== undefined) {
+      ret.push(found);
+    }
+  }
+  return ret;
+}
+
+/** undefined for a parenthesized join, its sources are CDSSource nodes of their own */
+function readSource(source: ExpressionNode): CDSSourceRead | undefined {
+  const entity = readSourceEntity(source);
+  if (entity === undefined) {
+    return undefined;
+  }
+  const prefixed = source.findDirectExpression(CDSPrefixedName);
+  const name = entity.kind === "path" && prefixed !== undefined ? compactName(prefixed) : entity.name;
+  // "select from snwd_bpa partner" in DDIC-based views
+  const alias = source.findDirectExpression(CDSAs)?.findDirectExpression(CDSName) ?? source.findDirectExpression(CDSName);
+  return {entity, name, alias: alias === undefined ? undefined : compactName(alias)};
+}
+
+/** the target of an association or composition, "AS" gives its alias */
+export type CDSRelationRead = {
+  /** as written, without spaces, eg. "/ABC/I_FOO" */
+  name: string,
+  token: AbstractToken,
+  alias: string | undefined,
+};
+
+export function readRelation(relation: ExpressionNode): CDSRelationRead {
+  const alias = relation.findDirectExpression(CDSAs)?.findDirectExpression(CDSName);
+  return {
+    // the direct tokens are the name including a namespace, the parameters and the alias are expressions
+    name: relation.getDirectTokens().map(t => t.getStr()).join(""),
+    token: relation.getFirstToken(),
+    alias: alias === undefined ? undefined : compactName(alias),
+  };
 }
 
 /** the parameter named by "$parameters.name" or by the obsolete ":name", prefix and name as compact text, the prefix
