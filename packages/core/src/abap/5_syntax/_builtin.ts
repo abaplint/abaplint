@@ -769,10 +769,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
@@ -793,10 +794,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
