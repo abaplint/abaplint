@@ -30,6 +30,18 @@ ENDLOOP.`, cnt: 1},
   {abap: data + `LOOP AT lt_a INTO ls_row.
   LOOP AT lt_b INTO ls_row.
   ENDLOOP.
+  ls_other-id = 1 - ls_row-id.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a INTO ls_row.
+  LOOP AT SCREEN.
+  ENDLOOP.
+  LOOP AT lt_b INTO ls_row.
+  ENDLOOP.
+  WRITE ls_row-text.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a INTO ls_row.
+  LOOP AT lt_b INTO ls_row.
+  ENDLOOP.
   ls_row-text = 'x'.
   MODIFY lt_a FROM ls_row.
 ENDLOOP.`, cnt: 1},

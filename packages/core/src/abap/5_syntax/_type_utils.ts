@@ -191,6 +191,15 @@ export class TypeUtils {
     return false;
   }
 
+  /** operand of a statement with IN BYTE MODE or IN CHARACTER MODE, the actual type behind "data" and "simple"
+   * is only known at runtime */
+  public isCharOrByteLike(type: AbstractType | undefined, byteMode: boolean): boolean {
+    if (byteMode === false) {
+      return this.isCharLikeStrict(type);
+    }
+    return this.isHexLike(type) || type instanceof DataType || type instanceof SimpleType;
+  }
+
   /** a number literal beyond the range of i */
   public isPackedConstant(type: AbstractType | undefined): boolean {
     return type instanceof PackedType && type.getAbstractTypeData()?.derivedFromConstant === true;
