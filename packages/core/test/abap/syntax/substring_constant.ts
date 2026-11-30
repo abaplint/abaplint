@@ -115,10 +115,28 @@ lv_s = lv_c30+lc.`), type).to.deep.equal(["Offset 40 is outside the field of len
 
   it("ok, value of a constant which is not read as a number", () => {
     for (const type of [`x LENGTH 1 VALUE '28'`, `p LENGTH 4 DECIMALS 1 VALUE '4.0'`, `c LENGTH 1 VALUE '40'`,
-      `i VALUE IS INITIAL`]) {
+      `p LENGTH 4 DECIMALS 1 VALUE IS INITIAL`, `c LENGTH 1 VALUE IS INITIAL`, `string VALUE IS INITIAL`]) {
       expect(run(`CONSTANTS lc TYPE ${type}.
 lv_s = lv_c30+lc.`), type).to.deep.equal([]);
     }
+  });
+
+  it("a constant of a whole number type with VALUE IS INITIAL is 0", () => {
+    for (const type of ["i", "int8", "p LENGTH 4", "n LENGTH 2"]) {
+      const constant = `CONSTANTS lc TYPE ${type} VALUE IS INITIAL.\n`;
+      expect(run(constant + `lv_s = lv_c30+lc.
+lv_s = lv_i+lc.
+lv_s = lv_i+lc(lc_four).`), type).to.deep.equal([]);
+      expect(run(constant + `lv_s = lv_c30(lc).`), type).to.deep.equal(["Substring length must be greater than 0"]);
+    }
+  });
+
+  it("component of a structured constant with VALUE IS INITIAL", () => {
+    const constant = `CONSTANTS: BEGIN OF lc_initial,
+             len TYPE i VALUE IS INITIAL,
+           END OF lc_initial.\n`;
+    expect(run(constant + `lv_s = lv_i+lc_initial-len.`)).to.deep.equal([]);
+    expect(run(constant + `lv_s = lv_c30(lc_initial-len).`)).to.deep.equal(["Substring length must be greater than 0"]);
   });
 
   it("class and interface constants", () => {
