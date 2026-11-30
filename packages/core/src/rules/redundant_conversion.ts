@@ -8,7 +8,7 @@ import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ExpressionNode} from "../abap/nodes";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType, StructureType, TableType, UnknownType, VoidType} from "../abap/types/basic";
+import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType} from "../abap/types/basic";
 import {Issue} from "../issue";
 import {ABAPObject} from "../objects/_abap_object";
 import {IObject} from "../objects/_iobject";
@@ -18,6 +18,7 @@ import {IRegistry} from "../_iregistry";
 import {EditHelper} from "../edit_helper";
 import {Release, releaseAtLeast} from "../version";
 import {chainType, typedIdentifierAt} from "./_type_lookup";
+import {identicalTypes} from "./_procedure_analysis";
 
 export class RedundantConversionConf extends BasicRuleConfig {
   /** Also report a CONV that is the whole right-hand side of an assignment whose target already has the
@@ -128,7 +129,7 @@ text = text.`,
         if (!(target instanceof TypedIdentifier)) {
           continue;
         }
-        const operandHasSameType = operandType !== undefined && this.sameType(target.getType(), operandType);
+        const operandHasSameType = operandType !== undefined && identicalTypes(target.getType(), operandType);
         const arithmeticHasSameContext = this.arithmeticUsesSameTargetType(
           source, bodySource, file, scope, target.getType());
         const assignmentHasSameType = this.conf.assignmentTarget !== false
@@ -194,7 +195,7 @@ text = text.`,
     const assignmentTarget = typedIdentifierAt(scope, targetToken.getStart(), [ReferenceType.DataWriteReference]);
 
     return assignmentTarget instanceof TypedIdentifier
-      && this.sameType(conversionType, assignmentTarget.getType());
+      && identicalTypes(conversionType, assignmentTarget.getType());
   }
 
   /** "target = CONV i( text )." where target has the conversion type, the assignment converts the same way */
@@ -248,7 +249,7 @@ text = text.`,
     }
 
     const targetType = chainType(target.getChildren(), scope);
-    return targetType !== undefined && this.sameType(conversionType, targetType);
+    return targetType !== undefined && identicalTypes(conversionType, targetType);
   }
 
   private sourceType(source: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
@@ -338,32 +339,5 @@ text = text.`,
       return context;
     }
     return found;
-  }
-
-  private sameType(first: AbstractType, second: AbstractType): boolean {
-    if (first instanceof UnknownType
-        || second instanceof UnknownType
-        || first instanceof VoidType
-        || second instanceof VoidType
-        || first.isGeneric()
-        || second.isGeneric()) {
-      return false;
-    }
-
-    if (first.constructor !== second.constructor) {
-      return false;
-    }
-
-    if (first instanceof StructureType || first instanceof TableType) {
-      const firstName = first.getQualifiedName()?.toUpperCase();
-      const secondName = second.getQualifiedName()?.toUpperCase();
-      return firstName !== undefined && firstName === secondName;
-    }
-
-    if (first instanceof IntegerType && second instanceof IntegerType) {
-      return first.getBytes() === second.getBytes();
-    }
-
-    return first.toABAP() === second.toABAP();
   }
 }

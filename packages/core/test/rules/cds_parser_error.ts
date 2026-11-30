@@ -4,8 +4,8 @@ import {expect} from "chai";
 import {Issue} from "../../src/issue";
 import {CDSParserError} from "../../src/rules";
 
-async function findIssues(abap: string): Promise<readonly Issue[]> {
-  const reg = new Registry().addFile(new MemoryFile("foobar.ddls.asddls", abap));
+async function findIssues(abap: string, filename = "foobar.ddls.asddls"): Promise<readonly Issue[]> {
+  const reg = new Registry().addFile(new MemoryFile(filename, abap));
   await reg.parseAsync();
   const rule = new CDSParserError();
   return rule.initialize(reg).run(reg.getFirstObject()!);
@@ -33,6 +33,21 @@ define view zhvamfoocust as select from zhvam_cust {
     const issues = await findIssues(cds);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.include("empty file");
+  });
+
+  it("CDS type, no error", async () => {
+    const issues = await findIssues(`define type zsimple : abap.int4`, "zsimple.drty.acds");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("DEFINE TYPE in a data definition", async () => {
+    const issues = await findIssues(`define type foobar : abap.int4`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("CDS type, error", async () => {
+    const issues = await findIssues(`define type zsimple`, "zsimple.drty.acds");
+    expect(issues.length).to.equal(1);
   });
 
 });
