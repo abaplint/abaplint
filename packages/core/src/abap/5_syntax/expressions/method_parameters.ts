@@ -34,11 +34,19 @@ function normalizeParameterName(name: string): string {
   return name.replace(/^!/, "").toUpperCase();
 }
 
-// nmax( ) and nmin( ) compare numbers, which a utclong cannot be converted into, but their parameters are typed "simple"
-function isTimeStampExtremum(method: IMethodDefinition, type: AbstractType | undefined): boolean {
-  return type instanceof UTCLongType
-    && method instanceof BuiltInMethod
-    && ["NMAX", "NMIN"].includes(method.getName().toUpperCase());
+// nmax( ) and nmin( ) compare numbers, and dec, prec and mode of round( ) and rescale( ) are converted to i,
+// a utclong cannot be converted into a number, but these parameters are typed "simple"
+function isNotConvertibleToNumber(method: IMethodDefinition, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)) {
+    return false;
+  }
+  const name = method.getName().toUpperCase();
+  if (["NMAX", "NMIN"].includes(name)) {
+    return type instanceof UTCLongType;
+  } else if (["ROUND", "RESCALE"].includes(name)) {
+    return type instanceof UTCLongType || TypeUtils.isReference(type);
+  }
+  return false;
 }
 
 export class MethodParameters {
@@ -230,7 +238,7 @@ export class MethodParameters {
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
         return;
       } else if (assignable(item.sourceType, parameter.getType(), item.source) === false
-          || isTimeStampExtremum(method, item.sourceType)) {
+          || isNotConvertibleToNumber(method, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
