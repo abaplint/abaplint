@@ -892,7 +892,20 @@ export class TypeUtils {
           || (source instanceof TableType && source.isWithHeader() && source.getRowType() instanceof StructureType))) {
       return false;
     }
+    // an argument of type i, like off, len or occ of the string functions, is converted to i
+    if (target instanceof IntegerType) {
+      return this.isConvertibleToNumber(source);
+    }
     return this.isAssignableStrict(source, target, node, true);
+  }
+
+  private isConvertibleToNumber(source: AbstractType | undefined): boolean {
+    if (source instanceof TableType) {
+      return source.isWithHeader() && this.isConvertibleToNumber(source.getRowType());
+    } else if (source instanceof StructureType) {
+      return this.isCharLikeStrict(source);
+    }
+    return !(source instanceof UTCLongType) && !TypeUtils.isReference(source);
   }
 
   // Typing with the classic STRUCTURE addition, ie. "FORM foo USING bar STRUCTURE zkey",
