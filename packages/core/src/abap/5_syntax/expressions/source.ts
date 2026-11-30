@@ -507,6 +507,8 @@ export class Source {
     if (right instanceof DateType || right instanceof TimeType) {
       right = IntegerType.get();
     }
+    left = this.builtinFloat(left);
+    right = this.builtinFloat(right);
 
     const leftRank = this.numericRank(left);
     const rightRank = this.numericRank(right);
@@ -550,8 +552,7 @@ export class Source {
     if (type instanceof VoidType || type instanceof UnknownType) {
       return type;
     } else if (type instanceof FloatingPointType) {
-      // the dictionary float
-      return new FloatType();
+      return this.builtinFloat(type);
     } else if (type instanceof AnyType || type instanceof DataType
         || type instanceof NumericGenericType || type instanceof DecFloatType) {
       // the type of the data object is only known at runtime
@@ -572,6 +573,15 @@ export class Source {
   private static isElementaryOperand(type: AbstractType): boolean {
     return this.numericRank(type) !== undefined || this.isCharacterLike(type)
       || type instanceof HexType || type instanceof XStringType;
+  }
+
+  // a dictionary floating point type is calculated like the built-in type it stands for, f, or decfloat34 for
+  // the length 34. The decimal floating point types of length 16 cannot be told apart from FLTP, they count as f
+  private static builtinFloat(type: AbstractType): AbstractType {
+    if (type instanceof FloatingPointType) {
+      return type.getLength() === 34 ? new DecFloat34Type() : new FloatType();
+    }
+    return type;
   }
 
   private static numericRank(type: AbstractType): number | undefined {
