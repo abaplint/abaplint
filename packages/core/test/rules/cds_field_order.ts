@@ -160,4 +160,32 @@ describe("Rule: cds_field_order", () => {
     expect(issues[0].getStart().getRow()).to.equal(6);
   });
 
+  for (const [relation, element] of [["/abc/target as /abc/_Assoc", "/abc/_Assoc"], ["/abc/target", "/abc/target"]]) {
+    it("error, namespaced association not last, " + relation, async () => {
+      const cds = `define view entity test as select from source
+  association [1..1] to ${relation} on ${element}.id = source.id
+{
+  key id,
+  ${element},
+  field1
+}`;
+      const issues = await findIssues(cds);
+      expect(issues.map(i => i.getMessage())).to.have.length(1);
+      expect(issues[0].getMessage()).to.contain("Associations");
+    });
+  }
+
+  it("the target name of an aliased association is a field", async () => {
+    const cds = `define view entity test as select from source
+  association [1..1] to target as _Assoc on _Assoc.id = source.id
+{
+  key id,
+  _Assoc,
+  target
+}`;
+    const issues = await findIssues(cds);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Associations");
+  });
+
 });

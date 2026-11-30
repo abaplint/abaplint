@@ -1077,6 +1077,79 @@ define view entity ZI_TEST as select from tadir { key pgmid, this is not CDS }`;
         expect((type.getComponentByName("key_field") as CharacterType).getLength()).to.equal(40);
       });
     }
+
+    it("alias without AS in a DDIC-based view", async () => {
+      const {ddls, reg} = await parse(`@AbapCatalog.sqlViewName: 'ZVPARAMS'
+define view zi_params as select from ztest_person person { key person.name }`, [personTabl, personDtel]);
+      expect(ddls.listSources()).to.deep.equal([{name: "ZTEST_PERSON", as: "PERSON"}]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect((type.getComponentByName("name") as CharacterType).getLength()).to.equal(40);
+    });
+
+    it("an aliased source is not named by its entity name", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from ztest_person as person {
+  key person.name,
+  ztest_person.id
+}`, [personTabl, personDtel]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("name")).to.be.instanceOf(CharacterType);
+      expect(type.getComponentByName("id")).to.be.instanceOf(UnknownType);
+    });
+
+    it("sources of a parenthesized join", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from
+  ( ztest_person as a inner join ztest_person as b on a.id = b.id ) {
+  key a.name,
+  b.id
+}`, [personTabl, personDtel]);
+      expect(ddls.listSources()).to.deep.equal([{name: "ZTEST_PERSON", as: "A"}, {name: "ZTEST_PERSON", as: "B"}]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect((type.getComponentByName("name") as CharacterType).getLength()).to.equal(40);
+      expect(type.getComponentByName("id")).to.be.instanceOf(IntegerType);
+    });
+
+    it("association name without the parameters of its target", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to zi_other( p_key : 'A' ) on zi_other.key_field = ztest_person.name
+  association [0..1] to zi_other( p_key : 'B' ) as _other on _other.key_field = ztest_person.name
+{
+  key name,
+  zi_other,
+  _other
+}`, [personTabl, personDtel]);
+      const parsed = ddls.getParsedData()!;
+      expect(parsed.associations).to.deep.equal([{name: "zi_other", as: undefined}, {name: "zi_other", as: "_other"}]);
+      expect(parsed.relations).to.deep.equal(parsed.associations);
+      expect(parsed.fields.map(f => f.name)).to.deep.equal(["name"]);
+    });
+
+    it("an aliased association is not named by its target", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to zi_other as _other on _other.key_field = ztest_person.name
+{
+  key name,
+  _other.key_field as via_alias,
+  zi_other.key_field as via_target,
+  _other,
+  zi_other
+}`, [personTabl, personDtel]);
+      expect(ddls.getParsedData()!.fields.map(f => f.name)).to.deep.equal(["name", "via_alias", "via_target", "zi_other"]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("via_alias")).to.be.instanceOf(VoidType);
+      expect(type.getComponentByName("via_target")).to.be.instanceOf(UnknownType);
+    });
+
+    it("association alias with a namespace", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to /abc/i_other as /abc/_other on /abc/_other.key_field = ztest_person.name
+{
+  key name,
+  /abc/_other
+}`, [personTabl, personDtel]);
+      const parsed = ddls.getParsedData()!;
+      expect(parsed.associations).to.deep.equal([{name: "/abc/i_other", as: "/abc/_other"}]);
+      expect(parsed.fields.map(f => f.name)).to.deep.equal(["name"]);
+    });
   });
 
   describe("parameters", () => {
