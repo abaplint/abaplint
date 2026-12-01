@@ -951,6 +951,8 @@ export class BasicTypes {
       const obj = this.input.scope.findObjectDefinition(firstName);
       if (obj === undefined) {
         if (this.input.scope.existsObject(firstName) !== undefined) {
+          // the object exists, but its definition is not built yet
+          this.countUnresolvedValue();
           return undefined;
         } else if (this.input.scope.getDDIC().inErrorNamespace(firstName) === true) {
           throw new Error("resolveConstantValue, not found: " + firstName);
@@ -968,7 +970,12 @@ export class BasicTypes {
       if (c instanceof ClassConstant) {
         this.input.scope.addReference(firstToken, obj, ReferenceType.ObjectOrientedReference, this.input.filename, {ooName: obj.getName()});
         this.input.scope.addReference(token, c, ReferenceType.DataReadReference, this.input.filename);
-        return this.constantValue(expr, c.getValue());
+        const value = this.constantValue(expr, c.getValue());
+        if (value === undefined) {
+          // the constant might take its value from yet another object, which is not built yet
+          this.countUnresolvedValue();
+        }
+        return value;
       }
       const helper = new ObjectOriented(this.input.scope);
       const attribute = helper.searchAttributeName(obj, attr);
@@ -985,6 +992,12 @@ export class BasicTypes {
 
     } else {
       throw new Error("resolveConstantValue, unexpected structure");
+    }
+  }
+
+  private countUnresolvedValue() {
+    if (this.input.unresolvedValues !== undefined) {
+      this.input.unresolvedValues.count++;
     }
   }
 

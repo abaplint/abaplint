@@ -28,6 +28,10 @@ export type SyntaxInput = {
   inAnyLoop?: boolean,
   /** of the TRY, CATCH and CLEANUP blocks around the statement, the innermost one is a CATCH block */
   inCatch?: boolean,
+  /** counts the VALUEs and LENGTHs taken from a constant of another class or interface which have no value,
+   * as the other definition is not built yet or its constant has no value yet. Set when the global definitions
+   * are built, so the object is built again in the next pass. An object, so copies of the input share it */
+  unresolvedValues?: {count: number},
 };
 
 export function syntaxIssue(input: SyntaxInput, token: AbstractToken, message: string, fix?: IEdit) {

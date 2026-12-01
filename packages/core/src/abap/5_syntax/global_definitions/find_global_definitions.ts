@@ -49,8 +49,8 @@ export class FindGlobalDefinitions {
       const next: (Class | Interface)[] = [];
       for (const o of candidates) {
         progress?.tickSync("Global OO types(pass " + i + "), next pass: " + next.length);
-        this.update(o);
-        const untypedCount = this.countUntyped(o);
+        const unresolvedValues = this.update(o);
+        const untypedCount = this.countUntyped(o) + unresolvedValues;
         if (untypedCount > 0) {
           next.push(o);
         }
@@ -116,24 +116,27 @@ export class FindGlobalDefinitions {
     return 0;
   }
 
-  private update(obj: Interface | Class) {
+  /** builds the definition, returns the number of constant values taken from other objects which are not known yet */
+  private update(obj: Interface | Class): number {
     const file = obj.getMainABAPFile();
     if (file === undefined) {
       obj.setDefinition(undefined);
-      return;
+      return 0;
     }
 
     const struc = file?.getStructure();
     if (struc === undefined) {
       obj.setDefinition(undefined);
-      return;
+      return 0;
     }
 
+    const unresolvedValues = {count: 0};
     const input = {
       filename: file.getFilename(),
       scope: CurrentScope.buildDefault(this.reg, obj),
       issues: [],
       deferred: [],
+      unresolvedValues,
     };
 
     if (obj instanceof Interface) {
@@ -161,5 +164,6 @@ export class FindGlobalDefinitions {
         obj.setDefinition(undefined);
       }
     }
+    return unresolvedValues.count;
   }
 }
