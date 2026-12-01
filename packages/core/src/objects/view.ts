@@ -3,6 +3,7 @@ import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
 import {IRegistry} from "../_iregistry";
 import {DDIC} from "../ddic";
+import {DDICTypeCache} from "../ddic_type_cache";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IObjectAndToken} from "../_iddic_references";
 
@@ -11,6 +12,7 @@ enum ViewClass {
 }
 
 export class View extends AbstractObject {
+  private readonly typeCache = new DDICTypeCache();
   private parsedData: {
     header: {
       VIEWCLASS: string,
@@ -60,7 +62,13 @@ export class View extends AbstractObject {
 
   public setDirty(): void {
     this.parsedData = undefined;
+    this.typeCache.clear();
     super.setDirty();
+  }
+
+  /** only the lookup state of the last type built, the type is built on every read */
+  public getDDICTypeCache(): DDICTypeCache {
+    return this.typeCache;
   }
 
   public parseType(reg: IRegistry): AbstractType {
@@ -121,11 +129,10 @@ export class View extends AbstractObject {
     }
 
     reg.getDDICReferences().setUsing(this, references);
-    if (components.length === 0) {
-      return new Types.UnknownType("View " + this.getName() + " does not contain any components");
-    }
-
-    return new Types.StructureType(components, this.getName());
+    const type = components.length === 0
+      ? new Types.UnknownType("View " + this.getName() + " does not contain any components")
+      : new Types.StructureType(components, this.getName());
+    return this.typeCache.set(type, ddic, false);
   }
 
   public listKeys(): string[] {

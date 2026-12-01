@@ -4,6 +4,12 @@ import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
+  /** used object type and name to the types and names of the objects using it */
+  private readonly usersIndex = new Map<string, Map<string, {type: string, name: string}>>();
+
+  private static key(type: string, name: string): string {
+    return type + " " + name.toUpperCase();
+  }
 
   public setUsing(obj: IObject, using: IObjectAndToken[]): void {
     this.clear(obj);
@@ -28,6 +34,17 @@ export class DDICReferences implements IDDICReferences {
     }
     this.nameTypeIndex[newName][newType].push(using);
 
+    // add to users index
+    if (using.object) {
+      const usedKey = DDICReferences.key(using.object.getType(), using.object.getName());
+      let users = this.usersIndex.get(usedKey);
+      if (users === undefined) {
+        users = new Map();
+        this.usersIndex.set(usedKey, users);
+      }
+      users.set(DDICReferences.key(newType, newName), {type: newType, name: newName});
+    }
+
     // add to filename index
     if (using.filename && using.token) {
       if (this.filenameIndex[using.filename] === undefined) {
@@ -41,8 +58,12 @@ export class DDICReferences implements IDDICReferences {
   }
 
   public clear(obj: IObject) {
-    // remove from filenameIndex first
+    const userKey = DDICReferences.key(obj.getType(), obj.getName());
+    // remove from filenameIndex and usersIndex first
     for (const u of this.listUsing(obj)) {
+      if (u.object) {
+        this.usersIndex.get(DDICReferences.key(u.object.getType(), u.object.getName()))?.delete(userKey);
+      }
       if (u.filename && u.token) {
         const found = this.filenameIndex[u.filename]?.[u.token.getRow()];
         if (found) {
@@ -73,6 +94,11 @@ export class DDICReferences implements IDDICReferences {
     } else {
       return [];
     }
+  }
+
+  /** the types and names of the objects using the object */
+  public listUsers(type: string, name: string): {type: string, name: string}[] {
+    return Array.from(this.usersIndex.get(DDICReferences.key(type, name))?.values() ?? []);
   }
 
   public listWhereUsed(obj: IObject) {

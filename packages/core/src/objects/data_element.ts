@@ -2,6 +2,7 @@ import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IRegistry} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
+import {DDICTypeCache} from "../ddic_type_cache";
 import * as Types from "../abap/types/basic";
 import {toNumber, xmlToArray} from "../xml_utils";
 import {IObjectAndToken} from "../_iddic_references";
@@ -41,7 +42,7 @@ export class DataElement extends AbstractObject {
     dtelmaster?: string,
     affCategory?: string,
   } | undefined = undefined;
-  private parsedType: AbstractType | undefined = undefined;
+  private readonly typeCache = new DDICTypeCache();
 
   public getType(): string {
     return "DTEL";
@@ -74,8 +75,12 @@ export class DataElement extends AbstractObject {
 
   public setDirty(): void {
     this.parsedXML = undefined;
-    this.parsedType = undefined;
+    this.typeCache.clear();
     super.setDirty();
+  }
+
+  public getDDICTypeCache(): DDICTypeCache {
+    return this.typeCache;
   }
 
   public getDomainName(): string | undefined {
@@ -144,6 +149,7 @@ export class DataElement extends AbstractObject {
 
   public parseType(reg: IRegistry): AbstractType {
     const references: IObjectAndToken[] = [];
+    const ddic = new DDIC(reg);
     let lookup: ILookupResult | undefined;
 
     this.parse();
@@ -151,11 +157,11 @@ export class DataElement extends AbstractObject {
     if (this.parsedXML === undefined) {
       lookup = {type: new Types.UnknownType("Data Element " + this.getName() + ", parser error")};
     } else {
-      if (this.parsedType) {
-        return this.parsedType;
+      const cached = this.typeCache.get();
+      if (cached) {
+        return cached;
       }
 
-      const ddic = new DDIC(reg);
       const lookupPredefinedType = (): ILookupResult => {
         if (this.parsedXML?.datatype === undefined || this.parsedXML.datatype === "") {
           return {type: new Types.UnknownType("DATATYPE unexpectely empty in " + this.getName())};
@@ -219,12 +225,9 @@ export class DataElement extends AbstractObject {
     }
     reg.getDDICReferences().setUsing(this, references);
 
-    if (!(lookup.type instanceof Types.UnknownType)) {
-      // the referenced type might not exist or contain syntax errors(for CLAS)
-      // so dont cache it, expect the user to fix it
-      this.parsedType = lookup.type;
-    }
-    return lookup.type;
+    // an unknown type is not cached, the referenced type might not exist or contain syntax errors(for CLAS),
+    // expect the user to fix it
+    return this.typeCache.set(lookup.type, ddic, !(lookup.type instanceof Types.UnknownType));
   }
 
   public parse() {

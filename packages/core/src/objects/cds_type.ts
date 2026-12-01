@@ -6,6 +6,7 @@ import {CDSParser} from "../cds/cds_parser";
 import {resolveCDSType} from "../cds/_cds_types";
 import {CDSEnumeration, CDSType as CDSTypeExpression} from "../cds/expressions";
 import {DDIC} from "../ddic";
+import {DDICTypeCache} from "../ddic_type_cache";
 import {IRegistry} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IParseResult} from "./_iobject";
@@ -14,6 +15,7 @@ import {IParseResult} from "./_iobject";
 export class CDSType extends AbstractObject {
   private tree: ExpressionNode | undefined = undefined;
   private resolving = false;
+  private readonly typeCache = new DDICTypeCache();
 
   public getType(): string {
     return "DRTY";
@@ -24,6 +26,16 @@ export class CDSType extends AbstractObject {
       maxLength: 30,
       allowNamespace: true,
     };
+  }
+
+  public setDirty(): void {
+    this.typeCache.clear();
+    super.setDirty();
+  }
+
+  /** only the lookup state of the last type built, the type is built on every read */
+  public getDDICTypeCache(): DDICTypeCache {
+    return this.typeCache;
   }
 
   public hasParserError(): boolean {
@@ -65,9 +77,10 @@ export class CDSType extends AbstractObject {
 
     this.resolving = true;
     try {
-      const lookup = resolveCDSType(new DDIC(reg), typeNode.concatTokens().replace(/ /g, ""), this.getName());
+      const ddic = new DDIC(reg);
+      const lookup = resolveCDSType(ddic, typeNode.concatTokens().replace(/ /g, ""), this.getName());
       reg.getDDICReferences().setUsing(this, lookup.object ? [{object: lookup.object}] : []);
-      return cloneType(lookup.type, this.getName());
+      return this.typeCache.set(cloneType(lookup.type, this.getName()), ddic, false);
     } finally {
       this.resolving = false;
     }

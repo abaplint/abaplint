@@ -1,4 +1,4 @@
-import {AbstractType, IRegistry} from "..";
+import {AbstractType} from "..";
 import {IStructureComponent, StructureType, UnknownType, VoidType} from "../abap/types/basic";
 import {DDIC} from "../ddic";
 import {DataDefinition, ParsedDataDefinition} from "../objects";
@@ -11,8 +11,7 @@ type Field = ParsedDataDefinition["fields"][number];
 
 export class CDSDetermineTypes {
 
-  public parseType(reg: IRegistry, parsedData: ParsedDataDefinition, ddlsName: string): AbstractType {
-    const ddic = new DDIC(reg);
+  public parseType(ddic: DDIC, parsedData: ParsedDataDefinition, ddlsName: string): AbstractType {
 
     if (parsedData?.fields.length === 0) {
       return VoidType.get("DDLS:todo");

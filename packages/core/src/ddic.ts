@@ -8,22 +8,63 @@ import {TableType} from "./objects/table_type";
 import * as Types from "./abap/types/basic";
 import {ABAPObject} from "./objects/_abap_object";
 import {InfoClassDefinition} from "./abap/4_file_information/_abap_file_information";
-import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
+import {ObjectReferenceType} from "./abap/types/basic";
 import {View} from "./objects/view";
 import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
 import {ABAPRelease, Release, releaseAtLeast} from "./version";
+import {getDDICTypeCache, IDDICLookupState} from "./ddic_type_cache";
 
 export interface ILookupResult {
   type: AbstractType;
   object?: IObject;
 }
 
-export class DDIC {
+export class DDIC implements IDDICLookupState {
   private readonly reg: IRegistry;
+  private resolved = true;
+  private voided = false;
+  private readonly foundObjects = new Set<IObject>();
 
   public constructor(reg: IRegistry) {
     this.reg = reg;
+  }
+
+  /** false if a lookup found nothing in the error namespace, or found an object whose type has such a lookup */
+  public isResolved(): boolean {
+    return this.resolved;
+  }
+
+  /** true if a lookup found nothing outside the error namespace, or found an object whose type has such a lookup */
+  public isVoided(): boolean {
+    return this.voided;
+  }
+
+  /** the objects found by the lookups of this instance */
+  public listFoundObjects(): IObject[] {
+    return Array.from(this.foundObjects);
+  }
+
+  private found<T extends IObject>(object: T, type: AbstractType): {type: AbstractType, object: T} {
+    this.foundObjects.add(object);
+    const cache = getDDICTypeCache(object);
+    if (cache?.isResolved() === false) {
+      this.resolved = false;
+    }
+    if (cache?.isVoided() === true) {
+      this.voided = true;
+    }
+    return {type, object};
+  }
+
+  private notFound(name: string, text: string): AbstractType {
+    if (this.reg.inErrorNamespace(name)) {
+      this.resolved = false;
+      return new Types.UnknownType(text);
+    } else {
+      this.voided = true;
+      return Types.VoidType.get(name);
+    }
   }
 
   // the class might be local with a local super class with a global exception class as super
@@ -160,46 +201,36 @@ export class DDIC {
   public lookupObject(name: string): ILookupResult {
     const clas = this.reg.getObject("CLAS", name);
     const globalClas = clas?.getIdentifier();
-    if (globalClas) {
-      return {
-        type: new ObjectReferenceType(globalClas, {qualifiedName: name, RTTIName: "\\CLASS=" + name}),
-        object: clas,
-      };
+    if (clas && globalClas) {
+      return this.found(clas, new ObjectReferenceType(globalClas, {qualifiedName: name, RTTIName: "\\CLASS=" + name}));
     }
     const intf = this.reg.getObject("INTF", name);
     const globalIntf = intf?.getIdentifier();
-    if (globalIntf) {
-      return {
-        type: new ObjectReferenceType(globalIntf, {qualifiedName: name, RTTIName: "\\INTERFACE=" + name}),
-        object: intf,
-      };
+    if (intf && globalIntf) {
+      return this.found(intf, new ObjectReferenceType(globalIntf, {qualifiedName: name, RTTIName: "\\INTERFACE=" + name}));
     }
-    if (this.inErrorNamespace(name) === true) {
-      return {type: new UnknownType(name)};
-    } else {
-      return {type: VoidType.get(name)};
-    }
+    return {type: this.notFound(name, name)};
   }
 
   public lookupNoVoid(name: string): ILookupResult | undefined {
     const foundTABL = this.reg.getObject("TABL", name) as Table | undefined;
     if (foundTABL) {
-      return {type: foundTABL.parseType(this.reg), object: foundTABL};
+      return this.found(foundTABL, foundTABL.parseType(this.reg));
     }
 
     const foundVIEW = this.reg.getObject("VIEW", name) as Table | undefined;
     if (foundVIEW) {
-      return {type: foundVIEW.parseType(this.reg), object: foundVIEW};
+      return this.found(foundVIEW, foundVIEW.parseType(this.reg));
     }
 
     const foundTTYP = this.reg.getObject("TTYP", name) as TableType | undefined;
     if (foundTTYP) {
-      return {type: foundTTYP.parseType(this.reg), object: foundTTYP};
+      return this.found(foundTTYP, foundTTYP.parseType(this.reg));
     }
 
     const foundDTEL = this.reg.getObject("DTEL", name) as DataElement | undefined;
     if (foundDTEL) {
-      return {type: foundDTEL.parseType(this.reg), object: foundDTEL};
+      return this.found(foundDTEL, foundDTEL.parseType(this.reg));
     }
 
     const foundDRTY = this.lookupCDSType(name);
@@ -219,7 +250,7 @@ export class DDIC {
   public lookupCDSType(name: string): ILookupResult | undefined {
     const found = this.reg.getObject("DRTY", name) as CDSType | undefined;
     if (found) {
-      return {type: found.parseType(this.reg), object: found};
+      return this.found(found, found.parseType(this.reg));
     }
     return undefined;
   }
@@ -233,7 +264,7 @@ export class DDIC {
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
       if (ddls.getSQLViewName() === upper || ddls.getDefinitionName()?.toUpperCase() === upper) {
-        return {type: ddls.parseType(this.reg), object: ddls};
+        return this.found(ddls, ddls.parseType(this.reg));
       }
     }
 
@@ -247,22 +278,15 @@ export class DDIC {
       return found;
     }
 
-    if (this.reg.inErrorNamespace(name)) {
-      return {type: new Types.UnknownType(name + " not found, lookup")};
-    } else {
-      return {type: Types.VoidType.get(name)};
-    }
+    return {type: this.notFound(name, name + " not found, lookup")};
   }
 
   public lookupDomain(name: string, dataElement?: string, description?: string): ILookupResult {
     const found = this.reg.getObject("DOMA", name) as Domain | undefined;
     if (found) {
-      return {type: found.parseDomainType(this.reg, dataElement, description), object: found};
-    } else if (this.reg.inErrorNamespace(name)) {
-      return {type: new Types.UnknownType(name + ", lookupDomain"), object: undefined};
-    } else {
-      return {type: Types.VoidType.get(name), object: undefined};
+      return this.found(found, found.parseDomainType(this.reg, dataElement, description));
     }
+    return {type: this.notFound(name, name + ", lookupDomain"), object: undefined};
   }
 
   public lookupDataElement(name: string | undefined): ILookupResult {
@@ -271,12 +295,9 @@ export class DDIC {
     }
     const found = this.reg.getObject("DTEL", name) as DataElement | undefined;
     if (found) {
-      return {type: found.parseType(this.reg), object: found};
-    } else if (this.reg.inErrorNamespace(name)) {
-      return {type: new Types.UnknownType(name + " not found, lookupDataElement")};
-    } else {
-      return {type: Types.VoidType.get(name)};
+      return this.found(found, found.parseType(this.reg));
     }
+    return {type: this.notFound(name, name + " not found, lookupDataElement")};
   }
 
   public lookupTableOrView(name: string | undefined): ILookupResult {
@@ -285,7 +306,7 @@ export class DDIC {
     }
     const foundTABL = this.reg.getObject("TABL", name) as Table | undefined;
     if (foundTABL) {
-      return {type: foundTABL.parseType(this.reg), object: foundTABL};
+      return this.found(foundTABL, foundTABL.parseType(this.reg));
     }
     const foundDDLS = this.lookupDDLS(name);
     if (foundDDLS) {
@@ -320,12 +341,9 @@ export class DDIC {
     }
     const found = this.reg.getObject("TABL", name) as Table | undefined;
     if (found) {
-      return found.parseType(this.reg);
-    } else if (this.reg.inErrorNamespace(name)) {
-      return new Types.UnknownType(name + " not found, lookupTable");
-    } else {
-      return Types.VoidType.get(name);
+      return this.found(found, found.parseType(this.reg)).type;
     }
+    return this.notFound(name, name + " not found, lookupTable");
   }
 
   private lookupView(name: string | undefined): ILookupResult {
@@ -334,12 +352,9 @@ export class DDIC {
     }
     const found = this.reg.getObject("VIEW", name) as Table | undefined;
     if (found) {
-      return {type: found.parseType(this.reg), object: found};
-    } else if (this.reg.inErrorNamespace(name)) {
-      return {type: new Types.UnknownType(name + " not found, lookupView")};
-    } else {
-      return {type: Types.VoidType.get(name)};
+      return this.found(found, found.parseType(this.reg));
     }
+    return {type: this.notFound(name, name + " not found, lookupView")};
   }
 
   public lookupTableType(name: string | undefined): ILookupResult {
@@ -348,12 +363,9 @@ export class DDIC {
     }
     const found = this.reg.getObject("TTYP", name) as TableType | undefined;
     if (found) {
-      return {type: found.parseType(this.reg), object: found};
-    } else if (this.reg.inErrorNamespace(name)) {
-      return {type: new Types.UnknownType(name + " not found, lookupTableType")};
-    } else {
-      return {type: Types.VoidType.get(name)};
+      return this.found(found, found.parseType(this.reg));
     }
+    return {type: this.notFound(name, name + " not found, lookupTableType")};
   }
 
   // DDIC types newer than the configured release do not exist, open-abap supports them

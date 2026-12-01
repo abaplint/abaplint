@@ -2,6 +2,7 @@ import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
 import {IRegistry} from "../_iregistry";
+import {DDICTypeCache} from "../ddic_type_cache";
 import {DDIC} from "../ddic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
@@ -61,7 +62,7 @@ export class Table extends AbstractObject {
     description?: string,
     secondaryIndexes?: SecondaryIndex[],
     fields: TableField[]} | undefined;
-  private parsedType: AbstractType | undefined = undefined;
+  private readonly typeCache = new DDICTypeCache();
 
   public getType(): string {
     return "TABL";
@@ -105,9 +106,13 @@ export class Table extends AbstractObject {
     };
   }
 
+  public getDDICTypeCache(): DDICTypeCache {
+    return this.typeCache;
+  }
+
   public setDirty(): void {
     this.parsedData = undefined;
-    this.parsedType = undefined;
+    this.typeCache.clear();
     super.setDirty();
   }
 
@@ -176,26 +181,25 @@ export class Table extends AbstractObject {
       }
     }
 
-    if (invalid === undefined && this.parsedType) {
-      return this.parsedType;
+    const cached = this.typeCache.get();
+    if (invalid === undefined && cached) {
+      return cached;
     }
 
     // the references are set on every path, also for an invalid table, renaming relies on them
     const references: IObjectAndToken[] = [];
-    const type = this.buildType(reg, this.parsedData.fields, references);
+    const ddic = new DDIC(reg);
+    const type = this.buildType(ddic, reg, this.parsedData.fields, references);
     reg.getDDICReferences().setUsing(this, references);
 
     if (invalid !== undefined) {
-      return invalid;
-    } else if (type instanceof Types.StructureType) {
-      this.parsedType = type;
+      return this.typeCache.set(invalid, ddic, false);
     }
-    return type;
+    return this.typeCache.set(type, ddic, type instanceof Types.StructureType);
   }
 
-  private buildType(reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
+  private buildType(ddic: DDIC, reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
     const components: Types.IStructureComponent[] = [];
-    const ddic = new DDIC(reg);
     // an .INCLUDE that cannot be resolved makes the full structure unknown or void,
     // the fields after it are still looked at, to collect their references
     let failed: AbstractType | undefined;

@@ -3,11 +3,13 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
 import {IRegistry} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
+import {DDICTypeCache} from "../ddic_type_cache";
 import {IObjectAndToken} from "../_iddic_references";
 import {DataReference, GenericObjectReferenceType, ITableOptions, TableAccessType} from "../abap/types/basic";
 import {xmlToArray} from "../xml_utils";
 
 export class TableType extends AbstractObject {
+  private readonly typeCache = new DDICTypeCache();
   private parsedXML: {
     rowtype?: string,
     rowkind?: string,
@@ -45,7 +47,13 @@ export class TableType extends AbstractObject {
 
   public setDirty(): void {
     this.parsedXML = undefined;
+    this.typeCache.clear();
     super.setDirty();
+  }
+
+  /** only the lookup state of the last type built, the type is built on every read */
+  public getDDICTypeCache(): DDICTypeCache {
+    return this.typeCache;
   }
 
   private buildPrimaryKey() {
@@ -165,7 +173,7 @@ export class TableType extends AbstractObject {
     }
 
     reg.getDDICReferences().setUsing(this, references);
-    return type;
+    return this.typeCache.set(type, ddic, false);
   }
 
 ////////////////////

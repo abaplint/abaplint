@@ -8,7 +8,7 @@ import {IConfiguration} from "./_config";
 import {FindGlobalDefinitions} from "./abap/5_syntax/global_definitions/find_global_definitions";
 import {ExcludeHelper} from "./utils/excludeHelper";
 import {DDICReferences} from "./ddic_references";
-import {IDDICReferences} from "./_iddic_references";
+import {getDDICTypeCache} from "./ddic_type_cache";
 import {RulesRunner} from "./rules_runner";
 import {IMSAGReferences} from "./_imsag_references";
 import {MSAGReferences} from "./msag_references";
@@ -83,12 +83,14 @@ export class Registry implements IRegistry {
   private dependencies: { [type: string]: { [name: string]: boolean } } = {};
   /** upper case filename to object containing the file, kept in sync by add/remove methods */
   private filenameIndex: Map<string, IObject> = new Map();
-  private ddicReferences: IDDICReferences;
+  private ddicReferences: DDICReferences;
   private msagReferences: IMSAGReferences;
   private macroReferences: IMacroReferences;
   private errorNamespace: RegExp;
   private conf: IConfiguration;
   private dirty = true;
+  /** an object outside the error namespace was added, the DDIC types built with void lookups are cleared in the next parse */
+  private voidedDDICTypesStale = false;
 
   public constructor(conf?: IConfiguration) {
     this.setConfig(conf ? conf : Config.getDefault());
@@ -97,6 +99,10 @@ export class Registry implements IRegistry {
 
   /** clears all objects, keeping the configuration */
   public clear() {
+    // objects might be kept by the caller, their types must no longer be built from the cleared objects
+    for (const obj of this.getObjects()) {
+      getDDICTypeCache(obj)?.clear();
+    }
     this.objects = {};
     this.objectsByType = {};
     this.dependencies = {};
@@ -221,6 +227,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
     this.dirty = true;
+    this.clearDDICTypesUsing(obj);
     return this;
   }
 
@@ -228,6 +235,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
     this.dirty = true;
+    this.clearDDICTypesUsing(obj);
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -260,6 +268,10 @@ export class Registry implements IRegistry {
 
       found.addFile(f);
       this.dirty = true;
+      this.clearDDICTypesUsing(found);
+      if (this.inErrorNamespace(found.getName()) === false) {
+        this.voidedDDICTypesStale = true;
+      }
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -372,6 +384,7 @@ export class Registry implements IRegistry {
 
     this.dirty = false;
     try {
+      this.clearVoidedDDICTypes();
       ParsingPerformance.clear();
 
       for (const o of this.getObjects()) {
@@ -394,6 +407,7 @@ export class Registry implements IRegistry {
 
     this.dirty = false;
     try {
+      this.clearVoidedDDICTypes();
       ParsingPerformance.clear();
       input?.progress?.set(this.getObjectCount().total, "Lexing and parsing");
 
@@ -469,6 +483,7 @@ export class Registry implements IRegistry {
       throw new Error("removeObject: object not found");
     }
     this.dirty = true;
+    this.clearDDICTypesUsing(remove);
 
     for (const f of remove.getFiles()) {
       this.unindexFile(f.getFilename(), remove);
@@ -484,6 +499,39 @@ export class Registry implements IRegistry {
       delete this.objectsByType[remove.getType()];
     } else {
       delete this.objectsByType[remove.getType()][remove.getName()];
+    }
+  }
+
+  /** clears the cached DDIC types built with a lookup finding the object, and the ones built on those */
+  private clearDDICTypesUsing(obj: IObject): void {
+    const visited = new Set<IObject>([obj]);
+    const queue = [obj];
+    let current: IObject | undefined;
+    while ((current = queue.pop()) !== undefined) {
+      for (const u of this.ddicReferences.listUsers(current.getType(), current.getName())) {
+        const user = this.getObject(u.type, u.name);
+        const cache = getDDICTypeCache(user);
+        if (user === undefined || cache === undefined || visited.has(user)) {
+          continue;
+        }
+        visited.add(user);
+        cache.clear();
+        queue.push(user);
+      }
+    }
+  }
+
+  /** the void lookups might find the added objects, a type built with them propagates the voided state to its users */
+  private clearVoidedDDICTypes(): void {
+    if (this.voidedDDICTypesStale === false) {
+      return;
+    }
+    this.voidedDDICTypesStale = false;
+    for (const obj of this.getObjects()) {
+      const cache = getDDICTypeCache(obj);
+      if (cache?.isVoided() === true) {
+        cache.clear();
+      }
     }
   }
 

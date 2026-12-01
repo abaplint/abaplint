@@ -3,6 +3,8 @@ import {Combi, regex, seq, starPrio} from "../abap/2_statements/combi";
 import {ExpressionNode} from "../abap/nodes";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {CDSDetermineTypes} from "../cds/cds_determine_types";
+import {DDIC} from "../ddic";
+import {DDICTypeCache} from "../ddic_type_cache";
 import {CDSLexer} from "../cds/cds_lexer";
 import {defaultRelease} from "../version";
 import {CDSParser} from "../cds/cds_parser";
@@ -37,7 +39,7 @@ export type ParsedDataDefinition = {
 export class DataDefinition extends AbstractObject {
   private parserError: boolean | undefined = undefined;
   private parsedData: ParsedDataDefinition | undefined = undefined;
-  private typeCache: AbstractType | undefined = undefined;
+  private readonly typeCache = new DDICTypeCache();
   private typeCacheData: ParsedDataDefinition | undefined = undefined;
 
   public getType(): string {
@@ -74,10 +76,18 @@ export class DataDefinition extends AbstractObject {
 
   public parseType(reg: IRegistry): AbstractType {
     this.parse();
-    if (this.typeCache === undefined || this.typeCacheData !== this.parsedData) {
-      this.typeCacheData = this.parsedData;
-      this.typeCache = new CDSDetermineTypes().parseType(reg, this.parsedData!, this.getName());
+    const cached = this.typeCache.get();
+    if (cached !== undefined && this.typeCacheData === this.parsedData) {
+      return cached;
     }
+    this.typeCacheData = this.parsedData;
+    const ddic = new DDIC(reg);
+    const type = new CDSDetermineTypes().parseType(ddic, this.parsedData!, this.getName());
+    reg.getDDICReferences().setUsing(this, ddic.listFoundObjects().map(object => ({object})));
+    return this.typeCache.set(type, ddic);
+  }
+
+  public getDDICTypeCache(): DDICTypeCache {
     return this.typeCache;
   }
 
@@ -99,7 +109,7 @@ export class DataDefinition extends AbstractObject {
 
   public setDirty(): void {
     this.parsedData = undefined;
-    this.typeCache = undefined;
+    this.typeCache.clear();
     this.typeCacheData = undefined;
     this.parserError = undefined;
     super.setDirty();
