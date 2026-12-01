@@ -476,7 +476,6 @@ class Star implements IStatementRunnable {
       }
       throw err;
     }
-//    console.dir(result);
     return result;
   }
 
@@ -513,15 +512,12 @@ class StarPriority implements IStatementRunnable {
     let result: Result[] = r;
 
     let res = r;
-//    let input: Result[] = [];
     let prev: Result[] | undefined;
     for (;;) {
-//      input = res;
       res = this.sta.run(res);
 
       if (res.length === 0) {
         if (prev !== undefined) {
-//          console.log("star length: " + prev.length);
           let best = Number.MAX_SAFE_INTEGER;
           for (const p of prev) {
             if (p.remainingLength() < best) {
@@ -1143,13 +1139,6 @@ export class Combi {
     const input = new Result(tokens, 0);
     try {
       const result = runnable.run([input]);
-/*
-    console.log("res: " + result.length);
-    for (const res of result) {
-      console.dir(res.getNodes().map(n => n.get().constructor.name));
-      console.dir(res.getNodes().map(n => n.concatTokens()));
-    }
-*/
       for (const res of result) {
         if (res.remainingLength() === 0) {
           return res.getNodes();

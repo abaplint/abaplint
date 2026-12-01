@@ -1,12 +1,12 @@
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ExpressionNode} from "../abap/nodes";
 import {DDIC} from "../ddic";
-import {CDSParameterDeclaration, compactName, parameterReference, readParameterDeclarations, readSourceEntity} from "./_cds_nodes";
+import {CDSParameterDeclaration, compactName, parameterReference, readParameterDeclarations, readSources} from "./_cds_nodes";
 import {
   CDSParameter, CDSParameterFinding, findEntityParameters, matchParameters, missingParameterMessage, SuppliedParameter,
   unknownParameterMessage,
 } from "./_parameters";
-import {CDSExtendView, CDSName, CDSPrefixedName, CDSSource, CDSWithParameters} from "./expressions";
+import {CDSExtendView, CDSName, CDSPrefixedName, CDSWithParameters} from "./expressions";
 
 /** checks of the parameters of a CDS entity, the references to them, and the parameters passed to its sources */
 export class CDSParameterChecks {
@@ -72,9 +72,8 @@ export class CDSParameterChecks {
    * tables and DDIC views have no parameters */
   private checkSources(tree: ExpressionNode): CDSParameterFinding[] {
     const ret: CDSParameterFinding[] = [];
-    for (const source of tree.findAllExpressionsRecursive(CDSSource)) {
-      const entity = readSourceEntity(source);
-      if (entity === undefined || entity.kind === "function") {
+    for (const {entity} of readSources(tree)) {
+      if (entity.kind === "function") {
         continue;
       }
       const declared = findEntityParameters(this.ddic.lookupTableOrView2(entity.name), entity.name);

@@ -58,7 +58,7 @@ export class Replace implements StatementSyntax {
       if (type === undefined) {
         continue;
       }
-      const ok = byteMode ? utils.isHexLike(type) : utils.isCharLikeStrict(type);
+      const ok = utils.isCharOrByteLike(type, byteMode);
       if (ok === false) {
         const kind = byteMode ? "byte like" : "character like";
         const message = check.table === true
