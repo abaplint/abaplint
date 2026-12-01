@@ -18,6 +18,7 @@ import {RenameBSPApplication} from "./rename_bsp_application";
 import {RenameHttpService} from "./rename_http_service";
 import {RenameInboundService} from "./rename_inbound_service";
 import {RenameIAMApp} from "./rename_iam_app";
+import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
   deletedFiles: Set<string>;
@@ -55,6 +56,25 @@ export class Renamer {
 
     if (oldURL !== undefined && oldXML !== undefined) {
       this.rememberURL(edits, oldURL, oldXML);
+    }
+    return result;
+  }
+
+  /** Applies what the rename settings switch on beyond the objects themselves, after every
+   *  object is renamed: the old names in string literals (`literals`) and the URLs of renamed
+   *  ICF nodes (`urls`). Both are off unless the setting is true */
+  public renameBySettings(settings: IRenameSettings): IRenameResult {
+    const result: IRenameResult = {deletedFiles: new Set(), addedFiles: new Set(), updatedFiles: new Set()};
+    const add = (r: IRenameResult) => {
+      r.deletedFiles.forEach(f => result.deletedFiles.add(f));
+      r.addedFiles.forEach(f => result.addedFiles.add(f));
+      r.updatedFiles.forEach(f => result.updatedFiles.add(f));
+    };
+    if (settings.literals === true) {
+      add(this.renameLiterals());
+    }
+    if (settings.urls === true) {
+      add(this.renameURLs());
     }
     return result;
   }

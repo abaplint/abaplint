@@ -89,4 +89,34 @@ DATA(c) = 'XZCL_FOO'.`;
     const result = new Renamer(reg).renameLiterals();
     expect(result.updatedFiles.size).to.equal(0);
   });
+
+  describe("renameBySettings", () => {
+
+    function runBySettings(literals: boolean | undefined) {
+      const reg = new Registry().addFiles([new MemoryFile("zcl_foo.clas.abap", foo), prog("DATA(a) = `zcl_foo`.")]).parse();
+      const renamer = new Renamer(reg);
+      renamer.rename("CLAS", "zcl_foo", "zcl_bar");
+      const result = renamer.renameBySettings({patterns: [], literals});
+      return {raw: reg.getFileByName("zprog.prog.abap")!.getRaw(), result};
+    }
+
+    it("literals true, the old name in a literal is renamed", () => {
+      const {raw, result} = runBySettings(true);
+      expect(raw).to.include("`zcl_bar`");
+      expect(Array.from(result.updatedFiles)).to.include("zprog.prog.abap");
+    });
+
+    it("literals not set, nothing in the literals changes", () => {
+      const {raw, result} = runBySettings(undefined);
+      expect(raw).to.include("`zcl_foo`");
+      expect(result.updatedFiles.size).to.equal(0);
+    });
+
+    it("literals false, nothing in the literals changes", () => {
+      const {raw} = runBySettings(false);
+      expect(raw).to.include("`zcl_foo`");
+    });
+
+  });
+
 });
