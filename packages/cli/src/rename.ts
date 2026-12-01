@@ -32,12 +32,7 @@ export class Rename {
 
     this.skip(rconfig);
     const renamer = this.rename(rconfig, quiet);
-    if (rconfig.literals === true) {
-      this.addUpdated(renamer.renameLiterals());
-    }
-    if (rconfig.urls === true) {
-      this.addUpdated(renamer.renameURLs());
-    }
+    this.addUpdated(renamer.renameBySettings(rconfig));
     if (rconfig.output === undefined || rconfig.output === "") {
       // write changes inline
       this.deletedFiles.forEach(f => {
