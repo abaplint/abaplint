@@ -1,7 +1,7 @@
 import {AbstractType, IRegistry} from "..";
 import {IStructureComponent, StructureType, UnknownType, VoidType} from "../abap/types/basic";
 import {DDIC} from "../ddic";
-import {ParsedDataDefinition} from "../objects";
+import {DataDefinition, ParsedDataDefinition} from "../objects";
 import {resolveCDSType} from "./_cds_types";
 import {parameterReference} from "./_cds_nodes";
 import {findNamed} from "./_names";
@@ -44,7 +44,9 @@ export class CDSDetermineTypes {
   private prefixedType(ddic: DDIC, parsedData: ParsedDataDefinition, f: Field, ddlsName: string): AbstractType {
     const source = findNamed(parsedData.sources, f.prefix);
     if (source === undefined) {
-      if (findNamed(parsedData.associations, f.prefix) !== undefined || f.prefix.startsWith("_")) {
+      if (findNamed(parsedData.associations, f.prefix) !== undefined
+          || f.prefix.startsWith("_")
+          || this.exposedBySource(ddic, parsedData, f.prefix)) {
         return VoidType.get("DDLS:association");
       }
       return new UnknownType("CDS parser error, unknown source, " + f.name + ", " + ddlsName);
@@ -58,6 +60,17 @@ export class CDSDetermineTypes {
     }
     // its void or unknown, also when the source is not found
     return lookup.type;
+  }
+
+  /** association exposed by one of the sources, eg. "select from ZBASE { _assoc.field }" */
+  private exposedBySource(ddic: DDIC, parsedData: ParsedDataDefinition, name: string): boolean {
+    for (const source of parsedData.sources) {
+      const object = ddic.lookupTableOrView(source.name).object;
+      if (object?.getType() === "DDLS" && (object as DataDefinition).exposesAssociation(name)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** an undeclared parameter is void, cds_check_syntax reports it */

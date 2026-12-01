@@ -283,7 +283,7 @@ define abstract entity ZA_CHG_REQ_PARAM
   it("reports a label which is too long", async () => {
     const table = transparentTable("ztab_domval", ["domain_field", "value_code", "value_position", "value_text"]);
     const issues = await findIssues(`@AccessControl.authorizationCheck: #NOT_REQUIRED
-@EndUserText.label: 'Domain Values - Basic Interface Definition'
+@EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -293,13 +293,35 @@ define view entity ZI_DOMVAL
       value_text     as ValueText
 }`, false, [table]);
     expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("CDS label is 42 characters, maximum is 40");
+    expect(issues[0].getMessage()).to.equal("CDS label is 61 characters, maximum is 60");
     expect(issues[0].getStart().getRow()).to.equal(2);
+  });
+
+  it("reports an element label which is too long", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  @EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal(["CDS label is 61 characters, maximum is 60"]);
+  });
+
+  it("accepts a label of 41 characters", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def Views'
+define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.length).to.equal(0);
   });
 
   it("accepts a label of maximum length", async () => {
     const table = transparentTable("ztab_domval", ["domain_field"]);
-    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def View'
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Definition for Value Helps 2'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -782,6 +804,45 @@ ${elements}
       _Children`), false, [rootTable, child, childTable]);
       expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "nonexisting_field" not found in "zroot_tab"']);
       expect(issues[0].getStart().getRow()).to.equal(5);
+    });
+  });
+
+  describe("associations exposed by the source", () => {
+    const table = transparentTable("ztab", ["id", "name"], ["id"]);
+    const base = new MemoryFile("zi_base.ddls.asddls", `define view entity ZI_BASE as select from ztab
+  association [0..1] to ztab as _Other on _Other.id = $projection.id
+  association [0..1] to ztab as _Hidden on _Hidden.id = $projection.id
+{
+  key id,
+  _Other
+}`);
+
+    it("accepts an exposed association, unqualified", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Other.name as OtherName,
+  _Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("accepts an exposed association, qualified by the source", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE as Base
+{
+  key Base.id,
+  Base._Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("reports an association which the source declares but does not expose", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Hidden
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "_Hidden" not found in "ZI_BASE"']);
     });
   });
 

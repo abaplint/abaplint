@@ -26,6 +26,21 @@ ENDLOOP.`, cnt: 1},
   READ TABLE styles ASSIGNING <style> INDEX sy-index.
   CHECK <style> IS ASSIGNED.
 ENDDO.`, cnt: 1},
+  {abap: fs + `WITH +tmp AS ( SELECT mandt FROM t000 ) SELECT * FROM +tmp INTO @DATA(row).
+  READ TABLE styles ASSIGNING <style> WITH KEY id = row-mandt.
+  IF <style> IS ASSIGNED.
+  ENDIF.
+ENDWITH.`, cnt: 1},
+  {abap: fs + `PROVIDE FIELDS * FROM cells INTO cell VALID flag BOUNDS lower AND upper BETWEEN 1 AND 9.
+  READ TABLE styles ASSIGNING <style> WITH KEY id = cell-style.
+  IF <style> IS ASSIGNED.
+  ENDIF.
+ENDPROVIDE.`, cnt: 1},
+  {abap: fs + `LOOP AT SCREEN.
+  READ TABLE styles ASSIGNING <style> WITH KEY id = screen-name.
+  IF <style> IS ASSIGNED.
+  ENDIF.
+ENDLOOP.`, cnt: 1},
   {abap: fs + `WHILE lv_flag = abap_true.
   ASSIGN (lv_name) TO <style>.
   IF <style> IS ASSIGNED.
