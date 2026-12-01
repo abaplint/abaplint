@@ -1,7 +1,9 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode} from "../../nodes";
 import {ReferenceType} from "../_reference";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {UTCLongType} from "../../types/basic";
+import {AbstractType} from "../../types/basic/_abstract_type";
 import {constantNumber} from "../_constant_operand";
 import {FieldChain} from "./field_chain";
 
@@ -9,7 +11,8 @@ export class FieldLength {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): number | undefined {
     const field = node.findDirectExpression(Expressions.SimpleFieldChain2);
     if (field) {
-      FieldChain.runSyntax(field, input, ReferenceType.DataReadReference);
+      const type = FieldChain.runSyntax(field, input, ReferenceType.DataReadReference);
+      checkOffsetLengthType(type, field, input);
     }
     return this.value(node, input);
   }
@@ -30,5 +33,13 @@ export class FieldLength {
   public static isFull(node: ExpressionNode): boolean {
     const children = node.getChildren();
     return children[children.length - 2]?.getLastToken().getStr() === "*";
+  }
+}
+
+// An offset or length is converted to i, which a time stamp of type utclong cannot be
+export function checkOffsetLengthType(type: AbstractType | undefined, field: ExpressionNode, input: SyntaxInput): void {
+  if (type instanceof UTCLongType) {
+    const message = `"${field.concatTokens()}" of type utclong cannot be used as an offset or length`;
+    input.issues.push(syntaxIssue(input, field.getFirstToken(), message));
   }
 }

@@ -191,6 +191,15 @@ export class TypeUtils {
     return false;
   }
 
+  /** operand of a statement with IN BYTE MODE or IN CHARACTER MODE, the actual type behind "data" and "simple"
+   * is only known at runtime */
+  public isCharOrByteLike(type: AbstractType | undefined, byteMode: boolean): boolean {
+    if (byteMode === false) {
+      return this.isCharLikeStrict(type);
+    }
+    return this.isHexLike(type) || type instanceof DataType || type instanceof SimpleType;
+  }
+
   /** a number literal beyond the range of i */
   public isPackedConstant(type: AbstractType | undefined): boolean {
     return type instanceof PackedType && type.getAbstractTypeData()?.derivedFromConstant === true;
@@ -883,7 +892,20 @@ export class TypeUtils {
           || (source instanceof TableType && source.isWithHeader() && source.getRowType() instanceof StructureType))) {
       return false;
     }
+    // an argument of type i, like off, len or occ of the string functions, is converted to i
+    if (target instanceof IntegerType) {
+      return this.isConvertibleToNumber(source);
+    }
     return this.isAssignableStrict(source, target, node, true);
+  }
+
+  private isConvertibleToNumber(source: AbstractType | undefined): boolean {
+    if (source instanceof TableType) {
+      return source.isWithHeader() && this.isConvertibleToNumber(source.getRowType());
+    } else if (source instanceof StructureType) {
+      return this.isCharLikeStrict(source);
+    }
+    return !(source instanceof UTCLongType) && !TypeUtils.isReference(source);
   }
 
   // Typing with the classic STRUCTURE addition, ie. "FORM foo USING bar STRUCTURE zkey",

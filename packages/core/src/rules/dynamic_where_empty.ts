@@ -3,7 +3,7 @@ import * as Statements from "../abap/2_statements/statements";
 import * as Structures from "../abap/3_structures/structures";
 import {IStatement, MacroCall, MacroContent, MacroRecursion, Unknown} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode, StructureNode, TokenNode} from "../abap/nodes";
-import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
+import {isComponentName} from "./_type_lookup";
 import {Issue} from "../issue";
 import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
@@ -355,9 +355,7 @@ ENDMETHOD.`,
 
   private nameTokens(statement: StatementNode, name: string) {
     const tokens = statement.getTokens();
-    return tokens.filter((t, i) => t.getStr().toUpperCase() === name
-      && !(tokens[i - 1] instanceof Dash || tokens[i - 1] instanceof InstanceArrow || tokens[i - 1] instanceof StaticArrow
-        || tokens[i - 1]?.getStr() === "~"));
+    return tokens.filter((t, i) => t.getStr().toUpperCase() === name && !isComponentName(tokens, i));
   }
 
   /** lv can be changed through a reference, field symbol or a call where it is not a target */
