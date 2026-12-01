@@ -1136,13 +1136,14 @@ export class TypeUtils {
     if (parameter === undefined
         || method instanceof VoidType
         || method instanceof BuiltInMethod
-        || parameter.getMeta().includes(IdentifierMeta.PassByValue)
-        || this.isDataObject(source, input) === false) {
+        || parameter.getMeta().includes(IdentifierMeta.PassByValue)) {
       return false;
     }
 
+    // the type check first, it is cheaper than walking the source and most arguments are compatible
     const targetType = parameter.getType();
-    if (this.isReferenceCompatibleElementary(sourceType, targetType) === true) {
+    if (this.isReferenceCompatibleElementary(sourceType, targetType) === true
+        || this.isDataObject(source, input) === false) {
       return false;
     }
 
@@ -1162,12 +1163,7 @@ export class TypeUtils {
     if (!(chain instanceof ExpressionNode) || !(chain.get() instanceof Expressions.FieldChain)) {
       return false;
     }
-    if (chain.findFirstExpression(Expressions.TableExpression) !== undefined
-        || chain.findFirstExpression(Expressions.TableBody) !== undefined
-        || chain.findFirstExpression(Expressions.FieldOffset) !== undefined
-        || chain.findFirstExpression(Expressions.FieldLength) !== undefined
-        || chain.findFirstExpression(Expressions.MethodCall) !== undefined
-        || chain.concatTokens().includes("(")) {
+    if (this.hasNonDataObjectPart(chain)) {
       return false;
     }
 
@@ -1180,5 +1176,28 @@ export class TypeUtils {
       }
     }
     return true;
+  }
+
+  // a table expression, offset, length, method call or a token with a parenthesis, eg. a dynamic component,
+  // anywhere below the node, found in one walk
+  private hasNonDataObjectPart(node: ExpressionNode): boolean {
+    for (const child of node.getChildren()) {
+      if (child instanceof TokenNode) {
+        if (child.getFirstToken().getStr().includes("(")) {
+          return true;
+        }
+        continue;
+      }
+      const type = child.get();
+      if (type instanceof Expressions.TableExpression
+          || type instanceof Expressions.TableBody
+          || type instanceof Expressions.FieldOffset
+          || type instanceof Expressions.FieldLength
+          || type instanceof Expressions.MethodCall
+          || this.hasNonDataObjectPart(child)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

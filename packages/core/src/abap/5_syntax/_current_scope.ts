@@ -406,14 +406,13 @@ export class CurrentScope {
   }
 
   public findTypePoolConstant(name: string | undefined): TypedIdentifier | undefined {
-    if (name === undefined || name.includes("_") === false) {
+    // the type pool name is the part before the first underscore, 2 to 5 characters long
+    const underscore = name === undefined ? -1 : name.indexOf("_");
+    if (name === undefined || underscore <= 1 || underscore > 5) {
       return undefined;
     }
 
-    const typePoolName = name.split("_")[0];
-    if (typePoolName.length <= 1 || typePoolName.length > 5) {
-      return undefined;
-    }
+    const typePoolName = name.substring(0, underscore);
 
     if (this.parentObj.getType() === "TYPE"
         && this.parentObj.getName().toUpperCase() === typePoolName.toUpperCase()) {
@@ -507,7 +506,9 @@ export class CurrentScope {
     if (name === undefined) {
       return undefined;
     }
-    name = name.replace(/^!/, "");
+    if (name.startsWith("!")) {
+      name = name.substring(1);
+    }
     const found = this.current?.findVariable(name);
     if (found) {
       return found;

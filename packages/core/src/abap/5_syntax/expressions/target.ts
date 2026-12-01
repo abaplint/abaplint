@@ -8,7 +8,7 @@ import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, 
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
-import {IdentifierMeta} from "../../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
@@ -40,7 +40,8 @@ export class Target {
       return undefined;
     }
 
-    let context = this.findTop(first, input);
+    const top: {variable?: TypedIdentifier} = {};
+    let context = this.findTop(first, input, top);
     if (context === undefined) {
       // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
       if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
@@ -56,7 +57,7 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, input);
+    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, top.variable);
     if (readOnlyMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
@@ -172,12 +173,12 @@ export class Target {
 
   // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
   // the object or data a read-only reference points to can, system fields like sy-subrc can be written
-  private static checkReadOnly(first: ExpressionNode, children: readonly INode[], input: SyntaxInput): string | undefined {
+  // found: the variable of the first name, as looked up by findTop
+  private static checkReadOnly(first: ExpressionNode, children: readonly INode[], found: TypedIdentifier | undefined): string | undefined {
     if (!(first.get() instanceof Expressions.TargetField)) {
       return undefined;
     }
     const name = first.getFirstToken().getStr();
-    const found = input.scope.findVariable(name);
     const meta = found?.getMeta() ?? [];
     if (found === undefined
         || meta.includes(IdentifierMeta.ReadOnly) === false
@@ -190,7 +191,8 @@ export class Target {
     return `"${name}" cannot be modified, it is readonly`;
   }
 
-  private static findTop(node: INode | undefined, input: SyntaxInput): AbstractType | undefined {
+  // top.variable is set to the variable found for a TargetField or TargetFieldSymbol
+  private static findTop(node: INode | undefined, input: SyntaxInput, top: {variable?: TypedIdentifier}): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
     }
@@ -201,6 +203,7 @@ export class Target {
     if (node.get() instanceof Expressions.TargetField
         || node.get() instanceof Expressions.TargetFieldSymbol) {
       const found = input.scope.findVariable(name);
+      top.variable = found;
       if (found && checkMeInStaticMethod(found, token, input) === true) {
         return VoidType.get(CheckSyntaxKey);
       } else if (found) {
