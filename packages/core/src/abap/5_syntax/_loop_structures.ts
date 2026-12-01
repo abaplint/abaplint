@@ -18,9 +18,12 @@ const LOOPS: {structure: StructureType, start: StatementType, end: StatementType
   {structure: Structures.Provide, start: Statements.Provide, end: Statements.EndProvide},
 ];
 
+// a set of the classes, the check runs for every structure node, none of these classes is subclassed
+const LOOP_STRUCTURES = new Set<StructureType>(LOOPS.map(l => l.structure));
+
 /** the structure is a loop, which CONTINUE, and EXIT and CHECK in their loop meaning, refer to */
 export function isLoopStructure(structure: IStructure): boolean {
-  return LOOPS.some(l => structure instanceof l.structure);
+  return LOOP_STRUCTURES.has(structure.constructor as StructureType);
 }
 
 /** the statement starts a loop structure, rules use startsLoop in rules/_statement_blocks.ts */
