@@ -2,6 +2,7 @@ import {Issue} from "@abaplint/core";
 import {IFormatter} from "./_iformatter";
 import {js2xml} from "xml-js";
 import * as fs from "fs";
+import {escapeXmlAttribute} from "./_xml";
 
 export class Junit implements IFormatter {
 
@@ -35,13 +36,14 @@ export class Junit implements IFormatter {
       for (const issue of issues) {
         outputObj.testsuites.testsuite.testcase.push({
           _attributes: {
-            classname: issue.getFilename().split(".")[0],
-            file: issue.getFilename(),
-            name: `${issue.getFilename()}: [${issue.getStart().getRow()}, ${issue.getStart().getCol()}] - ${issue.getKey()}`,
+            classname: escapeXmlAttribute(issue.getFilename().split(".")[0]),
+            file: escapeXmlAttribute(issue.getFilename()),
+            name: escapeXmlAttribute(
+              `${issue.getFilename()}: [${issue.getStart().getRow()}, ${issue.getStart().getCol()}] - ${issue.getKey()}`),
           },
           failure: {
             _attributes: {
-              message: this.formatFailureMessage(issue.getMessage()),
+              message: escapeXmlAttribute(issue.getMessage()),
               type: issue.getSeverity().toString(),
             },
             _cdata: `${this.renderIssue(issue)}`,
@@ -89,17 +91,6 @@ export class Junit implements IFormatter {
     }
 
     return code.map(str => str).join("\n");
-  }
-
-  private formatFailureMessage(message: string): string {
-    let ret = message;
-    while (ret.includes("<")) {
-      ret = ret.replace("<", "&lt;");
-    }
-    while (ret.includes(">")) {
-      ret = ret.replace(">", "&gt;");
-    }
-    return ret;
   }
 
 }
