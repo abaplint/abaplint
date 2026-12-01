@@ -3166,16 +3166,12 @@ ENDFORM.`;
     expect(issues.length).to.equal(0);
   });
 
-  it("contains()", async () => {
-    const abap = `
+  it("contains(), valid in v702, no downport", async () => {
+    const issues = await findIssues(`
     DATA current_val TYPE string.
     IF contains( val = 'AEIOULNRST' sub = current_val ).
-    ENDIF.`;
-    const expected = `
-    DATA current_val TYPE string.
-    IF 'AEIOULNRST' CS current_val.
-    ENDIF.`;
-    testFix(abap, expected);
+    ENDIF.`);
+    expect(issues.length).to.equal(0);
   });
 
   it("VALUE, empty row", async () => {
@@ -4868,16 +4864,12 @@ CALL FUNCTION 'SCMS_BASE64_ENCODE_STR'
     testFix(abap, expected);
   });
 
-  it("predicate function, matches()", async () => {
-    const abap = `
+  it("predicate function, matches(), valid in v702, no downport", async () => {
+    const issues = await findIssues(`
   IF matches( val = 'foo' regex = 'foo' ).
     WRITE / 'yes'.
-  ENDIF.`;
-    const expected = `
-  IF boolc( matches( val = 'foo' regex = 'foo' ) ) = abap_true.
-    WRITE / 'yes'.
-  ENDIF.`;
-    testFix(abap, expected);
+  ENDIF.`);
+    expect(issues.length).to.equal(0);
   });
 
   it("superflous VALUE #", async () => {
