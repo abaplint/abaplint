@@ -759,6 +759,25 @@ statementVersionOk([
     INTO TABLE @rt_range.`, rel: Version.OpenABAP},
 ], "SELECT host constants, CAST and EXISTS subquery with HAVING, open-abap", Statements.Select);
 
+statementType([
+  "SELECT CAST( object_id AS CHAR( @lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS CHAR( @zif_const=>len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS NUMC( @lc_len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  `SELECT 'I' AS sign,
+          'EQ' AS option,
+          CAST( object_id AS CHAR( @lc_i_10 ) ) AS low,
+          '0000000000' AS high
+     FROM toa01
+     WHERE ar_date IN @iv_rg_ar_date
+     INTO TABLE @DATA(lt_rg_toa01_tknum).`,
+], "SELECT CAST length and decimals as host constant", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+], "SELECT CAST length, host constant requires @");
+
 const windowVersions = [
   {abap: `SELECT company, category, item, price, row_number( ) over( ) AS rn FROM @ztable AS t ORDER BY rn INTO TABLE @DATA(result).`, rel: Release.v757},
   {abap: `SELECT company, category, item, price, rank( ) over( order by price descending ) AS rnk FROM @ztable AS t ORDER BY rnk, company, category, item INTO TABLE @DATA(result).`, rel: Release.v757},
