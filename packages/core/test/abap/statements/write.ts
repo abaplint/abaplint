@@ -1,4 +1,5 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {expect} from "chai";
+import {getStatements, statementType, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -109,3 +110,28 @@ const keyUserFail = [
 ];
 
 statementVersionFail(keyUserFail, "WRITE KeyUser restrictions");
+
+// chained, with no space between the comma and the following "("
+const chained = [
+  {abap: `WRITE: / 'Download:',(150) file.`, count: 2},
+  {abap: `WRITE: / 'a' NO-GAP,(50) 'b'.`, count: 2},
+  {abap: `WRITE: / '|' NO-GAP,(50) 'x' NO-GAP,
+         '|' NO-GAP,(23) file NO-GAP.`, count: 4},
+  {abap: `WRITE: / 'a',/10(20) b.`, count: 2},
+  {abap: `WRITE: 'a',10(5) b.`, count: 2},
+  {abap: `WRITE: 'a',/(20) b.`, count: 2},
+  {abap: `WRITE:(10) 'a',(20) b.`, count: 2},
+  {abap: `WRITE: 'a',(name).`, count: 2},
+];
+
+describe("WRITE chained, offset/length directly after comma", () => {
+  for (const c of chained) {
+    it(c.abap, () => {
+      const statements = getStatements(c.abap);
+      expect(statements.length).to.equal(c.count);
+      for (const s of statements) {
+        expect(s.get()).to.be.instanceof(Statements.Write);
+      }
+    });
+  }
+});
