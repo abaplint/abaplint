@@ -15,12 +15,12 @@ import {ScopeType} from "../abap/5_syntax/_scope_type";
 import {Position} from "../position";
 import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
 import {structurePath} from "./_structure_path";
+import {isLoopStructure} from "../abap/5_syntax/_loop_structures";
 
 export class UnsecureFAEConf extends BasicRuleConfig {
 }
 
 const PROCEDURES = [Structures.Method, Structures.Form, Structures.FunctionModule];
-const LOOPS = [Structures.Loop, Structures.Do, Structures.While, Structures.Select, Structures.LoopAtScreen];
 const CALLS = [Statements.Call, Statements.CallFunction, Statements.Perform, Statements.Submit,
   Statements.RaiseEvent, Statements.CallTransaction];
 
@@ -136,7 +136,7 @@ ENDIF.`,
       const outer = path.slice(0, i + 1);
       if (type instanceof Structures.Body
           && outer.some(n => PROCEDURES.some(p => n.get() instanceof p))
-          && outer.some(n => LOOPS.some(l => n.get() instanceof l)) === false) {
+          && outer.some(n => isLoopStructure(n.get())) === false) {
         for (const sibling of node.getChildren()) {
           if (sibling === child) {
             break;
@@ -193,7 +193,7 @@ ENDIF.`,
    * inside the checked region */
   private unchanged(file: ABAPFile, inner: StructureNode[], statement: StatementNode, from: Position,
                     name: string, local: boolean): boolean {
-    const loop = inner.find(n => LOOPS.some(l => n.get() instanceof l));
+    const loop = inner.find(n => isLoopStructure(n.get()));
     const to = loop === undefined ? statement.getStart() : loop.getLastToken().getEnd();
     for (const s of file.getStatements()) {
       if (s === statement || !s.getStart().isAfter(from) || !s.getStart().isBefore(to)) {

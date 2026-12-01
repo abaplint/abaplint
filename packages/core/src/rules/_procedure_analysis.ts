@@ -32,6 +32,7 @@ import {EditHelper, IEdit, ITextEdit} from "../edit_helper";
 import {Position} from "../position";
 import {Issue} from "../issue";
 import {Severity} from "../severity";
+import {isLoopStructure} from "../abap/5_syntax/_loop_structures";
 
 // Shared analysis for the rules that remove redundant code around local variables:
 // clear_after_declaration, unnecessary_copy, constant_condition, copy_chain, copy_of_initial_variable,
@@ -203,9 +204,6 @@ export class ObjectAnalysis {
     return this.byResolved.entries();
   }
 }
-
-const LOOPS: (new () => IStructure)[] = [Structures.Loop, Structures.Do, Structures.While, Structures.Select,
-  Structures.Provide, Structures.LoopAtScreen, Structures.LoopExtract, Structures.With];
 
 /** Statements whose data read references are known to only read the value */
 const READING: (new () => IStatement)[] = [Statements.Move, Statements.Call, Statements.If, Statements.ElseIf,
@@ -684,7 +682,7 @@ export class Procedure {
     const type = node.get();
     if (type instanceof Structures.Body) {
       blockPath = [...blockPath, node];
-    } else if (LOOPS.some(l => type instanceof l) || (type instanceof Structures.Try && retries(node))) {
+    } else if (isLoopStructure(type) || (type instanceof Structures.Try && retries(node))) {
       loop = node;
     }
     for (const child of node.getChildren()) {

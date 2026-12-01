@@ -405,6 +405,17 @@ Make sure to test the downported code, it might not always be completely correct
         }
       }
 
+      // a predicative method call, "IF foo( ).", parses in the low version, the syntax check refuses it
+      if (ret.length === 0) {
+        for (let i = 0; i < lowStatements.length; i++) {
+          const issue = this.replaceMethodConditional(lowStatements[i], highStatements[i], lowFile, highSyntax, true);
+          if (issue) {
+            ret.push(issue);
+            break;
+          }
+        }
+      }
+
       // a chained call with EXPORTING/IMPORTING/CHANGING/RECEIVING/EXCEPTIONS parses in the low
       // version, but 702 reads the last call of a chain as a functional call,
       // "Unexpected word CHANGING in functional method call"
@@ -4249,14 +4260,20 @@ ${indentation}    output = ${uniqueName}.\n`;
     return undefined;
   }
 
-  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
-    if (!(low.get() instanceof Unknown)) {
+  // parsed: the statement parses in the low version, as a predicative method call does, only the
+  // syntax check refuses it, while a predicate function like contains( ) exists in 702 and stays
+  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult,
+                                   parsed = false): Issue | undefined {
+    if (parsed === false && !(low.get() instanceof Unknown)) {
       return undefined;
     }
 
     for (const c of high.findAllExpressionsRecursive(Expressions.Compare)) {
       const chain = c.findDirectExpression(Expressions.MethodCallChain);
       if (chain === undefined) {
+        continue;
+      }
+      if (parsed === true && chain.getChildren().length === 1 && BuiltIn.isPredicate(chain.getFirstToken().getStr()) === true) {
         continue;
       }
 
