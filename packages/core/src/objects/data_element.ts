@@ -234,6 +234,7 @@ export class DataElement extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
 
     const jsonFile = this.getAFFFile();
     if (jsonFile) {

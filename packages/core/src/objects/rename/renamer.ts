@@ -11,12 +11,14 @@ import {RenameTableType} from "./rename_table_type";
 import {ObjectRenamer} from "./_object_renamer";
 import {RenameMessageClass} from "./rename_message_class";
 import {RenameICFService} from "./rename_icf_service";
+import {IRenamedName, RenameLiterals} from "./rename_literals";
 import {IRenamedURL, RenameURLs} from "./rename_urls";
 import {ICFService} from "../icf_service";
 import {RenameBSPApplication} from "./rename_bsp_application";
 import {RenameHttpService} from "./rename_http_service";
 import {RenameInboundService} from "./rename_inbound_service";
 import {RenameIAMApp} from "./rename_iam_app";
+import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
   deletedFiles: Set<string>;
@@ -27,6 +29,7 @@ export interface IRenameResult {
 export class Renamer {
   private readonly reg: IRegistry;
   private readonly renamedURLs: IRenamedURL[] = [];
+  private readonly renamedNames: IRenamedName[] = [];
 
   public constructor(reg: IRegistry) {
     this.reg = reg;
@@ -49,9 +52,29 @@ export class Renamer {
 
     const result = this.apply(edits);
     this.reg.findIssues(); // hmm, this builds the ddic references
+    this.renamedNames.push({oldName, newName});
 
     if (oldURL !== undefined && oldXML !== undefined) {
       this.rememberURL(edits, oldURL, oldXML);
+    }
+    return result;
+  }
+
+  /** Applies what the rename settings switch on beyond the objects themselves, after every
+   *  object is renamed: the old names in string literals (`literals`) and the URLs of renamed
+   *  ICF nodes (`urls`). Both are off unless the setting is true */
+  public renameBySettings(settings: IRenameSettings): IRenameResult {
+    const result: IRenameResult = {deletedFiles: new Set(), addedFiles: new Set(), updatedFiles: new Set()};
+    const add = (r: IRenameResult) => {
+      r.deletedFiles.forEach(f => result.deletedFiles.add(f));
+      r.addedFiles.forEach(f => result.addedFiles.add(f));
+      r.updatedFiles.forEach(f => result.updatedFiles.add(f));
+    };
+    if (settings.literals === true) {
+      add(this.renameLiterals());
+    }
+    if (settings.urls === true) {
+      add(this.renameURLs());
     }
     return result;
   }
@@ -61,6 +84,15 @@ export class Renamer {
   public renameURLs(): IRenameResult {
     this.reg.parse();
     const result = this.apply(new RenameURLs(this.reg).buildEdits(this.renamedURLs));
+    this.reg.parse();
+    return result;
+  }
+
+  /** Renames the old names of the objects renamed by this renamer in the string literals and
+   *  string templates of the ABAP sources, see RenameLiterals */
+  public renameLiterals(): IRenameResult {
+    this.reg.parse();
+    const result = this.apply(new RenameLiterals(this.reg).buildEdits(this.renamedNames));
     this.reg.parse();
     return result;
   }

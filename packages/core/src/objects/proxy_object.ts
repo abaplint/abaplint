@@ -57,6 +57,7 @@ export class ProxyObject extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = this.parseXML();
+    this.dirty = false;
     const end = Date.now();
 
     const objects = this.generateABAPObjects();
