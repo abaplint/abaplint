@@ -17,6 +17,10 @@ interface IBuiltinMethod {
   release?: ABAPRelease,
   predicate?: boolean,
   numeric?: BuiltinNumericKind,
+  // the parameters whose calculation type is the type of the result, undefined if the result type is fixed
+  calculationArguments?: string[],
+  // calculated in decimal floating point if the argument is a decimal floating point number, else the result is of type f
+  decimalFloating?: boolean,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
 }
@@ -157,6 +161,7 @@ export class BuiltIn {
     "ABS": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -223,6 +228,7 @@ export class BuiltIn {
     "CEIL": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -262,6 +268,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -280,6 +287,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -451,6 +459,9 @@ export class BuiltIn {
         "val1": CLikeType.get(),
         "val2": CLikeType.get(),
       },
+      optional: {
+        "max": IntegerType.get(),
+      },
       return: IntegerType.get(),
       release: Release.v702,
     },
@@ -468,6 +479,7 @@ export class BuiltIn {
     "EXP": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -543,6 +555,7 @@ export class BuiltIn {
     "FLOOR": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -552,6 +565,7 @@ export class BuiltIn {
     "FRAC": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -587,6 +601,7 @@ export class BuiltIn {
     "IPOW": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["base"],
       mandatory: {
         "base": new NumericGenericType(),
         "exp": new NumericGenericType(),
@@ -625,6 +640,7 @@ export class BuiltIn {
     "LOG": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -634,6 +650,7 @@ export class BuiltIn {
     "LOG10": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -674,6 +691,7 @@ export class BuiltIn {
     "NMAX": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["val1", "val2", "val3", "val4", "val5", "val6", "val7", "val8", "val9"],
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -694,6 +712,7 @@ export class BuiltIn {
     "NMIN": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Calculation,
+      calculationArguments: ["val1", "val2", "val3", "val4", "val5", "val6", "val7", "val8", "val9"],
       mandatory: {
         "val1": SimpleType.get(),
         "val2": SimpleType.get(),
@@ -755,10 +774,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
@@ -779,10 +799,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
@@ -834,6 +855,7 @@ export class BuiltIn {
     "SIGN": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -861,6 +883,7 @@ export class BuiltIn {
     "SQRT": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1020,6 +1043,7 @@ export class BuiltIn {
     "TRUNC": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      calculationArguments: ["val"],
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1115,14 +1139,17 @@ export class BuiltIn {
     return BuiltIn.unnamedArgument.has(name.toUpperCase());
   }
 
-  // numeric functions returning a value of the type of the argument
-  private static readonly argumentTypedReturn = new Set(["ABS", "CEIL", "FLOOR", "FRAC", "SIGN", "TRUNC"]);
-
-  public static returnsArgumentType(name: string | undefined): boolean {
+  /** the parameters which give the result type of a function, undefined if the result type is fixed */
+  public static getCalculationArguments(name: string | undefined): readonly string[] | undefined {
     if (name === undefined) {
-      return false;
+      return undefined;
     }
-    return BuiltIn.argumentTypedReturn.has(name.toUpperCase());
+    return BuiltIn.methods[name.toUpperCase()]?.calculationArguments?.map(n => n.toUpperCase());
+  }
+
+  /** the result is a decimal floating point number if the argument is one, else of type f */
+  public static isDecimalFloatingFunction(name: string | undefined): boolean {
+    return name !== undefined && BuiltIn.methods[name.toUpperCase()]?.decimalFloating === true;
   }
 
   public static isPredicate(name: string | undefined): boolean | undefined {

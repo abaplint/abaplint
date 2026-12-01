@@ -1,6 +1,7 @@
 import * as Expressions from "../abap/2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../abap/nodes";
 import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
+import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ISpaghettiScope, ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
@@ -39,6 +40,13 @@ export function typedIdentifierAt(scope: ISpaghettiScopeNode | undefined, start:
 /** The data object referenced at the position, looked up in the scope of the position */
 export function findTypedIdentifier(start: Position, spaghetti: ISpaghettiScope, file: ABAPFile): TypedIdentifier | undefined {
   return typedIdentifierAt(spaghetti.lookupPosition(start, file.getFilename()), start);
+}
+
+/** The token at the index follows "-", "->" or "=>", so it is a component, attribute or method name, not a variable.
+ * The minus of a calculation is a different token type. "~" is part of the identifier token */
+export function isComponentName(tokens: readonly AbstractToken[], index: number): boolean {
+  const previous = tokens[index - 1];
+  return previous instanceof Dash || previous instanceof InstanceArrow || previous instanceof StaticArrow;
 }
 
 /** The FieldChain of a Source that is only a field chain, or a Target as it is, else undefined */

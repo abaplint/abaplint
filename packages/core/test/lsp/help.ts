@@ -3,6 +3,7 @@ import {Registry} from "../../src/registry";
 import {Help} from "../../src/lsp/help";
 import * as LServer from "vscode-languageserver-types";
 import {MemoryFile} from "../../src/files/memory_file";
+import {DataDefinition} from "../../src/objects";
 
 describe("LSP, help", () => {
 
@@ -52,6 +53,18 @@ define view ZAG_UNIT_TEST
 
     const help = Help.find(reg, {uri: file.getFilename()}, LServer.Position.create(0, 2));
     expect(help).to.include("DDLS");
+  });
+
+  it("CDS, the parsed data keeps its tree", () => {
+    const file = new MemoryFile("zag_unit_test.ddls.asddls", `define view ZAG_UNIT_TEST as select from tadir { tadir.pgmid }`);
+    const reg = new Registry().addFile(file).parse();
+    const obj = reg.getFirstObject() as DataDefinition;
+    expect(obj.getParsedData()?.tree).to.not.equal(undefined);
+
+    const help = Help.find(reg, {uri: file.getFilename()}, LServer.Position.create(0, 2));
+    expect(help).to.include("DDLS");
+    expect(help).to.not.include(`"tree"`);
+    expect(obj.getParsedData()?.tree).to.not.equal(undefined);
   });
 
 });

@@ -1,7 +1,7 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {VoidType, ObjectReferenceType, DecFloatType} from "../../types/basic";
+import {VoidType, ObjectReferenceType, DecFloat16Type, DecFloat34Type} from "../../types/basic";
 import {FieldChain} from "./field_chain";
 import {INode} from "../../nodes/_inode";
 import {ObjectOriented} from "../_object_oriented";
@@ -16,7 +16,7 @@ import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
 import {builtinReleaseMessage} from "./_builtin_release";
-import {TypeUtils} from "../_type_utils";
+import {Source} from "./source";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -131,14 +131,21 @@ export class MethodCallChain {
 
         const param = current.findDirectExpression(Expressions.MethodCallParam);
         if (param && method) {
-          const argumentType = MethodCallParam.runSyntax(param, input, method);
+          const namedTypes = new Map<string, AbstractType>();
+          const argumentType = MethodCallParam.runSyntax(param, input, method, namedTypes);
           if (method instanceof BuiltInMethod) {
             checkBuiltinParentheses(current, method, input);
-          }
-          if (method instanceof BuiltInMethod
-              && BuiltIn.returnsArgumentType(methodName)
-              && (TypeUtils.isNumeric(argumentType) || argumentType instanceof DecFloatType)) {
-            context = argumentType;
+            const names = BuiltIn.getCalculationArguments(methodName);
+            if (names !== undefined) {
+              const types = argumentType !== undefined ? [argumentType]
+                : names.map(n => namedTypes.get(n)).filter(t => t !== undefined);
+              context = Source.functionCalculationType(types) || context;
+            } else if (BuiltIn.isDecimalFloatingFunction(methodName) && argumentType !== undefined) {
+              const type = Source.functionCalculationType([argumentType]);
+              if (type instanceof DecFloat16Type || type instanceof DecFloat34Type) {
+                context = type;
+              }
+            }
           }
         } else if (param && context instanceof VoidType) {
           MethodCallParam.runSyntax(param, input, context);
