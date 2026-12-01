@@ -6,6 +6,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {TypeTable} from "../expressions/type_table";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {voidIfGeneric} from "../_generic_definition";
 
 export class Type {
   public runSyntax(node: StatementNode, input: SyntaxInput, qualifiedNamePrefix?: string): TypedIdentifier | undefined {
@@ -16,11 +17,9 @@ export class Type {
 
     const found = new BasicTypes(input).simpleType(node, qualifiedNamePrefix);
     if (found) {
-      if (found?.getType().isGeneric() === true
-          && found?.getType().containsVoid() === false) {
-        const message = "TYPES definition cannot be generic, " + found.getName();
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return new TypedIdentifier(found.getToken(), input.filename, VoidType.get(CheckSyntaxKey));
+      const generic = voidIfGeneric(found.getToken(), found.getType(), "TYPES definition cannot be generic, " + found.getName(), node, input);
+      if (generic) {
+        return generic;
       }
 
       if (input.scope.isAnyOO() && found.getType() instanceof PackedType) {
