@@ -292,7 +292,10 @@ export class StatementParser {
       const tokens = statement.getTokens();
       statement = new StatementNode(new Empty()).setChildren(this.tokensToNodes(tokens));
     } else if (statement.get() instanceof Unknown) {
-      if (length > STATEMENT_MAX_OPERATORS && countOperators(input.getTokens()) > STATEMENT_MAX_OPERATORS) {
+      if (length > STATEMENT_MAX_TOKENS) {
+        // matching an invalid statement this long takes minutes and gigabytes of heap, give up, parser_error reports it
+        statement = input;
+      } else if (length > STATEMENT_MAX_OPERATORS && countOperators(input.getTokens()) > STATEMENT_MAX_OPERATORS) {
         // matching would exceed the call stack, give up, parser_error reports it
         statement = input;
       } else if (statementLength(input.getTokens()) > STATEMENT_MAX_LENGTH) {
@@ -300,9 +303,6 @@ export class StatementParser {
         statement = input;
       } else if (isPunctuation) {
         statement = this.match(statement);
-      } else if (length > STATEMENT_MAX_TOKENS) {
-        // if the statement contains more than STATEMENT_MAX_TOKENS tokens, just give up
-        statement = input;
       } else if (length === 1 && lastToken instanceof Pragma) {
         // special case, everything crashes if StatementNodes doesnt have children
         statement = new StatementNode(new Empty(), undefined, [lastToken])
