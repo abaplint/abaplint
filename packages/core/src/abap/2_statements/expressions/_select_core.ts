@@ -79,10 +79,13 @@ export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatem
 
   const fromPackSize = seq(optPrio(SQLPackageSize), optPrio(SQLUpTo), byp, conn, byp, optPrio(SQLUpTo));
 
+  // after a trailing INTO, UP TO and OFFSET can be in either order
+  const upToOffset = altPrio(seq(offset, byp, SQLUpTo),
+                             seq(optPrio(SQLUpTo), byp, optPrio(offset)));
   const trailingInto = seq(
     optPrio(altPrio(
-      seq(intoForPackSize, optPrio(SQLPackageSize), byp, optPrio(SQLUpTo), byp, optPrio(offset), optPrio(SQLOrderBy)),
-      seq(intoSingle, byp, optPrio(SQLUpTo), byp, optPrio(offset)),
+      seq(intoForPackSize, optPrio(SQLPackageSize), byp, upToOffset, optPrio(SQLOrderBy)),
+      seq(intoSingle, byp, upToOffset),
     )),
     optPrio(SQLOptions),
   );

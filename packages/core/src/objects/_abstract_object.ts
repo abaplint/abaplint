@@ -34,6 +34,7 @@ export abstract class AbstractObject implements IObject {
 
   public parse(_release?: ABAPRelease, _globalMacros?: readonly string[], _reg?: IRegistry,
                _languageVersion?: LanguageVersion): IParseResult {
+    this.dirty = false;
     return {updated: false, runtime: 0};
   }
 
