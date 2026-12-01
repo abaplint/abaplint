@@ -1,7 +1,7 @@
-import {DataReference, VoidType} from "../../types/basic";
+import {DataReference, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
-import {ExpressionNode} from "../../nodes";
+import {ExpressionNode, TokenNode} from "../../nodes";
 import {InlineData} from "./inline_data";
 import {Target} from "./target";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -47,6 +47,22 @@ function isNotConvertibleToNumber(method: IMethodDefinition, type: AbstractType 
     return type instanceof UTCLongType || TypeUtils.isReference(type);
   }
   return false;
+}
+
+// the result of a constructor expression passed to cmax( ) or cmin( ) is converted to string,
+// also where it is not character-like, "cmax( val1 = CONV i( c ) val2 = s )"
+function isConvertedToString(method: IMethodDefinition, source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod) || !["CMAX", "CMIN"].includes(method.getName().toUpperCase())) {
+    return false;
+  }
+  const first = source.getFirstChild();
+  if (!(first instanceof TokenNode)
+      || !["COND", "CONV", "EXACT", "REDUCE", "SWITCH", "VALUE"].includes(first.concatTokens().toUpperCase())
+      // not the first operand of a calculation
+      || source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    return false;
+  }
+  return !(type instanceof StructureType || type instanceof TableType || TypeUtils.isReference(type));
 }
 
 export class MethodParameters {
@@ -237,7 +253,8 @@ export class MethodParameters {
         return;
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
         return;
-      } else if (assignable(item.sourceType, parameter.getType(), item.source) === false
+      } else if ((isConvertedToString(method, item.source, item.sourceType) === false
+            && assignable(item.sourceType, parameter.getType(), item.source) === false)
           || isNotConvertibleToNumber(method, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
