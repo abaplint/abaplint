@@ -4303,6 +4303,17 @@
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
             },
+            "prefer_length_keyword": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthKeywordConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer LENGTH keyword over parenthesized length specifications.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/prefer_length_keyword"
+            },
             "prefer_pragmas": {
               "anyOf": [
                 {
@@ -7019,6 +7030,17 @@
                 }
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
+            },
+            "prefer_length_keyword": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthKeywordConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer LENGTH keyword over parenthesized length specifications.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/prefer_length_keyword"
             },
             "prefer_pragmas": {
               "anyOf": [
@@ -10134,6 +10156,23 @@
       "type": "object"
     },
     "PreferIsNotConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
+    "PreferLengthKeywordConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

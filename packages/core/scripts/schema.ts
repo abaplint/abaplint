@@ -169,6 +169,7 @@ import {PreferInlineConf} from "../src/rules/prefer_inline";
 import {PreferInlineCastConf} from "../src/rules/prefer_inline_cast";
 import {PreferInsertIntoTableConf} from "../src/rules/prefer_insert_into_table";
 import {PreferIsNotConf} from "../src/rules/prefer_is_not";
+import {PreferLengthKeywordConf} from "../src/rules/prefer_length_keyword";
 import {PreferPragmasConf} from "../src/rules/prefer_pragmas";
 import {PreferRaiseExceptionNewConf} from "../src/rules/prefer_raise_exception_new";
 import {PreferRaiseMessageConf} from "../src/rules/prefer_raise_message";
@@ -429,6 +430,7 @@ export interface IConfig {
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
+    "prefer_length_keyword"?: PreferLengthKeywordConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
     "prefer_raise_message"?: PreferRaiseMessageConf | boolean,
@@ -678,6 +680,7 @@ export interface IConfig {
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
+    "prefer_length_keyword"?: PreferLengthKeywordConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
     "prefer_raise_message"?: PreferRaiseMessageConf | boolean,
