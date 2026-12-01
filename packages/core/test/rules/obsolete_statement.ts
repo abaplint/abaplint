@@ -194,6 +194,7 @@ const fixes = [
   {input: "TYPE-POOLS bar.", output: ""},
   {input: "TRANSLATE lv_foo TO UPPER CASE.", output: "lv_foo = to_upper( lv_foo )."},
   {input: "TRANSLATE lv_foo TO LOWER CASE.", output: "lv_foo = to_lower( lv_foo )."},
+  {input: "TRANSLATE ls_foo-bar TO UPPER CASE.", output: "ls_foo-bar = to_upper( ls_foo-bar )."},
 ];
 
 testRuleFix(fixes, ObsoleteStatement);

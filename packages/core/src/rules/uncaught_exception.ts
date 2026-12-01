@@ -259,31 +259,18 @@ export class UncaughtException extends ABAPRule {
       return true;
     }
 
-    // the two base classes themselves, eg. RAISE EXCEPTION lx where lx is TYPE REF TO cx_no_check
-    if (name.toUpperCase() === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
+    // the two base classes, also as the superclass of the exception, which the recursion below reaches
+    const upper = name.toUpperCase();
+    if (upper === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
       return true;
     }
-    if (name.toUpperCase() === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
-      return true;
-    }
-
-    const sup = this.globalExceptions[name.toUpperCase()];
-    if (sup === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
-      return true;
-    }
-    if (sup === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
+    if (upper === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
       return true;
     }
 
-    const lsup = this.localExceptions[name.toUpperCase()];
-    if (lsup === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
-      return true;
-    }
-    if (lsup === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
-      return true;
-    }
-
-    return this.sinked.some(a => a.toUpperCase() === name.toUpperCase())
+    const sup = this.globalExceptions[upper];
+    const lsup = this.localExceptions[upper];
+    return this.sinked.some(a => a.toUpperCase() === upper)
       || (sup !== undefined && this.isSinked(sup) === true)
       || (lsup !== undefined && this.isSinked(lsup) === true);
   }

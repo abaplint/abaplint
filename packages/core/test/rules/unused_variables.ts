@@ -1561,6 +1561,16 @@ WRITE i.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("used after EXACT in a calculation", async () => {
+    const abap = `
+DATA only TYPE i.
+DATA i TYPE i.
+i = EXACT i( 1 ) + only.
+WRITE i.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("SEPARATED BY", async () => {
     const abap = `
 INTERFACE lif.

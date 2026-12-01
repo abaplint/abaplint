@@ -1,7 +1,7 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {VoidType, ObjectReferenceType} from "../../types/basic";
+import {VoidType, ObjectReferenceType, DecFloat16Type, DecFloat34Type} from "../../types/basic";
 import {FieldChain} from "./field_chain";
 import {INode} from "../../nodes/_inode";
 import {ObjectOriented} from "../_object_oriented";
@@ -140,6 +140,11 @@ export class MethodCallChain {
               const types = argumentType !== undefined ? [argumentType]
                 : names.map(n => namedTypes.get(n)).filter(t => t !== undefined);
               context = Source.functionCalculationType(types) || context;
+            } else if (BuiltIn.isDecimalFloatingFunction(methodName) && argumentType !== undefined) {
+              const type = Source.functionCalculationType([argumentType]);
+              if (type instanceof DecFloat16Type || type instanceof DecFloat34Type) {
+                context = type;
+              }
             }
           }
         } else if (param && context instanceof VoidType) {

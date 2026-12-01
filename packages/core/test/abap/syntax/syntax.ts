@@ -11335,6 +11335,60 @@ bar = |{ '626' ALPHA = IN }|.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, string template alpha, generic c, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE c
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic csequence, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE csequence
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic simple, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE simple
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, moves int8 vs i", () => {
     const abap = `
 DATA a TYPE i.
@@ -22336,6 +22390,17 @@ REPLACE ALL OCCURRENCES OF 'a' IN TABLE lt_tab WITH 'b'.
 REPLACE ALL OCCURRENCES OF 'a' IN lv_uri WITH |{ 1 }|.
 REPLACE ALL OCCURRENCES OF 'a' IN lv_uri WITH 'b' REPLACEMENT COUNT lv_i REPLACEMENT OFFSET lv_i.
 REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
+    const abap = `DATA lv_x TYPE xstring.
+FIELD-SYMBOLS <data> TYPE data.
+FIELD-SYMBOLS <simple> TYPE simple.
+REPLACE ALL OCCURRENCES OF <simple> IN <data> WITH <data> IN BYTE MODE.
+CONCATENATE <data> <simple> INTO lv_x IN BYTE MODE.
+CONCATENATE lv_x lv_x INTO <data> IN BYTE MODE.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
   });

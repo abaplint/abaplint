@@ -11,6 +11,8 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {FieldOffset} from "./field_offset";
 import {FieldLength} from "./field_length";
 
+const UTCLONG_BYTE_LENGTH = 8;
+
 // Runs the syntax of an offset, "+2", or a length, "(3)", of the chain, and gives the type of the substring.
 // Directly after a field symbol the type is kept, see isFieldSymbolItself, except for the length 0
 export function offsetLengthType(context: AbstractType | undefined, node: ExpressionNode, chain: readonly INode[],
@@ -39,8 +41,8 @@ export function offsetLengthType(context: AbstractType | undefined, node: Expres
 // A substring of a date, time or numeric text field has type n; its bounds are not checked.
 // An offset or length on a numeric field (i, int8, p, f, decfloat) is a syntax error, unless the access
 // takes the whole field: the offset 0, the length "*" and the length of the field in bytes are accepted.
-// A time stamp of type utclong has no substrings either, only the offset 0 and the length "*", which
-// take the whole field, are accepted.
+// A time stamp of type utclong has no substrings either, only the offset 0, the length "*" and the
+// length 8, which take the whole field of 8 bytes, are accepted.
 export function substringType(
   context: AbstractType | undefined,
   offset: number | undefined,
@@ -65,7 +67,7 @@ export function substringType(
   }
 
   if (context instanceof UTCLongType) {
-    if (offset === 0 || isFullLength(node)) {
+    if (offset === 0 || isFullLength(node) || length === UTCLONG_BYTE_LENGTH) {
       return context;
     }
     const message = `Field type "utclong" does not permit substrings to be accessed`;

@@ -19,6 +19,8 @@ interface IBuiltinMethod {
   numeric?: BuiltinNumericKind,
   // the parameters whose calculation type is the type of the result, undefined if the result type is fixed
   calculationArguments?: string[],
+  // calculated in decimal floating point if the argument is a decimal floating point number, else the result is of type f
+  decimalFloating?: boolean,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
 }
@@ -266,6 +268,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -284,6 +287,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -455,6 +459,9 @@ export class BuiltIn {
         "val1": CLikeType.get(),
         "val2": CLikeType.get(),
       },
+      optional: {
+        "max": IntegerType.get(),
+      },
       return: IntegerType.get(),
       release: Release.v702,
     },
@@ -472,6 +479,7 @@ export class BuiltIn {
     "EXP": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -632,6 +640,7 @@ export class BuiltIn {
     "LOG": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -641,6 +650,7 @@ export class BuiltIn {
     "LOG10": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -764,10 +774,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
@@ -788,10 +799,11 @@ export class BuiltIn {
       mandatory: {
         "val": new NumericGenericType(),
       },
+      // dec, prec and mode are converted to i
       optional: {
-        "dec": IntegerType.get(),
-        "prec": IntegerType.get(),
-        "mode": IntegerType.get(),
+        "dec": SimpleType.get(),
+        "prec": SimpleType.get(),
+        "mode": SimpleType.get(),
       },
       return: new DecFloat34Type(),
       release: Release.v702,
@@ -871,6 +883,7 @@ export class BuiltIn {
     "SQRT": {
       counter: BuiltIn.counter++,
       numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
       mandatory: {
         "val": new NumericGenericType(),
       },
@@ -1132,6 +1145,11 @@ export class BuiltIn {
       return undefined;
     }
     return BuiltIn.methods[name.toUpperCase()]?.calculationArguments?.map(n => n.toUpperCase());
+  }
+
+  /** the result is a decimal floating point number if the argument is one, else of type f */
+  public static isDecimalFloatingFunction(name: string | undefined): boolean {
+    return name !== undefined && BuiltIn.methods[name.toUpperCase()]?.decimalFloating === true;
   }
 
   public static isPredicate(name: string | undefined): boolean | undefined {

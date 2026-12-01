@@ -74,13 +74,9 @@ export class Move implements StatementSyntax {
       targetType = sourceType;
     }
 
-    if (node.findDirectTokenByText("?=")) {
-      if (new TypeUtils(input.scope).isCastable(sourceType, targetType) === false) {
-        const message = "Incompatible types";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      }
-    } else if (new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
+    // a down cast, "?=", is checked at runtime
+    if (node.findDirectTokenByText("?=") === undefined
+        && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
@@ -96,7 +92,16 @@ export class Move implements StatementSyntax {
 
   /** "+=", "-=", "*=" and "/=" calculate with the target and the source */
   private static isCalculationAssignment(node: StatementNode): boolean {
-    const operator = node.getChildren().filter(c => c instanceof TokenNode).map(c => c.concatTokens()).join("");
+    // the first two characters of the tokens directly in the statement, "+=" and "-=" are two tokens each
+    let operator = "";
+    for (const child of node.getChildren()) {
+      if (child instanceof TokenNode) {
+        operator += child.getFirstToken().getStr();
+        if (operator.length >= 2) {
+          break;
+        }
+      }
+    }
     return /^[-+*\/]=/.test(operator);
   }
 

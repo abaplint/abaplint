@@ -170,11 +170,6 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     return this.createVisibilityValue;
   }
 
-/*
-  public getEvents() {
-  }
-*/
-
   ///////////////////
 
   private checkClassNameLength(input: SyntaxInput) {
