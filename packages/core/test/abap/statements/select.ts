@@ -1098,6 +1098,22 @@ statementVersion([
   {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) PACKAGE SIZE 17 UP TO 1 ROWS OFFSET 2.`, rel: Release.v751},
 ], "SELECT OFFSET after INTO UP TO", Statements.SelectLoop);
 
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+  {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO CORRESPONDING FIELDS OF TABLE @lt_r OFFSET @lv_off UP TO @lv_max ROWS.`, rel: Release.v751},
+  {abap: `SELECT FROM ztab FIELDS col ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO TABLE", Statements.Select);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO @DATA(lv_r) OFFSET 5 UP TO 1 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO", Statements.SelectLoop);
+
+statementExpectFail([
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt OFFSET 5 UP TO 10 ROWS OFFSET 5.`,
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt UP TO 10 ROWS OFFSET 5 UP TO 10 ROWS.`,
+  `SELECT * FROM tadir INTO TABLE @lt_tadir ORDER BY obj_name OFFSET 5 UP TO 10 ROWS.`,
+], "SELECT, OFFSET and UP TO at most once, not directly after ORDER BY");
+
 statementType([
   `WITH +cte AS ( SELECT col FROM ztab ) SELECT FROM +cte FIELDS col INTO TABLE @DATA(lt_r).`,
 ], "WITH parses as With not Select", Statements.With);
