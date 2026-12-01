@@ -23752,6 +23752,32 @@ IF contains( val = s sub = \`a\` ).
 ENDIF.`, Release.v700, "contains( ) requires 7.02");
   });
 
+  it("predicative method call, error in 740sp05", () => {
+    expectError(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo RETURNING VALUE(r) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    IF foo( ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.`, Release.v740sp05, "Predicative method calls require 7.40 SP08");
+  });
+
+  it("predicative method call, ok in 740sp08", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo RETURNING VALUE(r) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    IF foo( ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.`, Release.v740sp08);
+  });
+
   it("contains( ) as a condition, ok in 702", () => {
     expectOk(`DATA s TYPE string.
 IF contains( val = s sub = \`a\` ).

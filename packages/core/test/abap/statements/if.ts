@@ -1,4 +1,4 @@
-import {statementExpectFail, statementType, statementVersion, statementVersionFail, statementVersionOk} from "../_utils";
+import {statementExpectFail, statementType, statementVersionOk} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release} from "../../../src";
 
@@ -121,8 +121,10 @@ const versionsOk = [
 
 statementVersionOk(versionsOk, "IF", Statements.If);
 
-// the predicate functions parse in any release, their release is checked in syntax
-const predicateFunctions = [
+// a method call as a condition parses in any release, the syntax check reports the release:
+// predicate functions from 702 (line_exists( ) needs a table expression, from 740sp02),
+// predicative method calls from 740sp08
+const conditionCalls = [
   {abap: "IF contains( val = s sub = `a` ).", rel: Release.v700},
   {abap: "IF NOT contains( val = s sub = `a` ).", rel: Release.v700},
   {abap: "IF contains_any_of( val = s sub = `ab` ).", rel: Release.v700},
@@ -130,22 +132,11 @@ const predicateFunctions = [
   {abap: "IF matches( val = s regex = `a` ).", rel: Release.v700},
   {abap: "IF foo = bar AND matches( val = s regex = `a` ).", rel: Release.v700},
   {abap: "IF line_exists( t[ 1 ] ).", rel: Release.v740sp02},
+  {abap: "IF foo( ).", rel: Release.v700},
+  {abap: "IF lo_obj->contains( val = s ).", rel: Release.v700},
 ];
 
-statementVersionOk(predicateFunctions, "IF", Statements.If);
-
-const versions = [
-  {abap: "IF foo( ).", rel: Release.v740sp08},
-];
-
-statementVersion(versions, "IF", Statements.If);
-
-const versionsFail = [
-  {abap: "IF foo( ).", rel: Release.v740sp05},
-  {abap: "IF lo_obj->contains( val = s ).", rel: Release.v740sp05},
-];
-
-statementVersionFail(versionsFail, "IF");
+statementVersionOk(conditionCalls, "IF", Statements.If);
 
 const fails = [
   "IF foo IS NOT NOT INITIAL.",
