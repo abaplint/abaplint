@@ -268,6 +268,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -286,6 +287,7 @@ export class BuiltIn {
         "val5": CLikeType.get(),
         "val6": CLikeType.get(),
         "val7": CLikeType.get(),
+        "val8": CLikeType.get(),
         "val9": CLikeType.get(),
       },
       return: StringType.get(),
@@ -456,6 +458,9 @@ export class BuiltIn {
       mandatory: {
         "val1": CLikeType.get(),
         "val2": CLikeType.get(),
+      },
+      optional: {
+        "max": IntegerType.get(),
       },
       return: IntegerType.get(),
       release: Release.v702,
