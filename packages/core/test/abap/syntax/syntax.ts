@@ -11335,6 +11335,60 @@ bar = |{ '626' ALPHA = IN }|.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, string template alpha, generic c, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE c
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic csequence, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE csequence
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic simple, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE simple
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, moves int8 vs i", () => {
     const abap = `
 DATA a TYPE i.
