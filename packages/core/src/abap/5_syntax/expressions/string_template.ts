@@ -1,5 +1,5 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CLikeType, CharacterType, DecFloatType, NumericGenericType, NumericType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -49,6 +49,9 @@ export class StringTemplate {
           && !(type instanceof StringType)
           && !(type instanceof CLikeType)
           && !(type instanceof CharacterType)
+          && !(type instanceof CGenericType)
+          && !(type instanceof CSequenceType)
+          && !(type instanceof SimpleType)
           && !(type instanceof NumericGenericType)
           && !(type instanceof NumericType)
           && !(type instanceof AnyType)) {
