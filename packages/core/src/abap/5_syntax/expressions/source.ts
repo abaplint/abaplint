@@ -5,7 +5,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, GenericObjectReferenceType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType} from "../../types/basic";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
@@ -137,10 +137,6 @@ export class Source {
         {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = CondBody.runSyntax(node.findDirectExpression(Expressions.CondBody), input, foundType);
-          /*
-          console.log("COND BODY type;:");
-          console.dir(bodyType);
-          */
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
           } else {
@@ -178,12 +174,6 @@ export class Source {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const s = Source.runSyntax(node.findDirectExpression(Expressions.Source), input);
-          /*
-          console.dir(node.concatTokens());
-          console.dir(s);
-          console.dir(foundType);
-          console.dir(targetType);
-          */
 
           if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
@@ -199,13 +189,6 @@ export class Source {
           } else if (foundType && targetType === undefined) {
             foundType = new DataReference(foundType);
           }
-
-          /*
-          if (targetType && !(targetType instanceof DataReference)) {
-            const message = `REF: Types not compatible, ` + targetType.constructor.name;
-            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          }
-          */
 
           this.addIfInferred(node, input, foundType);
           return foundType;
@@ -250,9 +233,12 @@ export class Source {
         {
           const foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
-          Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
-          this.addIfInferred(node, input, foundType);
-          return foundType;
+          const argumentType = Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
+          // without a target type, "EXACT #( foo )" takes the type of its argument
+          const exactType = foundType ? foundType : argumentType;
+          this.addIfInferred(node, input, exactType);
+          constructed = {type: exactType};
+          break;
         }
         case "VALUE":
         {
@@ -337,7 +323,8 @@ export class Source {
           const found = FieldChain.runSyntax(first, input, type, allowGenericDeference);
           context = arithmetic === true ? this.infer(context, found, true) : found;
         } else if (get instanceof Expressions.StringTemplate) {
-          context = StringTemplate.runSyntax(first, input);
+          const found = StringTemplate.runSyntax(first, input);
+          context = arithmetic === true ? this.infer(context, found, true) : found;
         } else if (get instanceof Expressions.Source) {
           const found = Source.runSyntax(first, input);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
@@ -411,17 +398,19 @@ export class Source {
       return StringType.get();
     }
 
-    if (signed === true && arithmetic === false && this.reportNonNumericOperand(context, operand, input)) {
-      return VoidType.get(CheckSyntaxKey);
+    if (signed === true && arithmetic === false) {
+      if (this.reportNonNumericOperand(context, operand, input)) {
+        return VoidType.get(CheckSyntaxKey);
+      } else if (context !== undefined && this.isCharacterLike(context)) {
+        return new PackedType(8, 0);
+      } else if (context instanceof DateType || context instanceof TimeType
+          || context instanceof HexType || context instanceof XStringType) {
+        // the operand counts as a number of type i, "- d" is a number of days
+        return IntegerType.get();
+      }
     }
 
     return context;
-  }
-
-  public static isReference(type: AbstractType | undefined): boolean {
-    return type instanceof ObjectReferenceType
-      || type instanceof GenericObjectReferenceType
-      || type instanceof DataReference;
   }
 
   /** an operand of an arithmetic calculation is converted into a number, which is not possible for a
@@ -431,7 +420,7 @@ export class Source {
                                         input: SyntaxInput): boolean {
     const nodes = Array.isArray(operand) ? operand : [operand];
     const timeStamp = type instanceof UTCLongType;
-    if (nodes.length === 0 || (this.isReference(type) === false && timeStamp === false)) {
+    if (nodes.length === 0 || (TypeUtils.isReference(type) === false && timeStamp === false)) {
       return false;
     }
     const name = nodes.map(n => n.concatTokens()).join("");
@@ -481,11 +470,11 @@ export class Source {
   }
 
   /** The calculation type of an arithmetic expression is the most general of the
-   * operand types. An operand of type c, n, d, t or string is converted into it and
-   * never becomes the result: "lv_f * '0.25'" is a float, not a character field of
-   * length four. Date and time operands count as numbers of days and seconds, type i:
-   * "lv_end - lv_start" is a number of days, not a date. Returns undefined when neither
-   * operand is numeric, leaving the decision to the caller. */
+   * operand types. An operand of type c, n or string counts as p and never becomes the
+   * result: "lv_i * '2'" is p, "lv_f * '0.25'" is a float. Date and time operands count
+   * as numbers of days and seconds, type i: "lv_end - lv_start" is a number of days,
+   * not a date. Returns undefined when neither operand is numeric or character-like,
+   * leaving the decision to the caller. */
   private static calculationType(left: AbstractType | undefined, right: AbstractType | undefined) {
     if (left === undefined || right === undefined) {
       return undefined;
@@ -496,26 +485,29 @@ export class Source {
       return right;
     }
 
-    const dateOrTime = left instanceof DateType || left instanceof TimeType
-      || right instanceof DateType || right instanceof TimeType;
     if (left instanceof DateType || left instanceof TimeType) {
       left = IntegerType.get();
     }
     if (right instanceof DateType || right instanceof TimeType) {
       right = IntegerType.get();
     }
+    left = this.builtinFloat(left);
+    right = this.builtinFloat(right);
 
     const leftRank = this.numericRank(left);
     const rightRank = this.numericRank(right);
-    if (leftRank === undefined && rightRank === undefined) {
-      return undefined;
+    if ((this.isCharacterLike(left) && this.isElementaryOperand(right))
+        || (this.isCharacterLike(right) && this.isElementaryOperand(left))) {
+      if (leftRank !== undefined && leftRank >= 3 && leftRank >= (rightRank || 0)) {
+        return left;
+      } else if (rightRank !== undefined && rightRank >= 3) {
+        return right;
+      }
+      return new PackedType(8, 0);
     }
 
-    // a character-like operand next to a date or time counts as p: "lv_date + '5'" is p
-    if (leftRank === undefined && this.isCharacterLike(left) && dateOrTime) {
-      return rightRank! >= 3 ? right : new PackedType(8, 0);
-    } else if (rightRank === undefined && this.isCharacterLike(right) && dateOrTime) {
-      return leftRank! >= 3 ? left : new PackedType(8, 0);
+    if (leftRank === undefined && rightRank === undefined) {
+      return undefined;
     }
 
     if (rightRank === undefined) {
@@ -526,8 +518,54 @@ export class Source {
     return leftRank >= rightRank ? left : right;
   }
 
+  /** the calculation type of the arguments of a numeric function, "nmax( val1 = i val2 = p )",
+   * undefined if it cannot be derived from one of them */
+  public static functionCalculationType(types: readonly AbstractType[]): AbstractType | undefined {
+    let result: AbstractType | undefined = undefined;
+    for (const type of types) {
+      const operand = this.argumentCalculationType(type);
+      if (operand === undefined) {
+        return undefined;
+      }
+      result = result === undefined ? operand : this.calculationType(result, operand);
+    }
+    return result;
+  }
+
+  private static argumentCalculationType(type: AbstractType): AbstractType | undefined {
+    if (type instanceof VoidType || type instanceof UnknownType) {
+      return type;
+    } else if (type instanceof FloatingPointType) {
+      return this.builtinFloat(type);
+    } else if (type instanceof AnyType || type instanceof DataType
+        || type instanceof NumericGenericType || type instanceof DecFloatType) {
+      // the type of the data object is only known at runtime
+      return new DecFloat34Type();
+    } else if (this.isCharacterLike(type) || type instanceof PGenericType) {
+      return new PackedType(8, 0);
+    } else if (type instanceof IntegerType || type instanceof DateType || type instanceof TimeType
+        || type instanceof HexType || type instanceof XStringType) {
+      return IntegerType.get();
+    }
+    return this.numericRank(type) === undefined ? undefined : type;
+  }
+
   private static isCharacterLike(type: AbstractType): boolean {
     return type instanceof CharacterType || type instanceof NumericType || type instanceof StringType;
+  }
+
+  private static isElementaryOperand(type: AbstractType): boolean {
+    return this.numericRank(type) !== undefined || this.isCharacterLike(type)
+      || type instanceof HexType || type instanceof XStringType;
+  }
+
+  // a dictionary floating point type is calculated like the built-in type it stands for, f, or decfloat34 for
+  // the length 34. The decimal floating point types of length 16 cannot be told apart from FLTP, they count as f
+  private static builtinFloat(type: AbstractType): AbstractType {
+    if (type instanceof FloatingPointType) {
+      return type.getLength() === 34 ? new DecFloat34Type() : new FloatType();
+    }
+    return type;
   }
 
   private static numericRank(type: AbstractType): number | undefined {
@@ -555,12 +593,6 @@ export class Source {
     const basic = new BasicTypes(input);
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeToken = typeExpression?.getFirstToken();
-//    const typeName = typeToken?.getStr();
-
-    /*
-    console.dir(inferredType);
-    console.dir(typeToken);
-    */
 
     if (inferredType && typeToken) {
       const found = basic.lookupQualifiedName(inferredType.getQualifiedName());
@@ -658,18 +690,16 @@ export class Source {
     const call = BuiltInCall.fromChain(chain, input);
     const name = call === undefined ? undefined : BuiltInCall.callName(call);
     const upper = name?.toUpperCase();
-    const param = call?.findDirectExpression(Expressions.MethodCallParam);
     if (upper === "BOOLC" || upper === "XSDBOOL") {
-      const argument = param?.findDirectExpression(Expressions.Source);
+      const argument = BuiltInCall.unnamedArgument(call!);
       if (argument !== undefined) {
         this.logicalArguments.add(argument);
       }
       return undefined;
     } else if (upper === "BOOLX") {
-      for (const p of param?.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
-        const argument = p.findDirectExpression(Expressions.Source);
-        if (p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase() === "BOOL" && argument !== undefined) {
-          this.logicalArguments.add(argument);
+      for (const argument of BuiltInCall.callArguments(call!)) {
+        if (argument.name?.toUpperCase() === "BOOL") {
+          this.logicalArguments.add(argument.source);
         }
       }
       return undefined;

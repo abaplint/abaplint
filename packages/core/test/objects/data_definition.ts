@@ -3,7 +3,10 @@ import {DDIC} from "../../src/ddic";
 import {Registry} from "../../src/registry";
 import {MemoryFile} from "../../src/files/memory_file";
 import {DataDefinition} from "../../src/objects";
-import {CharacterType, IntegerType, PackedType, StructureType, UnknownType, VoidType} from "../../src/abap/types/basic";
+import {
+  CharacterType, DateType, FloatingPointType, IntegerType, PackedType, StringType, StructureType, UnknownType,
+  UTCLongType, VoidType,
+} from "../../src/abap/types/basic";
 
 describe("Object: DDLS - Data Definition", () => {
 
@@ -1074,5 +1077,233 @@ define view entity ZI_TEST as select from tadir { key pgmid, this is not CDS }`;
         expect((type.getComponentByName("key_field") as CharacterType).getLength()).to.equal(40);
       });
     }
+
+    it("alias without AS in a DDIC-based view", async () => {
+      const {ddls, reg} = await parse(`@AbapCatalog.sqlViewName: 'ZVPARAMS'
+define view zi_params as select from ztest_person person { key person.name }`, [personTabl, personDtel]);
+      expect(ddls.listSources()).to.deep.equal([{name: "ZTEST_PERSON", as: "PERSON"}]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect((type.getComponentByName("name") as CharacterType).getLength()).to.equal(40);
+    });
+
+    it("an aliased source is not named by its entity name", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from ztest_person as person {
+  key person.name,
+  ztest_person.id
+}`, [personTabl, personDtel]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("name")).to.be.instanceOf(CharacterType);
+      expect(type.getComponentByName("id")).to.be.instanceOf(UnknownType);
+    });
+
+    it("sources of a parenthesized join", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from
+  ( ztest_person as a inner join ztest_person as b on a.id = b.id ) {
+  key a.name,
+  b.id
+}`, [personTabl, personDtel]);
+      expect(ddls.listSources()).to.deep.equal([{name: "ZTEST_PERSON", as: "A"}, {name: "ZTEST_PERSON", as: "B"}]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect((type.getComponentByName("name") as CharacterType).getLength()).to.equal(40);
+      expect(type.getComponentByName("id")).to.be.instanceOf(IntegerType);
+    });
+
+    it("association name without the parameters of its target", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to zi_other( p_key : 'A' ) on zi_other.key_field = ztest_person.name
+  association [0..1] to zi_other( p_key : 'B' ) as _other on _other.key_field = ztest_person.name
+{
+  key name,
+  zi_other,
+  _other
+}`, [personTabl, personDtel]);
+      const parsed = ddls.getParsedData()!;
+      expect(parsed.associations).to.deep.equal([{name: "zi_other", as: undefined}, {name: "zi_other", as: "_other"}]);
+      expect(parsed.relations).to.deep.equal(parsed.associations);
+      expect(parsed.fields.map(f => f.name)).to.deep.equal(["name"]);
+    });
+
+    it("an aliased association is not named by its target", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to zi_other as _other on _other.key_field = ztest_person.name
+{
+  key name,
+  _other.key_field as via_alias,
+  zi_other.key_field as via_target,
+  _other,
+  zi_other
+}`, [personTabl, personDtel]);
+      expect(ddls.getParsedData()!.fields.map(f => f.name)).to.deep.equal(["name", "via_alias", "via_target", "zi_other"]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("via_alias")).to.be.instanceOf(VoidType);
+      expect(type.getComponentByName("via_target")).to.be.instanceOf(UnknownType);
+    });
+
+    it("association alias with a namespace", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from ztest_person
+  association [0..1] to /abc/i_other as /abc/_other on /abc/_other.key_field = ztest_person.name
+{
+  key name,
+  /abc/_other
+}`, [personTabl, personDtel]);
+      const parsed = ddls.getParsedData()!;
+      expect(parsed.associations).to.deep.equal([{name: "/abc/i_other", as: "/abc/_other"}]);
+      expect(parsed.fields.map(f => f.name)).to.deep.equal(["name"]);
+    });
+  });
+
+  describe("parameters", () => {
+    async function parse(source: string, extra: MemoryFile[] = []) {
+      const reg = new Registry().addFiles([new MemoryFile("zi_params.ddls.asddls", source), ...extra]);
+      await reg.parseAsync();
+      const ddls = reg.getObject("DDLS", "ZI_PARAMS") as DataDefinition;
+      return {ddls, reg};
+    }
+
+    it("lists the parameters with type and annotations", async () => {
+      // "@<" is not allowed in view entities, only in DDIC-based views, table functions and hierarchies
+      const {ddls} = await parse(`@AbapCatalog.sqlViewName: 'ZVPARAMS'
+define view zi_params
+  with parameters
+    @Environment.systemField: #SYSTEM_LANGUAGE
+    p_language : spras,
+    p_text     : abap.char( 10 ) @<EndUserText.label: 'Text',
+    p_amount   : abap.dec(10,2)
+  as select from t000 { key mandt }`);
+      expect(ddls.getParsedData()?.parameters).to.deep.equal([
+        {name: "p_language", type: "spras", annotations: ["@Environment.systemField: #SYSTEM_LANGUAGE"]},
+        {name: "p_text", type: "abap.char(10)", annotations: ["@<EndUserText.label: 'Text'"]},
+        {name: "p_amount", type: "abap.dec(10,2)", annotations: []},
+      ]);
+    });
+
+    it("external name is not the parameter name", async () => {
+      const {ddls} = await parse(`define external entity zi_params external name EXT_PARAMS
+  with parameters p_key : abap.char(4) external name EXT_KEY
+{
+  key field1 : abap.char(4) external name FIELD1;
+}`);
+      expect(ddls.getParsedData()?.parameters.map(p => p.name)).to.deep.equal(["p_key"]);
+    });
+
+    it("parameters added by an extension are not its own", async () => {
+      const {ddls} = await parse(`extend abstract entity zi_params with parameters p_extra : abap.char(1) with {
+  extra_field : abap.char(1);
+}`);
+      expect(ddls.getParsedData()?.parameters).to.deep.equal([]);
+    });
+
+    it("no parameters", async () => {
+      const {ddls} = await parse(`define view entity zi_params as select from t000 { key mandt }`);
+      expect(ddls.getParsedData()?.parameters).to.deep.equal([]);
+    });
+
+    it("elements selecting a parameter have its type", async () => {
+      const {ddls, reg} = await parse(`@AbapCatalog.sqlViewName: 'ZVPARAMS'
+define view zi_params
+  with parameters p_text : abap.char(10), p_amount : abap.dec(10,2), p_language : spras
+  as select from t000 {
+  key mandt,
+  $parameters.p_text as text,
+  :p_amount as amount,
+  $Parameters.P_LANGUAGE as language,
+  $parameters.p_missing as missing
+}`);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("text")).to.be.instanceOf(CharacterType);
+      expect((type.getComponentByName("text") as CharacterType).getLength()).to.equal(10);
+      expect(type.getComponentByName("amount")).to.be.instanceOf(PackedType);
+      expect((type.getComponentByName("amount") as PackedType).getDecimals()).to.equal(2);
+      expect(type.getComponentByName("language")).to.be.instanceOf(VoidType);
+      // reported by cds_check_syntax, not again by unknown_types where the entity is used
+      expect((type.getComponentByName("missing") as VoidType).getVoided()).to.equal("DDLS:parameter:ZI_PARAMS");
+    });
+
+    it("parameter typed with a CDS simple type", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params
+  with parameters p_simple : zsimple
+  as select from t000 { key mandt, $parameters.p_simple as simple }`,
+                                      [new MemoryFile("zsimple.drty.acds", "define type zsimple : abap.char(3)")]);
+      const type = ddls.parseType(reg) as StructureType;
+      expect(type.getComponentByName("simple")).to.be.instanceOf(CharacterType);
+      expect((type.getComponentByName("simple") as CharacterType).getLength()).to.equal(3);
+    });
+
+    it("parameter types: CDS names of built-in types, data elements", async () => {
+      const {ddls, reg} = await parse(`define view entity zi_params
+  with parameters p_d16 : abap.d16n, p_d34 : abap.d34n, p_flt : abap.fltp, p_utc : abap.utcl, p_id : zperson_id, p_tab : ztest_person,
+    p_bad : abap.nonsense, p_upper : ABAP.CHAR(2)
+  as select from ztest_person {
+  key id,
+  $parameters.p_d16 as d16,
+  $parameters.p_d34 as d34,
+  $parameters.p_flt as flt,
+  $parameters.p_utc as utc,
+  $parameters.p_id as id_value,
+  $parameters.p_tab as tab,
+  $parameters.p_bad as bad,
+  $parameters.p_upper as upper
+}`, [personDtel, personTabl]);
+      const type = ddls.parseType(reg) as StructureType;
+      // the length is optional in CDS, decimal floating point numbers are FloatingPointType as for the ABAP Dictionary
+      for (const [name, length] of [["d16", 16], ["d34", 34], ["flt", 16]] as const) {
+        expect(type.getComponentByName(name)).to.be.instanceOf(FloatingPointType);
+        expect((type.getComponentByName(name) as FloatingPointType).getLength()).to.equal(length);
+      }
+      expect(type.getComponentByName("utc")).to.be.instanceOf(UTCLongType);
+      expect(type.getComponentByName("id_value")).to.be.instanceOf(IntegerType);
+      expect(type.getComponentByName("id_value")?.getQualifiedName()).to.equal("ZPERSON_ID");
+      // a parameter is elementary, a table is not a data element
+      expect((type.getComponentByName("tab") as UnknownType).getError()).to.equal("ztest_person not found, lookupDataElement");
+      expect(type.getComponentByName("bad")).to.be.instanceOf(UnknownType);
+      // keywords can be upper case, names are not case sensitive
+      expect((type.getComponentByName("upper") as CharacterType).getLength()).to.equal(2);
+    });
+  });
+
+  it("path via an association of the entity itself, name without underscore", async () => {
+    const reg = new Registry().addFiles([new MemoryFile("zi_test_person.ddls.asddls", `define view entity zi_test_person
+  as select from ztest_person
+  association [0..1] to ztest_person as manager on manager.id = $projection.PersonId
+{
+  key id as PersonId,
+  manager.name as ManagerName
+}`), personDtel, personTabl]);
+    await reg.parseAsync();
+    const type = (reg.getObject("DDLS", "ZI_TEST_PERSON") as DataDefinition).parseType(reg) as StructureType;
+    expect((type.getComponentByName("ManagerName") as VoidType).getVoided()).to.equal("DDLS:association");
+  });
+
+  describe("session variables", () => {
+    it("elements selecting a session variable have its type", async () => {
+      const reg = new Registry().addFile(new MemoryFile("zi_session.ddls.asddls", `define view entity zi_session
+  as select from t000 {
+  key mandt,
+  $session.client as client,
+  $session.system_date as system_date,
+  $session.system_language as language,
+  $Session.User as user_name,
+  $SESSION.USER_DATE as user_date,
+  $session.user_timezone as timezone,
+  $session.bs_instance_id as instance,
+  $session.bs_zone_id as zone,
+  $session.system_time as time
+}`));
+      await reg.parseAsync();
+      const type = (reg.getObject("DDLS", "ZI_SESSION") as DataDefinition).parseType(reg) as StructureType;
+      const length = (name: string) => (type.getComponentByName(name) as CharacterType).getLength();
+      expect(type.getComponentByName("client")).to.be.instanceOf(CharacterType);
+      expect(length("client")).to.equal(3);
+      expect(type.getComponentByName("system_date")).to.be.instanceOf(DateType);
+      expect(length("language")).to.equal(1);
+      expect(length("user_name")).to.equal(12);
+      expect(type.getComponentByName("user_date")).to.be.instanceOf(DateType);
+      expect(length("timezone")).to.equal(6);
+      expect(type.getComponentByName("instance")).to.be.instanceOf(StringType);
+      expect(type.getComponentByName("zone")).to.be.instanceOf(StringType);
+      // #SYSTEM_TIME is a system field of parameters, there is no session variable
+      expect((type.getComponentByName("time") as UnknownType).getError())
+        .to.equal("CDS session variable system_time not found, ZI_SESSION");
+    });
   });
 });

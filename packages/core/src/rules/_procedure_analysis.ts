@@ -5,7 +5,8 @@ import {Comment, IStatement, MacroCall, MacroContent, MacroRecursion, NativeSQL,
   Unknown} from "../abap/2_statements/statements/_statement";
 import {IStructure} from "../abap/3_structures/structures/_structure";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {Dash, Identifier as IdentifierToken} from "../abap/1_lexer/tokens";
+import {Identifier as IdentifierToken} from "../abap/1_lexer/tokens";
+import {isComponentName} from "./_type_lookup";
 import {IReference, ReferenceType} from "../abap/5_syntax/_reference";
 import {ISpaghettiScope, ISpaghettiScopeNode, ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
@@ -261,10 +262,7 @@ export class Procedure {
       const tokens = this.tokensOf(statement);
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
-        const previous = tokens[i - 1];
-        if (!(token instanceof IdentifierToken)
-            || (previous !== undefined && (previous.getStr() === "->" || previous.getStr() === "=>"
-            || previous.getStr() === "~" || previous instanceof Dash))) {
+        if (!(token instanceof IdentifierToken) || isComponentName(tokens, i)) {
           continue;
         }
         const name = token.getStr().toLowerCase();
@@ -581,17 +579,18 @@ export class Procedure {
     if (!CALL_FREE.some(t => type instanceof t)) {
       return false;
     }
-    for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-      if (name === undefined) {
-        return false;
-      }
-      const references = this.analysis.referencesAt(this.file.getFilename(), name);
-      if (references.length === 0 || references.some(r => r.referenceType !== ReferenceType.BuiltinMethodReference)) {
-        return false;
-      }
+    return statement.findAllExpressionsRecursive(Expressions.MethodCall).every(c => this.isBuiltinCall(c))
+      && statement.findFirstExpression(Expressions.NewObject) === undefined;
+  }
+
+  /** the MethodCall is a call of a built-in function, "lines( tab )" */
+  public isBuiltinCall(call: ExpressionNode): boolean {
+    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
+    if (name === undefined) {
+      return false;
     }
-    return statement.findFirstExpression(Expressions.NewObject) === undefined;
+    const references = this.analysis.referencesAt(this.file.getFilename(), name);
+    return references.length > 0 && references.every(r => r.referenceType === ReferenceType.BuiltinMethodReference);
   }
 
   /** the method or builtin function called at the method name token */
@@ -934,6 +933,9 @@ export function identicalTypes(first: AbstractType, second: AbstractType): boole
   }
   if (isReferenceType(first)) {
     return first.toABAP().toUpperCase() === second.toABAP().toUpperCase();
+  }
+  if (first instanceof IntegerType && second instanceof IntegerType) {
+    return first.getBytes() === second.getBytes();
   }
   return first.toABAP() === second.toABAP();
 }
@@ -1291,10 +1293,7 @@ export function passedByValue(procedure: Procedure, statement: StatementNode, to
     return false;
   }
   for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    const builtin = name === undefined ? false : procedure.analysis.referencesAt(procedure.file.getFilename(), name)
-      .some(r => r.referenceType === ReferenceType.BuiltinMethodReference);
-    if (call !== formal.call && builtin === false) {
+    if (call !== formal.call && procedure.isBuiltinCall(call) === false) {
       return false;
     }
   }

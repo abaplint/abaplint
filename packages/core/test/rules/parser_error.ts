@@ -3,6 +3,10 @@ import {MemoryFile} from "../../src/files/memory_file";
 import {Issue} from "../../src/issue";
 import {Registry} from "../../src/registry";
 import {ParserError} from "../../src/rules/parser_error";
+import {STATEMENT_MAX_OPERATORS, STATEMENT_MAX_TOKENS} from "../../src/abap/2_statements/statement_parser";
+import {Unknown} from "../../src/abap/2_statements/statements/_statement";
+import {Move} from "../../src/abap/2_statements/statements";
+import {ABAPObject} from "../../src/objects/_abap_object";
 import {Version} from "../../src/version";
 import {testRule} from "./_utils";
 import {expect} from "chai";
@@ -92,6 +96,80 @@ describe("Rule: parser_error", () => {
   it("pragma should give error on 700", async () => {
     const issues = await findIssues("foo = 2 ##pragma.", Version.v700);
     expect(issues.length).to.equal(1);
+  });
+
+  function operatorChain(operator: string, operators: number): string {
+    return "DATA x TYPE string.\nx = a" + ` ${operator} a`.repeat(operators) + ".";
+  }
+
+  it("too many && operators, statement too long", async () => {
+    const issues = await findIssues(operatorChain("&&", STATEMENT_MAX_OPERATORS + 1));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("too many + operators, statement too long", async () => {
+    const issues = await findIssues(operatorChain("+", STATEMENT_MAX_OPERATORS + 1));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("2000 && operators, statement too long, no stack overflow", async () => {
+    const issues = await findIssues(operatorChain("&&", 2000));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("2000 + operators, statement too long, no stack overflow", async () => {
+    const issues = await findIssues(operatorChain("+", 2000));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("&& operators, just below the limit, parses", async () => {
+    const abap = operatorChain("&&", STATEMENT_MAX_OPERATORS);
+    const reg = new Registry().addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    expect((reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1].get()).to.be.instanceof(Move);
+    expect(await findIssues(abap)).to.have.length(0);
+  });
+
+  it("+ operators, just below the limit, parses", async () => {
+    const abap = operatorChain("+", STATEMENT_MAX_OPERATORS);
+    const reg = new Registry().addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    expect((reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1].get()).to.be.instanceof(Move);
+    expect(await findIssues(abap)).to.have.length(0);
+  });
+
+  // "DATA x ...\nx = VALUE #( ( 1 ) ( 1 ) ... ).", three tokens per row
+  function valueRows(rows: number, last = "( 1 )"): string {
+    return "DATA x TYPE STANDARD TABLE OF i WITH EMPTY KEY.\nx = VALUE #(" + " ( 1 )".repeat(rows - 1) + " " + last + " ).";
+  }
+
+  it("more tokens than STATEMENT_MAX_TOKENS, statement too long", async () => {
+    const abap = valueRows(Math.ceil(STATEMENT_MAX_TOKENS / 3));
+    const reg = new Registry().addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    const statement = (reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1];
+    expect(statement.getTokens().length).to.be.greaterThan(STATEMENT_MAX_TOKENS);
+    expect(statement.get()).to.be.instanceof(Unknown);
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("more tokens than STATEMENT_MAX_TOKENS, invalid statement, gives up without matching", async () => {
+    const abap = valueRows(Math.ceil(STATEMENT_MAX_TOKENS / 3), "( 1 = = )");
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("tokens just below STATEMENT_MAX_TOKENS, parses", async () => {
+    const abap = valueRows(Math.floor((STATEMENT_MAX_TOKENS - 6) / 3));
+    const reg = new Registry().addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    const statement = (reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1];
+    expect(statement.getTokens().length).to.be.within(STATEMENT_MAX_TOKENS - 3, STATEMENT_MAX_TOKENS);
+    expect(statement.get()).to.be.instanceof(Move);
+    expect(await findIssues(abap)).to.have.length(0);
   });
 
   it("EXISTS ENDMETHOD", async () => {

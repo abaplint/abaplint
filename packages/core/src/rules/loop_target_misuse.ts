@@ -9,6 +9,10 @@ import {ExpressionNode} from "../abap/nodes/expression_node";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {MacroCall, Unknown} from "../abap/2_statements/statements/_statement";
+import {findClosing, isProcedureBoundary, procedureEnd, procedureStart} from "./_statement_blocks";
+import {isComponentName} from "./_type_lookup";
+
+const LOOPS = [Statements.Loop, Statements.LoopAtScreen, Statements.LoopExtract];
 
 export class LoopTargetMisuseConf extends BasicRuleConfig {
   /** Report a LOOP inside a LOOP with the same target, when the outer loop body uses the target after the inner ENDLOOP */
@@ -144,7 +148,7 @@ ENDIF.`,
     for (let i = 0; i < statements.length; i++) {
       const statement = statements[i];
       const s = statement.get();
-      if (this.isBlockBoundary(statement)) {
+      if (isProcedureBoundary(statement)) {
         open = [];
       } else if (s instanceof Statements.EndLoop) {
         open.pop();
@@ -155,8 +159,8 @@ ENDIF.`,
         const key = target === undefined ? undefined : (node?.get() instanceof Expressions.Target ? "INTO " : "ASSIGNING ") + target;
         const outer = key === undefined ? undefined : [...open].reverse().find(o => o.key === key);
         if (node !== undefined && target !== undefined && outer !== undefined) {
-          const innerEnd = this.findEndLoop(statements, i);
-          const outerEnd = this.findEndLoop(statements, outer.index);
+          const innerEnd = findClosing(i, statements, LOOPS, Statements.EndLoop, true);
+          const outerEnd = findClosing(outer.index, statements, LOOPS, Statements.EndLoop, true);
           if (innerEnd !== undefined && outerEnd !== undefined && this.usedBetween(statements, innerEnd + 1, outerEnd, target)) {
             const name = node.concatTokens();
             const message = `Inner LOOP reuses ${name}, the target of the enclosing LOOP, `
@@ -166,6 +170,8 @@ ENDIF.`,
         }
         const grouped = statement.findDirectExpression(Expressions.LoopGroupBy) !== undefined;
         open.push({index: i, key: grouped ? undefined : key});
+      } else if (s instanceof Statements.LoopAtScreen || s instanceof Statements.LoopExtract) {
+        open.push({index: i, key: undefined});
       }
     }
 
@@ -186,23 +192,6 @@ ENDIF.`,
     return tokens.length === 1 ? tokens[0].getStr().toUpperCase() : undefined;
   }
 
-  /** index of the ENDLOOP that closes the LOOP at the index */
-  private findEndLoop(statements: readonly StatementNode[], index: number): number | undefined {
-    let depth = 0;
-    for (let i = index + 1; i < statements.length && this.isBlockBoundary(statements[i]) === false; i++) {
-      const s = statements[i].get();
-      if (s instanceof Statements.Loop || s instanceof Statements.LoopAtScreen || s instanceof Statements.LoopExtract) {
-        depth++;
-      } else if (s instanceof Statements.EndLoop) {
-        if (depth === 0) {
-          return i;
-        }
-        depth--;
-      }
-    }
-    return undefined;
-  }
-
   /** true when a statement in [from, to) uses the variable before a statement assigns all of it */
   private usedBetween(statements: readonly StatementNode[], from: number, to: number, name: string): boolean {
     for (let i = from; i < to; i++) {
@@ -219,10 +208,9 @@ ENDIF.`,
       }
       const tokens = statement.getTokens();
       for (let j = 0; j < tokens.length; j++) {
-        const previous = j > 0 ? tokens[j - 1].getStr() : "";
         if (tokens[j].getStr().toUpperCase() === name
             && whole.has(tokens[j]) === false
-            && ["-", "->", "=>", "~"].includes(previous) === false) {
+            && isComponentName(tokens, j) === false) {
           return s instanceof Statements.Unassign ? false : true;
         }
       }
@@ -264,17 +252,15 @@ ENDIF.`,
   /** true when the field symbol is declared in the block around the statement and every binding of it
    * in that block is an ASSIGNING, so it can only point to a table row */
   private onlyBoundToRows(statements: readonly StatementNode[], index: number, name: string): boolean {
-    let start = index;
-    while (start > 0 && this.isBlockBoundary(statements[start]) === false) {
-      start--;
-    }
-    if (this.startsBlock(statements[start]) === false) {
+    const start = procedureStart(index, statements);
+    if (start === undefined) {
       return false;
     }
 
     let declared = false;
     let assigning = false;
-    for (let i = start + 1; i < statements.length && this.endsBlock(statements[i]) === false; i++) {
+    const end = procedureEnd(index, statements);
+    for (let i = start + 1; i < end; i++) {
       const statement = statements[i];
       if (statement.get() instanceof Statements.FieldSymbol) {
         if (statement.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === name) {
@@ -314,7 +300,7 @@ ENDIF.`,
     for (let i = 0; i < statements.length; i++) {
       const statement = statements[i];
       const s = statement.get();
-      if (this.isBlockBoundary(statement)) {
+      if (isProcedureBoundary(statement)) {
         open = [];
         continue;
       } else if (s instanceof Statements.EndLoop) {
@@ -328,7 +314,7 @@ ENDIF.`,
       if (s instanceof Statements.Loop) {
         const node = this.loopTarget(statement);
         name = node?.get() instanceof Expressions.FSTarget ? this.targetName(node) : undefined;
-        const end = this.findEndLoop(statements, i);
+        const end = findClosing(i, statements, LOOPS, Statements.EndLoop, true);
         // a LOOP inside a LOOP with the same field symbol is left to the option nestedLoop
         if (name !== undefined && end !== undefined && open.includes(name) === false) {
           const guards = this.loopGuards(statements, i, end, name);
@@ -389,7 +375,7 @@ ENDIF.`,
     let checked = false;
     let sawCheck = false;
 
-    for (let i = from; i < statements.length && this.isBlockBoundary(statements[i]) === false; i++) {
+    for (let i = from; i < statements.length && isProcedureBoundary(statements[i]) === false; i++) {
       const statement = statements[i];
       const s = statement.get();
       if (s instanceof MacroCall || s instanceof Unknown || this.bindsOrTests(statement, name)) {
@@ -470,8 +456,7 @@ ENDIF.`,
     const tokens = statement.getTokens();
     for (let i = 0; i < tokens.length; i++) {
       const str = tokens[i].getStr().toUpperCase();
-      const previous = i > 0 ? tokens[i - 1].getStr() : "";
-      if (["-", "->", "=>", "~"].includes(previous)) {
+      if (isComponentName(tokens, i)) {
         continue;
       }
       if ((str === "SY" && tokens[i + 1]?.getStr() === "-" && tokens[i + 2]?.getStr().toUpperCase() === "SUBRC")
@@ -545,25 +530,4 @@ ENDIF.`,
       || s instanceof Statements.EndProvide
       || s instanceof Statements.EndCatch;
   }
-
-  private isBlockBoundary(statement: StatementNode): boolean {
-    return this.startsBlock(statement) || this.endsBlock(statement);
-  }
-
-  private startsBlock(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.MethodImplementation
-      || s instanceof Statements.Form
-      || s instanceof Statements.FunctionModule
-      || s instanceof Statements.Module;
-  }
-
-  private endsBlock(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.EndMethod
-      || s instanceof Statements.EndForm
-      || s instanceof Statements.EndFunction
-      || s instanceof Statements.EndModule;
-  }
-
 }

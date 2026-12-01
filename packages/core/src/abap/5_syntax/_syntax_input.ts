@@ -4,6 +4,7 @@ import {IEdit} from "../../edit_helper";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {INode} from "../nodes/_inode";
 import {CurrentScope} from "./_current_scope";
+import {AbstractType} from "../types/basic/_abstract_type";
 
 export const CheckSyntaxKey = "check_syntax";
 
@@ -11,6 +12,9 @@ export const CheckSyntaxKey = "check_syntax";
 // so nothing to garbage collect
 export type SyntaxInput = {
   scope: CurrentScope,
+  /** of the innermost CASE around the statement, set by it: the type of its operand, which the values after WHEN
+   * are compared with. undefined for the result of an arithmetic expression */
+  caseOperand?: {type?: AbstractType},
   filename: string,
   issues: Issue[],
   /** checks which can only run once the full object has been traversed, eg. PERFORM parameters,
@@ -20,12 +24,25 @@ export type SyntaxInput = {
   emptySubstring?: INode,
   /** the statement is inside a LOOP structure */
   inLoop?: boolean,
+  /** the statement is inside any loop structure, LOOP, DO, WHILE, SELECT etc. */
+  inAnyLoop?: boolean,
   /** of the TRY, CATCH and CLEANUP blocks around the statement, the innermost one is a CATCH block */
   inCatch?: boolean,
 };
 
 export function syntaxIssue(input: SyntaxInput, token: AbstractToken, message: string, fix?: IEdit) {
   return Issue.atTokenFilename(input.filename, token, message, CheckSyntaxKey, Severity.Error, fix);
+}
+
+/** reports the name when it is already in supplied, then adds it: "Exception "X" is supplied more than once" */
+export function checkSuppliedOnce(input: SyntaxInput, token: AbstractToken | undefined, name: string | undefined,
+                                  supplied: Set<string>, what: string): void {
+  if (token === undefined || name === undefined) {
+    return;
+  } else if (supplied.has(name)) {
+    input.issues.push(syntaxIssue(input, token, `${what} "${name}" is supplied more than once`));
+  }
+  supplied.add(name);
 }
 
 /** the name in front of "=>" is looked up as a class or interface only, data objects are not considered.

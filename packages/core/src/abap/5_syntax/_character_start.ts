@@ -1,22 +1,30 @@
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
 import {INode} from "../nodes/_inode";
-import {CharacterType, DataReference, DateType, DecFloat16Type, DecFloat34Type, FloatingPointType, FloatType,
-  GenericObjectReferenceType, Integer8Type, IntegerType, NumericType, ObjectReferenceType, StringType, StructureType,
-  TableType, TimeType, UTCLongType, VoidType, XStringType} from "../types/basic";
+import {CharacterType, DateType, NumericType, PackedType, StructureType, TimeType, UTCLongType, VoidType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {FieldLength} from "./expressions/field_length";
+import {TypeUtils} from "./_type_utils";
+import {isFullLength, numericByteLength} from "./expressions/_substring";
 
 /** The length of the character-like initial part of a flat structure which also has other components:
  * the fields of type c, n, d and t in front of the first other one. A single field of type c, and an
  * offset or length, can access this part. Returns undefined for a purely character-like structure,
  * for a deep one and for one with void or unknown components */
 export function characterStartLength(structure: StructureType): number | undefined {
-  if (structure.containsVoid() || isDeep(structure)) {
+  if (structure.containsVoid() || TypeUtils.isDeep(structure)) {
     return undefined;
   }
   const start = initialPart(structure);
   return start.complete ? undefined : start.length;
+}
+
+/** The total length of a purely character-like structure, of type c, n, d and t components only,
+ * otherwise undefined */
+export function characterLikeLength(structure: StructureType): number | undefined {
+  const start = initialPart(structure);
+  return start.complete ? start.length : undefined;
 }
 
 /** true for a structure with a character-like initial part, see characterStartLength */
@@ -38,7 +46,7 @@ export function characterStartSubstring(
 
   const start = context instanceof StructureType ? characterStartLength(context) : undefined;
   if (start === undefined || start === 0
-      || length === 0 || (node instanceof ExpressionNode && node.concatTokens() === "(*)")) {
+      || length === 0 || isFullLength(node)) {
     return undefined;
   }
 
@@ -52,9 +60,9 @@ export function characterStartSubstring(
     const lengthNode = chain.find(c => c.get() instanceof Expressions.FieldLength);
     if (offset === undefined) {
       // the offset is a variable, a static length still has to fit
-      const staticLength = lengthNode instanceof ExpressionNode ? lengthNode.concatTokens().match(/^\((\d+)\)$/) : null;
-      if (staticLength && Number(staticLength[1]) > start) {
-        return error("Length " + staticLength[1]);
+      const fixed = lengthNode instanceof ExpressionNode ? FieldLength.value(lengthNode, input) : undefined;
+      if (fixed !== undefined && fixed > start) {
+        return error("Length " + fixed);
       }
       return new CharacterType(start);
     } else if (offset >= start || (offset > 0 && lengthNode === undefined)) {
@@ -102,25 +110,11 @@ function alignment(type: AbstractType): number {
   } else if (type instanceof CharacterType || type instanceof NumericType
       || type instanceof DateType || type instanceof TimeType) {
     return 2;
-  } else if (type instanceof IntegerType) {
-    return 4;
-  } else if (type instanceof Integer8Type || type instanceof FloatType || type instanceof FloatingPointType
-      || type instanceof DecFloat16Type || type instanceof UTCLongType) {
+  } else if (type instanceof UTCLongType) {
     return 8;
-  } else if (type instanceof DecFloat34Type) {
-    return 16;
+  } else if (type instanceof PackedType) {
+    return 1;
   }
-  return 1;
-}
-
-export function isDeep(type: AbstractType): boolean {
-  if (type instanceof StructureType) {
-    return type.getComponents().some(c => isDeep(c.type));
-  }
-  return type instanceof StringType
-    || type instanceof XStringType
-    || type instanceof TableType
-    || type instanceof DataReference
-    || type instanceof ObjectReferenceType
-    || type instanceof GenericObjectReferenceType;
+  // the other elementary numeric types are aligned to their size
+  return numericByteLength(type) ?? 1;
 }
