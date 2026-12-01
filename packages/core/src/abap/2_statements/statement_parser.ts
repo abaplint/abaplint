@@ -381,12 +381,18 @@ export class StatementParser {
     // and is not the chaining marker; recognized here because nativeSQL() runs
     // afterwards and can only re-wrap what this has already cut
     let native = false;
+    let chainComma = false;
 
-    for (const token of wa.tokens) {
+    for (let token of wa.tokens) {
       if (token instanceof Tokens.Comment) {
         wa.statements.push(new StatementNode(new Comment()).setChildren(this.tokensToNodes([token])));
         continue;
       }
+
+      if (chainComma === true && add.length === 0) {
+        token = this.whitespaceBefore(token);
+      }
+      chainComma = false;
 
       add.push(token);
 
@@ -401,6 +407,7 @@ export class StatementParser {
         } else if (str === "," && pre.length > 0) {
           wa.addUnknown(pre, add, colon);
           add = [];
+          chainComma = true;
         } else if (str === ":" && colon === undefined && native === false) {
           colon = token;
           add.pop(); // do not add colon token to statement
@@ -415,6 +422,18 @@ export class StatementParser {
     if (add.length > 0) {
       wa.addUnknown(pre, add, colon);
     }
+  }
+
+  /** a comma separating chained statements acts as whitespace, same as the lexer
+   * handles the chain colon, eg. the "(" in "WRITE: / 'a',(10) b." starts its
+   * statement and is lexed without whitespace before */
+  private whitespaceBefore(token: AbstractToken): AbstractToken {
+    if (token instanceof Tokens.ParenLeft) {
+      return new Tokens.WParenLeft(token.getStart(), token.getStr());
+    } else if (token instanceof Tokens.ParenLeftW) {
+      return new Tokens.WParenLeftW(token.getStart(), token.getStr());
+    }
+    return token;
   }
 
   /** whether the statement that just ended opens or closes a region where a

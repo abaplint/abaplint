@@ -306,6 +306,13 @@ export class Select {
       }
     }
 
+    // any INTO or APPENDING target is escaped with @
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target)) {
+        return true;
+      }
+    }
+
     // comma used in FROM
     const fieldList = node.findFirstExpression(Expressions.SQLFieldList);
     if (fieldList && fieldList.findDirectTokenByText(",")) {
@@ -330,6 +337,18 @@ export class Select {
       const message = `SELECT: "${source.concatTokens()}" must be escaped with @ in strict mode`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
+
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target) === false) {
+        const message = `SELECT: "${target.concatTokens()}" must be escaped with @ in strict mode`;
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      }
+    }
+  }
+
+  /** "@target", "@DATA(target)" and "NEW @target" */
+  private static isEscapedTarget(target: ExpressionNode): boolean {
+    return target.findDirectTokenByText("@") !== undefined;
   }
 
   /** an inline declaration cannot be the target of INTO or APPENDING CORRESPONDING FIELDS OF,
