@@ -2,7 +2,7 @@ import {ver, seq, optPrio, altPrio, Expression, plusPrio, tok, AlsoIn} from "../
 import {SQLSource, SQLFieldName, SQLAliasField, Dynamic, SQLIn, SQLCompareOperator, SQLFunction, SQLAggregation, SQLCase, Source, SimpleSource3, SQLPathForColumn, ConstantString} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
-import {ParenLeftW, WAt, WParenRightW} from "../../1_lexer/tokens";
+import {DashW, ParenLeftW, WAt, WDash, WDashW, WParenRightW} from "../../1_lexer/tokens";
 import {SQLSetOpGroup} from "./sql_set_op_group";
 import {buildSelectCore} from "./_select_core";
 import {SQLLikeRegexpr} from "./sql_like_regexpr";
@@ -26,7 +26,9 @@ export class SQLCompare extends Expression {
     const paren = seq(tok(ParenLeftW), Source, tok(WParenRightW));
     const at = ver(Release.v740sp05, seq(tok(WAt), altPrio(SimpleSource3, paren)), {also: AlsoIn.OpenABAP});
 
-    const arithmetic = seq(altPrio("+", "-", "*", "/"), SQLFieldName);
+    // a dash without whitespace on either side is a component selector, eg. "host-comp"
+    const minus = altPrio(tok(WDashW), tok(WDash), tok(DashW));
+    const arithmetic = seq(altPrio("+", minus, "*", "/"), SQLFieldName);
     const arith = ver(Release.v750, plusPrio(arithmetic), {also: AlsoIn.OpenABAP});
     // the left hand side can also concatenate with &&, the right hand side can not
     const concat = seq("&&", altPrio(SQLFieldName, ConstantString, at));

@@ -12,7 +12,10 @@ export class Add implements IStatement {
     const giving = seq("GIVING", Source);
     const then = seq("THEN", Source, "UNTIL", Source, opt(per(giving, accordingTo)), opt(to));
 
-    const ret = seq("ADD", Source, altPrio(to, then));
+    // obsolete, sums the equally spaced components from n1 onwards
+    const from = seq("FROM", Source, "TO", Source, "GIVING", Target);
+
+    const ret = seq("ADD", Source, altPrio(to, then, from));
 
     return verNotLang(LanguageVersion.KeyUser, ret);
   }

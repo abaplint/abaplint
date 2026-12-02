@@ -7,17 +7,23 @@ import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {voidIfGeneric} from "../_generic_definition";
 import {VoidType} from "../../types/basic";
+import {Identifier as TokenIdentifier} from "../../1_lexer/tokens";
 
 export class FieldSymbol implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const fs = node.findFirstExpression(Expressions.FieldSymbol);
-    const fsname = fs?.getFirstToken();
+    let fsname = fs?.getFirstToken();
     if (fs === undefined || fsname === undefined) {
       return;
     }
+    // name with dash, eg. "<data-foo>", tokens expanded from a macro all have the same position
+    const name = fs.getChildren().map(c => c.getFirstToken().getStr()).join("");
+    if (fs.getChildren().length > 1) {
+      fsname = new TokenIdentifier(fsname.getStart(), name);
+    }
 
-    if (fs.concatTokens().length > 30) {
-      const message = "FIELD-SYMBOLS name too long, " + fs.concatTokens();
+    if (name.length > 30) {
+      const message = "FIELD-SYMBOLS name too long, " + name;
       input.issues.push(syntaxIssue(input, fsname, message));
     }
 
