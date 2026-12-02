@@ -3825,6 +3825,111 @@ DELETE TABLE lt_results FROM 10.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("dashed component names, structure with header line", () => {
+    const abap = `
+DATA: BEGIN OF g OCCURS 10,
+        mvke-matnr TYPE c LENGTH 18,
+        mara-meins-0109 TYPE c LENGTH 3,
+      END OF g.
+CLEAR g-mvke-matnr.
+g-mara-meins-0109 = 'KG'.
+WRITE g-mvke-matnr.
+WRITE g-mara-meins-0109.
+APPEND g.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, %G00", () => {
+    const abap = `
+DATA: BEGIN OF %g00 OCCURS 10,
+        mvke-matnr TYPE c LENGTH 18,
+        mara-meins-0109 TYPE c LENGTH 3,
+      END OF %g00.
+CLEAR %g00-mvke-matnr.
+%g00-mara-meins-0109 = 'KG'.
+IF %g00-mvke-matnr = %g00-mara-meins-0109.
+ENDIF.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, nested structure, longest match first", () => {
+    const abap = `
+TYPES: BEGIN OF ty_inner,
+         matnr TYPE c LENGTH 18,
+       END OF ty_inner.
+DATA: BEGIN OF s,
+        mvke TYPE ty_inner,
+        mvke-matnr TYPE REF TO i,
+      END OF s.
+DATA ref TYPE REF TO i.
+ref = s-mvke-matnr.
+s-mvke-matnr = ref.
+CLEAR s-mvke-matnr.
+WRITE s-mvke-matnr->*.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, not found", () => {
+    const abap = `
+DATA: BEGIN OF s,
+        mvke-matnr TYPE c LENGTH 18,
+      END OF s.
+WRITE s-mvke-meins.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("not found");
+  });
+
+  it("dashed variable name, SELECT INTO and WHERE", () => {
+    const abap = `
+DATA wa-tanum TYPE c LENGTH 10.
+SELECT SINGLE tanum FROM ltap INTO (wa-tanum) WHERE tanum = wa-tanum.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed field symbol names via macro, called twice", () => {
+    const abap = `
+DEFINE _fs.
+  FIELD-SYMBOLS <data-&1> TYPE any.
+END-OF-DEFINITION.
+_fs foo.
+_fs bar.
+DATA int TYPE i.
+ASSIGN int TO <data-foo>.
+<data-foo> = 2.
+WRITE <data-foo>.
+IF <data-bar> IS ASSIGNED.
+ENDIF.
+UNASSIGN <data-foo>.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed field symbol name, not found", () => {
+    const abap = `
+FIELD-SYMBOLS <data-foo> TYPE any.
+WRITE <data-bar>.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("<data-bar");
+  });
+
+  it("ADD FROM TO GIVING", () => {
+    const abap = `
+DATA: BEGIN OF s, wkg001 TYPE p, wkg002 TYPE p, wkg003 TYPE p, END OF s.
+DATA r TYPE p.
+DATA p_from TYPE i VALUE 1.
+DATA p_to TYPE i VALUE 3.
+ADD s-wkg001 FROM 1 TO 3 GIVING r.
+ADD s-wkg001 FROM p_from
+  TO p_to
+  GIVING r.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("get runtime inline", () => {
     const abap = `
   GET RUN TIME FIELD DATA(stop).
