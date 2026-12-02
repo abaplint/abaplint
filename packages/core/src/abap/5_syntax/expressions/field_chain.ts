@@ -111,7 +111,13 @@ export class FieldChain {
         if (context instanceof TableType && context.isWithHeader()) {
           context = context.getRowType();
         }
-        context = ComponentName.runSyntax(context, current, input);
+        const dashed = ComponentName.findDashed(context, children, i);
+        if (dashed) {
+          context = dashed.type;
+          i = dashed.last;
+        } else {
+          context = ComponentName.runSyntax(context, current, input);
+        }
       } else if (current instanceof ExpressionNode
           && current.get() instanceof Expressions.TableExpression) {
         if (!(context instanceof TableType) && !(context instanceof VoidType) && !(context instanceof UnknownType)) {
