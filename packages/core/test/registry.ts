@@ -763,7 +763,7 @@ ENDINTERFACE.`)).parse();
 
 });
 
-describe("Registry, method bodies of dependency classes", () => {
+describe("Registry, procedure bodies of dependencies", () => {
   const clas = (name: string, body: string) => `CLASS ${name} DEFINITION PUBLIC.
   PUBLIC SECTION.
     CLASS-METHODS run IMPORTING iv TYPE i RETURNING VALUE(rv) TYPE string.
@@ -808,25 +808,84 @@ ENDCLASS.`;
     const reg = new Registry().addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    zmacro.")));
     const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
     dep.parse(defaultRelease, ["zmacro"], reg);
-    dep.parseMethodBodies();
+    dep.parseProcedureBodies();
     const macroCalls = dep.getABAPFiles().flatMap(f => f.getStatements()).filter(s => s.get() instanceof MacroCall);
     expect(macroCalls.length).to.equal(1);
   });
 
-  it("of other dependency objects are parsed, a project program can INCLUDE them", () => {
-    const reg = new Registry()
-      .addDependency(new MemoryFile("zdep_inc.prog.abap", `CLASS lcl DEFINITION.
-  PUBLIC SECTION.
-    METHODS run.
-ENDCLASS.
-CLASS lcl IMPLEMENTATION.
-  METHOD run.
-    WRITE 1.
-  ENDMETHOD.
-ENDCLASS.`))
-      .addDependency(new MemoryFile("zdep_inc.prog.xml", "<SUBC>I</SUBC>"))
+  const config = (skip: boolean | undefined) => {
+    const conf = Config.getDefault().get();
+    if (skip === undefined) {
+      delete conf.global.skipDependencyProcedures;
+    } else {
+      conf.global.skipDependencyProcedures = skip;
+    }
+    return new Config(JSON.stringify(conf));
+  };
+  const fugrXML = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <INCLUDES>
+    <SOBJ_NAME>LZFGTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZFG</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_FM</FUNCNAME>
+     <IMPORT>
+      <RSIMP>
+       <PARAMETER>IV</PARAMETER>
+       <TYP>I</TYP>
+      </RSIMP>
+     </IMPORT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const fugrFiles = [
+    new MemoryFile("zfg.fugr.xml", fugrXML),
+    new MemoryFile("zfg.fugr.saplzfg.abap", "INCLUDE lzfgtop.\nINCLUDE lzfguxx."),
+    new MemoryFile("zfg.fugr.lzfgtop.abap", "FUNCTION-POOL zfg."),
+    new MemoryFile("zfg.fugr.z_fm.abap", "FUNCTION z_fm.\n  WRITE iv.\nENDFUNCTION.")];
+
+  it("of function modules are not parsed, project code calls them", () => {
+    const reg = new Registry().addDependencies(fugrFiles)
+      .addFile(new MemoryFile("zprog.prog.abap", "CALL FUNCTION 'Z_FM' EXPORTING iv = 1."))
       .parse();
-    expect(writes(reg.getObject("PROG", "ZDEP_INC") as ABAPObject)).to.equal(1);
+    expect(writes(reg.getObject("FUGR", "ZFG") as ABAPObject)).to.equal(0);
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZPROG") as ABAPObject).run().issues).to.deep.equal([]);
+  });
+
+  it("of FORMs in a dependency include are not parsed, a project program INCLUDEs it and PERFORMs them", () => {
+    const reg = new Registry()
+      .addDependency(new MemoryFile("zdep_inc.prog.abap", "FORM run USING iv TYPE i.\n  WRITE iv.\nENDFORM."))
+      .addDependency(new MemoryFile("zdep_inc.prog.xml", "<SUBC>I</SUBC>"))
+      .addFile(new MemoryFile("zprog.prog.abap", "INCLUDE zdep_inc.\nSTART-OF-SELECTION.\n  PERFORM run USING 1."))
+      .parse();
+    expect(writes(reg.getObject("PROG", "ZDEP_INC") as ABAPObject)).to.equal(0);
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZPROG") as ABAPObject).run().issues).to.deep.equal([]);
+  });
+
+  it("are parsed with skipDependencyProcedures false, skipped when the key is missing", () => {
+    const reg = new Registry(config(false))
+      .addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    WRITE iv.")))
+      .addDependencies(fugrFiles)
+      .parse();
+    const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
+    const fugr = reg.getObject("FUGR", "ZFG") as ABAPObject;
+    expect(writes(dep)).to.equal(1);
+    expect(writes(fugr)).to.equal(1);
+    reg.setConfig(config(undefined));
+    reg.parse();
+    expect(writes(dep)).to.equal(0);
+    expect(writes(fugr)).to.equal(0);
+  });
+
+  it("of project objects are parsed", () => {
+    const reg = new Registry().addFiles(fugrFiles).parse();
+    expect(writes(reg.getObject("FUGR", "ZFG") as ABAPObject)).to.equal(1);
   });
 
   it("with a program INCLUDE are parsed, the include is used", () => {

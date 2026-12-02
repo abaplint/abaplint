@@ -16,9 +16,9 @@ export abstract class ABAPObject extends AbstractObject {
   private textsTranslations: ITranslationTextElements[] | undefined;
   private rawXMLCache: any | undefined;
   private parsing = false;
-  /** the options of the parse that skipped the method bodies, undefined if none were skipped */
+  /** the options of the parse that skipped the procedure bodies, undefined if none were skipped */
   private skippedWith: IABAPParserOptions | undefined = undefined;
-  private methodBodiesWanted = false;
+  private procedureBodiesWanted = false;
   public syntaxResult: ISyntaxResult | undefined; // do not use this outside of SyntaxLogic class, todo: refactor
 
   public [Symbol.for("debug.description")](){
@@ -45,26 +45,28 @@ export abstract class ABAPObject extends AbstractObject {
       return {updated: false, runtime: 0};
     }
 
-    // nothing outside a dependency class reads its method implementations: syntax and rules of the
-    // project use the definitions, and the files of a class pool cannot be INCLUDEd elsewhere;
-    // an editor showing the file asks for the bodies, see parseMethodBodies()
-    const skipMethodBodies = this.getType() === "CLAS" && this.methodBodiesWanted === false && reg?.isDependency(this) === true;
-    const result = this.runParser({release, globalMacros, reg, languageVersion, skipMethodBodies});
+    // dependencies are assumed to be without syntax errors, and syntax and rules of the project use the definitions
+    // of their procedures; a project program can INCLUDE a dependency include, the procedure bodies there are not
+    // seen then; an editor showing the file asks for the bodies, see parseProcedureBodies()
+    const skipProcedureBodies = this.procedureBodiesWanted === false
+      && reg?.isDependency(this) === true
+      && reg.getConfig().getGlobal().skipDependencyProcedures !== false;
+    const result = this.runParser({release, globalMacros, reg, languageVersion, skipProcedureBodies});
     this.dirty = false;
 
     return {updated: true, runtime: result.runtime, runtimeExtra: result.runtimeExtra};
   }
 
-  /** parses the method bodies if they were skipped, and keeps them in later parses; for the editor, which
+  /** parses the procedure bodies if they were skipped, and keeps them in later parses; for the editor, which
    * shows the file and answers hover, definition and highlighting inside them. The files did not change and
    * the statements outside the bodies are the same, so definitions built from them stay */
-  public parseMethodBodies(): void {
-    this.methodBodiesWanted = true;
+  public parseProcedureBodies(): void {
+    this.procedureBodiesWanted = true;
     if (this.skippedWith === undefined) {
       return;
     }
     this.syntaxResult = undefined;
-    this.runParser({...this.skippedWith, skipMethodBodies: false});
+    this.runParser({...this.skippedWith, skipProcedureBodies: false});
   }
 
   private runParser(options: IABAPParserOptions) {
@@ -78,7 +80,7 @@ export abstract class ABAPObject extends AbstractObject {
     }
     this.parsed = result.output;
     this.old = result.issues;
-    this.skippedWith = options.skipMethodBodies === true ? options : undefined;
+    this.skippedWith = options.skipProcedureBodies === true ? options : undefined;
     return result;
   }
 

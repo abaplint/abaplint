@@ -15,7 +15,7 @@ import {Pragma} from "../1_lexer/tokens";
 import {IRegistry} from "../../_iregistry";
 import {IStatementRunnable} from "./statement_runnable";
 import {reclassifySelect} from "./_select_reclassify";
-import {HeldStatement, MethodBodies} from "./_method_bodies";
+import {HeldStatement, ProcedureBodies} from "./_procedure_bodies";
 
 export const STATEMENT_MAX_TOKENS = 20000;
 // each operator nests the matching of Source one level deeper, "a && a && ..." exceeds the default
@@ -107,15 +107,15 @@ class StatementMap {
 
 class WorkArea {
   public readonly file: IFile;
-  public tokens: readonly AbstractToken[];
+  public readonly tokens: readonly AbstractToken[];
   public statements: StatementNode[];
-  private readonly bodies: MethodBodies | undefined;
+  private readonly bodies: ProcedureBodies | undefined;
 
-  public constructor(file: IFile, tokens: readonly AbstractToken[], skipMethodBodies: boolean) {
+  public constructor(file: IFile, tokens: readonly AbstractToken[], skipProcedureBodies: boolean) {
     this.file = file;
     this.tokens = tokens;
     this.statements = [];
-    this.bodies = skipMethodBodies ? new MethodBodies() : undefined;
+    this.bodies = skipProcedureBodies ? new ProcedureBodies() : undefined;
   }
 
   /** index is the position of the token in the file tokens */
@@ -141,15 +141,15 @@ class WorkArea {
     if (this.bodies === undefined) {
       return;
     }
-    // ENDMETHOD missing at the end of the file
+    // a body not ended at the end of the file is parsed
     for (const statement of this.bodies.release()) {
       this.push(statement);
     }
-    this.tokens = this.bodies.keptTokens(this.tokens);
   }
 
   public toResult(): IStatementResult {
-    return {file: this.file, tokens: this.tokens, statements: this.statements};
+    const tokens = this.bodies?.keptTokens(this.tokens) ?? this.tokens;
+    return {file: this.file, tokens, statements: this.statements};
   }
 
   private push(statement: HeldStatement) {
@@ -189,24 +189,24 @@ export class StatementParser {
   private readonly release: ABAPRelease;
   private readonly languageVersion: LanguageVersion;
   private readonly reg?: IRegistry;
-  private readonly skipMethodBodies: boolean;
+  private readonly skipProcedureBodies: boolean;
 
   public constructor(release: ABAPRelease, reg?: IRegistry,
-                     languageVersion: LanguageVersion = LanguageVersion.Normal, skipMethodBodies = false) {
+                     languageVersion: LanguageVersion = LanguageVersion.Normal, skipProcedureBodies = false) {
     if (!StatementParser.map) {
       StatementParser.map = new StatementMap();
     }
     this.release = release;
     this.languageVersion = languageVersion;
     this.reg = reg;
-    this.skipMethodBodies = skipMethodBodies;
+    this.skipProcedureBodies = skipProcedureBodies;
   }
 
   /** input is one full object */
   public run(input: readonly IABAPLexerResult[], globalMacros: readonly string[]): IStatementResult[] {
     const macros = new ExpandMacros(globalMacros, this.release, this.reg, this.languageVersion);
 
-    const wa = input.map(i => new WorkArea(i.file, i.tokens, this.skipMethodBodies));
+    const wa = input.map(i => new WorkArea(i.file, i.tokens, this.skipProcedureBodies));
 
     for (const w of wa) {
       this.process(w);
