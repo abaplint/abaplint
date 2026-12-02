@@ -6,9 +6,9 @@ import * as Objects from "../objects";
 import {ABAPObject} from "../objects/_abap_object";
 import {IRegistry} from "../_iregistry";
 import {BasicRuleConfig} from "./_basic_rule_config";
-import {XMLValidator} from "fast-xml-parser";
+import {XMLParser, XMLValidator} from "fast-xml-parser";
 import {Severity} from "../severity";
-import {unescape} from "../xml_utils";
+import {unescape, xmlToArray} from "../xml_utils";
 
 const ABAPGIT_ATTRIBUTES: [string, RegExp][] = [
   ["version", /<abapGit\b[^>]*\bversion="([^"]+)"/],
@@ -40,6 +40,7 @@ export class XMLConsistency implements IRule {
 * QUAN fields in TABL objects have reference table and field values
 * Transparent TABL objects have delivery class and size category set
 * TABL fields with a built-in type carry the INTTYPE abapGit serializes for it, for the confirmed pairs
+* CLAS and INTF descriptions(DESCRIPTIONS, DESCRIPTIONS_SUB, DESCRIPTIONS_CLASS) do not contain duplicate keys, abapGit fails inserting them
 * Documentation lines(TDLINE) in CLAS and INTF objects are max 72 characters, longer lines are cut by the system
 * Lock parameter names in ENQU objects are max 16 characters
 * DEVC objects are serialized as package.devc.xml
@@ -124,7 +125,55 @@ export class XMLConsistency implements IRule {
       issues.push(Issue.atRow(file, 1, "Class matching XML name not found in ABAP file", this.getMetadata().key, this.conf.severity));
     }
     issues.push(...this.checkClearedFields(obj, file, "VSEOCLASS", XMLConsistency.clearedClassFields));
+    issues.push(...this.checkDuplicateDescriptions(obj, file));
     issues.push(...this.checkDocumentationLines(obj, file));
+    return issues;
+  }
+
+  // abapGit deletes the description rows and inserts the XML list with INSERT ... FROM TABLE,
+  // a duplicate primary key raises DBSQL_DUPLICATE_KEY_ERROR, see ZCL_ABAPGIT_OO_BASE
+  private static readonly descriptionTables: {list: string, row: string, keys: string[]}[] = [
+    {list: "DESCRIPTIONS", row: "SEOCOMPOTX", keys: ["CMPNAME", "LANGU"]},
+    {list: "DESCRIPTIONS_SUB", row: "SEOSUBCOTX", keys: ["CMPNAME", "SCONAME", "LANGU"]},
+    {list: "DESCRIPTIONS_CLASS", row: "SEOCLASSTX", keys: ["LANGU"]},
+  ];
+
+  private checkDuplicateDescriptions(obj: IObject, file: IFile): Issue[] {
+    const issues: Issue[] = [];
+    const xml = obj.getXML();
+    if (xml === undefined || xml.indexOf("<DESCRIPTIONS") < 0) {
+      return issues;
+    }
+    let values: any;
+    try {
+      const parsed = new XMLParser({parseTagValue: false, ignoreAttributes: true, trimValues: false}).parse(xml);
+      values = parsed?.abapGit?.["asx:abap"]?.["asx:values"];
+    } catch {
+      return issues;
+    }
+    if (values === undefined) {
+      return issues;
+    }
+
+    for (const table of XMLConsistency.descriptionTables) {
+      const seen = new Set<string>();
+      const reported = new Set<string>();
+      for (const row of xmlToArray(values[table.list]?.[table.row])) {
+        const keyValues = table.keys.map(k => (typeof row?.[k] === "string" ? row[k] : "").trim());
+        const key = keyValues.join("|");
+        if (!seen.has(key)) {
+          seen.add(key);
+          continue;
+        } else if (reported.has(key)) {
+          continue;
+        }
+        reported.add(key);
+        const language = `language ${keyValues.pop()}`;
+        const subject = keyValues.length > 0 ? `${keyValues.join(" / ")} (${language})` : language;
+        const message = `Duplicate description in ${table.list} for ${subject}`;
+        issues.push(Issue.atRow(file, 1, message, this.getMetadata().key, this.conf.severity));
+      }
+    }
     return issues;
   }
 
@@ -214,6 +263,7 @@ export class XMLConsistency implements IRule {
       issues.push(Issue.atRow(file, 1, "Interface matching XML name not found in ABAP file", this.getMetadata().key, this.conf.severity));
     }
     issues.push(...this.checkClearedFields(obj, file, "VSEOINTERF", XMLConsistency.clearedInterfaceFields));
+    issues.push(...this.checkDuplicateDescriptions(obj, file));
     issues.push(...this.checkDocumentationLines(obj, file));
     return issues;
   }
