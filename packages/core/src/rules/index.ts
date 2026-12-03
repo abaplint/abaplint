@@ -85,6 +85,7 @@ export * from "./forbidden_identifier";
 export * from "./forbidden_kernel_write";
 export * from "./forbidden_pseudo_and_pragma";
 export * from "./forbidden_statement";
+export * from "./forbidden_types";
 export * from "./forbidden_void_type";
 export * from "./form_tables_obsolete";
 export * from "./fully_type_constants";
