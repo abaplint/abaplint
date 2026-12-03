@@ -86,8 +86,6 @@ export class SelectionScreen implements IStatement {
                     altPrio(posIntegers, posSymbols),
                     opt(seq("FOR TABLE", Field)));
 
-    const incl = seq("INCLUDE BLOCKS", BlockName);
-
     const tabbed = seq("BEGIN OF TABBED BLOCK",
                        BlockName,
                        "FOR",
@@ -97,8 +95,18 @@ export class SelectionScreen implements IStatement {
 
     const uline = seq("ULINE", opt(position), opt(modif));
 
-    const param = seq("INCLUDE PARAMETERS", Field);
-    const iso = seq("INCLUDE SELECT-OPTIONS", Field);
+    // INCLUDE refers to elements of another selection screen, the names are not declared here
+    const includeText = altPrio(TextElement, Field);
+    const includeParam = seq("PARAMETERS", Field,
+                             opt(per("OBLIGATORY", modif, ldbId)));
+    const includeSelectOptions = seq("SELECT-OPTIONS", Field,
+                                     opt(per("OBLIGATORY", "NO INTERVALS", "NO-EXTENSION", modif, ldbId)));
+    const includeComment = seq("COMMENT", position, includeText,
+                               opt(per(seq("FOR FIELD", FieldSub), modif, ldbId)));
+    const includePush = seq("PUSHBUTTON", position, includeText,
+                            opt(per(command, modif, ldbId)));
+    const includeBlocks = seq("BLOCKS", BlockName, optPrio(ldbId));
+    const include = seq("INCLUDE", altPrio(includeParam, includeSelectOptions, includeComment, includePush, includeBlocks));
 
     const exclude = seq("EXCLUDE", alt("IDS", "PARAMETERS"), reg(/^\w+$/));
 
@@ -110,8 +118,7 @@ export class SelectionScreen implements IStatement {
                             func,
                             skip,
                             pos,
-                            incl,
-                            iso,
+                            include,
                             push,
                             tab,
                             uline,
@@ -120,7 +127,6 @@ export class SelectionScreen implements IStatement {
                             endBlock,
                             beginLine,
                             endLine,
-                            param,
                             beginScreen,
                             endScreen,
                             exclude,
