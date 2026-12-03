@@ -12,6 +12,7 @@ import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {Release, releaseAtLeast, releaseText} from "../../../version";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for byte-like operands, and those for bit patterns
@@ -42,6 +43,10 @@ export class Compare {
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
       MethodCallChain.runSyntax(t, input);
+      const message = this.predicativeCallMessage(t, input);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
+      }
     }
 
     if (operandMessage !== undefined) {
@@ -83,6 +88,18 @@ export class Compare {
     }
     const source = node.findDirectExpression(Expressions.Source);
     return source === undefined ? undefined : InitialOperand.check(source, input);
+  }
+
+  // a method call as a condition, "IF foo( ).", is a predicative method call from 7.40 SP08, a predicate function
+  // like contains( ) is a condition by itself, its own release is checked with the call
+  private static predicativeCallMessage(chain: ExpressionNode, input: SyntaxInput): string | undefined {
+    if (input.scope.getOpenABAP() || releaseAtLeast(input.scope.getRelease(), Release.v740sp08)) {
+      return undefined;
+    }
+    if (chain.getChildren().length === 1 && BuiltIn.isPredicate(chain.getFirstToken().getStr()) === true) {
+      return undefined;
+    }
+    return "Predicative method calls require " + releaseText(Release.v740sp08);
   }
 
   // a predicate function, contains( ) or line_exists( ), is a relational expression and not a value,

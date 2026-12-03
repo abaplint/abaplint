@@ -88,6 +88,7 @@ export class Registry implements IRegistry {
   private macroReferences: IMacroReferences;
   private errorNamespace: RegExp;
   private conf: IConfiguration;
+  private dirty = true;
 
   public constructor(conf?: IConfiguration) {
     this.setConfig(conf ? conf : Config.getDefault());
@@ -203,6 +204,7 @@ export class Registry implements IRegistry {
       obj.setDirty();
     }
     this.conf = conf;
+    this.dirty = true;
     this.errorNamespace = new RegExp(this.getConfig().getSyntaxSetttings().errorNamespace, "i");
     return this;
   }
@@ -218,12 +220,14 @@ export class Registry implements IRegistry {
   public updateFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
+    this.dirty = true;
     return this;
   }
 
   public removeFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
+    this.dirty = true;
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -255,6 +259,7 @@ export class Registry implements IRegistry {
       }
 
       found.addFile(f);
+      this.dirty = true;
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -365,13 +370,19 @@ export class Registry implements IRegistry {
       return this;
     }
 
-    ParsingPerformance.clear();
+    this.dirty = false;
+    try {
+      ParsingPerformance.clear();
 
-    for (const o of this.getObjects()) {
-      this.parsePrivate(o);
+      for (const o of this.getObjects()) {
+        this.parsePrivate(o);
+      }
+      new CrossIncludeMacros(this).run();
+      new FindGlobalDefinitions(this).run();
+    } catch (e) {
+      this.dirty = true;
+      throw e;
     }
-    new CrossIncludeMacros(this).run();
-    new FindGlobalDefinitions(this).run();
 
     return this;
   }
@@ -381,18 +392,24 @@ export class Registry implements IRegistry {
       return this;
     }
 
-    ParsingPerformance.clear();
-    input?.progress?.set(this.getObjectCount().total, "Lexing and parsing");
+    this.dirty = false;
+    try {
+      ParsingPerformance.clear();
+      input?.progress?.set(this.getObjectCount().total, "Lexing and parsing");
 
-    for (const o of this.getObjects()) {
-      await input?.progress?.tick("Lexing and parsing(" + this.conf.getRelease().name + ") - " + o.getType() + " " + o.getName());
-      this.parsePrivate(o);
+      for (const o of this.getObjects()) {
+        await input?.progress?.tick("Lexing and parsing(" + this.conf.getRelease().name + ") - " + o.getType() + " " + o.getName());
+        this.parsePrivate(o);
+      }
+      if (input?.outputPerformance === true) {
+        ParsingPerformance.output();
+      }
+      new CrossIncludeMacros(this).run();
+      new FindGlobalDefinitions(this).run(input?.progress);
+    } catch (e) {
+      this.dirty = true;
+      throw e;
     }
-    if (input?.outputPerformance === true) {
-      ParsingPerformance.output();
-    }
-    new CrossIncludeMacros(this).run();
-    new FindGlobalDefinitions(this).run(input?.progress);
 
     return this;
   }
@@ -407,10 +424,14 @@ export class Registry implements IRegistry {
     ParsingPerformance.push(input, result);
   }
 
+  // the registry flag covers what the object flags cannot show: an object parsed on demand cleared its flag
+  // before the registry pass ran, and a removed object is not in the registry anymore
   private isDirty(): boolean {
+    if (this.dirty === true) {
+      return true;
+    }
     for (const o of this.getObjects()) {
-      const dirty = o.isDirty();
-      if (dirty === true) {
+      if (o.isDirty() === true) {
         return true;
       }
     }
@@ -447,6 +468,7 @@ export class Registry implements IRegistry {
     if (this.objects[remove.getName()][remove.getType()] === undefined) {
       throw new Error("removeObject: object not found");
     }
+    this.dirty = true;
 
     for (const f of remove.getFiles()) {
       this.unindexFile(f.getFilename(), remove);

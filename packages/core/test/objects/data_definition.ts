@@ -1274,6 +1274,38 @@ define view zi_params
     expect((type.getComponentByName("ManagerName") as VoidType).getVoided()).to.equal("DDLS:association");
   });
 
+  it("path via an association exposed by the source, name without underscore", async () => {
+    const reg = new Registry().addFiles([new MemoryFile("zi_test_base.ddls.asddls", `define view entity zi_test_base
+  as select from ztest_person
+  association [0..1] to ztest_person as manager on manager.id = $projection.PersonId
+{
+  key id as PersonId,
+  manager
+}`), new MemoryFile("zi_test_top.ddls.asddls", `define view entity zi_test_top
+  as select from zi_test_base
+{
+  key PersonId,
+  manager.name as ManagerName
+}`), personDtel, personTabl]);
+    await reg.parseAsync();
+    const base = reg.getObject("DDLS", "ZI_TEST_BASE") as DataDefinition;
+    expect(base.exposesAssociation("MANAGER")).to.equal(true);
+    expect(base.exposesAssociation("PersonId")).to.equal(false);
+    const type = (reg.getObject("DDLS", "ZI_TEST_TOP") as DataDefinition).parseType(reg) as StructureType;
+    expect((type.getComponentByName("ManagerName") as VoidType).getVoided()).to.equal("DDLS:association");
+  });
+
+  it("a declared association which is not exposed is not listed", async () => {
+    const reg = new Registry().addFiles([new MemoryFile("zi_test_base.ddls.asddls", `define view entity zi_test_base
+  as select from ztest_person
+  association [0..1] to ztest_person as manager on manager.id = $projection.PersonId
+{
+  key id as PersonId
+}`), personDtel, personTabl]);
+    await reg.parseAsync();
+    expect((reg.getObject("DDLS", "ZI_TEST_BASE") as DataDefinition).exposesAssociation("manager")).to.equal(false);
+  });
+
   describe("session variables", () => {
     it("elements selecting a session variable have its type", async () => {
       const reg = new Registry().addFile(new MemoryFile("zi_session.ddls.asddls", `define view entity zi_session

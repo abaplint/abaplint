@@ -354,10 +354,12 @@ export const sqlSpatialAggregateDefs: SQLFunctionDef[] = [
 export class SQLFunction extends Expression {
   public getRunnable(): IStatementRunnable {
 
+    // length and decimals, a numeric literal or a host constant
+    const castLength = altPrio(Integer, seq(tok(WAt), SimpleSource3));
     const castTypes = altPrio(
-      seq("CHAR", optPrio(seq(tok(ParenLeftW), Integer, tok(WParenRightW)))),
-      seq("DEC", tok(ParenLeftW), Integer, ",", Integer, tok(WParenRightW)),
-      seq("NUMC", optPrio(seq(tok(ParenLeftW), Integer, tok(WParenRightW)))),
+      seq("CHAR", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
+      seq("DEC", tok(ParenLeftW), castLength, ",", castLength, tok(WParenRightW)),
+      seq("NUMC", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
       "DATS",
       "FLTP",
       "INT1",

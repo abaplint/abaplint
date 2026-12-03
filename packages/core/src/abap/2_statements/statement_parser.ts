@@ -40,6 +40,32 @@ export function countOperators(tokens: readonly AbstractToken[]): number {
   return count;
 }
 
+// a system refuses a statement longer than 28 kilobytes, "The length of the current statement is greater
+// than the allowed maximum length of 28 kilobytes", measured here on the condensed statement
+export const STATEMENT_MAX_LENGTH = 28000;
+
+/** the length of the condensed statement: the tokens joined with one blank where the source has whitespace,
+ * pragmas left out, as StatementNode.concatTokens( ) - stops counting at STATEMENT_MAX_LENGTH + 1 */
+export function statementLength(tokens: readonly AbstractToken[]): number {
+  let length = 0;
+  let prev: AbstractToken | undefined;
+  for (const token of tokens) {
+    if (token instanceof Tokens.Pragma) {
+      continue;
+    }
+    length += token.getStr().length;
+    if (prev !== undefined
+        && (prev.getRow() !== token.getRow() || prev.getCol() + prev.getStr().length !== token.getCol())) {
+      length++;
+    }
+    if (length > STATEMENT_MAX_LENGTH) {
+      return length;
+    }
+    prev = token;
+  }
+  return length;
+}
+
 const EMPTY_PRAGMAS: readonly AbstractToken[] = Object.freeze([]);
 
 class StatementMap {
@@ -272,6 +298,9 @@ export class StatementParser {
       } else if (length > STATEMENT_MAX_OPERATORS && countOperators(input.getTokens()) > STATEMENT_MAX_OPERATORS) {
         // matching would exceed the call stack, give up, parser_error reports it
         statement = input;
+      } else if (statementLength(input.getTokens()) > STATEMENT_MAX_LENGTH) {
+        // longer than a system accepts, parser_error reports it
+        statement = input;
       } else if (isPunctuation) {
         statement = this.match(statement);
       } else if (length === 1 && lastToken instanceof Pragma) {
@@ -352,12 +381,18 @@ export class StatementParser {
     // and is not the chaining marker; recognized here because nativeSQL() runs
     // afterwards and can only re-wrap what this has already cut
     let native = false;
+    let chainComma = false;
 
-    for (const token of wa.tokens) {
+    for (let token of wa.tokens) {
       if (token instanceof Tokens.Comment) {
         wa.statements.push(new StatementNode(new Comment()).setChildren(this.tokensToNodes([token])));
         continue;
       }
+
+      if (chainComma === true && add.length === 0) {
+        token = this.whitespaceBefore(token);
+      }
+      chainComma = false;
 
       add.push(token);
 
@@ -372,6 +407,7 @@ export class StatementParser {
         } else if (str === "," && pre.length > 0) {
           wa.addUnknown(pre, add, colon);
           add = [];
+          chainComma = true;
         } else if (str === ":" && colon === undefined && native === false) {
           colon = token;
           add.pop(); // do not add colon token to statement
@@ -386,6 +422,18 @@ export class StatementParser {
     if (add.length > 0) {
       wa.addUnknown(pre, add, colon);
     }
+  }
+
+  /** a comma separating chained statements acts as whitespace, same as the lexer
+   * handles the chain colon, eg. the "(" in "WRITE: / 'a',(10) b." starts its
+   * statement and is lexed without whitespace before */
+  private whitespaceBefore(token: AbstractToken): AbstractToken {
+    if (token instanceof Tokens.ParenLeft) {
+      return new Tokens.WParenLeft(token.getStart(), token.getStr());
+    } else if (token instanceof Tokens.ParenLeftW) {
+      return new Tokens.WParenLeftW(token.getStart(), token.getStr());
+    }
+    return token;
   }
 
   /** whether the statement that just ended opens or closes a region where a

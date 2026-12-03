@@ -102,6 +102,25 @@ ENDCLASS.`;
     });
   }
 
+  // a CHECK inside a loop does not guard, and a write later in a loop around the SELECT reaches it, in every loop
+  const loops = [
+    {name: "a WITH loop", open: "WITH +tmp AS ( SELECT mandt FROM t000 ) SELECT * FROM +tmp INTO @DATA(row).", close: "ENDWITH."},
+    {name: "PROVIDE", open: "PROVIDE FIELDS * FROM it2 INTO wa VALID flag BOUNDS lower AND upper BETWEEN 1 AND 9.",
+      close: "ENDPROVIDE."},
+    {name: "an extract LOOP", open: "LOOP.", close: "ENDLOOP."},
+  ];
+  for (const loop of loops) {
+    it("unchecked, CHECK inside " + loop.name, async () => {
+      const issues = await run(inMethod(`${loop.open}\nCHECK it IS NOT INITIAL.\n${select()}\n${loop.close}`));
+      expect(issues.length).to.equal(1);
+    });
+
+    it("unchecked, written later in " + loop.name, async () => {
+      const issues = await run(inMethod(`IF it IS NOT INITIAL.\n${loop.open}\n${select()}\nCLEAR it.\n${loop.close}\nENDIF.`));
+      expect(issues.length).to.equal(1);
+    });
+  }
+
   it("checked, program", async () => {
     const abap = `
   DATA lt_list TYPE STANDARD TABLE OF voided WITH EMPTY KEY.

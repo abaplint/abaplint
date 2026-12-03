@@ -759,6 +759,25 @@ statementVersionOk([
     INTO TABLE @rt_range.`, rel: Version.OpenABAP},
 ], "SELECT host constants, CAST and EXISTS subquery with HAVING, open-abap", Statements.Select);
 
+statementType([
+  "SELECT CAST( object_id AS CHAR( @lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS CHAR( @zif_const=>len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS NUMC( @lc_len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  `SELECT 'I' AS sign,
+          'EQ' AS option,
+          CAST( object_id AS CHAR( @lc_i_10 ) ) AS low,
+          '0000000000' AS high
+     FROM toa01
+     WHERE ar_date IN @iv_rg_ar_date
+     INTO TABLE @DATA(lt_rg_toa01_tknum).`,
+], "SELECT CAST length and decimals as host constant", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+], "SELECT CAST length, host constant requires @");
+
 const windowVersions = [
   {abap: `SELECT company, category, item, price, row_number( ) over( ) AS rn FROM @ztable AS t ORDER BY rn INTO TABLE @DATA(result).`, rel: Release.v757},
   {abap: `SELECT company, category, item, price, rank( ) over( order by price descending ) AS rnk FROM @ztable AS t ORDER BY rnk, company, category, item INTO TABLE @DATA(result).`, rel: Release.v757},
@@ -1078,6 +1097,22 @@ statementVersion([
   {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO @DATA(lv_r) UP TO 1 ROWS OFFSET 5.`, rel: Release.v751},
   {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) PACKAGE SIZE 17 UP TO 1 ROWS OFFSET 2.`, rel: Release.v751},
 ], "SELECT OFFSET after INTO UP TO", Statements.SelectLoop);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+  {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO CORRESPONDING FIELDS OF TABLE @lt_r OFFSET @lv_off UP TO @lv_max ROWS.`, rel: Release.v751},
+  {abap: `SELECT FROM ztab FIELDS col ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO TABLE", Statements.Select);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO @DATA(lv_r) OFFSET 5 UP TO 1 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO", Statements.SelectLoop);
+
+statementExpectFail([
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt OFFSET 5 UP TO 10 ROWS OFFSET 5.`,
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt UP TO 10 ROWS OFFSET 5 UP TO 10 ROWS.`,
+  `SELECT * FROM tadir INTO TABLE @lt_tadir ORDER BY obj_name OFFSET 5 UP TO 10 ROWS.`,
+], "SELECT, OFFSET and UP TO at most once, not directly after ORDER BY");
 
 statementType([
   `WITH +cte AS ( SELECT col FROM ztab ) SELECT FROM +cte FIELDS col INTO TABLE @DATA(lt_r).`,
