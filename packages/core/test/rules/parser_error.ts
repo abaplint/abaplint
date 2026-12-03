@@ -80,6 +80,12 @@ TYPES tab TYPE SORTED TABLE OF ty_structure WITH UNIQUE KEY field1.
 TYPES: BEGIN OF MESH mesh,
          foo TYPE tab,
        END OF MESH mesh.`, cnt: 0},
+  {abap: `
+PARAMETERS: p_c AS CHECKBOX USER-COMMAND =ente,
+            p_d AS CHECKBOX.
+SELECTION-SCREEN BEGIN OF TABBED BLOCK tb FOR 10 LINES.
+SELECTION-SCREEN TAB (15) tab1 USER-COMMAND text-013 DEFAULT SCREEN 1010.
+SELECTION-SCREEN END OF BLOCK tb.`, cnt: 0},
 ];
 
 testRule(tests, ParserError);

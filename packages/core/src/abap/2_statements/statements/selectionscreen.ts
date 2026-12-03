@@ -1,7 +1,7 @@
 import {IStatement} from "./_statement";
 import {verNotLang, str, seq, altPrio, optPrio, alt, opt, per, regex as reg, tok} from "../combi";
 import {ParenLeft, WParenLeft, ParenRightW, ParenRight} from "../../1_lexer/tokens";
-import {Integer, Source, Field, Modif, Constant, InlineField, TextElement, BlockName, FieldSub} from "../expressions";
+import {Integer, Source, Field, Modif, InlineField, TextElement, BlockName, FieldSub, UserCommand} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -52,7 +52,7 @@ export class SelectionScreen implements IStatement {
                         opt(text),
                         opt(commentOpt));
 
-    const command = seq("USER-COMMAND", alt(Field, Constant));
+    const command = seq("USER-COMMAND", UserCommand);
 
     const push = seq("PUSHBUTTON",
                      position,
