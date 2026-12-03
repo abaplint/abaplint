@@ -12,6 +12,11 @@ const tests = [
   `ADD <ledger>-tsl01 THEN <ledger>-tsl02 UNTIL <ledger>-tsl16
     ACCORDING TO lo=>pos
     GIVING gs-vas.`,
+  `ADD s-wkg001 FROM 1 TO 3 GIVING r.`,
+  `ADD s-wkg001 FROM p_from TO p_to GIVING r.`,
+  `ADD ls_cosp-wkg001 FROM lv_from
+    TO lv_to
+    GIVING lv_sum.`,
 ];
 
 statementType(tests, "ADD", Statements.Add);

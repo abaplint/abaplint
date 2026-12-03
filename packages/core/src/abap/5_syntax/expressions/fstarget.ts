@@ -16,9 +16,11 @@ export class FSTarget {
     const target = node?.findDirectExpression(Expressions.TargetFieldSymbol);
     if (target) {
       const token = target.getFirstToken();
-      const found = input.scope.findVariable(token.getStr());
+      // the name can contain a dash, eg. "<data-foo>"
+      const name = target.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().replace(/ /g, "") ?? token.getStr();
+      const found = input.scope.findVariable(name);
       if (found === undefined) {
-        const message = `"${token.getStr()}" not found, FSTarget`;
+        const message = `"${name}" not found, FSTarget`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
