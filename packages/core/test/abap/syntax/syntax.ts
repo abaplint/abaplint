@@ -19364,6 +19364,88 @@ ENDINTERFACE.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, attribute via ALIASES of implemented interface, issue 3580", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~foo = \`bar\`.
+    WRITE lif2~foo.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, constant and type via ALIASES of implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  CONSTANTS c_foo TYPE i VALUE 2.
+  TYPES ty_foo TYPE string.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES c_bar FOR lif~c_foo.
+  ALIASES ty_bar FOR lif~ty_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lv_foo TYPE lif2~ty_bar.
+    lv_foo = |{ lif2~c_bar }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, unknown component via implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~bar = \`bar\`.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lif2~bar");
+  });
+
   it("ok, WRITE AT / with options", () => {
     const abap = `WRITE AT / 'sdfsd' AS LINE.`;
     const issues = runProgram(abap);
