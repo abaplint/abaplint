@@ -1,11 +1,14 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CLikeType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, NumericGenericType, NumericType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
+import {Dynamic} from "./dynamic";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import * as Tokens from "../../1_lexer/tokens";
+import {checkParenthesizedOperand} from "../_parenthesized_operand";
+import {BuiltInCall} from "../_builtin_call";
 
 export class StringTemplate {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
@@ -15,6 +18,7 @@ export class StringTemplate {
     for (const child of node.getChildren()) {
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.StringTemplateSource) {
         const s = child.findDirectExpression(Expressions.Source);
+        checkParenthesizedOperand(s, input);
         const type = Source.runSyntax(s, input, ret);
         if (type === undefined) {
           const message = "No target type determined";
@@ -31,8 +35,11 @@ export class StringTemplate {
 
         const format = child.findDirectExpression(Expressions.StringTemplateFormatting);
         const formatConcat = format?.concatTokens();
-        for (const formatSource of format?.findAllExpressions(Expressions.Source) || []) {
+        for (const formatSource of format?.findDirectExpressions(Expressions.Source) || []) {
           Source.runSyntax(formatSource, input);
+        }
+        for (const dynamic of format?.findDirectExpressions(Expressions.Dynamic) || []) {
+          Dynamic.runSyntax(dynamic, input);
         }
 
         if (format
@@ -42,6 +49,9 @@ export class StringTemplate {
           && !(type instanceof StringType)
           && !(type instanceof CLikeType)
           && !(type instanceof CharacterType)
+          && !(type instanceof CGenericType)
+          && !(type instanceof CSequenceType)
+          && !(type instanceof SimpleType)
           && !(type instanceof NumericGenericType)
           && !(type instanceof NumericType)
           && !(type instanceof AnyType)) {
@@ -51,7 +61,7 @@ export class StringTemplate {
         }
 
         if (format) {
-          const message = this.checkStyleExponent(format, type);
+          const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
           if (message) {
             input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
@@ -75,7 +85,7 @@ export class StringTemplate {
     return ret;
   }
 
-  private static checkStyleExponent(format: ExpressionNode, type: AbstractType): string | undefined {
+  private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
     const options: {[name: string]: ExpressionNode | TokenNode | undefined} = {};
@@ -95,19 +105,35 @@ export class StringTemplate {
       if (style instanceof TokenNode && style.concatTokens().toUpperCase() !== "SCIENTIFIC") {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
-      if (!(type instanceof FloatType)
-          && !(type instanceof DecFloatType)
-          && !(type instanceof DecFloat16Type)
-          && !(type instanceof DecFloat34Type)
-          && !(type instanceof UnknownType)
-          && !(type instanceof VoidType)
-          && !(type instanceof AnyType)
-          && !(type instanceof NumericGenericType)) {
+      const floating = TypeUtils.isFloatingPoint(type) || type instanceof DecFloatType;
+      const generic = type instanceof UnknownType
+        || type instanceof VoidType
+        || type instanceof AnyType
+        || type instanceof NumericGenericType;
+      const numeric = floating || TypeUtils.isNumeric(type);
+      // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
+      // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
+      const ok = generic || floating
+        || (numeric && style !== undefined)
+        || (calculated && style === undefined);
+      if (ok === false) {
         return `Cannot apply EXPONENT to this type (${type.constructor.name})`;
       }
     }
 
     return undefined;
+  }
+
+  // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
+  private static isCalculated(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
+    if (source === undefined) {
+      return false;
+    }
+    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+      return true;
+    }
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltInCall.isNumeric(call);
   }
 
   private static validateEscapeSequences(str: string, input: SyntaxInput, node: TokenNode) {

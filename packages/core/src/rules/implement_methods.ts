@@ -92,7 +92,14 @@ export class ImplementMethods extends ABAPRule {
     const ret: Issue[] = [];
 
     for (const md of def.methods) {
-      const found = impl?.methods.find(m => m.getName().toUpperCase() === md.name.toUpperCase());
+      let found = impl?.methods.find(m => m.getName().toUpperCase() === md.name.toUpperCase());
+      if (found === undefined && md.name.includes("~")) {
+        // "METHODS zif~m REDEFINITION" implemented as "METHOD alias", the alias declared in the class or a super class
+        const alias = this.findAlias(def, md.name);
+        if (alias !== undefined) {
+          found = impl?.methods.find(m => m.getName().toUpperCase() === alias.toUpperCase());
+        }
+      }
 
       if (md.isAbstract === true) {
         if (found !== undefined) {
@@ -261,18 +268,8 @@ export class ImplementMethods extends ABAPRule {
           continue;
         }
 
-        if (this.isAbstract(m, interfaceInfo, def)) {
-          if (def.isAbstract) {
-            continue;
-          } else {
-            // there is some bug here, which I cannot reproduce right now
-            /*
-            const message = "Abstract methods can only be defined in abstract classes, " + m.method.name;
-            const issue = Issue.atIdentifier(m.method.identifier, message, this.getMetadata().key, this.conf.severity);
-            ret.push(issue);
-            break;
-            */
-          }
+        if (def.isAbstract && this.isAbstract(m, interfaceInfo, def)) {
+          continue;
         }
 
         if (this.isImplemented(m, def, impl) === false) {

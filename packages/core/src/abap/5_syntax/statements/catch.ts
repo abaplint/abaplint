@@ -9,6 +9,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {IClassDefinition} from "../../types/_class_definition";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {superClassChain} from "../_super_classes";
 
 export class Catch implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -26,6 +27,10 @@ export class Catch implements StatementSyntax {
       const found = input.scope.existsObject(className);
       if (found?.id) {
         input.scope.addReference(token, found.id, ReferenceType.ObjectOrientedReference, input.filename);
+        const message = this.checkExceptionClass(className, input);
+        if (message !== undefined) {
+          input.issues.push(syntaxIssue(input, token, message));
+        }
       } else if (input.scope.getDDIC().inErrorNamespace(className) === false) {
         const extra: IReferenceExtras = {ooName: className, ooType: "Void"};
         input.scope.addReference(token, undefined, ReferenceType.ObjectOrientedVoidReference, input.filename, extra);
@@ -75,6 +80,24 @@ export class Catch implements StatementSyntax {
 
   }
 
+  // the classes of a CATCH are exception classes, that is CX_ROOT or a subclass of it. A class is only
+  // reported when its superclasses are known up to the last one, a chain ending in a void class is skipped
+  private checkExceptionClass(name: string, input: SyntaxInput): string | undefined {
+    const cls = input.scope.findClassDefinition(name);
+    if (cls === undefined) {
+      return input.scope.findInterfaceDefinition(name)
+        ? `CATCH, ${name} is an interface, not an exception class`
+        : undefined;
+    }
+    const chain = superClassChain(cls, input.scope);
+    if (cls.getName().toUpperCase() === "CX_ROOT"
+        || chain.supers.some(s => s.name === "CX_ROOT")
+        || chain.complete === false) {
+      return undefined;
+    }
+    return `CATCH, ${name} is not an exception class, it is not derived from CX_ROOT`;
+  }
+
   // static type of an inline target: the first class, replaced by each following class that is one of its
   // super classes; any other following class makes it CX_ROOT, also when the classes share a closer super class
   private inlineType(classNames: readonly string[], input: SyntaxInput): AbstractType {
@@ -96,15 +119,7 @@ export class Catch implements StatementSyntax {
 
   private isSuperClass(candidate: IClassDefinition, cls: IClassDefinition, input: SyntaxInput): boolean {
     const name = candidate.getName().toUpperCase();
-    const visited = new Set<string>();
-    let current: IClassDefinition | undefined = cls;
-    while (current && visited.has(current.getName().toUpperCase()) === false) {
-      if (current.getName().toUpperCase() === name) {
-        return true;
-      }
-      visited.add(current.getName().toUpperCase());
-      current = input.scope.findClassDefinition(current.getSuperClass());
-    }
-    return false;
+    return cls.getName().toUpperCase() === name
+      || superClassChain(cls, input.scope).supers.some(s => s.name === name);
   }
 }

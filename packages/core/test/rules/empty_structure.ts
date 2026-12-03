@@ -151,3 +151,14 @@ testRule([{abap: `TRY.
     WRITE 'a'.
   CATCH cx_root.
 ENDTRY.`, cnt: 0}], EmptyStructure, undefined, "test empty_structure rule, catch off by default");
+
+// loopAllowIfSubrc, an empty LOOP followed by a check of sy-subrc
+const loopSubrc = `LOOP AT foobar INTO bar.
+ENDLOOP.
+IF sy-subrc <> 0.
+  WRITE 'empty'.
+ENDIF.`;
+testRule([{abap: loopSubrc, cnt: 0}], EmptyStructure, undefined, "test empty_structure rule, loopAllowIfSubrc on by default");
+const noLoopSubrcConfig = new EmptyStructureConf();
+noLoopSubrcConfig.loopAllowIfSubrc = false;
+testRule([{abap: loopSubrc, cnt: 1}], EmptyStructure, noLoopSubrcConfig, "test empty_structure rule, loopAllowIfSubrc off");

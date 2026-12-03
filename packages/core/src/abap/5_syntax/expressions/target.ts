@@ -4,22 +4,25 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {INode} from "../../nodes/_inode";
 import {Dash, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
-import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, XStringType, StringType, GenericObjectReferenceType} from "../../types/basic";
+import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, XStringType, StringType, GenericObjectReferenceType, CharacterType} from "../../types/basic";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
-import {FieldOffset} from "./field_offset";
 import {ReferenceType} from "../_reference";
+import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
-import {FieldLength} from "./field_length";
 import {Cast} from "./cast";
 import {checkMeInStaticMethod} from "./source_field";
-import {isFieldSymbolItself, substringType} from "./_substring";
+import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class Target {
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+  /**
+   * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
+   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
+   */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {
@@ -37,10 +40,26 @@ export class Target {
       return undefined;
     }
 
-    let context = this.findTop(first, input);
+    const top: {variable?: TypedIdentifier} = {};
+    let context = this.findTop(first, input, top);
     if (context === undefined) {
+      // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
+      if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
+          && node.findDirectExpression(Expressions.FieldLength) !== undefined
+          && !releaseAtLeast(input.scope.getRelease(), Release.v757)
+          && !input.scope.getOpenABAP()) {
+        const message = "Inline declaration FINAL( ) requires 7.57";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
       const message = `"${first.getFirstToken().getStr()}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, top.variable);
+    if (readOnlyMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -98,11 +117,16 @@ export class Target {
           throw new Error("A generic reference cannot be dereferenced");
         }
       } else if (current.get() instanceof Expressions.ComponentName) {
-        context = ComponentName.runSyntax(context, current, input);
+        const dashed = ComponentName.findDashed(context, children, currentIndex - 1);
+        if (dashed) {
+          context = dashed.type;
+          currentIndex = dashed.last + 1;
+        } else {
+          context = ComponentName.runSyntax(context, current, input);
+        }
       } else if (current.get() instanceof Expressions.TableBody) {
         if (!(context instanceof TableType)
             && !(context instanceof VoidType)
-            && !(context instanceof UnknownType)
             && !(context instanceof UnknownType)) {
           const message = `Not an internal table, "${node.concatTokens()}"`;
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -131,32 +155,20 @@ export class Target {
 
     // the substring is checked, but the type of the whole field is returned
     let substring = context;
-    const offset = node.findDirectExpression(Expressions.FieldOffset);
-    if (offset) {
-      if (context instanceof XStringType || context instanceof StringType) {
-        const message = "xstring/string offset/length in writer position not possible";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return VoidType.get(CheckSyntaxKey);
-      }
-      const value = FieldOffset.runSyntax(offset, input);
-      if (!isFieldSymbolItself(children, children.indexOf(offset))) {
-        substring = substringType(substring, value, undefined, offset, input);
-      }
+    const parts = [node.findDirectExpression(Expressions.FieldOffset), node.findDirectExpression(Expressions.FieldLength)]
+      .filter(p => p !== undefined);
+    if (parts.length > 0 && (context instanceof XStringType || context instanceof StringType)) {
+      const message = "xstring/string offset/length in writer position not possible";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     }
-
-    const length = node.findDirectExpression(Expressions.FieldLength);
-    if (length) {
-      if (context instanceof XStringType || context instanceof StringType) {
-        const message = "xstring/string offset/length in writer position not possible";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return VoidType.get(CheckSyntaxKey);
-      }
-      const value = FieldLength.runSyntax(length, input);
-      if (!isFieldSymbolItself(children, children.indexOf(length))) {
-        substring = substringType(substring, undefined, value, length, input);
-      }
+    for (const part of parts) {
+      substring = offsetLengthType(substring, part, children, input);
     }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
+      return substring;
+    } else if (context instanceof StructureType && substring instanceof CharacterType) {
+      // a substring of the character-like initial part of a structure is a character field
       return substring;
     }
 
@@ -165,17 +177,43 @@ export class Target {
 
 /////////////////////////////////
 
-  private static findTop(node: INode | undefined, input: SyntaxInput): AbstractType | undefined {
+  // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
+  // the object or data a read-only reference points to can, system fields like sy-subrc can be written
+  // found: the variable of the first name, as looked up by findTop
+  private static checkReadOnly(first: ExpressionNode, children: readonly INode[], found: TypedIdentifier | undefined): string | undefined {
+    if (!(first.get() instanceof Expressions.TargetField)) {
+      return undefined;
+    }
+    const name = first.getFirstToken().getStr();
+    const meta = found?.getMeta() ?? [];
+    if (found === undefined
+        || meta.includes(IdentifierMeta.ReadOnly) === false
+        || (meta.includes(IdentifierMeta.BuiltIn) && found.getValue() === undefined)) {
+      return undefined;
+    }
+    if (children.some(c => c.get() instanceof InstanceArrow || c.get() instanceof Dereference)) {
+      return undefined;
+    }
+    return `"${name}" cannot be modified, it is readonly`;
+  }
+
+  // top.variable is set to the variable found for a TargetField or TargetFieldSymbol
+  private static findTop(node: INode | undefined, input: SyntaxInput, top: {variable?: TypedIdentifier}): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
     }
 
     const token = node.getFirstToken();
-    const name = token.getStr();
+    let name = token.getStr();
+    if (node.get() instanceof Expressions.TargetFieldSymbol && node instanceof ExpressionNode) {
+      // the name can contain a dash, eg. "<data-foo>"
+      name = node.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().replace(/ /g, "") ?? name;
+    }
 
     if (node.get() instanceof Expressions.TargetField
         || node.get() instanceof Expressions.TargetFieldSymbol) {
       const found = input.scope.findVariable(name);
+      top.variable = found;
       if (found && checkMeInStaticMethod(found, token, input) === true) {
         return VoidType.get(CheckSyntaxKey);
       } else if (found) {

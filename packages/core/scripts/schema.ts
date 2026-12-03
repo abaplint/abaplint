@@ -63,11 +63,13 @@ import {CyclicOOConf} from "../src/rules/cyclic_oo";
 import {CyclomaticComplexityConf} from "../src/rules/cyclomatic_complexity";
 import {DangerousStatementConf} from "../src/rules/dangerous_statement";
 import {DbOperationInLoopConf} from "../src/rules/db_operation_in_loop";
+import {DefinitionsInModuleConf} from "../src/rules/definitions_in_module";
 import {DefinitionsTopConf} from "../src/rules/definitions_top";
 import {DeleteIndexInLoopConf} from "../src/rules/delete_index_in_loop";
 import {DescriptionEmptyConf} from "../src/rules/description_empty";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
+import {DynamicWhereEmptyConf} from "../src/rules/dynamic_where_empty";
 import {DynproChecksConf} from "../src/rules/dynpro_checks";
 import {EasyToFindMessagesConf} from "../src/rules/easy_to_find_messages";
 import {ElseAfterAllReturnsConf} from "../src/rules/else_after_all_returns";
@@ -322,11 +324,13 @@ export interface IConfig {
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
     "db_operation_in_loop"?: DbOperationInLoopConf | boolean,
+    "definitions_in_module"?: DefinitionsInModuleConf | boolean,
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
     "else_after_all_returns"?: ElseAfterAllReturnsConf | boolean,
@@ -570,11 +574,13 @@ export interface IConfig {
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
     "db_operation_in_loop"?: DbOperationInLoopConf | boolean,
+    "definitions_in_module"?: DefinitionsInModuleConf | boolean,
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
     "else_after_all_returns"?: ElseAfterAllReturnsConf | boolean,

@@ -105,6 +105,42 @@ const zmandttab = `<?xml version="1.0" encoding="utf-8"?>
   </asx:abap>
 </abapGit>`;
 
+function tablWithKeys(name: string, keys: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>${name}</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>test</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    ${keys}
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+}
+
+function keyField(name: string, datatype: "CLNT" | "CHAR"): string {
+  return `<DD03P>
+     <FIELDNAME>${name}</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000006</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>${datatype}</DATATYPE>
+     <LENG>000003</LENG>
+    </DD03P>`;
+}
+
+const zclienttab = tablWithKeys("ZCLIENTTAB", keyField("CLIENT", "CLNT") + keyField("CLASS_NAME", "CHAR"));
+const ztargettab = tablWithKeys("ZTARGETTAB", keyField("KEY1", "CHAR") + keyField("TARGET", "CLNT"));
+
 const tadir = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
@@ -312,6 +348,33 @@ describe("Rule: select_single_full_key", () => {
 
     const issues = await findIssues([file, tabl]);
     expect(issues.length).to.equal(0);
+  });
+
+  it("fixed, ignore client field typed CLNT", async () => {
+    const abap = `SELECT SINGLE * FROM zclienttab INTO @DATA(sdfs) WHERE class_name = 'A'.`;
+    const tabl = new MemoryFile("zclienttab.tabl.xml", zclienttab);
+    const file = new MemoryFile("zfoo.prog.abap", abap);
+
+    const issues = await findIssues([file, tabl]);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("client field typed CLNT, non-client key missing", async () => {
+    const abap = `SELECT SINGLE * FROM zclienttab INTO @DATA(sdfs).`;
+    const tabl = new MemoryFile("zclienttab.tabl.xml", zclienttab);
+    const file = new MemoryFile("zfoo.prog.abap", abap);
+
+    const issues = await findIssues([file, tabl]);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("CLNT typed field not first in key is not ignored", async () => {
+    const abap = `SELECT SINGLE * FROM ztargettab INTO @DATA(sdfs) WHERE key1 = 'A'.`;
+    const tabl = new MemoryFile("ztargettab.tabl.xml", ztargettab);
+    const file = new MemoryFile("zfoo.prog.abap", abap);
+
+    const issues = await findIssues([file, tabl]);
+    expect(issues.length).to.equal(1);
   });
 
   it("fixed, escaped host expressions with dashes", async () => {

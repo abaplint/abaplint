@@ -12,9 +12,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentName} from "./component_name";
 import {AttributeName as AttributeNameSyntax} from "./attribute_name";
 import {TableExpression} from "./table_expression";
-import {FieldOffset} from "./field_offset";
-import {FieldLength} from "./field_length";
-import {substringType} from "./_substring";
+import {offsetLengthType} from "./_substring";
 
 export class AttributeChain {
   public static runSyntax(
@@ -92,12 +90,9 @@ export class AttributeChain {
         }
         TableExpression.runSyntax(child, input, contextType);
         contextType = contextType.getRowType();
-      } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.FieldOffset) {
-        const offset = FieldOffset.runSyntax(child, input);
-        contextType = substringType(contextType, offset, undefined, child, input);
-      } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.FieldLength) {
-        const length = FieldLength.runSyntax(child, input);
-        contextType = substringType(contextType, undefined, length, child, input);
+      } else if (child instanceof ExpressionNode
+          && (child.get() instanceof Expressions.FieldOffset || child.get() instanceof Expressions.FieldLength)) {
+        contextType = offsetLengthType(contextType, child, children, input);
       }
     }
 

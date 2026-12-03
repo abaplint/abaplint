@@ -1,15 +1,22 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {Source} from "./source";
+import {InitialOperand} from "../_initial_operand";
 import {MethodCallChain} from "./method_call_chain";
 import {SourceFieldSymbol} from "./source_field_symbol";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, IntegerType, NGenericType, NumericType,
-  StringType, StructureType, TimeType, XGenericType, XSequenceType, XStringType} from "../../types/basic";
+import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, NGenericType, NumericType,
+  StringType, StructureType, TimeType, UTCLongType, XGenericType, XSequenceType, XStringType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
-import {BuiltIn} from "../_builtin";
+import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {Release, releaseAtLeast, releaseText} from "../../../version";
+
+const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
+// the comparison operators for byte-like operands, and those for bit patterns
+const BYTE_OPERATORS = ["BYTE-CO", "BYTE-CN", "BYTE-CA", "BYTE-NA", "BYTE-CS", "BYTE-NS", "O", "Z", "M"];
 
 export class Compare {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -36,13 +43,17 @@ export class Compare {
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
       MethodCallChain.runSyntax(t, input);
+      const message = this.predicativeCallMessage(t, input);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
+      }
     }
 
     if (operandMessage !== undefined) {
       return;
     }
 
-    const arithmeticMessage = this.checkArithmeticOperands(node, sources, sourceTypes);
+    const arithmeticMessage = this.checkArithmeticOperands(node, sources, sourceTypes, input);
     if (arithmeticMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), arithmeticMessage));
       return;
@@ -51,29 +62,22 @@ export class Compare {
     const typeUtils = new TypeUtils(input.scope);
     const compareOperator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
 
-    if (compareOperator === "CS"
+    if (this.lacksComparisonType(node, sourceTypes, typeUtils)) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
+    } else if (compareOperator === "CS"
         && sourceTypes.length === 2
-        && sourceTypes.some((type) => typeUtils.isCharLikeForCompare(type) === false)) {
+        && this.lacksCharacterOperands(sources, sourceTypes, typeUtils, input)) {
       const message = "CS operands must be character-like (data type C, N, D, T, or STRING)";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     } else if (node.findDirectExpression(Expressions.CompareOperator)
+        && this.isByteOperatorWithNumericFunction(compareOperator, sources, input) === false
         && typeUtils.isCompareable(sourceTypes[0], sourceTypes[1], sources[0], sources[1]) === false
         && sourceTypes.length === 2) {
-      let message = "Incompatible types for comparison";
-      if ((sourceTypes[0] instanceof DateType
-          && sourceTypes[1] instanceof IntegerType
-          && sources[1].findFirstExpression(Expressions.ArithOperator))
-          || (sourceTypes[1] instanceof DateType
-          && sourceTypes[0] instanceof IntegerType
-          && sources[0].findFirstExpression(Expressions.ArithOperator))) {
-        message = "Date cannot be compared with arithmetic result of type Integer";
-      }
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     }
   }
 
-  // a built-in function with a character-like result cannot be the operand of IS [NOT] INITIAL,
-  // "Unexpected operator IS" on a system, while one with a numeric result, lines( ), can
+  // the operand of IS [NOT] INITIAL, see InitialOperand
   private static checkInitialOperand(node: ExpressionNode, input: SyntaxInput): string | undefined {
     if (input.scope.getOpenABAP()) {
       return undefined;
@@ -82,18 +86,20 @@ export class Compare {
     if (tokens.includes("IS") === false || tokens[tokens.length - 1] !== "INITIAL") {
       return undefined;
     }
-    const chain = node.findDirectExpression(Expressions.Source)?.getChildren();
-    // xsdbool( ) and boolc( ) are their own form in the Source grammar, a condition in parentheses
-    const first = chain?.[0]?.getFirstToken().getStr().toUpperCase();
-    if (chain?.length === 4 && chain[0] instanceof TokenNode && (first === "XSDBOOL" || first === "BOOLC")) {
-      return `Built-in function "${chain[0].getFirstToken().getStr()}" cannot be the operand of IS INITIAL`;
+    const source = node.findDirectExpression(Expressions.Source);
+    return source === undefined ? undefined : InitialOperand.check(source, input);
+  }
+
+  // a method call as a condition, "IF foo( ).", is a predicative method call from 7.40 SP08, a predicate function
+  // like contains( ) is a condition by itself, its own release is checked with the call
+  private static predicativeCallMessage(chain: ExpressionNode, input: SyntaxInput): string | undefined {
+    if (input.scope.getOpenABAP() || releaseAtLeast(input.scope.getRelease(), Release.v740sp08)) {
+      return undefined;
     }
-    const name = this.builtinCallName(node.findDirectExpression(Expressions.Source), input);
-    const returning = BuiltIn.searchBuiltin(name)?.getParameters().getReturning()?.getType();
-    if (returning instanceof StringType || returning instanceof CharacterType) {
-      return `Built-in function "${name}" cannot be the operand of IS INITIAL`;
+    if (chain.getChildren().length === 1 && BuiltIn.isPredicate(chain.getFirstToken().getStr()) === true) {
+      return undefined;
     }
-    return undefined;
+    return "Predicative method calls require " + releaseText(Release.v740sp08);
   }
 
   // a predicate function, contains( ) or line_exists( ), is a relational expression and not a value,
@@ -104,7 +110,7 @@ export class Compare {
     }
     let message: string | undefined = undefined;
     for (const source of sources) {
-      const name = this.builtinCallName(source, input);
+      const name = BuiltInCall.nameOfSource(source, input);
       if (BuiltIn.isPredicate(name) === true) {
         Source.predicateReported(source);
         message = message ?? `Predicate function "${name}" cannot be the operand of a comparison`;
@@ -113,57 +119,134 @@ export class Compare {
     return message;
   }
 
-  // the name of the built-in function when the source is exactly one call of it, not hidden by a method of the same name
-  private static builtinCallName(source: ExpressionNode | undefined, input: SyntaxInput): string | undefined {
+  // both operands of CS are character-like, with an exception on the right: a numeric built-in function of a data
+  // object, unless the left operand is a character-like expression
+  private static lacksCharacterOperands(sources: readonly ExpressionNode[], types: readonly (AbstractType | undefined)[],
+                                        typeUtils: TypeUtils, input: SyntaxInput): boolean {
+    if (typeUtils.isCharLikeForCompare(types[0]) === false) {
+      return true;
+    }
+    return typeUtils.isCharLikeForCompare(types[1]) === false
+      && (this.isNumericFunctionOfDataObject(sources[1], input) === false
+        || this.isCharacterExpression(sources[0], input));
+  }
+
+  // "x O xstrlen( y )", also when "x" is a method result or another operand which is not a data object, but not
+  // after a bit expression
+  private static isByteOperatorWithNumericFunction(operator: string | undefined, sources: readonly ExpressionNode[],
+                                                   input: SyntaxInput): boolean {
+    return operator !== undefined
+      && BYTE_OPERATORS.includes(operator)
+      && sources.length === 2
+      && this.isNumericFunctionOfDataObject(sources[1], input)
+      && this.isBitExpression(sources[0]) === false;
+  }
+
+  // "strlen( s )" or "lines( tab )"
+  private static isNumericFunctionOfDataObject(source: ExpressionNode, input: SyntaxInput): boolean {
     const call = BuiltInCall.fromSource(source, input);
-    return call === undefined ? undefined : BuiltInCall.callName(call);
+    return call !== undefined && BuiltInCall.isNumeric(call) && BuiltInCall.hasDataObjectArgument(call);
+  }
+
+  // "a && b", a string template, or a built-in function with a character-like result, "to_upper( a )" or
+  // "boolc( a = b )", also in parentheses
+  private static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
+    const operand = withoutParentheses(source);
+    const first = operand.getFirstChild();
+    if (operand.findDirectTokenByText("&&") !== undefined || first?.get() instanceof Expressions.StringTemplate) {
+      return true;
+    } else if (first instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(first.getFirstToken().getStr().toUpperCase())) {
+      return true;
+    }
+    const call = BuiltInCall.fromSource(operand, input);
+    const returning = call === undefined ? undefined : BuiltInCall.returnType(call);
+    return returning instanceof StringType || returning instanceof CharacterType;
+  }
+
+  // "a BIT-AND b", "BIT-NOT a", "bit-set( n )" or "boolx( bool = a = b bit = n )", also in parentheses
+  private static isBitExpression(source: ExpressionNode): boolean {
+    const operand = withoutParentheses(source);
+    const first = operand.getFirstChild();
+    if (first instanceof TokenNode && ["BIT", "BOOLX"].includes(first.getFirstToken().getStr().toUpperCase())) {
+      return true;
+    }
+    return operand.findDirectExpressions(Expressions.ArithOperator)
+      .some(o => o.concatTokens().toUpperCase().startsWith("BIT-"));
+  }
+
+  // two operands without a comparison type, eg. a date and a time, also as operand and bound of BETWEEN. The
+  // operators for character-like and byte-like operands, like CS or O, have their own rules
+  private static lacksComparisonType(node: ExpressionNode, types: readonly (AbstractType | undefined)[],
+                                     typeUtils: TypeUtils): boolean {
+    const operator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
+    let pairs: [number, number][] = [];
+    if (operator !== undefined && COMPARISON_OPERATORS.includes(operator) && types.length === 2) {
+      pairs = [[0, 1]];
+    } else if (node.findDirectTokenByText("BETWEEN") !== undefined && types.length === 3) {
+      pairs = [[0, 1], [0, 2]];
+    }
+    return pairs.some(([a, b]) => typeUtils.hasComparisonType(types[a], types[b]) === false);
   }
 
   // an arithmetic expression can only be compared with a numeric operand or another arithmetic expression,
   // a character-like, byte-like, date, time or structured operand is expected to be a syntax error,
-  // the operand can be made an arithmetic expression with a "+" in front, "+ lv_c"
+  // the operand can be made an arithmetic expression with a "+" in front, "+ lv_c". The three operands of
+  // BETWEEN share one calculation, so an arithmetic expression among them applies to the two others
   private static checkArithmeticOperands(node: ExpressionNode, sources: readonly ExpressionNode[],
-                                         types: readonly (AbstractType | undefined)[]): string | undefined {
-    let pairs: [number, number][] = [];
-    if (node.findDirectExpression(Expressions.CompareOperator) !== undefined && sources.length === 2) {
-      pairs = [[0, 1]];
-    } else if (node.findDirectTokenByText("BETWEEN") !== undefined && sources.length === 3) {
-      pairs = [[0, 1], [0, 2]];
+                                         types: readonly (AbstractType | undefined)[],
+                                         input: SyntaxInput): string | undefined {
+    const comparison = node.findDirectExpression(Expressions.CompareOperator) !== undefined && sources.length === 2;
+    const between = node.findDirectTokenByText("BETWEEN") !== undefined && sources.length === 3;
+    if (comparison === false && between === false) {
+      return undefined;
     }
 
-    for (const [a, b] of pairs) {
-      for (const [arith, other] of [[a, b], [b, a]]) {
-        if (this.isArithmetic(sources[arith]) === true
-            && this.isArithmetic(sources[other]) === false
-            && this.isNonNumeric(types[other]) === true) {
-          const operand = sources[other].concatTokens();
-          return `Arithmetic expression cannot be compared with non-numeric operand "${operand}", use "+ ${operand}"`;
-        }
+    const arithmetic = sources.map(s => this.isArithmetic(s, input));
+    if (arithmetic.includes(true) === false) {
+      return undefined;
+    }
+
+    for (let i = 0; i < sources.length; i++) {
+      if (arithmetic[i] === true) {
+        continue;
+      } else if (types[i] instanceof UTCLongType) {
+        return `A time stamp of type utclong cannot be compared with an arithmetic expression`;
+      } else if (this.isNonNumeric(types[i]) === true) {
+        const operand = sources[i].concatTokens();
+        return `Arithmetic expression cannot be compared with non-numeric operand "${operand}", use "+ ${operand}"`;
       }
     }
     return undefined;
   }
 
-  // "a + b", "- a", "( a * b )", but not "( a )", "a && b" or "a BIT-AND b"
-  private static isArithmetic(source: ExpressionNode): boolean {
-    const children = source.getChildren();
-    const first = children[0];
-    if (first instanceof TokenNode) {
-      const str = first.getFirstToken().getStr();
-      if (str === "+" || str === "-") {
-        return true;
-      } else if (str === "(" && children.length === 3 && children[1] instanceof ExpressionNode) {
-        return this.isArithmetic(children[1]);
-      }
+  // "a + b", "- a", "( a * b )", "ipow( base = a exp = b )" or "abs( a + b )",
+  // but not "( a )", "abs( a )", "a && b" or "a BIT-AND b"
+  public static isArithmetic(source: ExpressionNode, input: SyntaxInput): boolean {
+    const operand = withoutParentheses(source);
+    return isArithmetic(operand, {bit: false}) || this.isArithmeticFunction(operand, input);
+  }
+
+  // a built-in numeric function is part of a calculation when it has several parameters, or when its argument
+  // is calculated itself, "abs( a + b )" or "abs( strlen( s ) )". Of a data object it is a value of its own
+  private static isArithmeticFunction(source: ExpressionNode, input: SyntaxInput): boolean {
+    const call = BuiltInCall.fromSource(source, input);
+    if (call === undefined) {
+      return false;
     }
-    for (const child of children) {
-      if (child instanceof ExpressionNode
-          && child.get() instanceof Expressions.ArithOperator
-          && child.concatTokens().toUpperCase().startsWith("BIT-") === false) {
-        return true;
-      }
+    const release = input.scope.getRelease();
+    const kind = BuiltIn.numericKind(BuiltInCall.callName(call), release);
+    if (kind === BuiltinNumericKind.Calculation) {
+      return true;
+    } else if (kind !== BuiltinNumericKind.Unary) {
+      return false;
     }
-    return false;
+
+    const argument = BuiltInCall.unnamedArgument(call);
+    if (argument === undefined) {
+      return false;
+    }
+    const inner = BuiltIn.numericKind(BuiltInCall.nameOfSource(argument, input), release);
+    return this.isArithmetic(argument, input) || inner === BuiltinNumericKind.Unary || inner === BuiltinNumericKind.Length;
   }
 
   private static isNonNumeric(type: AbstractType | undefined): boolean {

@@ -22,6 +22,8 @@ import {checkDatabaseFields} from "./_check_database_fields";
 import {Issue} from "../../../issue";
 import {FieldChain} from "./field_chain";
 import {WAt} from "../../1_lexer/tokens";
+import {Table} from "../../../objects/table";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 
 type FieldList = {code: string, as: string, expression: ExpressionNode}[];
 type DatabaseSourceInfo = {source: DatabaseTableSource, name: string, alias: string};
@@ -56,6 +58,7 @@ export class Select {
     }
 
     checkDatabaseFields(fields.map(field => field.code), dbSources, input, node.getFirstToken());
+    this.checkInternalTableColumns(node, from, fields, input);
 
     const intoExpression = this.handleInto(node, input, fields, dbSources, from);
 
@@ -147,6 +150,10 @@ export class Select {
         const message = `ORDER BY must be before INTO, after WHERE`;
         input.issues.push(syntaxIssue(input, orderBy.getFirstToken(), message));
       }
+
+      if (fae) {
+        this.checkForAllEntriesOrderBy(orderBy, fields, dbSources, input);
+      }
     }
 
     if (this.isStrictMode(node, input)) {
@@ -155,6 +162,92 @@ export class Select {
 
     if (input.scope.getType() === ScopeType.OpenSQL) {
       input.scope.pop(node.getLastToken().getEnd());
+    }
+  }
+
+  /** with FOR ALL ENTRIES only ORDER BY PRIMARY KEY is allowed, and only when the field list holds the primary key */
+  private static checkForAllEntriesOrderBy(orderBy: ExpressionNode,
+                                           fields: FieldList,
+                                           dbSources: DatabaseTableSource[],
+                                           input: SyntaxInput): void {
+    if (orderBy.concatTokens().toUpperCase().replace(/\s+/g, " ") !== "ORDER BY PRIMARY KEY") {
+      const message = `FOR ALL ENTRIES: only ORDER BY PRIMARY KEY is allowed`;
+      input.issues.push(syntaxIssue(input, orderBy.getFirstToken(), message));
+      return;
+    }
+
+    const source = dbSources.length === 1 ? dbSources[0] : undefined;
+    if (!(source instanceof Table)) {
+      return;
+    }
+    const selected = new Set<string>();
+    for (const f of fields) {
+      const code = f.code.includes("~") ? f.code.substring(f.code.indexOf("~") + 1) : f.code;
+      if (isSimple.test(code) === false) {
+        // "*", dynamic field lists, expressions
+        return;
+      }
+      selected.add(code.toUpperCase());
+    }
+
+    const keys = source.listKeys(input.scope.getRegistry());
+    const client = source.getClientField(input.scope.getRegistry());
+    const missing = keys.filter(k => k !== client && selected.has(k.toUpperCase()) === false);
+    if (missing.length > 0) {
+      const message = `FOR ALL ENTRIES with ORDER BY PRIMARY KEY: the field list must contain the primary key, missing ${missing.join(", ").toLowerCase()}`;
+      input.issues.push(syntaxIssue(input, orderBy.getFirstToken(), message));
+    }
+  }
+
+  /** SELECT FROM @itab, the columns of the field list, GROUP BY and ORDER BY must be components of the line type */
+  private static checkInternalTableColumns(node: ExpressionNode, from: ExpressionNode, fields: FieldList, input: SyntaxInput): void {
+    const sources = from.findAllExpressions(Expressions.SQLFromSource);
+    if (sources.length !== 1 || sources[0].getFirstToken().getStr() !== "@") {
+      return;
+    }
+    const chain = sources[0].findDirectExpression(Expressions.FieldChain);
+    if (chain === undefined || isSimple.test(chain.concatTokens()) === false) {
+      return;
+    }
+    const type = input.scope.findVariable(chain.concatTokens())?.getType();
+    if (!(type instanceof TableType)) {
+      return;
+    }
+    const row = type.getRowType();
+    if (!(row instanceof StructureType)) {
+      // a table of an elementary type has the column TABLE_LINE, voided or unknown types are not checked
+      return;
+    }
+
+    const alias = sources[0].findDirectExpression(Expressions.SQLAsName)?.concatTokens().toUpperCase();
+    const check = (code: string, token: AbstractToken) => {
+      let name = code.toUpperCase();
+      if (name.includes("~")) {
+        const prefix = name.substring(0, name.indexOf("~"));
+        if (prefix !== alias && prefix !== chain.concatTokens().toUpperCase()) {
+          return true;
+        }
+        name = name.substring(name.indexOf("~") + 1);
+      }
+      if (isSimple.test(name) && row.getComponentByName(name) === undefined) {
+        input.issues.push(syntaxIssue(input, token, `Unknown column name ${name.toLowerCase()}`));
+        return false;
+      }
+      return true;
+    };
+
+    for (const f of fields) {
+      if (check(f.code, f.expression.getFirstToken()) === false) {
+        return;
+      }
+    }
+    const lists = [node.findDirectExpression(Expressions.SQLGroupBy), node.findDirectExpression(Expressions.SQLOrderBy)];
+    for (const list of lists) {
+      for (const name of list?.findAllExpressions(Expressions.SQLFieldName) || []) {
+        if (name.getChildren().length === 1 && check(name.concatTokens(), name.getFirstToken()) === false) {
+          return;
+        }
+      }
     }
   }
 
@@ -213,6 +306,13 @@ export class Select {
       }
     }
 
+    // any INTO or APPENDING target is escaped with @
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target)) {
+        return true;
+      }
+    }
+
     // comma used in FROM
     const fieldList = node.findFirstExpression(Expressions.SQLFieldList);
     if (fieldList && fieldList.findDirectTokenByText(",")) {
@@ -237,6 +337,18 @@ export class Select {
       const message = `SELECT: "${source.concatTokens()}" must be escaped with @ in strict mode`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
+
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target) === false) {
+        const message = `SELECT: "${target.concatTokens()}" must be escaped with @ in strict mode`;
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      }
+    }
+  }
+
+  /** "@target", "@DATA(target)" and "NEW @target" */
+  private static isEscapedTarget(target: ExpressionNode): boolean {
+    return target.findDirectTokenByText("@") !== undefined;
   }
 
   /** an inline declaration cannot be the target of INTO or APPENDING CORRESPONDING FIELDS OF,

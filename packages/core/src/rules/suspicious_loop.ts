@@ -7,7 +7,6 @@ import {Identifier} from "../abap/4_file_information/_identifier";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
 import {IStatement} from "../abap/2_statements/statements/_statement";
-import {IStructure} from "../abap/3_structures/structures/_structure";
 import {Issue} from "../issue";
 import {IObject} from "../objects/_iobject";
 import {IRegistry} from "../_iregistry";
@@ -15,6 +14,7 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {Severity} from "../severity";
 import {IRule, IRuleMetadata} from "./_irule";
 import {ObjectAnalysis, Procedure, Variable, isImmutable, plainMove, singleTarget} from "./_procedure_analysis";
+import {isLoopStructure} from "../abap/5_syntax/_loop_structures";
 
 export class SuspiciousLoopConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -22,9 +22,6 @@ export class SuspiciousLoopConf extends BasicRuleConfig {
    * The loop runs zero times, once or forever */
   public unchangedCondition: boolean = true;
 }
-
-const NESTED_LOOPS: (new () => IStructure)[] = [Structures.Loop, Structures.Do, Structures.While, Structures.Select,
-  Structures.Provide, Structures.LoopAtScreen, Structures.LoopExtract];
 
 /** statements that leave the loop, or may leave it, wherever they are in the loop body */
 const LEAVING: (new () => IStatement)[] = [Statements.Return, Statements.Raise, Statements.Message, Statements.Leave,
@@ -187,7 +184,7 @@ ENDWHILE.`,
       return undefined;
     }
     for (const call of node.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      if (this.isBuiltinCall(procedure, call) === false) {
+      if (procedure.isBuiltinCall(call) === false) {
         return undefined;
       }
     }
@@ -224,21 +221,12 @@ ENDWHILE.`,
     return ret;
   }
 
-  private isBuiltinCall(procedure: Procedure, call: ExpressionNode): boolean {
-    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    if (name === undefined) {
-      return false;
-    }
-    const references = procedure.analysis.referencesAt(procedure.file.getFilename(), name);
-    return references.length > 0 && references.every(r => r.referenceType === ReferenceType.BuiltinMethodReference);
-  }
-
   /** statements in the loop body that leave the loop or go to its next iteration */
   private loopControl(node: StructureNode, nested: boolean): StatementNode[] {
     const ret: StatementNode[] = [];
     for (const child of node.getChildren()) {
       if (child instanceof StructureNode) {
-        ret.push(...this.loopControl(child, nested || NESTED_LOOPS.some(l => child.get() instanceof l)));
+        ret.push(...this.loopControl(child, nested || isLoopStructure(child.get())));
         continue;
       }
       const type = child.get();
@@ -314,7 +302,7 @@ ENDWHILE.`,
         return true;
       }
       for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-        if (this.isBuiltinCall(procedure, call) === false
+        if (procedure.isBuiltinCall(call) === false
             && this.localReceiver(procedure, tokens, call.getFirstToken(), receivers) === false) {
           return true;
         }

@@ -2066,3 +2066,114 @@ describe("rule, xml_consistency, DEVC filename", () => {
   });
 
 });
+
+describe("rule, xml_consistency, duplicate descriptions", () => {
+  function compotx(cmpname: string, langu: string, descript: string): string {
+    return `
+    <SEOCOMPOTX>
+     <CMPNAME>${cmpname}</CMPNAME>
+     <LANGU>${langu}</LANGU>
+     <DESCRIPT>${descript}</DESCRIPT>
+    </SEOCOMPOTX>`;
+  }
+
+  function subcotx(cmpname: string, sconame: string, langu: string, descript: string): string {
+    return `
+    <SEOSUBCOTX>
+     <CMPNAME>${cmpname}</CMPNAME>
+     <SCONAME>${sconame}</SCONAME>
+     <LANGU>${langu}</LANGU>
+     <DESCRIPT>${descript}</DESCRIPT>
+    </SEOSUBCOTX>`;
+  }
+
+  function classtx(langu: string, descript: string): string {
+    return `
+    <SEOCLASSTX>
+     <CLSNAME>ZCL_TEST</CLSNAME>
+     <LANGU>${langu}</LANGU>
+     <DESCRIPT>${descript}</DESCRIPT>
+    </SEOCLASSTX>`;
+  }
+
+  function clasXml(descriptions: string, sub: string, cls = ""): string {
+    return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_CLAS" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <VSEOCLASS>
+    <CLSNAME>ZCL_TEST</CLSNAME>
+    <LANGU>E</LANGU>
+    <DESCRIPT>Test class</DESCRIPT>
+    <STATE>1</STATE>
+    <CLSCCINCL>X</CLSCCINCL>
+    <FIXPT>X</FIXPT>
+    <UNICODE>X</UNICODE>
+   </VSEOCLASS>${cls ? `
+   <DESCRIPTIONS_CLASS>${cls}
+   </DESCRIPTIONS_CLASS>` : ""}${descriptions ? `
+   <DESCRIPTIONS>${descriptions}
+   </DESCRIPTIONS>` : ""}${sub ? `
+   <DESCRIPTIONS_SUB>${sub}
+   </DESCRIPTIONS_SUB>` : ""}
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  }
+
+  it("CLAS, unique keys, ok", async () => {
+    const issues = await runClas(clasXml(
+      compotx("RUN", "E", "Run") + compotx("RUN", "D", "Laufen") + compotx("STOP", "E", "Stop"),
+      subcotx("RUN", "IV_VALUE", "E", "Value") + subcotx("RUN", "IV_OTHER", "E", "Other") + subcotx("STOP", "IV_VALUE", "E", "Value"),
+      classtx("E", "Test class") + classtx("D", "Testklasse")));
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, single entries, ok", async () => {
+    const issues = await runClas(clasXml(compotx("RUN", "E", "Run"), subcotx("RUN", "IV_VALUE", "E", "Value")));
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, duplicate DESCRIPTIONS and DESCRIPTIONS_SUB", async () => {
+    const issues = await runClas(clasXml(
+      compotx("RUN", "E", "First text") + compotx("RUN", "E", "Second text"),
+      subcotx("RUN", "IV_VALUE", "E", "Value") + subcotx("RUN", "IV_VALUE", "E", "Value again")));
+    expect(issues.length).to.equal(2);
+    expect(issues[0].getMessage()).to.equal("Duplicate description in DESCRIPTIONS for RUN (language E)");
+    expect(issues[1].getMessage()).to.equal("Duplicate description in DESCRIPTIONS_SUB for RUN / IV_VALUE (language E)");
+  });
+
+  it("CLAS, three times the same key reports once", async () => {
+    const issues = await runClas(clasXml(compotx("RUN", "E", "A") + compotx("RUN", "E", "B") + compotx("RUN", "E", "C"), ""));
+    expect(issues.length).to.equal(1);
+  });
+
+  it("CLAS, duplicate DESCRIPTIONS_CLASS", async () => {
+    const issues = await runClas(clasXml("", "", classtx("D", "Testklasse") + classtx("D", "Noch eine")));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Duplicate description in DESCRIPTIONS_CLASS for language D");
+  });
+
+  it("INTF, duplicate DESCRIPTIONS", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_INTF" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <VSEOINTERF>
+    <CLSNAME>ZIF_TEST</CLSNAME>
+    <LANGU>E</LANGU>
+    <DESCRIPT>Test interface</DESCRIPT>
+    <EXPOSURE>2</EXPOSURE>
+    <STATE>1</STATE>
+    <UNICODE>X</UNICODE>
+   </VSEOINTERF>
+   <DESCRIPTIONS>${compotx("RUN", "E", "First") + compotx("RUN", "E", "Second")}
+   </DESCRIPTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const issues = await run(new Registry().addFile(new MemoryFile("zif_test.intf.xml", xml)));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("RUN (language E)");
+  });
+});

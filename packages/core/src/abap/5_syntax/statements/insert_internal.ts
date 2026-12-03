@@ -2,10 +2,11 @@ import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
 import {InlineFS} from "../expressions/inline_fs";
 import {Source} from "../expressions/source";
+import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AnyType, CharacterType, DataReference, DataType, DecFloat16Type, DecFloat34Type, FloatType, Integer8Type, IntegerType, PackedType,
+import {AnyType, CharacterType, DataReference, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
 import {InlineData} from "../expressions/inline_data";
@@ -46,6 +47,7 @@ export class InsertInternal implements StatementSyntax {
         source = node.findDirectExpression(Expressions.Source);
       }
     }
+    checkParenthesizedOperand(source, input);
     const sourceType = source ? Source.runSyntax(source, input, targetType) : targetType;
 
     if (targetType === undefined
@@ -72,6 +74,11 @@ export class InsertInternal implements StatementSyntax {
       let error = false;
       if (sourceType instanceof IntegerType && targetType instanceof Integer8Type) {
         error = true;
+      } else if (source?.getChildren().length === 1
+          && new TypeUtils(input.scope).isPackedConstant(sourceType)
+          && (targetType instanceof IntegerType || targetType instanceof Integer8Type)) {
+        // a literal of type p is not converted into an integer row
+        error = true;
       } else if (targetType instanceof TableType && targetType.isWithHeader() && sourceType instanceof TableType) {
         // LINES OF into a table with header line, compare the row types
         error = new TypeUtils(input.scope).isAssignable(sourceType.getRowType(), targetType.getRowType()) === false;
@@ -83,12 +90,7 @@ export class InsertInternal implements StatementSyntax {
       } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
           && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
           && source?.findDirectExpression(Expressions.Constant) === undefined
-          && (targetType instanceof IntegerType
-            || targetType instanceof Integer8Type
-            || targetType instanceof PackedType
-            || targetType instanceof FloatType
-            || targetType instanceof DecFloat16Type
-            || targetType instanceof DecFloat34Type)) {
+          && TypeUtils.isNumeric(targetType)) {
         // a character-like data object into a table with a numeric row type, no conversion
         error = true;
       } else if (sourceType instanceof CharacterType

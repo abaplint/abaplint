@@ -9,6 +9,7 @@ import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Severity} from "../severity";
+import {innermostLoop, isProcedureBoundary} from "./_statement_blocks";
 
 export class SubrcAfterAssignConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -76,7 +77,7 @@ ENDIF.`,
 
       let message = `sy-subrc checked after ASSIGN, use ${fs} IS [NOT] ASSIGNED`;
       let fix: IEdit | undefined = undefined;
-      if (this.insideLoop(i, statements) === true) {
+      if (innermostLoop(i, statements) !== undefined) {
         message += ` with UNASSIGN ${fs} before the ASSIGN, it is inside a loop`;
       } else if (this.boundEarlier(i, statements, fs.toUpperCase()) === true) {
         message += ` with UNASSIGN ${fs} before the ASSIGN, ${fs} is bound earlier`;
@@ -113,25 +114,9 @@ ENDIF.`,
     return undefined;
   }
 
-  private insideLoop(index: number, statements: readonly StatementNode[]): boolean {
-    let depth = 0;
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
-      const s = statements[i].get();
-      if (s instanceof Statements.EndLoop || s instanceof Statements.EndDo || s instanceof Statements.EndWhile) {
-        depth++;
-      } else if (s instanceof Statements.Loop || s instanceof Statements.Do || s instanceof Statements.While) {
-        if (depth === 0) {
-          return true;
-        }
-        depth--;
-      }
-    }
-    return false;
-  }
-
   /** any earlier statement in the block with the field symbol as target, eg. ASSIGN, LOOP or READ TABLE ASSIGNING */
   private boundEarlier(index: number, statements: readonly StatementNode[], fs: string): boolean {
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
+    for (let i = index - 1; i >= 0 && isProcedureBoundary(statements[i]) === false; i--) {
       for (const target of statements[i].findAllExpressions(Expressions.FSTarget)) {
         if (target.findFirstExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === fs) {
           return true;
@@ -142,25 +127,13 @@ ENDIF.`,
   }
 
   private declaredInBlock(index: number, statements: readonly StatementNode[], fs: string): boolean {
-    for (let i = index - 1; i >= 0 && this.startsBlock(statements[i]) === false; i--) {
+    for (let i = index - 1; i >= 0 && isProcedureBoundary(statements[i]) === false; i--) {
       if (statements[i].get() instanceof Statements.FieldSymbol
           && statements[i].findDirectExpression(Expressions.FieldSymbol)?.concatTokens().toUpperCase() === fs) {
         return true;
       }
     }
     return false;
-  }
-
-  private startsBlock(statement: StatementNode): boolean {
-    const s = statement.get();
-    return s instanceof Statements.MethodImplementation
-      || s instanceof Statements.Form
-      || s instanceof Statements.FunctionModule
-      || s instanceof Statements.Module
-      || s instanceof Statements.EndMethod
-      || s instanceof Statements.EndForm
-      || s instanceof Statements.EndFunction
-      || s instanceof Statements.EndModule;
   }
 
   /** replaces "sy-subrc = 0" or "sy-subrc <> 0" in place, also inside a longer condition */
@@ -185,5 +158,4 @@ ENDIF.`,
     }
     return undefined;
   }
-
 }

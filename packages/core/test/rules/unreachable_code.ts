@@ -4,6 +4,13 @@ import {testRule} from "./_utils";
 const tests = [
   {abap: "parser error", cnt: 0},
   {abap: "WRITE 'hello'.", cnt: 0},
+  {abap: `WITH +tmp AS ( SELECT carrid FROM scarr )
+            SELECT * FROM +tmp INTO @DATA(row).
+            EXIT.
+          ENDWITH.`, cnt: 0},
+  {abap: `PROVIDE FIELDS * FROM itab1 INTO wa1 VALID flag1 BOUNDS lower AND upper BETWEEN 1 AND 9.
+            EXIT.
+          ENDPROVIDE.`, cnt: 0},
   {abap: `RETURN.
             WRITE 'hello'.`, cnt: 1},
 

@@ -9,11 +9,8 @@ import {ABAPObject} from "../objects/_abap_object";
 import {StatementNode} from "../abap/nodes";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
-import {GenericObjectReferenceType, ObjectReferenceType, StructureType, VoidType} from "../abap/types/basic";
-import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {Position} from "../position";
-import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
+import {GenericObjectReferenceType, ObjectReferenceType, VoidType} from "../abap/types/basic";
+import {nodeChainType} from "./_type_lookup";
 
 export class UseMessageClassConf extends BasicRuleConfig {
   /** Allow MESSAGE with an object reference, eg. an exception, like MESSAGE lx_error TYPE 'E' */
@@ -84,42 +81,11 @@ Void types are only allowed if the type name contains "CX_", as void class refer
       return false;
     }
 
-    let type = undefined as AbstractType | undefined;
-    for (const child of chain.getChildren()) {
-      const c = child.get();
-      if (c instanceof Expressions.ComponentName) {
-        type = type instanceof StructureType ? type.getComponentByName(child.concatTokens()) : undefined;
-      } else if (c instanceof Expressions.SourceField
-          || c instanceof Expressions.SourceFieldSymbol
-          || c instanceof Expressions.AttributeName) {
-        type = this.findType(child.getFirstToken().getStart(), file, syntax);
-      } else if (c instanceof Expressions.ClassName
-          || c instanceof InstanceArrow
-          || c instanceof StaticArrow
-          || c instanceof Dash) {
-        continue;
-      } else {
-        return false;
-      }
-      if (type === undefined) {
-        return false;
-      }
-    }
+    const type = nodeChainType(chain, syntax.spaghetti, file);
 
     // void class references cannot be distinguished from other void types, guess based on the name
     return type instanceof ObjectReferenceType
       || type instanceof GenericObjectReferenceType
       || (type instanceof VoidType && /CX_/i.test(type.getVoided() || ""));
   }
-
-  private findType(start: Position, file: ABAPFile, syntax: ISyntaxResult): AbstractType | undefined {
-    const scope = syntax.spaghetti.lookupPosition(start, file.getFilename());
-    for (const r of scope?.getData().references || []) {
-      if (r.position.getStart().equals(start) && r.resolved instanceof TypedIdentifier) {
-        return r.resolved.getType();
-      }
-    }
-    return undefined;
-  }
-
 }

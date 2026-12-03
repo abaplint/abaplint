@@ -8,9 +8,11 @@ import {StatementSyntax} from "../_statement_syntax";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
-import {IdentifierMeta} from "../../types/_typed_identifier";
 import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {BuiltIn} from "../_builtin";
+import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -30,16 +32,6 @@ export class Move implements StatementSyntax {
       }
     }
 
-    if (inline === undefined && firstTarget !== undefined) {
-// hmm, does this do the scoping correctly? handle constants etc? todo
-      const found = input.scope.findVariable(firstTarget.concatTokens());
-      if (found && found.getMeta().includes(IdentifierMeta.ReadOnly)) {
-        const message = `"${firstTarget.concatTokens()}" cannot be modified, it is readonly`;
-        input.issues.push(syntaxIssue(input, firstTarget.getFirstToken(), message));
-        return;
-      }
-    }
-
     const source = node.findDirectExpression(Expressions.Source);
     let sourceType = source ? Source.runSyntax(source, input, targetType) : undefined;
     if (sourceType === undefined) {
@@ -56,6 +48,12 @@ export class Move implements StatementSyntax {
       return;
     }
 
+    if (firstTarget && Move.isCalculationAssignment(node)
+        && (Source.reportNonNumericOperand(targetType, firstTarget, input)
+          || Source.reportNonNumericOperand(sourceType, source!, input))) {
+      return;
+    }
+
     if (node.findDirectExpression(Expressions.Dereference)) {
       sourceType = Dereference.runSyntax(node, sourceType, input);
     }
@@ -68,25 +66,43 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source?.findDirectExpression(Expressions.ArithOperator)) {
+      if (sourceType instanceof PackedType && source !== undefined
+          && (isArithmetic(withoutParentheses(source), {bit: true}) || Move.isCalculatingFunction(source, input))) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);
       targetType = sourceType;
     }
 
-    if (node.findDirectTokenByText("?=")) {
-      if (new TypeUtils(input.scope).isCastable(sourceType, targetType) === false) {
-        const message = "Incompatible types";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      }
-    } else if (new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
+    // a down cast, "?=", is checked at runtime
+    if (node.findDirectTokenByText("?=") === undefined
+        && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
     }
 
+  }
+
+  /** the source is a call of a built-in function which calculates in the calculation type, "abs( foo )" */
+  private static isCalculatingFunction(source: ExpressionNode, input: SyntaxInput): boolean {
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltIn.getCalculationArguments(BuiltInCall.callName(call)) !== undefined;
+  }
+
+  /** "+=", "-=", "*=" and "/=" calculate with the target and the source */
+  private static isCalculationAssignment(node: StatementNode): boolean {
+    // the first two characters of the tokens directly in the statement, "+=" and "-=" are two tokens each
+    let operator = "";
+    for (const child of node.getChildren()) {
+      if (child instanceof TokenNode) {
+        operator += child.getFirstToken().getStr();
+        if (operator.length >= 2) {
+          break;
+        }
+      }
+    }
+    return /^[-+*\/]=/.test(operator);
   }
 
   /** target = REF #( ... ), with the single target being a field symbol typed "any" or "data",

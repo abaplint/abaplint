@@ -10,8 +10,9 @@ import {ABAPObject} from "./objects/_abap_object";
 import {InfoClassDefinition} from "./abap/4_file_information/_abap_file_information";
 import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
 import {View} from "./objects/view";
-import {DataDefinition} from "./objects";
+import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
+import {ABAPRelease, Release, releaseAtLeast} from "./version";
 
 export interface ILookupResult {
   type: AbstractType;
@@ -65,6 +66,18 @@ export class DDIC {
     return isException;
   }
 
+  /** first release where the built-in ABAP type exists, undefined if it exists in all supported releases */
+  public static builtinTypeRelease(name: string): ABAPRelease | undefined {
+    switch (name.toUpperCase()) {
+      case "INT8":
+        return Release.v750;
+      case "UTCLONG":
+        return Release.v754;
+      default:
+        return undefined;
+    }
+  }
+
   public lookupBuiltinType(name: string, length?: number, decimals?: number, qualifiedName?: string): AbstractType | undefined {
     switch (name) {
       case "STRING":
@@ -72,22 +85,8 @@ export class DDIC {
       case "XSTRING":
         return Types.XStringType.get({qualifiedName: qualifiedName || name});
       case "D":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type D not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type D not possible");
-        }
-        */
         return new Types.DateType({qualifiedName: qualifiedName || name});
       case "T":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type T not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type T not possible");
-        }
-        */
         return new Types.TimeType({qualifiedName: qualifiedName || name});
       case "XSEQUENCE":
         return new Types.XSequenceType({qualifiedName: qualifiedName});
@@ -107,7 +106,7 @@ export class DDIC {
         return new Types.DataType({qualifiedName: qualifiedName});
       case "NUMERIC":
         return new Types.NumericGenericType({qualifiedName: qualifiedName});
-      case "UTCLONG": // todo, take version into account
+      case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
         return new Types.DecFloat16Type({qualifiedName: qualifiedName});
@@ -117,16 +116,9 @@ export class DDIC {
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":
         return Types.IntegerType.get({qualifiedName: qualifiedName || name});
-      case "INT8": // todo, take version into account
+      case "INT8": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.Integer8Type({qualifiedName: qualifiedName || name});
       case "F":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type F not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type F not possible");
-        }
-        */
         return new Types.FloatType({qualifiedName: qualifiedName || name});
       case "P":
         if (length && decimals) {
@@ -210,11 +202,25 @@ export class DDIC {
       return {type: foundDTEL.parseType(this.reg), object: foundDTEL};
     }
 
+    const foundDRTY = this.lookupCDSType(name);
+    if (foundDRTY) {
+      return foundDRTY;
+    }
+
     const foundDDLS = this.lookupDDLS(name);
     if (foundDDLS) {
       return foundDDLS;
     }
 
+    return undefined;
+  }
+
+  /** CDS type, DRTY: a CDS simple type or a CDS enumerated type */
+  public lookupCDSType(name: string): ILookupResult | undefined {
+    const found = this.reg.getObject("DRTY", name) as CDSType | undefined;
+    if (found) {
+      return {type: found.parseType(this.reg), object: found};
+    }
     return undefined;
   }
 
@@ -350,6 +356,11 @@ export class DDIC {
     }
   }
 
+  // DDIC types newer than the configured release do not exist, open-abap supports them
+  private beforeRelease(required: ABAPRelease): boolean {
+    return !releaseAtLeast(this.reg.getConfig().getRelease(), required) && !this.reg.getConfig().isOpenABAP();
+  }
+
   public textToType(input: {
       text: string | undefined,
       length: string | undefined,
@@ -399,7 +410,10 @@ export class DDIC {
         return new Types.CharacterType(3, extra);
       case "UTCL":
       case "UTCLONG":
-        return new Types.CharacterType(27, extra);
+        if (this.beforeRelease(Release.v754)) {
+          return new Types.UnknownType(input.text + " requires 7.54", input.infoText);
+        }
+        return new Types.UTCLongType(extra);
       case "NUMC": // 1 <= len <= 255
         if (input.length === undefined) {
           return new Types.UnknownType(input.text + " unknown length", input.infoText);
@@ -435,10 +449,15 @@ export class DDIC {
       case "DATS":
         return new Types.DateType(extra); //YYYYMMDD
       case "INT1":
+        return Types.IntegerType.get(extra, 1);
       case "INT2":
+        return Types.IntegerType.get(extra, 2);
       case "INT4":
         return Types.IntegerType.get(extra);
       case "INT8":
+        if (this.beforeRelease(Release.v750)) {
+          return new Types.UnknownType(input.text + " requires 7.50", input.infoText);
+        }
         return new Types.Integer8Type(extra);
       case "SSTR":    // 1 <= len <= 1333
       case "SSTRING": // 1 <= len <= 1333

@@ -5,6 +5,7 @@ import {BasicTypes} from "../basic_types";
 import {UnknownType} from "../../types/basic";
 import {TypeTable} from "../expressions/type_table";
 import {SyntaxInput} from "../_syntax_input";
+import {voidIfGeneric} from "../_generic_definition";
 
 export class Static {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier | undefined {
@@ -12,13 +13,13 @@ export class Static {
     if (tt) {
       const ttfound = TypeTable.runSyntax(node, input);
       if (ttfound) {
-        return ttfound;
+        return this.notGeneric(ttfound, node, input);
       }
     }
 
     const found = new BasicTypes(input).simpleType(node);
     if (found) {
-      return found;
+      return this.notGeneric(found, node, input);
     }
 
     const fallback = node.findFirstExpression(Expressions.NamespaceSimpleName);
@@ -27,5 +28,11 @@ export class Static {
     }
 
     return undefined;
+  }
+
+  /** like DATA, a static variable needs a complete type */
+  private notGeneric(found: TypedIdentifier, node: StatementNode, input: SyntaxInput): TypedIdentifier {
+    const message = "STATICS definition cannot be generic, " + found.getName();
+    return voidIfGeneric(found.getToken(), found.getType(), message, node, input) ?? found;
   }
 }

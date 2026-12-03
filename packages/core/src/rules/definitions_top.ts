@@ -9,6 +9,7 @@ import {ABAPFile} from "../abap/abap_file";
 import {EditHelper, IEdit} from "../edit_helper";
 import {StructureNode, StatementNode} from "../abap/nodes";
 import {Position} from "../position";
+import {deleteRegion, deleteStatement} from "./_procedure_analysis";
 
 export class DefinitionsTopConf extends BasicRuleConfig {
 }
@@ -119,12 +120,11 @@ ENDFORM.`,
               && !(previous instanceof StructureNode)
               && this.moveTo) {
             // this is not perfect, but will work for now
-            const start = c.getFirstChild()?.getFirstChild()?.getFirstToken().getStart();
-            const end = c.getLastChild()?.getLastChild()?.getLastToken().getEnd();
-            if (start && end) {
+            const statements = c.findAllStatementNodes();
+            if (statements.length > 0) {
               let concat = c.concatTokens();
               concat = concat.replace(/,/g, ".\n");
-              const fix1 = EditHelper.deleteRange(file, start, end);
+              const fix1 = deleteRegion(file, statements[0], statements[statements.length - 1]);
               const fix2 = EditHelper.insertAt(file, this.moveTo, "\n" + concat);
               fix = EditHelper.merge(fix1, fix2);
             }
@@ -179,7 +179,7 @@ ENDFORM.`,
     let concat = statement.concatTokens();
     concat = concat.replace(/,$/, ".");
 
-    const fix1 = EditHelper.deleteStatement(file, statement);
+    const fix1 = deleteStatement(file, statement);
     const indentation = " ".repeat(statement.getFirstToken().getCol() - 1);
     const fix2 = EditHelper.insertAt(file, at, "\n" + indentation + concat);
 

@@ -1,14 +1,14 @@
-import {DataReference, VoidType} from "../../types/basic";
+import {DataReference, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
-import {ExpressionNode} from "../../nodes";
+import {ExpressionNode, TokenNode} from "../../nodes";
 import {InlineData} from "./inline_data";
 import {Target} from "./target";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {INode} from "../../nodes/_inode";
 import {Source} from "./source";
 import {TypeUtils} from "../_type_utils";
-import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {CheckSyntaxKey, SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
@@ -16,6 +16,7 @@ import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
 import {BuiltInMethod} from "../_builtin";
+import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
   name: string;
@@ -31,6 +32,37 @@ interface IListItemS {
 
 function normalizeParameterName(name: string): string {
   return name.replace(/^!/, "").toUpperCase();
+}
+
+// nmax( ) and nmin( ) compare numbers, and dec, prec and mode of round( ) and rescale( ) are converted to i,
+// a utclong cannot be converted into a number, but these parameters are typed "simple"
+function isNotConvertibleToNumber(method: IMethodDefinition, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)) {
+    return false;
+  }
+  const name = method.getName().toUpperCase();
+  if (["NMAX", "NMIN"].includes(name)) {
+    return type instanceof UTCLongType;
+  } else if (["ROUND", "RESCALE"].includes(name)) {
+    return type instanceof UTCLongType || TypeUtils.isReference(type);
+  }
+  return false;
+}
+
+// the result of a constructor expression passed to cmax( ) or cmin( ) is converted to string,
+// also where it is not character-like, "cmax( val1 = CONV i( c ) val2 = s )"
+function isConvertedToString(method: IMethodDefinition, source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod) || !["CMAX", "CMIN"].includes(method.getName().toUpperCase())) {
+    return false;
+  }
+  const first = source.getFirstChild();
+  if (!(first instanceof TokenNode)
+      || !["COND", "CONV", "EXACT", "REDUCE", "SWITCH", "VALUE"].includes(first.concatTokens().toUpperCase())
+      // not the first operand of a calculation
+      || source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    return false;
+  }
+  return !(type instanceof StructureType || type instanceof TableType || TypeUtils.isReference(type));
 }
 
 export class MethodParameters {
@@ -86,7 +118,8 @@ export class MethodParameters {
 
   private checkReceiving(node: INode, input: SyntaxInput, method: IMethodDefinition | VoidType) {
 
-    const type = method instanceof VoidType ? method : method.getParameters().getReturning()?.getType();
+    const returning = method instanceof VoidType ? undefined : method.getParameters().getReturning();
+    const type = method instanceof VoidType ? method : returning?.getType();
     if (type === undefined) {
       const message = "Method does not have a returning parameter";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -94,6 +127,14 @@ export class MethodParameters {
     } else if (!(node instanceof ExpressionNode)) {
       const message = "checkReceiving, not an expression node";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    const nameNode = node.findDirectExpression(Expressions.ParameterName);
+    const name = nameNode === undefined ? undefined : normalizeParameterName(nameNode.getFirstToken().getStr());
+    if (returning !== undefined && name !== undefined && returning.getName().toUpperCase() !== name) {
+      const message = "Method returning parameter \"" + name + "\" does not exist";
+      input.issues.push(syntaxIssue(input, nameNode!.getFirstToken(), message));
       return;
     }
 
@@ -177,9 +218,15 @@ export class MethodParameters {
   }
 
   public checkExporting(node: INode, input: SyntaxInput,
-                        method: IMethodDefinition | VoidType, errors = true): void {
+                        method: IMethodDefinition | VoidType, errors = true,
+                        types?: Map<string, AbstractType>): void {
 
     const items = this.parameterListS(node, input, method);
+    for (const item of items) {
+      if (item.sourceType !== undefined) {
+        types?.set(item.name, item.sourceType);
+      }
+    }
     if (method instanceof VoidType) {
       return;
     }
@@ -206,9 +253,13 @@ export class MethodParameters {
         return;
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
         return;
-      } else if (assignable(item.sourceType, parameter.getType(), item.source) === false) {
+      } else if ((isConvertedToString(method, item.source, item.sourceType) === false
+            && assignable(item.sourceType, parameter.getType(), item.source) === false)
+          || isNotConvertibleToNumber(method, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      } else if (new TypeUtils(input.scope).checkReferenceCompatible(item.source, item.sourceType, parameter, method, input)) {
         return;
       }
     }
@@ -249,11 +300,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListS, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const source = c.findDirectExpression(Expressions.Source);
       if (source === undefined) {
@@ -315,11 +362,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListT, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const target = c.findDirectExpression(Expressions.Target);
       if (target === undefined) {

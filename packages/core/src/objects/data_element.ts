@@ -3,17 +3,12 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IRegistry} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
 import * as Types from "../abap/types/basic";
-import {xmlToArray} from "../xml_utils";
+import {toNumber, xmlToArray} from "../xml_utils";
 import {IObjectAndToken} from "../_iddic_references";
 import {Domain} from "./domain";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {Identifier as IdentifierToken} from "../abap/1_lexer/tokens/identifier";
 import {Position} from "../position";
-
-function toNumber(value: string | undefined): number | undefined {
-  const parsed = parseInt(value ?? "", 10);
-  return isNaN(parsed) ? undefined : parsed;
-}
 
 export class DataElement extends AbstractObject {
   private parsedXML: {
@@ -239,6 +234,7 @@ export class DataElement extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
 
     const jsonFile = this.getAFFFile();
     if (jsonFile) {

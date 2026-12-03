@@ -1528,6 +1528,23 @@
       },
       "type": "object"
     },
+    "DefinitionsInModuleConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
     "DefinitionsTopConf": {
       "additionalProperties": false,
       "properties": {
@@ -1664,8 +1681,69 @@
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity"
+        },
+        "tableExpressionNotFound": {
+          "description": "The statement a downported table expression runs when the row is not found, including the period.\n\nCX_SY_ITAB_LINE_NOT_FOUND is what a table expression raises, but the class came with the table expressions in 7.40, so the default does not compile on a 7.02 system. Set this to something that exists there, eg. \"RAISE EXCEPTION TYPE zcx_my_line_not_found.\" or \"ASSERT 1 = 0.\"",
+          "type": "string"
         }
       },
+      "type": "object"
+    },
+    "DynamicWhereEmptyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "deleteDatabase": {
+          "description": "Check DELETE FROM dbtab",
+          "type": "boolean"
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ignoreTables": {
+          "description": "Database tables not checked, eg. customizing tables a full read of which is fine, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "modifyDatabase": {
+          "description": "Check MODIFY dbtab FROM ( SELECT ... )",
+          "type": "boolean"
+        },
+        "openCursor": {
+          "description": "Check OPEN CURSOR",
+          "type": "boolean"
+        },
+        "select": {
+          "description": "Check SELECT and SELECT loops",
+          "type": "boolean"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        },
+        "skipUpTo": {
+          "description": "Skip statements with UP TO n ROWS, the read is bounded",
+          "type": "boolean"
+        },
+        "updateDatabase": {
+          "description": "Check UPDATE dbtab SET",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "select",
+        "openCursor",
+        "deleteDatabase",
+        "updateDatabase",
+        "modifyDatabase",
+        "ignoreTables",
+        "skipUpTo"
+      ],
       "type": "object"
     },
     "DynproChecksConf": {
@@ -3086,6 +3164,17 @@
               ],
               "description": "Database operation in LOOP/DO/WHILE\nTags: SingleFile, Performance\nhttps://rules.abaplint.org/db_operation_in_loop"
             },
+            "definitions_in_module": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DefinitionsInModuleConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that DATA, TYPES and CONSTANTS are not defined inside MODULE ... ENDMODULE\nTags: SingleFile\nhttps://rules.abaplint.org/definitions_in_module"
+            },
             "definitions_top": {
               "anyOf": [
                 {
@@ -3140,6 +3229,17 @@
                 }
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
+            },
+            "dynamic_where_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicWhereEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a dynamic WHERE (lv) whose variable can reach the statement empty\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_where_empty"
             },
             "dynpro_checks": {
               "anyOf": [
@@ -4569,7 +4669,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "SORT without BY and DELETE ADJACENT DUPLICATES without COMPARING on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
+              "description": "SORT without BY, DELETE ADJACENT DUPLICATES without COMPARING and\nREAD TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
             },
             "sort_required": {
               "anyOf": [
@@ -5792,6 +5892,17 @@
               ],
               "description": "Database operation in LOOP/DO/WHILE\nTags: SingleFile, Performance\nhttps://rules.abaplint.org/db_operation_in_loop"
             },
+            "definitions_in_module": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DefinitionsInModuleConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that DATA, TYPES and CONSTANTS are not defined inside MODULE ... ENDMODULE\nTags: SingleFile\nhttps://rules.abaplint.org/definitions_in_module"
+            },
             "definitions_top": {
               "anyOf": [
                 {
@@ -5846,6 +5957,17 @@
                 }
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
+            },
+            "dynamic_where_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicWhereEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a dynamic WHERE (lv) whose variable can reach the statement empty\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_where_empty"
             },
             "dynpro_checks": {
               "anyOf": [
@@ -7275,7 +7397,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "SORT without BY and DELETE ADJACENT DUPLICATES without COMPARING on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
+              "description": "SORT without BY, DELETE ADJACENT DUPLICATES without COMPARING and\nREAD TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
             },
             "sort_required": {
               "anyOf": [
@@ -7933,6 +8055,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "literals": {
+          "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
+          "type": "boolean"
+        },
         "output": {
           "description": "output folder, if value is empty or undefined the changes are written inline in the input folders",
           "type": "string"
@@ -7972,6 +8098,10 @@
           },
           "type": "array",
           "uniqueItems": true
+        },
+        "urls": {
+          "description": "also rename the URLs of renamed ICF nodes (SICF) in the pages of the BSP applications (WAPA), eg. a data source in a manifest.json, a URL is matched as a whole path, disabled by default",
+          "type": "boolean"
         }
       },
       "required": [
@@ -8727,6 +8857,7 @@
           "type": "array"
         },
         "numericParameters": {
+          "description": "parameters must be numbered",
           "type": "boolean"
         },
         "severity": {
@@ -9198,6 +9329,10 @@
           "description": "Detects dynamic ASSIGN, including ASSIGN COMPONENT",
           "type": "boolean"
         },
+        "assignOldVariantCloud": {
+          "description": "Only with syntax version Cloud: detects the old variant of the dynamic ASSIGN, ie. ASSIGN (name) where name is a literal or constant holding a path with a selector, eg. 'MO_APP->ATTR'. Reported also when \"assign\" is off",
+          "type": "boolean"
+        },
         "callDatabaseProcedure": {
           "description": "Detects CALL DATABASE PROCEDURE, the procedure name is always dynamic",
           "type": "boolean"
@@ -9271,7 +9406,8 @@
         "getBadi",
         "assign",
         "internalTable",
-        "exportImport"
+        "exportImport",
+        "assignOldVariantCloud"
       ],
       "type": "object"
     },
@@ -9694,6 +9830,10 @@
           "description": "FREE MEMORY, without ID",
           "type": "boolean"
         },
+        "getReference": {
+          "description": "Checks for GET REFERENCE, only with language version Cloud, where it is deprecated",
+          "type": "boolean"
+        },
         "load": {
           "description": "Checks for addition LOAD",
           "type": "boolean"
@@ -9815,7 +9955,8 @@
         "replaceInto",
         "loopExtract",
         "sortExtract",
-        "translate"
+        "translate",
+        "getReference"
       ],
       "type": "object"
     },
@@ -10923,8 +11064,15 @@
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity"
+        },
+        "tableKeyAccess": {
+          "description": "Also report READ TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa, which address a row through the empty primary key",
+          "type": "boolean"
         }
       },
+      "required": [
+        "tableKeyAccess"
+      ],
       "type": "object"
     },
     "SortRequiredConf": {
@@ -11488,6 +11636,7 @@
       "additionalProperties": false,
       "properties": {
         "allowEmpty": {
+          "description": "Allow empty METHODs + FORMs + FUNCTION-MODULEs",
           "type": "boolean"
         },
         "exclude": {

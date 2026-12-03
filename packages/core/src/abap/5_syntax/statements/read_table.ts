@@ -8,10 +8,11 @@ import {FSTarget} from "../expressions/fstarget";
 import {ComponentCompareSimple} from "../expressions/component_compare_simple";
 import {StatementSyntax} from "../_statement_syntax";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {BuiltIn} from "../_builtin";
-import {ObjectOriented} from "../_object_oriented";
+import {BuiltInCall} from "../_builtin_call";
 import {Release, releaseAtLeast} from "../../../version";
 
 export class ReadTable implements StatementSyntax {
@@ -60,6 +61,10 @@ export class ReadTable implements StatementSyntax {
         const message = "INDEX on hashed table not possible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
+      } else if (sourceType instanceof TableType && sourceType.getAccessType() === TableAccessType.any) {
+        const message = "Explicit or implicit index operations cannot be used on tables with types \"HASHED TABLE\" or \"ANY TABLE\"";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
       }
     }
 
@@ -102,7 +107,7 @@ export class ReadTable implements StatementSyntax {
       if (inline) {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
-        FSTarget.runSyntax(fst, input, rowType);
+        FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
       } else if (t) {
         const targetType = Target.runSyntax(t, input);
         if (new TypeUtils(input.scope).isAssignable(rowType, targetType) === false) {
@@ -156,21 +161,10 @@ export class ReadTable implements StatementSyntax {
       return undefined;
     }
     for (const operand of node.findDirectExpressionsMulti([Expressions.Source, Expressions.SimpleSource4])) {
-      const chain = operand.getChildren();
-      if (chain.length !== 1 || !(chain[0] instanceof ExpressionNode) || !(chain[0].get() instanceof Expressions.MethodCallChain)) {
-        continue;
-      }
-      const calls = chain[0].getChildren();
-      if (calls.length !== 1 || !(calls[0] instanceof ExpressionNode) || !(calls[0].get() instanceof Expressions.MethodCall)) {
-        continue;
-      }
-      const name = calls[0].findDirectExpression(Expressions.MethodName)?.concatTokens();
-      if (name === undefined || BuiltIn.methods[name.toUpperCase()]?.release === undefined) {
-        continue;
-      }
       // a method of the same name hides the built-in function
-      const enclosing = input.scope.findClassDefinition(input.scope.getEnclosingClassName());
-      if (enclosing !== undefined && new ObjectOriented(input.scope).searchMethodName(enclosing, name).method !== undefined) {
+      const call = BuiltInCall.fromSource(operand, input);
+      const name = call === undefined ? undefined : BuiltInCall.callName(call);
+      if (name === undefined || BuiltIn.methods[name.toUpperCase()]?.release === undefined) {
         continue;
       }
       return `Built-in function "${name}" cannot be a READ TABLE key operand before 7.40`;
