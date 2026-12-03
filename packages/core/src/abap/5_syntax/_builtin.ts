@@ -44,6 +44,12 @@ export class BuiltInMethod extends Identifier implements IMethodDefinition, IMet
     this.row = row;
   }
 
+  /** the length functions charlen, numofchar and strlen take a character-like expression position, where a flat
+   * structure with only character-like components is handled like a field of type c, unlike in string functions */
+  public acceptsCharacterLikeStructure(): boolean {
+    return ["CHARLEN", "NUMOFCHAR", "STRLEN"].includes(this.getName().toUpperCase());
+  }
+
   /** first release where the built-in function exists, undefined if not known */
   public getRelease(): ABAPRelease | undefined {
     return this.method.release;

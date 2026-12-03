@@ -90,11 +90,13 @@ export class Select {
         }
         const nameToken = body?.findDirectExpression(Expressions.SQLFromSource);
         if (nameToken) {
-          const found = input.scope.findVariable(nameToken.concatTokens());
+          // the work area is named after the database table, an alias "AS name" is not part of it
+          const name = nameToken.findDirectExpression(Expressions.DatabaseTable)?.concatTokens() ?? nameToken.concatTokens();
+          const found = input.scope.findVariable(name);
           if (found) {
             input.scope.addReference(nameToken.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
           } else {
-            const message = `Target variable ${nameToken.concatTokens()} not found in scope`;
+            const message = `Target variable ${name} not found in scope`;
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
             return;
           }
