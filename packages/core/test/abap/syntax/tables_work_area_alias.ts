@@ -17,6 +17,7 @@ const ztab = `<?xml version="1.0" encoding="utf-8"?>
    <DD03P_TABLE>
     <DD03P>
      <FIELDNAME>BUKRS</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
      <INTTYPE>C</INTTYPE>
      <INTLEN>000008</INTLEN>
      <DATATYPE>CHAR</DATATYPE>
