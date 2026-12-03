@@ -76,7 +76,7 @@ export class DataDefinition extends AbstractObject {
     this.parse();
     if (this.typeCache === undefined || this.typeCacheData !== this.parsedData) {
       this.typeCacheData = this.parsedData;
-      this.typeCache = new CDSDetermineTypes().parseType(reg, this.parsedData!, this.getName(), this);
+      this.typeCache = new CDSDetermineTypes().parseType(reg, this.parsedData!, this.getName());
     }
     return this.typeCache;
   }

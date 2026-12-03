@@ -6,7 +6,6 @@ import {Issue} from "./issue";
 import {IDDICReferences} from "./_iddic_references";
 import {IMSAGReferences} from "./_imsag_references";
 import {IMacroReferences} from "./_imacro_references";
-import {IDDICTypeContext} from "./_iddic_type_context";
 
 export interface IRunInput {
   progress?: IProgress;
@@ -34,7 +33,6 @@ export interface IRegistry {
   getDDICReferences(): IDDICReferences;
   getMSAGReferences(): IMSAGReferences;
   getMacroReferences(): IMacroReferences;
-  getDDICTypeContext(): IDDICTypeContext;
 
   // config operations
   getConfig(): IConfiguration;

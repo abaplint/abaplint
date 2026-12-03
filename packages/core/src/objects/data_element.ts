@@ -1,7 +1,7 @@
 import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IRegistry} from "../_iregistry";
-import {DDIC, ILookupResult} from "../ddic";
+import {DDIC, ILookupResult, lookupReferences} from "../ddic";
 import * as Types from "../abap/types/basic";
 import {toNumber, xmlToArray} from "../xml_utils";
 import {IObjectAndToken} from "../_iddic_references";
@@ -155,7 +155,7 @@ export class DataElement extends AbstractObject {
         return this.parsedType;
       }
 
-      const ddic = new DDIC(reg, this);
+      const ddic = new DDIC(reg);
       const lookupPredefinedType = (): ILookupResult => {
         if (this.parsedXML?.datatype === undefined || this.parsedXML.datatype === "") {
           return {type: new Types.UnknownType("DATATYPE unexpectely empty in " + this.getName())};
@@ -182,6 +182,7 @@ export class DataElement extends AbstractObject {
           lookup = {type: new Types.UnknownType("Type name unexpectely empty in " + this.getName())};
         } else {
           const referenced = ddic.lookup(this.parsedXML.domname);
+          references.push(...lookupReferences(referenced, ["TABL", "VIEW", "TTYP", "DTEL"], this.parsedXML.domname));
           lookup = referenced.type instanceof Types.UnknownType
             ? referenced
             : {...referenced, type: new Types.DataReference(referenced.type, this.getName())};
@@ -191,6 +192,7 @@ export class DataElement extends AbstractObject {
           lookup = {type: new Types.UnknownType("Type name unexpectely empty in " + this.getName())};
         } else {
           lookup = ddic.lookupObject(this.parsedXML.domname);
+          references.push(...lookupReferences(lookup, ["CLAS", "INTF"], this.parsedXML.domname));
         }
       } else if (this.parsedXML.affCategory !== undefined
           && this.parsedXML.affCategory !== "domain"
@@ -202,21 +204,20 @@ export class DataElement extends AbstractObject {
           lookup = {type: new Types.UnknownType("DOMNAME unexpectely empty in " + this.getName())};
         } else {
           lookup = ddic.lookupDomain(this.parsedXML.domname, this.getName(), this.getDescription());
+          references.push(...lookupReferences(lookup, ["DOMA"], this.parsedXML.domname));
         }
       } else if (this.parsedXML.refkind === "R") {
         if (this.parsedXML.domname === undefined || this.parsedXML.domname === "") {
           lookup = {type: new Types.UnknownType("DOMNAME unexpectely empty in " + this.getName())};
         } else {
           lookup = ddic.lookupObject(this.parsedXML.domname);
+          references.push(...lookupReferences(lookup, ["CLAS", "INTF"], this.parsedXML.domname));
         }
       } else {
         lookup = lookupPredefinedType();
       }
     }
 
-    if (lookup.object) {
-      references.push({object: lookup.object});
-    }
     reg.getDDICReferences().setUsing(this, references);
 
     if (!(lookup.type instanceof Types.UnknownType)) {

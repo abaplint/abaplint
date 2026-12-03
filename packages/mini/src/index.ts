@@ -40,7 +40,6 @@ import {IConfiguration} from "../../core/src/_config";
 import {IDDICReferences} from "../../core/src/_iddic_references";
 import {IMSAGReferences} from "../../core/src/_imsag_references";
 import {IMacroReferences} from "../../core/src/_imacro_references";
-import {IDDICTypeContext} from "../../core/src/_iddic_type_context";
 import {Program} from "../../core/src/objects/program";
 
 class DummyRegistry implements IRegistry {
@@ -65,7 +64,6 @@ class DummyRegistry implements IRegistry {
   public getDDICReferences(): IDDICReferences { throw new Error("Method not implemented."); }
   public getMSAGReferences(): IMSAGReferences { throw new Error("Method not implemented."); }
   public getMacroReferences(): IMacroReferences { throw new Error("Method not implemented."); }
-  public getDDICTypeContext(): IDDICTypeContext { throw new Error("Method not implemented."); }
   public getConfig(): IConfiguration { throw new Error("Method not implemented."); }
   public setConfig(_conf: IConfiguration): IRegistry { return this; }
   public *getObjects(): Generator<IObject, void, undefined> {

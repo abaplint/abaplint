@@ -85,7 +85,8 @@ export class DDICReferences implements IDDICReferences {
     for (const name in this.nameTypeIndex) {
       for (const type in this.nameTypeIndex[name]) {
         for (const f of this.nameTypeIndex[name][type]) {
-          if (f.object && f.object.getType() === searchType && f.object.getName() === searchName) {
+          if ((f.object && f.object.getType() === searchType && f.object.getName() === searchName)
+              || (f.object === undefined && f.type === searchType && f.name === searchName)) {
             ret.push({type, name, token: f.token, filename: f.filename});
           }
         }

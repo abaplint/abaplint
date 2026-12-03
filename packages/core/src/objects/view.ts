@@ -2,7 +2,7 @@ import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
 import {IRegistry} from "../_iregistry";
-import {DDIC} from "../ddic";
+import {DDIC, lookupReferences} from "../ddic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IObjectAndToken} from "../_iddic_references";
 
@@ -74,7 +74,7 @@ export class View extends AbstractObject {
     const components: Types.IStructureComponent[] = [];
     const references: IObjectAndToken[] = [];
 
-    const ddic = new DDIC(reg, this);
+    const ddic = new DDIC(reg);
     for (const field of this.parsedData.fields) {
       if (field.VIEWFIELD === "*" || field.VIEWFIELD === "-") {
         // ignore, this is a special case of old style .INCLUDE
@@ -100,9 +100,7 @@ export class View extends AbstractObject {
 
       const lookup = ddic.lookupTableOrView(field.TABNAME);
       let found = lookup.type;
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+      references.push(...lookupReferences(lookup, ["TABL", "VIEW"], field.TABNAME));
       if (field.VIEWFIELD === ".APPEND") {
 // it is already expanded in the abapGit xml
         continue;

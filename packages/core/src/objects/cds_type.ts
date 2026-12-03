@@ -65,7 +65,7 @@ export class CDSType extends AbstractObject {
 
     this.resolving = true;
     try {
-      const lookup = resolveCDSType(new DDIC(reg, this), typeNode.concatTokens().replace(/ /g, ""), this.getName());
+      const lookup = resolveCDSType(new DDIC(reg), typeNode.concatTokens().replace(/ /g, ""), this.getName());
       reg.getDDICReferences().setUsing(this, lookup.object ? [{object: lookup.object}] : []);
       return cloneType(lookup.type, this.getName());
     } finally {

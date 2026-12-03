@@ -2,7 +2,6 @@ import {AbstractType, IRegistry} from "..";
 import {IStructureComponent, StructureType, UnknownType, VoidType} from "../abap/types/basic";
 import {DDIC} from "../ddic";
 import {DataDefinition, ParsedDataDefinition} from "../objects";
-import {IObject} from "../objects/_iobject";
 import {resolveCDSType} from "./_cds_types";
 import {parameterReference} from "./_cds_nodes";
 import {findNamed} from "./_names";
@@ -12,9 +11,8 @@ type Field = ParsedDataDefinition["fields"][number];
 
 export class CDSDetermineTypes {
 
-  /** owner: the CDS view, its lookups are recorded, see IDDICTypeContext */
-  public parseType(reg: IRegistry, parsedData: ParsedDataDefinition, ddlsName: string, owner?: IObject): AbstractType {
-    const ddic = new DDIC(reg, owner);
+  public parseType(reg: IRegistry, parsedData: ParsedDataDefinition, ddlsName: string): AbstractType {
+    const ddic = new DDIC(reg);
 
     if (parsedData?.fields.length === 0) {
       return VoidType.get("DDLS:todo");

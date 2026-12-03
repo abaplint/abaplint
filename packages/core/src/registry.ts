@@ -15,8 +15,7 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
-import {IDDICTypeContext} from "./_iddic_type_context";
-import {DDICTypeContext} from "./ddic_type_context";
+import {ABAPObject} from "./objects/_abap_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
 class ParsingPerformance {
@@ -88,7 +87,6 @@ export class Registry implements IRegistry {
   private ddicReferences: IDDICReferences;
   private msagReferences: IMSAGReferences;
   private macroReferences: IMacroReferences;
-  private ddicTypeContext: DDICTypeContext;
   private errorNamespace: RegExp;
   private conf: IConfiguration;
   private dirty = true;
@@ -100,10 +98,6 @@ export class Registry implements IRegistry {
 
   /** clears all objects, keeping the configuration */
   public clear() {
-    // an object kept outside the registry no longer finds the cleared ones
-    for (const obj of this.getObjects()) {
-      obj.setDirty();
-    }
     this.objects = {};
     this.objectsByType = {};
     this.dependencies = {};
@@ -111,7 +105,6 @@ export class Registry implements IRegistry {
     this.ddicReferences = new DDICReferences();
     this.msagReferences = new MSAGReferences();
     this.macroReferences = new MacroReferences();
-    this.ddicTypeContext = new DDICTypeContext(this);
   }
 
   public static abaplintVersion(): string {
@@ -125,10 +118,6 @@ export class Registry implements IRegistry {
 
   public getMSAGReferences() {
     return this.msagReferences;
-  }
-
-  public getDDICTypeContext(): IDDICTypeContext {
-    return this.ddicTypeContext;
   }
 
   public getMacroReferences() {
@@ -231,25 +220,23 @@ export class Registry implements IRegistry {
 
   public updateFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
-    this.ddicTypeContext.change(obj, () => {
-      obj.updateFile(file);
-      this.dirty = true;
-    });
+    obj.updateFile(file);
+    this.dirty = true;
+    this.setUsersDirty(obj);
     return this;
   }
 
   public removeFile(file: IFile): IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
-    this.ddicTypeContext.change(obj, () => {
-      obj.removeFile(file);
-      this.dirty = true;
-      this.unindexFile(file.getFilename(), obj);
-      if (obj.getFiles().length === 0) {
-        this.ddicReferences.clear(obj);
-        this.msagReferences.clear(obj);
-        this.removeObject(obj);
-      }
-    });
+    obj.removeFile(file);
+    this.dirty = true;
+    this.setUsersDirty(obj);
+    this.unindexFile(file.getFilename(), obj);
+    if (obj.getFiles().length === 0) {
+      this.ddicReferences.clear(obj);
+      this.msagReferences.clear(obj);
+      this.removeObject(obj);
+    }
     return this;
   }
 
@@ -274,11 +261,10 @@ export class Registry implements IRegistry {
         found = this.findOrCreate(f.getObjectName(), f.getObjectType());
       }
 
-      this.ddicTypeContext.change(found, () => {
-        found.addFile(f);
-        this.dirty = true;
-        this.filenameIndex.set(filename.toUpperCase(), found);
-      });
+      found.addFile(f);
+      this.dirty = true;
+      this.setUsersDirty(found);
+      this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
   }
@@ -330,10 +316,9 @@ export class Registry implements IRegistry {
   }
 
   public removeDependency(obj: IObject) {
-    this.ddicTypeContext.change(obj, () => {
-      delete this.dependencies[obj.getType()]?.[obj.getName()];
-      this.removeObject(obj);
-    });
+    delete this.dependencies[obj.getType()]?.[obj.getName()];
+    this.removeObject(obj);
+    this.setUsersDirty(obj);
   }
 
   public isDependency(obj: IObject): boolean {
@@ -456,6 +441,24 @@ export class Registry implements IRegistry {
       }
     }
     return false;
+  }
+
+  /** sets dirty the objects whose types were built with a lookup of obj, found or not, then the objects using those.
+   * ABAP objects are not set dirty, that would parse them again, their syntax results are kept as before */
+  private setUsersDirty(obj: IObject): void {
+    const done = new Set<IObject>([obj]);
+    const todo = [obj];
+    while (todo.length > 0) {
+      for (const used of this.ddicReferences.listWhereUsed(todo.pop()!)) {
+        const user = this.getObject(used.type, used.name);
+        if (user === undefined || user instanceof ABAPObject || done.has(user)) {
+          continue;
+        }
+        done.add(user);
+        user.setDirty();
+        todo.push(user);
+      }
+    }
   }
 
   private findOrCreate(name: string, type?: string): IObject {

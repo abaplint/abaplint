@@ -5,6 +5,9 @@ export interface IObjectAndToken {
   object?: IObject;
   token?: AbstractToken;
   filename?: string;
+  /** a lookup that found nothing: the object type and name it looked for, adding such an object finds the user */
+  type?: string;
+  name?: string;
 }
 
 export interface IDDICReferences {
