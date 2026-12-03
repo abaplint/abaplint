@@ -883,14 +883,15 @@ export class TypeUtils {
     return undefined;
   }
 
-  // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed
+  // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
-                             node?: ExpressionNode): boolean {
-    if (target instanceof CLikeType
-        && (source instanceof StructureType
-          || (source instanceof TableType && source.isWithHeader() && source.getRowType() instanceof StructureType))) {
-      return false;
+                             node?: ExpressionNode,
+                             characterLikeStructure = false): boolean {
+    const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
+    if (target instanceof CLikeType && structure instanceof StructureType) {
+      return characterLikeStructure && characterLikeLength(structure) !== undefined;
     }
     // an argument of type i, like off, len or occ of the string functions, is converted to i
     if (target instanceof IntegerType) {
@@ -933,6 +934,9 @@ export class TypeUtils {
       // an elementary actual must be character-like, the formal structure purely character-like
       const length = characterLikeLength(target);
       return length !== undefined && source.getLength() >= length;
+    } else if (source instanceof IntegerType && target instanceof StructureType) {
+      // typing is not a conversion, an integer is never character-like
+      return false;
     }
 
     return this.isAssignableStrict(source, target, node);
@@ -1051,7 +1055,8 @@ export class TypeUtils {
       } else if (source instanceof StringType && this.structureContainsString(target)) {
         return false;
       } else if (source instanceof IntegerType) {
-        return false;
+        // a purely character-like flat structure is handled like a field of type c
+        return characterLikeLength(target) !== undefined;
       } else if (this.isCharLike(target) && this.isCharLike(source)) {
         return true;
       }

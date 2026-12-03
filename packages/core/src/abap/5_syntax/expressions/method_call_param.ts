@@ -137,7 +137,7 @@ export class MethodCallParam {
                               method: IMethodDefinition | VoidType, input: SyntaxInput): boolean {
     const typeUtils = new TypeUtils(input.scope);
     return method instanceof BuiltInMethod
-      ? typeUtils.isAssignableBuiltin(sourceType, targetType, child)
+      ? typeUtils.isAssignableBuiltin(sourceType, targetType, child, method.acceptsCharacterLikeStructure())
       : typeUtils.isAssignableStrict(sourceType, targetType, child);
   }
 }
