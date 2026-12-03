@@ -265,6 +265,7 @@ export * from "./type_table_key";
 export * from "./type_table";
 export * from "./type_simple_ref";
 export * from "./type";
+export * from "./user_command";
 export * from "./value_base";
 export * from "./value_body_line";
 export * from "./value_body_lines";

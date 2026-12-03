@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
-import {verNotLang, str, seq, opt, altPrio, per, regex as reg, optPrio} from "../combi";
-import {Source, Constant, FieldChain, Dynamic, Field, FieldSub, RadioGroupName, Modif, TypeName, SimpleSource1, DatabaseTable, ConstantFieldLength, FieldOffset, FieldLength} from "../expressions";
+import {verNotLang, str, seq, opt, altPrio, per, optPrio} from "../combi";
+import {Source, Constant, FieldChain, Dynamic, Field, FieldSub, RadioGroupName, Modif, TypeName, SimpleSource1, DatabaseTable, ConstantFieldLength, FieldOffset, FieldLength, UserCommand} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -13,7 +13,7 @@ export class Parameter implements IStatement {
     const type = seq(altPrio("TYPE", "LIKE"), altPrio(TypeName, Dynamic), optPrio(FieldOffset), optPrio(FieldLength));
     const memory = seq("MEMORY ID", SimpleSource1);
     const listbox = str("AS LISTBOX");
-    const cmd = seq("USER-COMMAND", reg(/^[\w\?\/]+$/));
+    const cmd = seq("USER-COMMAND", UserCommand);
     const modif = seq("MODIF ID", Modif);
     const visible = seq("VISIBLE LENGTH", Constant);
     const length = seq("LENGTH", Constant);

@@ -238,7 +238,8 @@ export class MethodParameters {
 
     const typeUtils = new TypeUtils(input.scope);
     const assignable = method instanceof BuiltInMethod
-      ? typeUtils.isAssignableBuiltin.bind(typeUtils)
+      ? (source: AbstractType | undefined, target: AbstractType | undefined, node?: ExpressionNode) =>
+        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure())
       : typeUtils.isAssignableStrict.bind(typeUtils);
     for (const item of items) {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
