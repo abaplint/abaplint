@@ -2,7 +2,7 @@ import {Registry} from "../src/registry";
 import {expect} from "chai";
 import {getABAPObjects} from "./get_abap";
 import {ABAPObject} from "../src/objects/_abap_object";
-import {Version, defaultRelease} from "../src/version";
+import {Version} from "../src/version";
 import {Config} from "../src/config";
 import {MemoryFile} from "../src/files/memory_file";
 import {Class, DataElement} from "../src/objects";
@@ -12,7 +12,6 @@ import {Visibility} from "../src/abap/4_file_information/visibility";
 import {SyntaxLogic} from "../src/abap/5_syntax/syntax";
 import {CheckInclude} from "../src/rules";
 import {Write} from "../src/abap/2_statements/statements";
-import {MacroCall} from "../src/abap/2_statements/statements/_statement";
 import {LanguageServer} from "../src/lsp/language_server";
 import {LSPUtils} from "../src/lsp/_lsp_utils";
 import {IRegistry} from "../src/_iregistry";
@@ -788,29 +787,18 @@ ENDCLASS.`;
     expect(new SyntaxLogic(reg, prj).run().issues).to.deep.equal([]);
   });
 
-  it("are parsed when the editor asks for the file, and stay parsed", () => {
+  it("are not parsed when the editor asks for the file, nothing is found inside them", () => {
     const uri = "file:///deps/zcl_dep.clas.abap";
     const reg = new Registry()
       .addDependency(new MemoryFile(uri, clas("zcl_dep", "    DATA lv_count TYPE i.\n    WRITE lv_count.")))
       .parse();
     const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
-    const hover = new LanguageServer(reg).hover({textDocument: {uri}, position: {line: 7, character: 11}});
-    expect(JSON.stringify(hover)).to.include("lv_count");
-    expect(writes(dep)).to.equal(1);
-    expect(dep.getDefinition()).to.not.equal(undefined);
-    expect(LSPUtils.getABAPFile(reg, uri)).to.equal(LSPUtils.getABAPFile(reg, uri));
-    dep.setDirty();
-    reg.parse();
-    expect(writes(dep)).to.equal(1);
-  });
-
-  it("are parsed with the options of the parse that skipped them", () => {
-    const reg = new Registry().addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    zmacro.")));
-    const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
-    dep.parse(defaultRelease, ["zmacro"], reg);
-    dep.parseProcedureBodies();
-    const macroCalls = dep.getABAPFiles().flatMap(f => f.getStatements()).filter(s => s.get() instanceof MacroCall);
-    expect(macroCalls.length).to.equal(1);
+    const server = new LanguageServer(reg);
+    const inBody = {textDocument: {uri}, position: {line: 7, character: 11}};
+    expect(server.hover(inBody)).to.equal(undefined);
+    expect(server.gotoDefinition(inBody)).to.equal(undefined);
+    expect(JSON.stringify(server.hover({textDocument: {uri}, position: {line: 5, character: 10}}))).to.include("run");
+    expect(writes(dep)).to.equal(0);
   });
 
   const config = (skip: boolean | undefined) => {

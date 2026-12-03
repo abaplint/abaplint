@@ -1,6 +1,6 @@
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray, unescape} from "../xml_utils";
-import {ABAPParser, IABAPParserOptions} from "../abap/abap_parser";
+import {ABAPParser} from "../abap/abap_parser";
 import {ABAPRelease, LanguageVersion} from "../version";
 import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {IParseResult} from "./_iobject";
@@ -16,9 +16,6 @@ export abstract class ABAPObject extends AbstractObject {
   private textsTranslations: ITranslationTextElements[] | undefined;
   private rawXMLCache: any | undefined;
   private parsing = false;
-  /** the options of the parse that skipped the procedure bodies, undefined if none were skipped */
-  private skippedWith: IABAPParserOptions | undefined = undefined;
-  private procedureBodiesWanted = false;
   public syntaxResult: ISyntaxResult | undefined; // do not use this outside of SyntaxLogic class, todo: refactor
 
   public [Symbol.for("debug.description")](){
@@ -47,41 +44,23 @@ export abstract class ABAPObject extends AbstractObject {
 
     // dependencies are assumed to be without syntax errors, and syntax and rules of the project use the definitions
     // of their procedures; a project program can INCLUDE a dependency include, the procedure bodies there are not
-    // seen then; an editor showing the file asks for the bodies, see parseProcedureBodies()
-    const skipProcedureBodies = this.procedureBodiesWanted === false
-      && reg?.isDependency(this) === true
+    // seen then
+    const skipProcedureBodies = reg?.isDependency(this) === true
       && reg.getConfig().getGlobal().skipDependencyProcedures !== false;
-    const result = this.runParser({release, globalMacros, reg, languageVersion, skipProcedureBodies});
-    this.dirty = false;
-
-    return {updated: true, runtime: result.runtime, runtimeExtra: result.runtimeExtra};
-  }
-
-  /** parses the procedure bodies if they were skipped, and keeps them in later parses; for the editor, which
-   * shows the file and answers hover, definition and highlighting inside them. The files did not change and
-   * the statements outside the bodies are the same, so definitions built from them stay */
-  public parseProcedureBodies(): void {
-    this.procedureBodiesWanted = true;
-    if (this.skippedWith === undefined) {
-      return;
-    }
-    this.syntaxResult = undefined;
-    this.runParser({...this.skippedWith, skipProcedureBodies: false});
-  }
-
-  private runParser(options: IABAPParserOptions) {
     const abapFiles = this.getFiles().filter(f => f.getFilename().endsWith(".abap"));
     let result;
     this.parsing = true;
     try {
-      result = new ABAPParser(options).parse(abapFiles);
+      result = new ABAPParser({release, globalMacros, reg, languageVersion, skipProcedureBodies}).parse(abapFiles);
     } finally {
       this.parsing = false;
     }
+
     this.parsed = result.output;
     this.old = result.issues;
-    this.skippedWith = options.skipProcedureBodies === true ? options : undefined;
-    return result;
+    this.dirty = false;
+
+    return {updated: true, runtime: result.runtime, runtimeExtra: result.runtimeExtra};
   }
 
   public setDirty(): void {

@@ -28,7 +28,6 @@ export class LSPUtils {
     obj?.parse();
 
     if (obj instanceof ABAPObject) {
-      obj.parseProcedureBodies();
       for (const abapfile of obj.getABAPFiles()) {
         if (abapfile.getFilename().toUpperCase() === filename.toUpperCase()) {
           return abapfile;
