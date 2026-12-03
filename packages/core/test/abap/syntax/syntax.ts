@@ -6084,6 +6084,23 @@ ENDCLASS.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("DESCRIBE FIELD HELP-ID, inline", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x HELP-ID DATA(lv_help).
+WRITE lv_help.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("DESCRIBE FIELD DECIMALS, target not found", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x DECIMALS lv_notfound.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lv_notfound");
+  });
+
   it("DESCRIBE FIELD, inline", () => {
     const abap = `
   FIELD-SYMBOLS <bar> TYPE any.
