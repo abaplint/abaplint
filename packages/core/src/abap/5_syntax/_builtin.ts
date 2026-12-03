@@ -1102,22 +1102,14 @@ export class BuiltIn {
   };
 
   private row = 1;
-  private readonly dataElements: ReadonlySet<string>;
+  private readonly reg: IRegistry | undefined;
+  private dataElements: Set<string> | undefined = undefined;
   private static dataElementsCacheKey = "";
-  private static systDataElementNames: readonly string[] | undefined = undefined;
+  private static syCache: TypedIdentifier[] | undefined = undefined;
 
   /** reg: the components of sy are named with the data elements of SYST that the registry has */
   public constructor(reg?: IRegistry) {
-    this.dataElements = new Set(reg === undefined ? [] : BuiltIn.systDataElements().filter(name => reg.getObject("DTEL", name) !== undefined));
-  }
-
-  /** the data elements that type the components of SYST */
-  private static systDataElements(): readonly string[] {
-    if (BuiltIn.systDataElementNames === undefined) {
-      const sy = new BuiltIn().buildSY()[0].getType() as StructureType;
-      BuiltIn.systDataElementNames = [...new Set(sy.getComponents().map(c => BuiltIn.systDataElement(c.name)))];
-    }
-    return BuiltIn.systDataElementNames;
+    this.reg = reg;
   }
 
   private static buildDefinition(method: IBuiltinMethod, name: string): IMethodDefinition {
@@ -1201,7 +1193,7 @@ export class BuiltIn {
     // the identifiers are identical for every object, share them to reduce memory usage
     this.checkCacheKey();
     if (BuiltIn.typesCache === undefined) {
-      const ret: TypedIdentifier[] = this.buildSY();
+      const ret: TypedIdentifier[] = [...this.getSY()];
 
       {
         const id = new TokenIdentifier(new Position(1, 1), "abap_bool");
@@ -1224,7 +1216,7 @@ export class BuiltIn {
 
     this.checkCacheKey();
     if (BuiltIn.getCache.length === 0) {
-      BuiltIn.getCache.push(...this.buildSY());
+      BuiltIn.getCache.push(...this.getSY());
 
       BuiltIn.getCache.push(this.buildVariable("screen"));
 
@@ -1282,11 +1274,32 @@ export class BuiltIn {
     return new TypedIdentifier(id, BuiltIn.filename, VoidType.get(name), [IdentifierMeta.BuiltIn]);
   }
 
+  private getSY(): TypedIdentifier[] {
+    if (BuiltIn.syCache === undefined) {
+      BuiltIn.syCache = this.buildSY();
+    }
+    return BuiltIn.syCache;
+  }
+
   // the cached sy depends on the data elements of SYST that the registry has
   private checkCacheKey() {
+    if (this.dataElements !== undefined) {
+      return;
+    }
+    this.dataElements = new Set();
+    // the component names do not depend on the registry, so they are read from the cached sy
+    const sy = this.getSY()[0].getType() as StructureType;
+    for (const c of sy.getComponents()) {
+      const name = BuiltIn.systDataElement(c.name);
+      if (this.reg?.getObject("DTEL", name) !== undefined) {
+        this.dataElements.add(name);
+      }
+    }
+
     const key = [...this.dataElements].sort().join(",");
     if (key !== BuiltIn.dataElementsCacheKey) {
       BuiltIn.dataElementsCacheKey = key;
+      BuiltIn.syCache = undefined;
       BuiltIn.getCache.length = 0;
       BuiltIn.typesCache = undefined;
     }
@@ -1300,7 +1313,7 @@ export class BuiltIn {
   /** the data element is only named if the registry has it, so a consumer can always resolve the name */
   private systData(component: string, fallback?: string): AbstractTypeData | undefined {
     const name = BuiltIn.systDataElement(component);
-    if (this.dataElements.has(name)) {
+    if (this.dataElements?.has(name) === true) {
       return {qualifiedName: name, ddicName: name};
     }
     return fallback === undefined ? undefined : {qualifiedName: fallback};
