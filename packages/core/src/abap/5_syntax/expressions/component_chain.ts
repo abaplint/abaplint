@@ -8,6 +8,7 @@ import {ClassDefinition} from "../../types";
 import {IReferenceExtras, ReferenceType} from "../_reference";
 import {ObjectOriented} from "../_object_oriented";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {ComponentName} from "./component_name";
 
 export class ComponentChain {
   public static runSyntax(context: AbstractType | undefined, node: ExpressionNode,
@@ -66,7 +67,11 @@ export class ComponentChain {
           }
         }
 
-        if (context instanceof StructureType) {
+        const dashed = ComponentName.findDashed(context, children, i);
+        if (dashed) {
+          context = dashed.type;
+          i = dashed.last;
+        } else if (context instanceof StructureType) {
           context = context.getComponentByName(name);
           if (context === undefined) {
             const message = "Component \"" + name + "\" not found in structure";

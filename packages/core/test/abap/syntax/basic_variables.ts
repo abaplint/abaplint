@@ -2259,6 +2259,56 @@ DESCRIBE TABLE lt_table LINES DATA(lv_lines).`;
     expect(identifier?.getType()).to.be.instanceof(Basic.IntegerType);
   });
 
+  it("DESCRIBE FIELD HELP-ID inline, string", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x HELP-ID DATA(lv_help).`;
+    expectString(resolveVariable(abap, "lv_help"));
+  });
+
+  it("DESCRIBE FIELD EDIT MASK inline, string", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x EDIT MASK DATA(lv_mask).`;
+    expectString(resolveVariable(abap, "lv_mask"));
+  });
+
+  it("DESCRIBE FIELD DECIMALS inline, i", () => {
+    const abap = `
+DATA lv_x TYPE p LENGTH 8 DECIMALS 2.
+DESCRIBE FIELD lv_x DECIMALS DATA(lv_dec).`;
+    expectInteger(resolveVariable(abap, "lv_dec"));
+  });
+
+  it("DESCRIBE FIELD OUTPUT-LENGTH inline, i", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x OUTPUT-LENGTH DATA(lv_olen).`;
+    expectInteger(resolveVariable(abap, "lv_olen"));
+  });
+
+  it("DESCRIBE FIELD TYPE, COMPONENTS and LENGTH inline", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x TYPE DATA(lv_type) COMPONENTS DATA(lv_comp) LENGTH DATA(lv_len) IN CHARACTER MODE.`;
+    expectCharacter(resolveVariable(abap, "lv_type"), 1);
+    expectInteger(resolveVariable(abap, "lv_comp"));
+    expectInteger(resolveVariable(abap, "lv_len"));
+  });
+
+  it("DESCRIBE FIELD, all additions inline, OUTPUT-LENGTH is not LENGTH", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x OUTPUT-LENGTH DATA(lv_olen) EDIT MASK DATA(lv_mask) HELP-ID DATA(lv_help)
+  LENGTH DATA(lv_len) IN BYTE MODE DECIMALS DATA(lv_dec) TYPE DATA(lv_type).`;
+    expectInteger(resolveVariable(abap, "lv_olen"));
+    expectString(resolveVariable(abap, "lv_mask"));
+    expectString(resolveVariable(abap, "lv_help"));
+    expectInteger(resolveVariable(abap, "lv_len"));
+    expectInteger(resolveVariable(abap, "lv_dec"));
+    expectCharacter(resolveVariable(abap, "lv_type"), 1);
+  });
+
   it("FIND REGEX inline", () => {
     const abap = `
   DATA lv_path TYPE string.
