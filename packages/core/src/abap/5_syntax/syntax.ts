@@ -37,6 +37,7 @@ import {Data as DataStatement} from "./statements/data";
 import {Parameter} from "./statements/parameter";
 import {FieldSymbol} from "./statements/fieldsymbol";
 import {Tables} from "./statements/tables";
+import {Nodes} from "./statements/nodes";
 import {SelectOption} from "./statements/selectoption";
 import {InterfaceDeferred} from "./statements/interface_deferred";
 import {ClassDeferred} from "./statements/class_deferred";
@@ -303,6 +304,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new Form());
   addToMap(new SelectOption());
   addToMap(new Tables());
+  addToMap(new Nodes());
   addToMap(new Parameter());
   addToMap(new FieldSymbol());
   addToMap(new ReadEntities());
