@@ -194,6 +194,12 @@ DATA(lt_sum) = VALUE ty_tab(
       expectClean(`${decl}
 MODIFY lt FROM wa INDEX idx USING KEY (lv_key) TRANSPORTING flag.`);
     });
+
+    it("MESSAGE, literal concatenation with text symbol", () => {
+      expectClean(`
+MESSAGE 'first part of a long text ' & 'second part'(w01) TYPE 'W'.
+CONSTANTS lc_text TYPE string VALUE 'first ' & 'second'(w01).`);
+    });
   });
 
 });
