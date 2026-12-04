@@ -31,6 +31,19 @@ export class CorrespondingBody {
       }
     }
 
+    CorrespondingBody.mappingDefaults(node.findDirectExpression(Expressions.CorrespondingBodyMapping), input);
+
     return targetType ? targetType : type;
+  }
+
+  /** the DEFAULT values of the mapping rules, "MAPPING t1 = DEFAULT val" */
+  private static mappingDefaults(mapping: ExpressionNode | undefined, input: SyntaxInput): void {
+    for (const child of mapping?.getChildren() || []) {
+      if (child.get() instanceof Expressions.Source) {
+        Source.runSyntax(child as ExpressionNode, input);
+      } else if (child.get() instanceof Expressions.CorrespondingBodyMapping) {
+        CorrespondingBody.mappingDefaults(child as ExpressionNode, input);
+      }
+    }
   }
 }
