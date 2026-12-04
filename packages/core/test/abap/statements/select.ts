@@ -2207,3 +2207,18 @@ statementExpectFail([
   `SELECT FROM dbdtab AS t1 INNER JOIN db2 AS t2 ON t1~f1 = t2~f1 && 'X' FIELDS t1~f1 INTO TABLE @DATA(itab).`,
   `SELECT FROM dbdtab FIELDS f1 WHERE f1 = f2 && 'X' INTO TABLE @DATA(itab).`,
 ], "SELECT, && on the right side of a comparison");
+
+// IN list without whitespace, "@" host variables directly after the comma
+statementVersion([
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b,
+                                                         @c_c).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b, @c_c).`, rel: Release.v740sp05},
+], "SELECT IN list without whitespace", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b.`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,,@c_b).`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@ c_b).`,
+], "SELECT IN list without whitespace");
