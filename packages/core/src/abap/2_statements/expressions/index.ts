@@ -61,6 +61,7 @@ export * from "./field_offset";
 export * from "./field_sub";
 export * from "./field_symbol";
 export * from "./field";
+export * from "./field_group_name";
 export * from "./filter_body";
 export * from "./final_methods";
 export * from "./find_type";

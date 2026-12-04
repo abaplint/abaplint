@@ -220,6 +220,12 @@ DATA update_rapbo_line TYPE STRUCTURE FOR UPDATE ZDMO_R_RAPG_ProjectTP\\\\Projec
     expectConstantString(identifier, "'2'");
   });
 
+  it("CONSTANTS TYPE string, concatenation with text symbol", () => {
+    const abap = "CONSTANTS foo TYPE string VALUE 'first ' & 'second'(w01).";
+    const identifier = resolveVariable(abap, "foo");
+    expectConstantString(identifier, "'first second'");
+  });
+
   it("CONSTANTS only value", () => {
     const abap = "CONSTANTS moo VALUE 3.";
     const identifier = resolveVariable(abap, "moo");
