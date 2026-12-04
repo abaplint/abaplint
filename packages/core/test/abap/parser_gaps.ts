@@ -145,4 +145,17 @@ ENDIF.`);
     });
   });
 
+  it("field group with dash", () => {
+    expectClean(`
+DATA op TYPE i.
+FIELD-GROUPS: header, op-raster.
+INSERT op INTO op-raster.
+EXTRACT op-raster.
+LOOP.
+  AT op-raster.
+    WRITE 'x'.
+  ENDAT.
+ENDLOOP.`);
+  });
+
 });
