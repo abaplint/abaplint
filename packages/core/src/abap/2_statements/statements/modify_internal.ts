@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, opt, alt, per, plus} from "../combi";
+import {seq, opt, alt, altPrio, per, plus} from "../combi";
 import {FSTarget, Target, Source, Dynamic, ComponentCond, ComponentChainSimple, SimpleName} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -12,7 +12,7 @@ export class ModifyInternal implements IStatement {
 
     const where = seq("WHERE", ComponentCond);
     const assigning = seq("ASSIGNING", FSTarget);
-    const using = seq("USING KEY", SimpleName);
+    const using = seq("USING KEY", altPrio(SimpleName, Dynamic));
     const additions = per(where, assigning, using);
 
     const target = alt(Target, Dynamic);

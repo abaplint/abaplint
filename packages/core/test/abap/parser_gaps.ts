@@ -189,6 +189,11 @@ DATA(lt_sum) = VALUE ty_tab(
                        NEXT l-id = <m>-id l-qty = l-qty + <m>-qty )
   IN ( line ) ).`);
     });
+
+    it("MODIFY USING KEY dynamic", () => {
+      expectClean(`${decl}
+MODIFY lt FROM wa INDEX idx USING KEY (lv_key) TRANSPORTING flag.`);
+    });
   });
 
 });
