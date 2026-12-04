@@ -158,4 +158,27 @@ LOOP.
 ENDLOOP.`);
   });
 
+  describe("lower priority", () => {
+    const decl = `
+TYPES: BEGIN OF ty_line,
+         id   TYPE i,
+         pos  TYPE c LENGTH 1,
+         qty  TYPE i,
+         ind  TYPE c LENGTH 1,
+         flag TYPE c LENGTH 1,
+       END OF ty_line.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_line WITH DEFAULT KEY.
+DATA lt TYPE ty_tab.
+DATA lt_tmp TYPE ty_tab.
+DATA lt_src TYPE ty_tab.
+DATA wa TYPE ty_line.
+DATA idx TYPE i.
+DATA lv_key TYPE string.`;
+
+    it("CORRESPONDING mapping DEFAULT", () => {
+      expectClean(`${decl}
+lt = CORRESPONDING #( BASE ( lt ) lt_tmp MAPPING ind = DEFAULT 'C' ).`);
+    });
+  });
+
 });
