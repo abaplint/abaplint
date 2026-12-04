@@ -154,6 +154,34 @@ ENDFORM.`;
     expect(result).to.include("Form FORM b.");
   });
 
+  it("drops the tokens of skipped bodies from the file tokens", () => {
+    const abap = `CLASS lcl IMPLEMENTATION.
+  METHOD a.
+* comment
+    WRITE: 1, 2.
+  ENDMETHOD.
+  METHOD b.WRITE 3.ENDMETHOD.
+ENDCLASS.
+FORM c.
+  WRITE 4 ##NO_TEXT.
+ENDFORM.`;
+    const tokens = run(abap, true).tokens.map(t => t.getStr());
+    expect(tokens).to.deep.equal([
+      "CLASS", "lcl", "IMPLEMENTATION", ".",
+      "METHOD", "a", ".", "ENDMETHOD", ".",
+      "METHOD", "b", ".", "ENDMETHOD", ".",
+      "ENDCLASS", ".",
+      "FORM", "c", ".", "ENDFORM", "."]);
+  });
+
+  it("keeps all file tokens when not skipping", () => {
+    const abap = `FORM c.
+  WRITE: 1, 2.
+ENDFORM.`;
+    const all = new Lexer().run(new MemoryFile("zcl_foo.clas.abap", abap)).tokens;
+    expect(run(abap, false).tokens.length).to.equal(all.length);
+  });
+
   it("a body ends only at its own end statement", () => {
     const abap = `FORM a.
   WRITE 1.

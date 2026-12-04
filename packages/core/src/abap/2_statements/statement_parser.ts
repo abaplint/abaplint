@@ -15,6 +15,7 @@ import {Pragma} from "../1_lexer/tokens";
 import {IRegistry} from "../../_iregistry";
 import {IStatementRunnable} from "./statement_runnable";
 import {reclassifySelect} from "./_select_reclassify";
+import {Position} from "../../position";
 
 export const STATEMENT_MAX_TOKENS = 20000;
 // each operator nests the matching of Source one level deeper, "a && a && ..." exceeds the default
@@ -106,7 +107,7 @@ class StatementMap {
 
 class WorkArea {
   public readonly file: IFile;
-  public readonly tokens: readonly AbstractToken[];
+  public tokens: readonly AbstractToken[];
   public statements: StatementNode[];
 
   public constructor(file: IFile, tokens: readonly AbstractToken[]) {
@@ -293,6 +294,8 @@ export class StatementParser {
     const result: StatementNode[] = [];
     let inMacro = false;
     let end: {word: string, statement: new () => IStatement} | undefined = undefined;
+    let bodyStart: Position | undefined = undefined;
+    const bodies: {start: Position, end: Position}[] = [];
 
     for (const statement of wa.statements) {
       const first = statement.getFirstToken().getStr().toUpperCase();
@@ -301,6 +304,7 @@ export class StatementParser {
           const categorized = this.categorizeStatement(statement);
           if (categorized.get() instanceof end.statement) {
             result.push(categorized);
+            bodies.push({start: bodyStart!, end: categorized.getFirstToken().getStart()});
             end = undefined;
           }
         }
@@ -326,9 +330,35 @@ export class StatementParser {
       } else if (type instanceof Statements.FunctionModule) {
         end = {word: "ENDFUNCTION", statement: Statements.EndFunction};
       }
+      if (end !== undefined) {
+        bodyStart = categorized.getLastToken().getEnd();
+      }
     }
 
     wa.statements = result;
+    if (bodies.length > 0) {
+      wa.tokens = this.dropBodyTokens(wa.tokens, bodies);
+    }
+  }
+
+  /** removes the tokens of the skipped bodies from the file tokens, so they are not kept in memory.
+   * Comparing positions also removes the colons of chained statements, which are not part of the statements' tokens.
+   * Tokens and bodies are both in source order */
+  private dropBodyTokens(tokens: readonly AbstractToken[],
+                         bodies: readonly {start: Position, end: Position}[]): AbstractToken[] {
+    const result: AbstractToken[] = [];
+    let i = 0;
+    for (const token of tokens) {
+      const start = token.getStart();
+      while (i < bodies.length && start.isBefore(bodies[i].end) === false) {
+        i++;
+      }
+      if (i < bodies.length && start.isBefore(bodies[i].start) === false) {
+        continue;
+      }
+      result.push(token);
+    }
+    return result;
   }
 
   private categorizeStatement(input: StatementNode) {
