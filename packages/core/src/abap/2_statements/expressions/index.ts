@@ -138,6 +138,7 @@ export * from "./perform_using";
 export * from "./provide_field_name";
 export * from "./radio_group_name";
 export * from "./raise_with";
+export * from "./read_data_object";
 export * from "./read_table_target";
 export * from "./receive_parameters";
 export * from "./redefinition";

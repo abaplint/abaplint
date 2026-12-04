@@ -83,6 +83,18 @@ describe("Rule: clear_exporting_parameters", () => {
     expect(issues.length).to.equal(1);
   });
 
+  it("editable EDITOR-CALL reads the table before writing it", async () => {
+    const issues = await runSingle(wrap("    EDITOR-CALL FOR ev_result.",
+                                        "TYPES ty_lines TYPE STANDARD TABLE OF c WITH EMPTY KEY. METHODS foo EXPORTING ev_result TYPE ty_lines."));
+    expect(issues.length).to.equal(1);
+  });
+
+  it("EDITOR-CALL can display a table named REPORT", async () => {
+    const issues = await runSingle(wrap("    DATA display TYPE i. EDITOR-CALL FOR report DISPLAY-MODE.",
+                                        "TYPES ty_lines TYPE STANDARD TABLE OF c WITH EMPTY KEY. METHODS foo EXPORTING report TYPE ty_lines."));
+    expect(issues.length).to.equal(1);
+  });
+
   it("CLEAR before read, no issue", async () => {
     const issues = await runSingle(wrap("    CLEAR ev_result.\n    ev_result = ev_result + 1."));
     expect(issues.length).to.equal(0);
