@@ -60,4 +60,13 @@ val = |{ num WIDTH = 10 ALIGN = RIGHT PAD = '0'}|.`);
     });
   });
 
+  it("macro name with dash", () => {
+    expectClean(`
+DEFINE ins-lg.
+  WRITE &1.
+  WRITE &2.
+END-OF-DEFINITION.
+ins-lg 'A' 'B'.`);
+  });
+
 });

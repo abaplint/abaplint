@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import {StatementParser} from "../../src/abap/2_statements/statement_parser";
 import * as Statements from "../../src/abap/2_statements/statements";
-import {MacroRecursion} from "../../src/abap/2_statements/statements/_statement";
+import {MacroCall, MacroRecursion, Unknown} from "../../src/abap/2_statements/statements/_statement";
 import {defaultRelease} from "../../src/version";
 import {Lexer} from "../../src/abap/1_lexer/lexer";
 import {MemoryFile} from "../../src/files/memory_file";
@@ -143,4 +143,35 @@ _set foo \`$\`.`;
     const moves = result.statements.filter(s => s.get() instanceof Statements.Move);
     expect(moves.map(m => m.getTokens()[2].getStr())).to.deep.equal(["\` - $\`", "' - $'", "\`$\`"]);
   });
+  it("macro name with dash, definition and call", () => {
+    const abap = `
+DEFINE ins-lg.
+  WRITE &1.
+  WRITE &2.
+END-OF-DEFINITION.
+ins-lg 'A' 'B'.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacrosdash.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(1);
+    const writes = result.statements.filter(s => s.get() instanceof Statements.Write);
+    expect(writes.map(w => w.getTokens()[1].getStr())).to.deep.equal(["'A'", "'B'"]);
+  });
+
+  it("macro name with dash, only the full name is a macro", () => {
+    const abap = `
+DEFINE ins.
+  WRITE &1.
+END-OF-DEFINITION.
+DEFINE upd-lg.
+  WRITE &1.
+END-OF-DEFINITION.
+ins-lg 'A'.
+upd 'A'.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacrosdash2.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(2);
+  });
+
 });
