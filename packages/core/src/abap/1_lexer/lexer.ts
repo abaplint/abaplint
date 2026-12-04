@@ -59,14 +59,11 @@ export class Lexer {
   private m: number;
   private stream: LexerStream;
   private buffer: LexerBuffer;
-  /** stream offset of the last character of the latest text or string literal */
-  private literalEnd: number;
 
   public run(file: IFile, virtual?: Position): IABAPLexerResult {
     this.virtual = virtual;
     this.tokens = [];
     this.m = ModeNormal;
-    this.literalEnd = -1;
 
     this.process(file.getRaw());
     return {file, tokens: this.tokens};
@@ -83,10 +80,6 @@ export class Lexer {
       if (beforeOffset >= 0) {
         const prev = this.stream.charCodeAt(beforeOffset);
         if (prev === CH_SPACE || prev === CH_NL || prev === CH_TAB || prev === CH_COLON) {
-          whiteBefore = true;
-        } else if ((s === "]" || (this.m === ModeTemplate && s.charAt(0) === "}")) && this.literalEnd === beforeOffset) {
-// a literal is self delimiting, "itab[ key = 'A']" and "|{ val PAD = '0'}|" are valid ABAP.
-// Not done for ")", there the parser_missing_space rule reports the missing space
           whiteBefore = true;
         }
       }
@@ -108,7 +101,6 @@ export class Lexer {
         tok = new Comment(pos, s);
       } else if (this.m === ModePing || this.m === ModeStr) {
         tok = new StringToken(pos, s);
-        this.literalEnd = this.stream.getOffset();
       } else if (this.m === ModeTemplate) {
         const first = s.charAt(0);
         const last = s.charAt(s.length - 1);
@@ -335,9 +327,6 @@ export class Lexer {
         this.add();
         if (ahead === CH_DQUOTE) {
           this.m = ModeComment;
-        } else if (ahead === CH_RBRACE) {
-// end of embedded expression directly after the literal, "|{ val PAD = '0'}|"
-          this.m = ModeTemplate;
         } else {
           this.m = ModeNormal;
         }

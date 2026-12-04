@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringTemplateMiddle, StringToken, WInstanceArrow, WBracketRight, WBracketRightW, BracketRight, ParenRight, ParenRightW} from "../../../src/abap/1_lexer/tokens";
+import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
 import {getTokens} from "../_utils";
 
 describe("lexer", () => {
@@ -164,45 +164,6 @@ describe("lexer", () => {
     const tokens = getTokens("|\\\\\\\\|.");
     expect(tokens.length).to.equal(2);
     expect(tokens[0].getStr()).to.equal("|\\\\\\\\|");
-  });
-
-  it("literal directly before ], counts as whitespace", () => {
-    const tokens = getTokens("itab[ key = 'A']-field");
-    expect(tokens[5]).to.be.instanceof(WBracketRight);
-  });
-
-  it("literal directly before ], end of file", () => {
-    const tokens = getTokens("itab[ key = 'A']");
-    expect(tokens[5]).to.be.instanceof(WBracketRightW);
-  });
-
-  it("identifier directly before ], no whitespace", () => {
-    const tokens = getTokens("itab[ key = foo]-field");
-    expect(tokens[5]).to.be.instanceof(BracketRight);
-  });
-
-  it("literal directly before ), not whitespace, parser_missing_space reports it", () => {
-    expect(getTokens("foo( 'A')-bar")[3]).to.be.instanceof(ParenRight);
-    expect(getTokens("foo( 'A')")[3]).to.be.instanceof(ParenRightW);
-  });
-
-  it("literal directly before } in string template", () => {
-    const tokens = getTokens("|{ num PAD = '0'}|");
-    expect(tokens.length).to.equal(6);
-    expect(tokens[0]).to.be.instanceof(StringTemplateBegin);
-    expect(tokens[4]).to.be.instanceof(StringToken);
-    expect(tokens[5]).to.be.instanceof(StringTemplateEnd);
-  });
-
-  it("literal directly before } in string template, middle", () => {
-    const tokens = getTokens("|{ num PAD = '0'} and { num }|");
-    expect(tokens[5]).to.be.instanceof(StringTemplateMiddle);
-    expect(tokens[5].getStr()).to.equal("} and {");
-  });
-
-  it("identifier directly before } in string template", () => {
-    const tokens = getTokens("|{ num}|");
-    expect(tokens[tokens.length - 1]).to.not.be.instanceof(StringTemplateEnd);
   });
 
 });

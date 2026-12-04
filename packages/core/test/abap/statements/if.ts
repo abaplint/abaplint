@@ -110,7 +110,6 @@ const tests = [
   "IF |{ lv_host CASE = (cl_abap_format=>c_lower) }| EQ 'http'.",
   "IF <foo>-bar IS ASSIGNED.",
   "IF p_all = 'X'OR p_app = 'X'.",
-  "IF line_exists( itab[ kposn = pos kschl = 'MWR1'] ).",
 ];
 
 statementType(tests, "IF", Statements.If);
@@ -142,7 +141,6 @@ statementVersionOk(conditionCalls, "IF", Statements.If);
 const fails = [
   "IF foo IS NOT NOT INITIAL.",
   "IF foo NOT NOT BETWEEN 1 AND 2.",
-  "IF line_exists( itab[ kposn = pos kschl = mwr1] ).",
 ];
 
 statementExpectFail(fails, "IF");
