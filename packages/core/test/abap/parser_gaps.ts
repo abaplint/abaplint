@@ -200,6 +200,20 @@ MODIFY lt FROM wa INDEX idx USING KEY (lv_key) TRANSPORTING flag.`);
 MESSAGE 'first part of a long text ' & 'second part'(w01) TYPE 'W'.
 CONSTANTS lc_text TYPE string VALUE 'first ' & 'second'(w01).`);
     });
+
+    it("FOR SCALAR FUNCTION", () => {
+      expectClean(`
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES if_amdp_marker_hdb.
+    CLASS-METHODS calc FOR SCALAR FUNCTION some_ddl_function.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD calc BY DATABASE FUNCTION FOR HDB LANGUAGE SQLSCRIPT OPTIONS READ-ONLY.
+    result = 1;
+  ENDMETHOD.
+ENDCLASS.`);
+    });
   });
 
 });
