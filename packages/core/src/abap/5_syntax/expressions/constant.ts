@@ -3,6 +3,7 @@ import {CharacterType, IntegerType, PackedType, StringType} from "../../types/ba
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Integer} from "../../2_statements/expressions";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {StringToken} from "../../1_lexer/tokens";
 
 export class Constant {
   public static runSyntax(node: ExpressionNode): AbstractType {
@@ -32,7 +33,8 @@ export class Constant {
     let length = 0;
     for (const token of node.getAllTokens()) {
       const str = token.getStr();
-      if (str === "&") {
+      if (!(token instanceof StringToken)) {
+        // "&" and text symbols, "'abc'(001)"
         continue;
       }
       const delimiter = str.substring(0, 1);
