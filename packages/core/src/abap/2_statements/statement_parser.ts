@@ -15,7 +15,6 @@ import {Pragma} from "../1_lexer/tokens";
 import {IRegistry} from "../../_iregistry";
 import {IStatementRunnable} from "./statement_runnable";
 import {reclassifySelect} from "./_select_reclassify";
-import {HeldStatement, ProcedureBodies} from "./_procedure_bodies";
 
 export const STATEMENT_MAX_TOKENS = 20000;
 // each operator nests the matching of Source one level deeper, "a && a && ..." exceeds the default
@@ -109,65 +108,21 @@ class WorkArea {
   public readonly file: IFile;
   public readonly tokens: readonly AbstractToken[];
   public statements: StatementNode[];
-  private readonly bodies: ProcedureBodies | undefined;
 
-  public constructor(file: IFile, tokens: readonly AbstractToken[], skipProcedureBodies: boolean) {
+  public constructor(file: IFile, tokens: readonly AbstractToken[]) {
     this.file = file;
     this.tokens = tokens;
     this.statements = [];
-    this.bodies = skipProcedureBodies ? new ProcedureBodies() : undefined;
   }
 
-  /** index is the position of the token in the file tokens */
-  public addComment(token: AbstractToken, index: number) {
-    if (this.bodies?.holdComment(token, index) !== true) {
-      this.pushComment(token);
-    }
-  }
-
-  /** next is the index of the token after the statement */
-  public addUnknown(pre: AbstractToken[], post: AbstractToken[], colon: AbstractToken | undefined, next: number) {
-    if (this.bodies === undefined) {
-      this.pushUnknown(pre, post, colon);
-      return;
-    }
-    for (const statement of this.bodies.statement({pre, post, colon}, next)) {
-      this.push(statement);
-    }
-  }
-
-  /** after the last statement of the file */
-  public finish() {
-    if (this.bodies === undefined) {
-      return;
-    }
-    // a body not ended at the end of the file is parsed
-    for (const statement of this.bodies.release()) {
-      this.push(statement);
-    }
-  }
-
-  public toResult(): IStatementResult {
-    const tokens = this.bodies?.keptTokens(this.tokens) ?? this.tokens;
-    return {file: this.file, tokens, statements: this.statements};
-  }
-
-  private push(statement: HeldStatement) {
-    if ("comment" in statement) {
-      this.pushComment(statement.comment);
-    } else {
-      this.pushUnknown(statement.pre, statement.post, statement.colon);
-    }
-  }
-
-  private pushComment(token: AbstractToken) {
-    this.statements.push(new StatementNode(new Comment()).setChildren([new TokenNode(token)]));
-  }
-
-  private pushUnknown(pre: AbstractToken[], post: AbstractToken[], colon: AbstractToken | undefined) {
+  public addUnknown(pre: AbstractToken[], post: AbstractToken[], colon: AbstractToken | undefined) {
     const st = new StatementNode(new Unknown(), colon);
     st.setChildren(this.tokensToNodes(pre, post));
     this.statements.push(st);
+  }
+
+  public toResult(): IStatementResult {
+    return {file: this.file, tokens: this.tokens, statements: this.statements};
   }
 
   private tokensToNodes(tokens1: AbstractToken[], tokens2: AbstractToken[]): TokenNode[] {
@@ -206,7 +161,7 @@ export class StatementParser {
   public run(input: readonly IABAPLexerResult[], globalMacros: readonly string[]): IStatementResult[] {
     const macros = new ExpandMacros(globalMacros, this.release, this.reg, this.languageVersion);
 
-    const wa = input.map(i => new WorkArea(i.file, i.tokens, this.skipProcedureBodies));
+    const wa = input.map(i => new WorkArea(i.file, i.tokens));
 
     for (const w of wa) {
       this.process(w);
@@ -320,11 +275,59 @@ export class StatementParser {
 
 // for each statement, run statement matchers to figure out which kind of statement it is
   private categorize(wa: WorkArea) {
-    const result: StatementNode[] = [];
+    if (this.skipProcedureBodies === true) {
+      this.categorizeSkipBodies(wa);
+      return;
+    }
 
+    const result: StatementNode[] = [];
     for (const statement of wa.statements) {
       result.push(this.categorizeStatement(statement));
     }
+    wa.statements = result;
+  }
+
+  /** as categorize, but the statements and comments between METHOD/FORM/FUNCTION and their end statement are dropped,
+   * for dependencies, where only the definitions are used. The source is assumed to be without syntax errors */
+  private categorizeSkipBodies(wa: WorkArea) {
+    const result: StatementNode[] = [];
+    let inMacro = false;
+    let end: {word: string, statement: new () => IStatement} | undefined = undefined;
+
+    for (const statement of wa.statements) {
+      const first = statement.getFirstToken().getStr().toUpperCase();
+      if (end !== undefined) {
+        if (first === end.word) {
+          const categorized = this.categorizeStatement(statement);
+          if (categorized.get() instanceof end.statement) {
+            result.push(categorized);
+            end = undefined;
+          }
+        }
+        continue;
+      }
+
+      const categorized = this.categorizeStatement(statement);
+      result.push(categorized);
+      const type = categorized.get();
+      if (type instanceof Statements.Define) {
+        inMacro = true;
+      } else if (type instanceof Statements.EndOfDefinition) {
+        inMacro = false;
+      } else if (inMacro === true) {
+        continue;
+      } else if (type instanceof Statements.MethodImplementation) {
+        // AMDP bodies are left to nativeSQL()
+        if (categorized.findDirectExpression(Expressions.Language) === undefined) {
+          end = {word: "ENDMETHOD", statement: Statements.EndMethod};
+        }
+      } else if (type instanceof Statements.Form) {
+        end = {word: "ENDFORM", statement: Statements.EndForm};
+      } else if (type instanceof Statements.FunctionModule) {
+        end = {word: "ENDFUNCTION", statement: Statements.EndFunction};
+      }
+    }
+
     wa.statements = result;
   }
 
@@ -430,11 +433,9 @@ export class StatementParser {
     let native = false;
     let chainComma = false;
 
-    const tokens = wa.tokens;
-    for (let i = 0; i < tokens.length; i++) {
-      let token = tokens[i];
+    for (let token of wa.tokens) {
       if (token instanceof Tokens.Comment) {
-        wa.addComment(token, i);
+        wa.statements.push(new StatementNode(new Comment()).setChildren(this.tokensToNodes([token])));
         continue;
       }
 
@@ -449,12 +450,12 @@ export class StatementParser {
       if (str.length === 1) {
         if (str === ".") {
           native = this.nativeAfter(native, add, colon);
-          wa.addUnknown(pre, add, colon, i + 1);
+          wa.addUnknown(pre, add, colon);
           add = [];
           pre = [];
           colon = undefined;
         } else if (str === "," && pre.length > 0) {
-          wa.addUnknown(pre, add, colon, i + 1);
+          wa.addUnknown(pre, add, colon);
           add = [];
           chainComma = true;
         } else if (str === ":" && colon === undefined && native === false) {
@@ -469,9 +470,8 @@ export class StatementParser {
     }
 
     if (add.length > 0) {
-      wa.addUnknown(pre, add, colon, tokens.length);
+      wa.addUnknown(pre, add, colon);
     }
-    wa.finish();
   }
 
   /** a comma separating chained statements acts as whitespace, same as the lexer

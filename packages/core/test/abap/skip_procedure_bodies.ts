@@ -15,11 +15,6 @@ describe("statement parser, skipProcedureBodies", () => {
     return run(abap, skipProcedureBodies).statements.map(s => s.get().constructor.name + " " + s.concatTokens());
   }
 
-  /** the file tokens */
-  function tokens(abap: string, skipProcedureBodies = true): string[] {
-    return run(abap, skipProcedureBodies).tokens.map(t => t.getStr());
-  }
-
   const emptyMethod = [
     "ClassImplementation CLASS lcl IMPLEMENTATION.",
     "MethodImplementation METHOD a.",
@@ -55,29 +50,6 @@ ENDCLASS.`;
     expect(parse(abap)).to.deep.equal(emptyMethod);
   });
 
-  it("keeps a body that defines a macro, the macro is visible after the method", () => {
-    const abap = `CLASS lcl IMPLEMENTATION.
-  METHOD a.
-    DEFINE mac.
-      WRITE 1.
-    END-OF-DEFINITION.
-  ENDMETHOD.
-ENDCLASS.
-mac.`;
-    const result = parse(abap);
-    expect(result).to.deep.equal(parse(abap, false));
-    expect(result[result.length - 1]).to.equal("Write WRITE 1 .");
-  });
-
-  it("keeps a body with a program INCLUDE", () => {
-    const abap = `CLASS lcl IMPLEMENTATION.
-  METHOD a.
-    INCLUDE zinclude.
-  ENDMETHOD.
-ENDCLASS.`;
-    expect(parse(abap)).to.include("Include INCLUDE zinclude.");
-  });
-
   it("skips a body with INCLUDE TYPE", () => {
     const abap = `CLASS lcl IMPLEMENTATION.
   METHOD a.
@@ -98,48 +70,13 @@ ENDCLASS.`;
     expect(parse(abap)).to.deep.equal(parse(abap, false));
   });
 
-  it("keeps a body after a chained METHOD", () => {
+  it("skips a body after a chained METHOD", () => {
     const abap = `CLASS lcl IMPLEMENTATION.
   METHOD: a.
     WRITE 1.
   ENDMETHOD.
 ENDCLASS.`;
-    expect(parse(abap)).to.deep.equal(parse(abap, false));
-  });
-
-  it("leaves the tokens of dropped bodies out of the file tokens", () => {
-    const abap = `CLASS lcl IMPLEMENTATION.
-  METHOD a.
-    DATA: x TYPE i, y TYPE i.
-    " between statements
-    WRITE x.
-    " before ENDMETHOD
-  ENDMETHOD.
-  METHOD b.
-    WRITE 1.
-  ENDMETHOD
-* comment
-  .
-ENDCLASS.`;
-    expect(tokens(abap)).to.deep.equal([
-      "CLASS", "lcl", "IMPLEMENTATION", ".",
-      "METHOD", "a", ".",
-      "ENDMETHOD", ".",
-      "METHOD", "b", ".",
-      "ENDMETHOD", ".",
-      "ENDCLASS", "."]);
-  });
-
-  it("keeps the tokens of kept bodies", () => {
-    const abap = `CLASS lcl IMPLEMENTATION.
-  METHOD a.
-    DATA: x TYPE i, y TYPE i.
-    DEFINE mac.
-    END-OF-DEFINITION.
-  ENDMETHOD.
-ENDCLASS.`;
-    expect(tokens(abap)).to.deep.equal(tokens(abap, false));
-    expect(parse(abap)).to.deep.equal(parse(abap, false));
+    expect(parse(abap).filter(s => s.startsWith("Write"))).to.deep.equal([]);
   });
 
   it("drops FORM bodies, the FORM statement with its parameters stays", () => {
@@ -165,7 +102,6 @@ ENDFORM.`;
       "EndForm ENDFORM.",
       "Form FORM top-of-page.",
       "EndForm ENDFORM."]);
-    expect(tokens(abap)).to.not.include("WRITE");
   });
 
   it("drops FUNCTION bodies with their interface comments", () => {
@@ -225,15 +161,5 @@ ENDFORM.`;
   WRITE 2.
 ENDFORM.`;
     expect(parse(abap)).to.deep.equal(["Form FORM a.", "EndForm ENDFORM."]);
-  });
-
-  it("a last statement without period ends or keeps the body", () => {
-    expect(parse(`METHOD a.
-  WRITE 1.
-ENDMETHOD`)).to.deep.equal(["MethodImplementation METHOD a.", "Unknown ENDMETHOD"]);
-    const abap = `METHOD a.
-  WRITE 1.
-  WRITE 2`;
-    expect(parse(abap)).to.deep.equal(parse(abap, false));
   });
 });

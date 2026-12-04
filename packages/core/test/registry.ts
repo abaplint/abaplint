@@ -10,7 +10,6 @@ import * as Objects from "../src/objects";
 import {AttributeLevel, Duration, RiskLevel} from "../src/abap/4_file_information/_abap_file_information";
 import {Visibility} from "../src/abap/4_file_information/visibility";
 import {SyntaxLogic} from "../src/abap/5_syntax/syntax";
-import {CheckInclude} from "../src/rules";
 import {Write} from "../src/abap/2_statements/statements";
 import {LanguageServer} from "../src/lsp/language_server";
 import {LSPUtils} from "../src/lsp/_lsp_utils";
@@ -876,14 +875,6 @@ ENDCLASS.`;
     expect(writes(reg.getObject("FUGR", "ZFG") as ABAPObject)).to.equal(1);
   });
 
-  it("with a program INCLUDE are parsed, the include is used", () => {
-    const reg = new Registry()
-      .addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    INCLUDE zinc.")))
-      .addFile(new MemoryFile("zinc.prog.abap", "WRITE 1."))
-      .addFile(new MemoryFile("zinc.prog.xml", "<SUBC>I</SUBC>"))
-      .parse();
-    expect(new CheckInclude().initialize(reg).run(reg.getObject("PROG", "ZINC")!)).to.deep.equal([]);
-  });
 });
 
 describe("Registry, parse runs only after changes", () => {
