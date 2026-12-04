@@ -6084,6 +6084,23 @@ ENDCLASS.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("DESCRIBE FIELD HELP-ID, inline", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x HELP-ID DATA(lv_help).
+WRITE lv_help.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("DESCRIBE FIELD DECIMALS, target not found", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x DECIMALS lv_notfound.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lv_notfound");
+  });
+
   it("DESCRIBE FIELD, inline", () => {
     const abap = `
   FIELD-SYMBOLS <bar> TYPE any.
@@ -19467,6 +19484,88 @@ INTERFACE lif_sub.
 ENDINTERFACE.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, attribute via ALIASES of implemented interface, issue 3580", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~foo = \`bar\`.
+    WRITE lif2~foo.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, constant and type via ALIASES of implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  CONSTANTS c_foo TYPE i VALUE 2.
+  TYPES ty_foo TYPE string.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES c_bar FOR lif~c_foo.
+  ALIASES ty_bar FOR lif~ty_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lv_foo TYPE lif2~ty_bar.
+    lv_foo = |{ lif2~c_bar }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, unknown component via implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~bar = \`bar\`.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lif2~bar");
   });
 
   it("ok, WRITE AT / with options", () => {

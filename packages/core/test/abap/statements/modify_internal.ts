@@ -1,4 +1,4 @@
-import {statementType} from "../_utils";
+import {statementExpectFail, statementType} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -33,6 +33,13 @@ const tests = [
            WHERE key1 = ls_row-key1
              AND key2 = ls_row-key2
              AND key3 = ls_row-key3.`,
+  `MODIFY itab FROM wa INDEX idx USING KEY (lv_key) TRANSPORTING flag.`,
+  `MODIFY itab FROM wa USING KEY ('PRIMARY_KEY') TRANSPORTING flag.`,
 ];
 
 statementType(tests, "MODIFY", Statements.ModifyInternal);
+
+statementExpectFail([
+  `MODIFY itab FROM wa INDEX idx USING KEY TRANSPORTING flag.`,
+  `MODIFY itab FROM wa INDEX idx USING KEY (lv_key TRANSPORTING flag.`,
+], "MODIFY");
