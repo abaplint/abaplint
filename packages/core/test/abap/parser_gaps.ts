@@ -69,4 +69,28 @@ END-OF-DEFINITION.
 ins-lg 'A' 'B'.`);
   });
 
+  describe("chained macro call", () => {
+    const macro = `
+DEFINE cr.
+  CLEAR &1.
+  REFRESH &1.
+END-OF-DEFINITION.
+DATA: itab1 TYPE STANDARD TABLE OF i WITH DEFAULT KEY,
+      itab2 TYPE STANDARD TABLE OF i WITH DEFAULT KEY,
+      itab3 TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`;
+
+    it("expands and passes the syntax check", () => {
+      expectClean(`${macro}
+cr: itab1, itab2, itab3.`);
+    });
+
+    it("expanded statements are syntax checked", () => {
+      const reg = new Registry().addFile(new MemoryFile("zparser_gaps.prog.abap", `${macro}
+cr: itab1, itab2, nonexist.`)).parse();
+      const issues = reg.findIssues().filter(i => i.getKey() === "check_syntax");
+      expect(issues.length).to.be.greaterThan(0);
+      expect(issues[0].getMessage()).to.contain("nonexist");
+    });
+  });
+
 });

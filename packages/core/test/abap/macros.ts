@@ -174,4 +174,21 @@ upd 'A'.`;
     expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(2);
   });
 
+  it("chained macro call, expands one call per chain element", () => {
+    const abap = `
+DEFINE cr.
+  CLEAR &1.
+  REFRESH &1.
+END-OF-DEFINITION.
+cr: itab1, itab2, itab3.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschain.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    const calls = result.statements.filter(s => s.get() instanceof MacroCall);
+    expect(calls.map(c => c.concatTokens())).to.deep.equal(["cr itab1,", "cr itab2,", "cr itab3."]);
+    const clears = result.statements.filter(s => s.get() instanceof Statements.Clear);
+    expect(clears.map(c => c.getTokens()[1].getStr())).to.deep.equal(["itab1", "itab2", "itab3"]);
+    const refreshes = result.statements.filter(s => s.get() instanceof Statements.Refresh);
+    expect(refreshes.map(c => c.getTokens()[1].getStr())).to.deep.equal(["itab1", "itab2", "itab3"]);
+  });
+
 });
