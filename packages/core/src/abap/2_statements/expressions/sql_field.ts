@@ -1,4 +1,4 @@
-import {plusPrio, seq, ver, tok, Expression, optPrio, altPrio, AlsoIn, after} from "../combi";
+import {plusPrio, seq, ver, tok, Expression, optPrio, altPrio, AlsoIn} from "../combi";
 import {Constant, SQLFieldName, SQLAggregation, SQLCase, SQLAsName, SimpleFieldChain2, SQLTypedLiteral} from ".";
 import {Release} from "../../../version";
 import {ParenLeftW, WAt, WParenLeftW, WParenRight, WParenRightW} from "../../1_lexer/tokens";
@@ -47,12 +47,8 @@ export class SQLField extends Expression {
     const arithExt = altPrio(ver(Release.v754, subExtWithAgg, {also: AlsoIn.OpenABAP}),
                              ver(Release.v740sp05, subExtNoAgg, {also: AlsoIn.OpenABAP}));
 
-    // directly after the comma in a field list, "a~f1,( a~f2 && a~f3 ) AS k"
-    const commaParenArithSequence = seq(after(","), tok(ParenLeftW), optPrio("-"), arithSequence, tok(WParenRightW));
-
     return seq(altPrio(
       seq(parenArithSequence, optPrio(arithExt)),
-      seq(ver(Release.v740sp05, commaParenArithSequence, {also: AlsoIn.OpenABAP}), optPrio(arithExt)),
       arithSequence,
     ), optPrio(as));
   }

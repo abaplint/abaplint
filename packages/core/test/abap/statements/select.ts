@@ -2239,15 +2239,6 @@ statementVersion([
   INTO @lv.`, rel: Release.v755},
 ], "SELECT parenthesized CASE on right side of WHERE", Statements.SelectLoop);
 
-// parenthesized expression directly after the comma in the field list
-statementVersion([
-  {abap: `SELECT a~f1,a~f2,( a~f3 && b~f4 ) AS k
-  INTO TABLE @DATA(lt)
-  FROM a INNER JOIN b ON a~id = b~id
-  WHERE a~f1 = 'B'.`, rel: Release.v740sp05},
-  {abap: `SELECT a~f1,( a~f3 + a~f4 ) AS k FROM a INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
-], "SELECT parenthesized expression after comma", Statements.Select);
-
 // nested join without parentheses, ON conditions close inner to outer
 statementVersionOk([
   {abap: `SELECT a~f1, c~f2 FROM a

@@ -82,17 +82,6 @@ IF lv IS INITIAL.
 ENDIF.`);
     });
 
-    it("parenthesized expression right after a comma in the field list", () => {
-      expectClean(`${decl}
-SELECT a~f1,a~f2,( a~f3 && b~f4 ) AS k
-  INTO TABLE @DATA(lt)
-  FROM a INNER JOIN b ON a~id = b~id
-  WHERE a~f1 = 'B'.
-IF lines( lt ) > 0.
-  WRITE 'found'.
-ENDIF.`);
-    });
-
     it("nested join without parentheses", () => {
       expectClean(`${decl}
 SELECT a~f1, c~f2 FROM a
