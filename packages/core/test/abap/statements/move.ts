@@ -594,3 +594,18 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING DEFAULT 'C' ).`,
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
+
+// FOR GROUPS with WHERE
+statementVersionOk([
+  {abap: `DATA(lt_sum) = VALUE ty_tab(
+  FOR GROUPS <key> OF <g> IN lt_src WHERE ( pos = 'C' )
+      GROUP BY ( id = <g>-id )
+  LET line = REDUCE #( INIT l TYPE ty_line FOR <m> IN GROUP <key>
+                       NEXT l-id = <m>-id l-qty = l-qty + <m>-qty )
+  IN ( line ) ).`, rel: Release.v740sp08},
+  {abap: `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE ( pos = 'C' ) GROUP BY w-id ( id = g ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS WHERE", Statements.Move);
+
+statementExpectFail([
+  `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE pos = 'C' GROUP BY w-id ( id = g ) ).`,
+], "MOVE FOR GROUPS WHERE");

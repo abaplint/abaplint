@@ -179,6 +179,16 @@ DATA lv_key TYPE string.`;
       expectClean(`${decl}
 lt = CORRESPONDING #( BASE ( lt ) lt_tmp MAPPING ind = DEFAULT 'C' ).`);
     });
+
+    it("FOR GROUPS with WHERE and LET", () => {
+      expectClean(`${decl}
+DATA(lt_sum) = VALUE ty_tab(
+  FOR GROUPS <key> OF <g> IN lt_src WHERE ( pos = 'C' )
+      GROUP BY ( id = <g>-id )
+  LET line = REDUCE #( INIT l TYPE ty_line FOR <m> IN GROUP <key>
+                       NEXT l-id = <m>-id l-qty = l-qty + <m>-qty )
+  IN ( line ) ).`);
+    });
   });
 
 });
