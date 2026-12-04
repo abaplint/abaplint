@@ -1,3 +1,4 @@
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {DataReference, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
@@ -20,12 +21,14 @@ import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
   name: string;
+  nameToken: AbstractToken;
   target: ExpressionNode;
   targetType: AbstractType | undefined;
 }
 
 interface IListItemS {
   name: string;
+  nameToken: AbstractToken;
   source: ExpressionNode;
   sourceType: AbstractType | undefined;
 }
@@ -161,7 +164,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getExporting().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method exporting parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -197,7 +200,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getChanging().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method changing parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -245,7 +248,7 @@ export class MethodParameters {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
       if (parameter === undefined) {
         const message = "Method importing parameter \"" + item.name + "\" does not exist";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         continue;
       }
       // the parameter is supplied, even if its type is wrong
@@ -334,7 +337,7 @@ export class MethodParameters {
         }
       }
 
-      ret.push({name, source, sourceType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), source, sourceType});
     }
 
     return ret;
@@ -372,7 +375,7 @@ export class MethodParameters {
 
       const targetType = Target.runSyntax(target, input);
 
-      ret.push({name, target, targetType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), target, targetType});
     }
 
     return ret;
