@@ -93,4 +93,56 @@ cr: itab1, itab2, nonexist.`)).parse();
     });
   });
 
+  describe("ABAP SQL expressions", () => {
+    const decl = `
+DATA lv_aufnr TYPE c LENGTH 12.
+DATA lv_user TYPE c LENGTH 12.
+DATA lv TYPE c LENGTH 12.`;
+
+    it("host expression", () => {
+      expectClean(`${decl}
+SELECT SINGLE objnr FROM jest
+  WHERE objnr = @( 'OR' && lv_aufnr ) AND stat = 'I0010'
+  INTO @DATA(ls).
+IF ls IS INITIAL.
+  WRITE 'none'.
+ENDIF.`);
+    });
+
+    it("CASE on the right side of a WHERE condition", () => {
+      expectClean(`${decl}
+SELECT value FROM tab
+  WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' WHEN 'B' THEN 'Y'
+                   ELSE @space END )
+  ORDER BY werks
+  INTO @lv.
+ENDSELECT.
+IF lv IS INITIAL.
+  WRITE 'none'.
+ENDIF.`);
+    });
+
+    it("parenthesized expression right after a comma in the field list", () => {
+      expectClean(`${decl}
+SELECT a~f1,a~f2,( a~f3 && b~f4 ) AS k
+  INTO TABLE @DATA(lt)
+  FROM a INNER JOIN b ON a~id = b~id
+  WHERE a~f1 = 'B'.
+IF lines( lt ) > 0.
+  WRITE 'found'.
+ENDIF.`);
+    });
+
+    it("nested join without parentheses", () => {
+      expectClean(`${decl}
+SELECT a~f1, c~f2 FROM a
+  INNER JOIN b ON b~id = a~id
+  INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k
+  WHERE a~f1 = @lv INTO TABLE @DATA(lt).
+IF lines( lt ) > 0.
+  WRITE 'found'.
+ENDIF.`);
+    });
+  });
+
 });

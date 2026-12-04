@@ -2222,3 +2222,47 @@ statementExpectFail([
   `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,,@c_b).`,
   `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@ c_b).`,
 ], "SELECT IN list without whitespace");
+
+// host expression in WHERE
+statementVersionOk([
+  {abap: `SELECT SINGLE objnr FROM jest
+  WHERE objnr = @( 'OR' && lv_aufnr ) AND stat = 'I0010'
+  INTO @DATA(ls).`, rel: Release.v750},
+], "SELECT host expression in WHERE", Statements.Select);
+
+// parenthesized CASE as right hand operand in WHERE, SQL expressions on the right side are 7.55
+statementVersion([
+  {abap: `SELECT value FROM tab
+  WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' WHEN 'B' THEN 'Y'
+                   ELSE @space END )
+  ORDER BY werks
+  INTO @lv.`, rel: Release.v755},
+], "SELECT parenthesized CASE on right side of WHERE", Statements.SelectLoop);
+
+// parenthesized expression directly after the comma in the field list
+statementVersion([
+  {abap: `SELECT a~f1,a~f2,( a~f3 && b~f4 ) AS k
+  INTO TABLE @DATA(lt)
+  FROM a INNER JOIN b ON a~id = b~id
+  WHERE a~f1 = 'B'.`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1,( a~f3 + a~f4 ) AS k FROM a INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+], "SELECT parenthesized expression after comma", Statements.Select);
+
+// nested join without parentheses, ON conditions close inner to outer
+statementVersionOk([
+  {abap: `SELECT a~f1, c~f2 FROM a
+  INNER JOIN b ON b~id = a~id
+  INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k
+  WHERE a~f1 = @lv INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 FROM a INNER JOIN c LEFT OUTER JOIN d JOIN e ON d~k = e~k ON c~k = d~k ON c~k = a~k INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 INTO TABLE lt FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k.`, rel: Release.v702},
+], "SELECT nested join without parentheses", Statements.Select);
+
+statementExpectFail([
+  `SELECT value FROM tab WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' END INTO @lv.`,
+  `SELECT value FROM tab WHERE param EQ (CASE @lv_user WHEN 'A' THEN 'X' END ) INTO @lv.`,
+  `SELECT f1 f2( f3 + f4 ) FROM t INTO TABLE lt.`,
+  `SELECT f1, f2( f3 + f4 ) FROM t INTO TABLE @lt.`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k WHERE a~f1 = @lv INTO TABLE @DATA(lt).`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k ON a~k = d~k INTO TABLE @DATA(lt).`,
+], "SELECT SQL expressions");

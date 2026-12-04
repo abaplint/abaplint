@@ -1336,3 +1336,33 @@ class StopBefore1 implements IStatementRunnable {
 export function stopBefore1(...words: string[]): IStatementRunnable {
   return new StopBefore1(words);
 }
+
+/** lookbehind, continues only where the previous token is the given word, consumes nothing */
+class After implements IStatementRunnable {
+  private readonly word: string;
+  public constructor(word: string) { this.word = word.toUpperCase(); }
+  public listKeywords(): string[] { return []; }
+  public getUsing(): string[] { return []; }
+  public run(r: Result[]): Result[] {
+    // only copy when something is filtered out
+    let result: Result[] | undefined = undefined;
+    for (let i = 0; i < r.length; i++) {
+      const input = r[i];
+      if (input.peekAt(-1)?.getUpperStr() !== this.word) {
+        if (result === undefined) {
+          result = r.slice(0, i);
+        }
+        continue;
+      }
+      result?.push(input);
+    }
+    return result ?? r;
+  }
+  public railroad() { return "Railroad.Terminal('after(" + this.word + ")')"; }
+  public toStr() { return "after(" + this.word + ")"; }
+  public first() { return [""]; }
+}
+
+export function after(word: string): IStatementRunnable {
+  return new After(word);
+}
