@@ -1,4 +1,4 @@
-import {statementType, statementVersion, statementVersionFail, statementVersionOk} from "../_utils";
+import {statementExpectFail, statementType, statementVersion, statementVersionFail, statementVersionOk} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Version, Release, LanguageVersion} from "../../../src/version";
 
@@ -343,9 +343,22 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_text = |{ ev_netwr CURRENCY = ev_ccrcy NUMBER = USER } { ev_ccrcy }|.`,
   `MOVE <fs>-field+40() TO adr-name2.`,
   `stru-/val/ue = <fs>-/foo/bar/moo/boo.`,
+  `val = itab[ key = 'A']-field.`,
+  `val = itab[ key = \`A\`]-field.`,
+  `val = |{ num WIDTH = 10 ALIGN = RIGHT PAD = '0'}|.`,
+  `val = |{ num PAD = '0'} and { num }|.`,
 ];
 
 statementType(tests, "MOVE", Statements.Move);
+
+// a literal directly before "]" or "}" is fine, other tokens still need the space
+const literalDelimiterFails = [
+  `val = itab[ key = foo]-field.`,
+  `val = |{ num}|.`,
+  `val = |{ num PAD = foo}|.`,
+];
+
+statementExpectFail(literalDelimiterFails, "MOVE");
 
 const versions = [
   {abap: "lo_foo = NEW zcl_class( ).", rel: Release.v740sp02},

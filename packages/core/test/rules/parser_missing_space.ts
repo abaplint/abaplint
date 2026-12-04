@@ -61,6 +61,10 @@ const tests = [
   {abap: "foo = SWITCH #( lv WHEN 1 THEN foo).", cnt: 1},
   {abap: "foo = xsdbool( lv = 1).", cnt: 1},
   {abap: "foo = boolc( lv = 1).", cnt: 1},
+  // literal directly before "]" is valid, before ")" it is still reported
+  {abap: "IF line_exists( itab[ kposn = pos kschl = 'MWR1'] ).", cnt: 0},
+  {abap: "IF line_exists( itab[ kschl = 'MWR1']).", cnt: 1},
+  {abap: "foo = |{ num PAD = '0'}|.", cnt: 0},
 ];
 
 testRule(tests, ParserMissingSpace);

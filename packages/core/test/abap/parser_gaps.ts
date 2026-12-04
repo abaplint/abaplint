@@ -1,0 +1,63 @@
+import {expect} from "chai";
+import {MemoryFile} from "../../src/files/memory_file";
+import {Registry} from "../../src/registry";
+import {Unknown} from "../../src/abap/2_statements/statements/_statement";
+import {getABAPObjects} from "../get_abap";
+
+// full programs, statements must parse, and the structure and syntax checks must pass
+
+function expectClean(abap: string) {
+  const reg = new Registry().addFile(new MemoryFile("zparser_gaps.prog.abap", abap)).parse();
+  for (const file of getABAPObjects(reg)[0].getABAPFiles()) {
+    const unknown = file.getStatements().filter(s => s.get() instanceof Unknown).map(s => s.concatTokens());
+    expect(unknown).to.deep.equal([]);
+  }
+  const issues = reg.findIssues()
+    .filter(i => ["parser_error", "structure", "check_syntax"].includes(i.getKey()))
+    .map(i => i.getKey() + ", row " + i.getStart().getRow() + ": " + i.getMessage());
+  expect(issues).to.deep.equal([]);
+}
+
+describe("parser gaps, full programs", () => {
+
+  describe("literal directly before ] or }", () => {
+    const types = `
+TYPES: BEGIN OF ty_row,
+         kposn TYPE i,
+         kschl TYPE c LENGTH 4,
+         key   TYPE c LENGTH 1,
+         field TYPE i,
+       END OF ty_row.
+DATA itab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA pos TYPE i.
+DATA val TYPE string.
+DATA num TYPE i.`;
+
+    it("line_exists, literal before ]", () => {
+      expectClean(`${types}
+IF line_exists( itab[ kposn = pos kschl = 'MWR1'] ).
+  WRITE 'found'.
+ENDIF.`);
+    });
+
+    it("table expression, literal before ]", () => {
+      expectClean(`${types}
+val = itab[ key = 'A']-field.`);
+    });
+
+    it("literal before ] and } inside a macro", () => {
+      expectClean(`${types}
+DEFINE _read.
+  val = itab[ key = 'A']-field.
+  val = |{ num PAD = '0'}|.
+END-OF-DEFINITION.
+_read.`);
+    });
+
+    it("string template, literal before }", () => {
+      expectClean(`${types}
+val = |{ num WIDTH = 10 ALIGN = RIGHT PAD = '0'}|.`);
+    });
+  });
+
+});
