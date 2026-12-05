@@ -759,6 +759,25 @@ statementVersionOk([
     INTO TABLE @rt_range.`, rel: Version.OpenABAP},
 ], "SELECT host constants, CAST and EXISTS subquery with HAVING, open-abap", Statements.Select);
 
+statementType([
+  "SELECT CAST( object_id AS CHAR( @lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS CHAR( @zif_const=>len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS NUMC( @lc_len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  `SELECT 'I' AS sign,
+          'EQ' AS option,
+          CAST( object_id AS CHAR( @lc_i_10 ) ) AS low,
+          '0000000000' AS high
+     FROM toa01
+     WHERE ar_date IN @iv_rg_ar_date
+     INTO TABLE @DATA(lt_rg_toa01_tknum).`,
+], "SELECT CAST length and decimals as host constant", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+], "SELECT CAST length, host constant requires @");
+
 const windowVersions = [
   {abap: `SELECT company, category, item, price, row_number( ) over( ) AS rn FROM @ztable AS t ORDER BY rn INTO TABLE @DATA(result).`, rel: Release.v757},
   {abap: `SELECT company, category, item, price, rank( ) over( order by price descending ) AS rnk FROM @ztable AS t ORDER BY rnk, company, category, item INTO TABLE @DATA(result).`, rel: Release.v757},
@@ -1078,6 +1097,22 @@ statementVersion([
   {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO @DATA(lv_r) UP TO 1 ROWS OFFSET 5.`, rel: Release.v751},
   {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) PACKAGE SIZE 17 UP TO 1 ROWS OFFSET 2.`, rel: Release.v751},
 ], "SELECT OFFSET after INTO UP TO", Statements.SelectLoop);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+  {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO CORRESPONDING FIELDS OF TABLE @lt_r OFFSET @lv_off UP TO @lv_max ROWS.`, rel: Release.v751},
+  {abap: `SELECT FROM ztab FIELDS col ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO TABLE", Statements.Select);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO @DATA(lv_r) OFFSET 5 UP TO 1 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO", Statements.SelectLoop);
+
+statementExpectFail([
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt OFFSET 5 UP TO 10 ROWS OFFSET 5.`,
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt UP TO 10 ROWS OFFSET 5 UP TO 10 ROWS.`,
+  `SELECT * FROM tadir INTO TABLE @lt_tadir ORDER BY obj_name OFFSET 5 UP TO 10 ROWS.`,
+], "SELECT, OFFSET and UP TO at most once, not directly after ORDER BY");
 
 statementType([
   `WITH +cte AS ( SELECT col FROM ztab ) SELECT FROM +cte FIELDS col INTO TABLE @DATA(lt_r).`,
@@ -2172,3 +2207,53 @@ statementExpectFail([
   `SELECT FROM dbdtab AS t1 INNER JOIN db2 AS t2 ON t1~f1 = t2~f1 && 'X' FIELDS t1~f1 INTO TABLE @DATA(itab).`,
   `SELECT FROM dbdtab FIELDS f1 WHERE f1 = f2 && 'X' INTO TABLE @DATA(itab).`,
 ], "SELECT, && on the right side of a comparison");
+
+// IN list without whitespace, "@" host variables directly after the comma
+statementVersion([
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b,
+                                                         @c_c).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b, @c_c).`, rel: Release.v740sp05},
+], "SELECT IN list without whitespace", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b.`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,,@c_b).`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@ c_b).`,
+], "SELECT IN list without whitespace");
+
+// host expression in WHERE
+statementVersionOk([
+  {abap: `SELECT SINGLE objnr FROM jest
+  WHERE objnr = @( 'OR' && lv_aufnr ) AND stat = 'I0010'
+  INTO @DATA(ls).`, rel: Release.v750},
+], "SELECT host expression in WHERE", Statements.Select);
+
+// parenthesized CASE as right hand operand in WHERE, SQL expressions on the right side are 7.55
+statementVersion([
+  {abap: `SELECT value FROM tab
+  WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' WHEN 'B' THEN 'Y'
+                   ELSE @space END )
+  ORDER BY werks
+  INTO @lv.`, rel: Release.v755},
+], "SELECT parenthesized CASE on right side of WHERE", Statements.SelectLoop);
+
+// nested join without parentheses, ON conditions close inner to outer
+statementVersionOk([
+  {abap: `SELECT a~f1, c~f2 FROM a
+  INNER JOIN b ON b~id = a~id
+  INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k
+  WHERE a~f1 = @lv INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 FROM a INNER JOIN c LEFT OUTER JOIN d JOIN e ON d~k = e~k ON c~k = d~k ON c~k = a~k INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 INTO TABLE lt FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k.`, rel: Release.v702},
+], "SELECT nested join without parentheses", Statements.Select);
+
+statementExpectFail([
+  `SELECT value FROM tab WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' END INTO @lv.`,
+  `SELECT value FROM tab WHERE param EQ (CASE @lv_user WHEN 'A' THEN 'X' END ) INTO @lv.`,
+  `SELECT f1 f2( f3 + f4 ) FROM t INTO TABLE lt.`,
+  `SELECT f1, f2( f3 + f4 ) FROM t INTO TABLE @lt.`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k WHERE a~f1 = @lv INTO TABLE @DATA(lt).`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k ON a~k = d~k INTO TABLE @DATA(lt).`,
+], "SELECT SQL expressions");

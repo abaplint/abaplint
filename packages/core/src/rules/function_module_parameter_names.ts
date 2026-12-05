@@ -5,9 +5,8 @@ import {IRegistry} from "../_iregistry";
 import {FunctionGroup} from "../objects/function_group";
 import {NamingRuleConfig} from "./_naming_rule_config";
 import {NameValidator} from "../utils/name_validator";
-import {FunctionModuleDefinition, FunctionModuleParameterDirection, IFunctionModuleParameter} from "../abap/types/function_module_definition";
+import {FunctionModuleDefinition} from "../abap/types/function_module_definition";
 import {Position} from "../position";
-import {ABAPFile} from "../abap/abap_file";
 
 export class FunctionModuleParameterNamesConf extends NamingRuleConfig {
   /** The pattern for importing parameters */
@@ -86,66 +85,20 @@ ENDFUNCTION.`,
       return [];
     }
 
-    let ret: Issue[] = [];
-    for (const module of obj.getModules()) {
-      ret = ret.concat(this.checkModule(obj, module));
-    }
-    return ret;
+    return obj.getModules().flatMap(module => this.checkModule(obj, module));
   }
 
   private checkModule(obj: FunctionGroup, module: FunctionModuleDefinition): Issue[] {
-    const ret: Issue[] = [];
-
-    for (const p of module.getParameters()) {
-      let expected: string;
-      let regex: RegExp;
-      switch (p.direction) {
-        case FunctionModuleParameterDirection.importing:
-          expected = this.conf.importing;
-          regex = this.regex.importing;
-          break;
-        case FunctionModuleParameterDirection.exporting:
-          expected = this.conf.exporting;
-          regex = this.regex.exporting;
-          break;
-        case FunctionModuleParameterDirection.changing:
-          expected = this.conf.changing;
-          regex = this.regex.changing;
-          break;
-        case FunctionModuleParameterDirection.tables:
-          expected = this.conf.tables;
-          regex = this.regex.tables;
-          break;
-        default:
-          continue;
-      }
-      const issue = this.checkParameter(obj, module, p, expected, regex);
-      if (issue) {
-        ret.push(issue);
-      }
-    }
-
-    return ret;
-  }
-
-  private checkParameter(obj: FunctionGroup, module: FunctionModuleDefinition,
-                         param: IFunctionModuleParameter, expected: string, regex: RegExp): Issue | undefined {
-    if (!NameValidator.violatesRule(param.name, regex, this.conf, this.regex.ignorePatterns)) {
-      return undefined;
-    }
-
-    // the parameter is only defined in the XML, so report at the start of the module file, if it exists
-    const file = this.findModuleFile(obj, module) || obj.getMainABAPFile();
+    // the parameters are only defined in the XML, so report at the start of the module file, if it exists
+    const file = obj.getModuleFile(module) || obj.getMainABAPFile();
     if (file === undefined) {
-      return undefined;
+      return [];
     }
-    const message = this.getDescription(expected, param.name);
-    return Issue.atPosition(file, new Position(1, 1), message, this.getMetadata().key, this.conf.severity);
-  }
-
-  private findModuleFile(obj: FunctionGroup, module: FunctionModuleDefinition): ABAPFile | undefined {
-    const search = "." + module.getName().toLowerCase().replace(/\//g, "#") + ".abap";
-    return obj.getABAPFiles().find(f => f.getFilename().toLowerCase().endsWith(search));
+    // the directions are the names of the configured patterns
+    return module.getParameters()
+      .filter(p => NameValidator.violatesRule(p.name, this.regex[p.direction], this.conf, this.regex.ignorePatterns))
+      .map(p => Issue.atPosition(file, new Position(1, 1), this.getDescription(this.conf[p.direction], p.name),
+                                 this.getMetadata().key, this.conf.severity));
   }
 
 }

@@ -54,6 +54,7 @@ type TableField = {
 export class Table extends AbstractObject {
   private parsedData: {
     tableCategory?: TableCategory | undefined,
+    clientDependent?: boolean,
     dataClass?: string,
     deliveryClass?: string,
     sizeCategory?: string,
@@ -139,6 +140,43 @@ export class Table extends AbstractObject {
       }
     }
     return ret;
+  }
+
+  /** returns the name of the client field, if the first key field is a client field */
+  public getClientField(reg: IRegistry): string | undefined {
+    const first = this.listKeys(reg)[0];
+    if (first === undefined) {
+      return undefined;
+    }
+    const field = this.getFields()?.find(d => d.FIELDNAME.toUpperCase() === first.toUpperCase());
+    if (field?.DATATYPE === "CLNT"
+        || field?.ROLLNAME?.toUpperCase() === "MANDT"
+        || ["MANDT", "CLIENT"].includes(first.toUpperCase())) {
+      return first;
+    }
+    return undefined;
+  }
+
+  /** true if client dependent: CLIDEP set or the first key field has type CLNT, false if the type of the first key
+   * field is known and not CLNT, undefined if not known */
+  public isClientDependent(reg: IRegistry): boolean | undefined {
+    if (this.parsedData === undefined) {
+      this.parseXML();
+    }
+    if (this.parsedData?.clientDependent === true) {
+      return true;
+    }
+    const first = this.listKeys(reg)[0];
+    if (first === undefined) {
+      return undefined;
+    }
+    const field = this.getFields()?.find(d => d.FIELDNAME.toUpperCase() === first.toUpperCase());
+    if (field?.DATATYPE !== undefined) {
+      return field.DATATYPE === "CLNT";
+    } else if (field?.ROLLNAME?.toUpperCase() === "MANDT") {
+      return true;
+    }
+    return undefined;
   }
 
   public parseType(reg: IRegistry): AbstractType {
@@ -398,6 +436,7 @@ export class Table extends AbstractObject {
 // table category
     this.parsedData.tableCategory = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.TABCLASS;
     this.parsedData.description = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.DDTEXT;
+    this.parsedData.clientDependent = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.CLIDEP === "X";
     this.parsedData.dataClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABART;
     this.parsedData.deliveryClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.CONTFLAG;
     this.parsedData.sizeCategory = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABKAT;

@@ -1528,6 +1528,23 @@
       },
       "type": "object"
     },
+    "DefinitionsInModuleConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
     "DefinitionsTopConf": {
       "additionalProperties": false,
       "properties": {
@@ -2022,6 +2039,33 @@
           "description": "Problem severity"
         }
       },
+      "type": "object"
+    },
+    "ForbiddenAdditionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "additions": {
+          "description": "List of forbidden additions",
+          "items": {
+            "$ref": "#/definitions/IForbiddenAddition"
+          },
+          "type": "array"
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "required": [
+        "additions"
+      ],
       "type": "object"
     },
     "ForbiddenIdentifierConf": {
@@ -3120,6 +3164,17 @@
               ],
               "description": "Database operation in LOOP/DO/WHILE\nTags: SingleFile, Performance\nhttps://rules.abaplint.org/db_operation_in_loop"
             },
+            "definitions_in_module": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DefinitionsInModuleConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that DATA, TYPES and CONSTANTS are not defined inside MODULE ... ENDMODULE\nTags: SingleFile\nhttps://rules.abaplint.org/definitions_in_module"
+            },
             "definitions_top": {
               "anyOf": [
                 {
@@ -3328,6 +3383,17 @@
                 }
               ],
               "description": "Check for function modules with global parameters\nhttps://rules.abaplint.org/fm_global_parameters_obsolete"
+            },
+            "forbidden_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Forbid use of specified additions in specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_addition"
             },
             "forbidden_identifier": {
               "anyOf": [
@@ -4603,7 +4669,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "SORT without BY and DELETE ADJACENT DUPLICATES without COMPARING on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
+              "description": "SORT without BY, DELETE ADJACENT DUPLICATES without COMPARING and\nREAD TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
             },
             "sort_required": {
               "anyOf": [
@@ -5826,6 +5892,17 @@
               ],
               "description": "Database operation in LOOP/DO/WHILE\nTags: SingleFile, Performance\nhttps://rules.abaplint.org/db_operation_in_loop"
             },
+            "definitions_in_module": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DefinitionsInModuleConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that DATA, TYPES and CONSTANTS are not defined inside MODULE ... ENDMODULE\nTags: SingleFile\nhttps://rules.abaplint.org/definitions_in_module"
+            },
             "definitions_top": {
               "anyOf": [
                 {
@@ -6034,6 +6111,17 @@
                 }
               ],
               "description": "Check for function modules with global parameters\nhttps://rules.abaplint.org/fm_global_parameters_obsolete"
+            },
+            "forbidden_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Forbid use of specified additions in specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_addition"
             },
             "forbidden_identifier": {
               "anyOf": [
@@ -7309,7 +7397,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "SORT without BY and DELETE ADJACENT DUPLICATES without COMPARING on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
+              "description": "SORT without BY, DELETE ADJACENT DUPLICATES without COMPARING and\nREAD TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa on a table with an empty primary key\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/sort_empty_key"
             },
             "sort_required": {
               "anyOf": [
@@ -7864,6 +7952,35 @@
       ],
       "type": "object"
     },
+    "IForbiddenAddition": {
+      "additionalProperties": false,
+      "properties": {
+        "addition": {
+          "description": "The forbidden addition, one or more keywords as written in ABAP, case insensitive, eg. \"PARTIALLY IMPLEMENTED\" or \"PARAMETER-TABLE\"",
+          "type": "string"
+        },
+        "exclude": {
+          "description": "Optional list of file regex filename patterns this entry does not apply to, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "description": "Optional explanation, appended to the issue message",
+          "type": "string"
+        },
+        "statement": {
+          "description": "The abaplint statement name the addition is forbidden in, case insensitive, spaces, underscores and dashes are ignored, so \"CALL FUNCTION\", \"CallFunction\" and \"call_function\" are the same. Use \"*\" to forbid the addition in every statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "addition"
+      ],
+      "type": "object"
+    },
     "IGlobalConfig": {
       "additionalProperties": false,
       "properties": {
@@ -7902,6 +8019,10 @@
           "type": "array",
           "uniqueItems": true
         },
+        "skipDependencyProcedures": {
+          "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
+          "type": "boolean"
+        },
         "skipGeneratedBOPFInterfaces": {
           "type": "boolean"
         },
@@ -7938,6 +8059,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "literals": {
+          "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
+          "type": "boolean"
+        },
         "output": {
           "description": "output folder, if value is empty or undefined the changes are written inline in the input folders",
           "type": "string"
@@ -9709,6 +9834,10 @@
           "description": "FREE MEMORY, without ID",
           "type": "boolean"
         },
+        "getReference": {
+          "description": "Checks for GET REFERENCE, only with language version Cloud, where it is deprecated",
+          "type": "boolean"
+        },
         "load": {
           "description": "Checks for addition LOAD",
           "type": "boolean"
@@ -9830,7 +9959,8 @@
         "replaceInto",
         "loopExtract",
         "sortExtract",
-        "translate"
+        "translate",
+        "getReference"
       ],
       "type": "object"
     },
@@ -10938,8 +11068,15 @@
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity"
+        },
+        "tableKeyAccess": {
+          "description": "Also report READ TABLE, DELETE TABLE and MODIFY TABLE ... FROM wa, which address a row through the empty primary key",
+          "type": "boolean"
         }
       },
+      "required": [
+        "tableKeyAccess"
+      ],
       "type": "object"
     },
     "SortRequiredConf": {

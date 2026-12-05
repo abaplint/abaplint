@@ -43,6 +43,41 @@ ENDCLASS.`;
     expect(clasNew).to.include("TYPE yif_sdfsdf=>");
   });
 
+  it("lists all new names that are too long, and renames nothing", async () => {
+    const clas = (name: string) => `CLASS ${name} DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+ENDCLASS.`;
+
+    const file1 = new MemoryFile("zcl_short.clas.abap", clas("zcl_short"));
+    const file2 = new MemoryFile("zcl_a_name_of_26_characters.clas.abap", clas("zcl_a_name_of_26_characters"));
+    const file3 = new MemoryFile("zcl_b_name_of_26_characters.clas.abap", clas("zcl_b_name_of_26_characters"));
+    const reg = new Registry().addFiles([file1, file2, file3]).parse();
+
+    const jsonFiles: any = {};
+    for (const f of [file1, file2, file3]) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [{"type": "CLAS", "oldName": "^zcl_(.*)$", "newName": "zlonger_cl_$1"}]};
+
+    let message = "";
+    try {
+      new Rename(reg).run(config, "base", mockFS, true);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+
+    expect(message).to.include("Name not allowed, 2 new name(s) too long");
+    expect(message).to.include("CLAS ZCL_A_NAME_OF_26_CHARACTERS -> zlonger_cl_A_NAME_OF_26_CHARACTERS, 34 characters, at most 30");
+    expect(message).to.include("CLAS ZCL_B_NAME_OF_26_CHARACTERS -> zlonger_cl_B_NAME_OF_26_CHARACTERS, 34 characters, at most 30");
+    expect(message).to.not.include("ZCL_SHORT");
+    expect(reg.getObject("CLAS", "ZCL_SHORT")).to.not.equal(undefined);
+    expect(mockFS.existsSync("zcl_short.clas.abap")).to.equal(true);
+  });
+
   it("only rename with the first match", async () => {
     const intf = `INTERFACE zif_intf PUBLIC.
   TYPES: BEGIN of ty,
@@ -128,6 +163,39 @@ ENDCLASS.`;
     expect(sicfNew).to.include("<ICF_NAME>Z_NEW</ICF_NAME>");
     expect(sicfNew).to.include("<ORIG_NAME>z_new</ORIG_NAME>");
     expect(sicfNew).to.include("<ICFHANDLER>ZCL_HANDLER_NEW</ICFHANDLER>");
+  });
+
+  it("renames names in literals, with the option", async () => {
+    const clas = `CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+ENDCLASS.`;
+    const prog = `REPORT zprog.
+DATA ref TYPE REF TO object.
+CREATE OBJECT ref TYPE ('ZCL_FOO').`;
+
+    for (const literals of [true, false]) {
+      const fileClass = new MemoryFile("zcl_foo.clas.abap", clas);
+      const fileProg = new MemoryFile("zprog.prog.abap", prog);
+      const reg = new Registry().addFiles([fileClass, fileProg]).parse();
+
+      const jsonFiles: any = {};
+      jsonFiles[fileClass.getFilename()] = fileClass.getRaw();
+      jsonFiles[fileProg.getFilename()] = fileProg.getRaw();
+      const volume = memfs.Volume.fromJSON(jsonFiles);
+      const mockFS = memfs.createFsFromVolume(volume);
+
+      const config = reg.getConfig().get();
+      config.rename = {literals, "patterns": [
+        {"type": "CLAS", "oldName": "zcl_foo", "newName": "zcl_bar"},
+      ]};
+
+      new Rename(reg).run(config, "base", mockFS, true);
+
+      expect(mockFS.readFileSync("zcl_bar.clas.abap").toString()).to.include("CLASS zcl_bar");
+      const progNew = mockFS.readFileSync("zprog.prog.abap").toString();
+      expect(progNew).to.include(literals ? "TYPE ('ZCL_BAR')" : "TYPE ('ZCL_FOO')");
+    }
   });
 
   it("renames an icf service into a namespace and writes the node of the namespace", async () => {
@@ -387,6 +455,36 @@ ENDINTERFACE.`;
     expect(written).to.deep.equal([
       normalize(root + "/out/src/yif_intf.intf.abap"),
       normalize(root + "/src/zif_intf.intf.abap"),
+    ]);
+  });
+
+  it("output folder, configuration in a sub folder, the files are above it", async () => {
+    const intf = `INTERFACE zif_intf PUBLIC.
+ENDINTERFACE.`;
+    // like abaplint.json in cfg/lint with global.files = "/../../src/**/*.*"
+    const root = process.platform === "win32" ? "C:/abaplint_rename_above_test" : "/abaplint_rename_above_test";
+    const base = root + "/cfg/lint";
+
+    const file1 = new MemoryFile(root + "/src/sub/zif_intf.intf.abap", intf);
+    const reg = new Registry().addFiles([file1]).parse();
+
+    const jsonFiles: any = {};
+    jsonFiles[file1.getFilename()] = file1.getRaw();
+    const volume = memfs.Volume.fromJSON(jsonFiles);
+    const mockFS = memfs.createFsFromVolume(volume);
+
+    const config = reg.getConfig().get();
+    config.rename = {"output": "out", "patterns": [{"type": "INTF", "oldName": "zif_intf", "newName": "yif_intf"}]};
+
+    new Rename(reg).run(config, base, mockFS, true);
+
+    // memfs drops the drive letter
+    const normalize = (f: string) => f.replace(/\\/g, "/").replace(/^[A-Za-z]:/, "").toLowerCase();
+    const written = Object.keys(volume.toJSON()).map(normalize).sort();
+    // not root + "/src/sub/yif_intf.intf.abap", which is outside the output folder
+    expect(written).to.deep.equal([
+      normalize(root + "/cfg/lint/out/src/sub/yif_intf.intf.abap"),
+      normalize(root + "/src/sub/zif_intf.intf.abap"),
     ]);
   });
 

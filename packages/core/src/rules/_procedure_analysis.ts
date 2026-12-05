@@ -5,7 +5,8 @@ import {Comment, IStatement, MacroCall, MacroContent, MacroRecursion, NativeSQL,
   Unknown} from "../abap/2_statements/statements/_statement";
 import {IStructure} from "../abap/3_structures/structures/_structure";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {Dash, Identifier as IdentifierToken} from "../abap/1_lexer/tokens";
+import {Identifier as IdentifierToken} from "../abap/1_lexer/tokens";
+import {isComponentName} from "./_type_lookup";
 import {IReference, ReferenceType} from "../abap/5_syntax/_reference";
 import {ISpaghettiScope, ISpaghettiScopeNode, ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
@@ -31,6 +32,7 @@ import {EditHelper, IEdit, ITextEdit} from "../edit_helper";
 import {Position} from "../position";
 import {Issue} from "../issue";
 import {Severity} from "../severity";
+import {isLoopStructure} from "../abap/5_syntax/_loop_structures";
 
 // Shared analysis for the rules that remove redundant code around local variables:
 // clear_after_declaration, unnecessary_copy, constant_condition, copy_chain, copy_of_initial_variable,
@@ -203,9 +205,6 @@ export class ObjectAnalysis {
   }
 }
 
-const LOOPS: (new () => IStructure)[] = [Structures.Loop, Structures.Do, Structures.While, Structures.Select,
-  Structures.Provide, Structures.LoopAtScreen, Structures.LoopExtract, Structures.With];
-
 /** Statements whose data read references are known to only read the value */
 const READING: (new () => IStatement)[] = [Statements.Move, Statements.Call, Statements.If, Statements.ElseIf,
   Statements.Case, Statements.When, Statements.While, Statements.Check, Statements.Assert, Statements.Append,
@@ -261,10 +260,7 @@ export class Procedure {
       const tokens = this.tokensOf(statement);
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
-        const previous = tokens[i - 1];
-        if (!(token instanceof IdentifierToken)
-            || (previous !== undefined && (previous.getStr() === "->" || previous.getStr() === "=>"
-            || previous.getStr() === "~" || previous instanceof Dash))) {
+        if (!(token instanceof IdentifierToken) || isComponentName(tokens, i)) {
           continue;
         }
         const name = token.getStr().toLowerCase();
@@ -581,17 +577,18 @@ export class Procedure {
     if (!CALL_FREE.some(t => type instanceof t)) {
       return false;
     }
-    for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-      if (name === undefined) {
-        return false;
-      }
-      const references = this.analysis.referencesAt(this.file.getFilename(), name);
-      if (references.length === 0 || references.some(r => r.referenceType !== ReferenceType.BuiltinMethodReference)) {
-        return false;
-      }
+    return statement.findAllExpressionsRecursive(Expressions.MethodCall).every(c => this.isBuiltinCall(c))
+      && statement.findFirstExpression(Expressions.NewObject) === undefined;
+  }
+
+  /** the MethodCall is a call of a built-in function, "lines( tab )" */
+  public isBuiltinCall(call: ExpressionNode): boolean {
+    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
+    if (name === undefined) {
+      return false;
     }
-    return statement.findFirstExpression(Expressions.NewObject) === undefined;
+    const references = this.analysis.referencesAt(this.file.getFilename(), name);
+    return references.length > 0 && references.every(r => r.referenceType === ReferenceType.BuiltinMethodReference);
   }
 
   /** the method or builtin function called at the method name token */
@@ -685,7 +682,7 @@ export class Procedure {
     const type = node.get();
     if (type instanceof Structures.Body) {
       blockPath = [...blockPath, node];
-    } else if (LOOPS.some(l => type instanceof l) || (type instanceof Structures.Try && retries(node))) {
+    } else if (isLoopStructure(type) || (type instanceof Structures.Try && retries(node))) {
       loop = node;
     }
     for (const child of node.getChildren()) {
@@ -1294,10 +1291,7 @@ export function passedByValue(procedure: Procedure, statement: StatementNode, to
     return false;
   }
   for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-    const name = call.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    const builtin = name === undefined ? false : procedure.analysis.referencesAt(procedure.file.getFilename(), name)
-      .some(r => r.referenceType === ReferenceType.BuiltinMethodReference);
-    if (call !== formal.call && builtin === false) {
+    if (call !== formal.call && procedure.isBuiltinCall(call) === false) {
       return false;
     }
   }

@@ -52,6 +52,7 @@ export class Transaction extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
     const parsed = super.parseRaw2();
     const values = parsed?.abapGit?.["asx:abap"]?.["asx:values"];
     if (values === undefined) {

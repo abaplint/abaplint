@@ -3,6 +3,7 @@ import {ExpressionNode, StatementNode, TokenNode} from "../nodes";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {IClassDefinition} from "../types/_class_definition";
 import {CurrentScope} from "./_current_scope";
+import {ObjectOriented} from "./_object_oriented";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 
 const T100_INTERFACES = new Set(["IF_T100_MESSAGE", "IF_T100_DYN_MSG"]);
@@ -34,7 +35,19 @@ export class RaiseMessage {
     RaiseMessage.checkClass(classTok.getStr(), input, classTok);
   }
 
-  public static checkThrow(node: ExpressionNode, input: SyntaxInput): void {
+  /** the THROWs of a COND or SWITCH body, they cannot be used in a method with classic exceptions */
+  public static checkThrows(body: ExpressionNode, input: SyntaxInput): void {
+    const throws = body.findDirectExpressions(Expressions.Throw);
+    const classic = throws.length > 0 ? new ObjectOriented(input.scope).checkClassBasedException() : undefined;
+    if (classic !== undefined) {
+      input.issues.push(syntaxIssue(input, throws[0].getFirstToken(), classic));
+    }
+    for (const t of throws) {
+      RaiseMessage.checkThrow(t, input);
+    }
+  }
+
+  private static checkThrow(node: ExpressionNode, input: SyntaxInput): void {
     const classTok = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
     if (classTok === undefined || node.findDirectExpression(Expressions.MessageSource) === undefined) {
       return;

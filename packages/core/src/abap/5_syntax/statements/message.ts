@@ -9,7 +9,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ObjectOriented} from "../_object_oriented";
 import {BuiltInCall} from "../_builtin_call";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {IdentifierMeta} from "../../types/_typed_identifier";
+import {isConstant} from "../_constant_operand";
 
 export class Message implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -92,10 +92,7 @@ export class Message implements StatementSyntax {
       return undefined;
     }
     const found = input.scope.findVariable(name);
-    const meta = found?.getMeta() ?? [];
-    if (found === undefined
-        || meta.includes(IdentifierMeta.ReadOnly) === false
-        || meta.includes(IdentifierMeta.Static) === false) {
+    if (found === undefined || isConstant(found) === false) {
       return undefined;
     }
     const value = found.getValue();

@@ -6,15 +6,16 @@ import {Constant as ConstantSyntax} from "../abap/5_syntax/expressions/constant"
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ExpressionNode, TokenNode} from "../abap/nodes";
 import {MethodDefinition} from "../abap/types";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {Integer8Type, IntegerType, PackedType, StructureType, TableType} from "../abap/types/basic";
+import {Integer8Type, IntegerType, PackedType} from "../abap/types/basic";
 import {Issue} from "../issue";
 import {ABAPObject} from "../objects/_abap_object";
 import {IObject} from "../objects/_iobject";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata} from "./_irule";
 import {IRegistry} from "../_iregistry";
+import {chainType, resolvedAt, typedIdentifierAt} from "./_type_lookup";
+import {withoutParentheses} from "../abap/5_syntax/_parenthesized_operand";
 
 export class InlinePackedComputationConf extends BasicRuleConfig {
 }
@@ -81,7 +82,9 @@ diff = a - b.`,
         }
         const inline = statement.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.InlineData);
         const name = inline?.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-        const source = this.unwrapBrackets(statement.findDirectExpression(Expressions.Source));
+        // "( a + b )" around the whole right-hand side, the brackets do not change the calculation
+        const right = statement.findDirectExpression(Expressions.Source);
+        const source = right && withoutParentheses(right);
         if (name === undefined
             || source === undefined
             || source.findDirectExpression(Expressions.ArithOperator) === undefined) {
@@ -105,22 +108,6 @@ diff = a - b.`,
     }
 
     return issues;
-  }
-
-  /** "( a + b )" around the whole right-hand side, the brackets do not change the calculation */
-  private unwrapBrackets(source: ExpressionNode | undefined): ExpressionNode | undefined {
-    while (source !== undefined) {
-      const children = source.getChildren();
-      if (children.length !== 3
-          || children[0].getFirstToken().getStr() !== "("
-          || !(children[1] instanceof ExpressionNode)
-          || !(children[1].get() instanceof Expressions.Source)
-          || children[2].getFirstToken().getStr() !== ")") {
-        break;
-      }
-      source = children[1];
-    }
-    return source;
   }
 
   /** The types of the operands of an arithmetic expression, undefined when an operand is not of type
@@ -162,7 +149,7 @@ diff = a - b.`,
         ret.push(...nested);
         continue;
       } else if (child.get() instanceof Expressions.FieldChain) {
-        found = this.fieldChainType(child, scope);
+        found = chainType(child.getChildren(), scope);
       } else if (child.get() instanceof Expressions.MethodCallChain) {
         found = this.methodCallType(child, scope);
       } else if (child.get() instanceof Expressions.Constant) {
@@ -203,13 +190,7 @@ diff = a - b.`,
       }
     }
 
-    const inferred = scope.getData().references.find(reference =>
-      reference.referenceType === ReferenceType.InferredType
-      && reference.position.getStart().equals(typeName.getFirstToken().getStart()))?.resolved;
-    if (!(inferred instanceof TypedIdentifier)) {
-      return undefined;
-    }
-    return inferred.getType();
+    return typedIdentifierAt(scope, typeName.getFirstToken().getStart(), [ReferenceType.InferredType])?.getType();
   }
 
   private methodCallType(chain: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
@@ -221,41 +202,10 @@ diff = a - b.`,
     if (name === undefined) {
       return undefined;
     }
-    const method = scope.getData().references.find(reference =>
-      reference.referenceType === ReferenceType.MethodReference
-      && reference.position.getStart().equals(name.getStart()))?.resolved;
+    const method = resolvedAt(scope, name.getStart(), [ReferenceType.MethodReference]);
     if (!(method instanceof MethodDefinition)) {
       return undefined;
     }
     return method.getParameters().getReturning()?.getType();
   }
-
-  private fieldChainType(fieldChain: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
-    const operand = scope.getData().references.find(reference =>
-      reference.referenceType === ReferenceType.DataReadReference
-      && reference.position.getStart().equals(fieldChain.getFirstToken().getStart()))?.resolved;
-    if (!(operand instanceof TypedIdentifier)) {
-      return undefined;
-    }
-
-    let type: AbstractType | undefined = operand.getType();
-    for (const child of fieldChain.getChildren()) {
-      if (!(child instanceof ExpressionNode)
-          || child.get() instanceof Expressions.SourceField) {
-        continue;
-      } else if (child.get() instanceof Expressions.ComponentName) {
-        if (type instanceof TableType) {
-          type = type.getRowType();
-        }
-        if (!(type instanceof StructureType)) {
-          return undefined;
-        }
-        type = type.getComponentByName(child.concatTokens());
-      } else {
-        return undefined;
-      }
-    }
-    return type;
-  }
-
 }

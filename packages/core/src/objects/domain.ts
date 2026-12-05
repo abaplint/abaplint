@@ -3,7 +3,7 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
 import {IRegistry} from "../_iregistry";
 import {DDIC} from "../ddic";
-import {xmlToArray} from "../xml_utils";
+import {toNumber, xmlToArray} from "../xml_utils";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {Identifier as IdentifierToken} from "../abap/1_lexer/tokens/identifier";
 import {Position} from "../position";
@@ -17,11 +17,6 @@ export interface DomainValue {
 export interface DomainValueTranslation {
   language: string,
   description: string
-}
-
-function toNumber(value: string | undefined): number | undefined {
-  const parsed = parseInt(value ?? "", 10);
-  return isNaN(parsed) ? undefined : parsed;
 }
 
 export class Domain extends AbstractObject {
@@ -123,6 +118,7 @@ export class Domain extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
 
     const jsonFile = this.getAFFFile();
     if (jsonFile) {

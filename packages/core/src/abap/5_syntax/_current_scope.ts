@@ -190,7 +190,6 @@ export class CurrentScope {
     }
     const upper = name.toUpperCase();
     if (this.current.getData().vars[upper] !== undefined) {
-//      console.dir(new Error().stack);
       throw new Error(`Variable name "${name}" already defined`);
     } else if (this.isOO() && this.current.getData().types[upper] !== undefined) {
       throw new Error(`"${name}" already defined`);
@@ -209,7 +208,6 @@ export class CurrentScope {
 
     const upper = name.toUpperCase();
     if (parent.getData().vars[upper] !== undefined) {
-//      console.dir(new Error().stack);
       throw new Error(`Variable name "${name}" already defined`);
     } else if (this.isOO() && parent.getData().types[upper] !== undefined) {
       throw new Error(`"${name}" already defined`);
@@ -403,14 +401,13 @@ export class CurrentScope {
   }
 
   public findTypePoolConstant(name: string | undefined): TypedIdentifier | undefined {
-    if (name === undefined || name.includes("_") === false) {
+    // the type pool name is the part before the first underscore, 2 to 5 characters long
+    const underscore = name === undefined ? -1 : name.indexOf("_");
+    if (name === undefined || underscore <= 1 || underscore > 5) {
       return undefined;
     }
 
-    const typePoolName = name.split("_")[0];
-    if (typePoolName.length <= 1 || typePoolName.length > 5) {
-      return undefined;
-    }
+    const typePoolName = name.substring(0, underscore);
 
     if (this.parentObj.getType() === "TYPE"
         && this.parentObj.getName().toUpperCase() === typePoolName.toUpperCase()) {
@@ -504,7 +501,9 @@ export class CurrentScope {
     if (name === undefined) {
       return undefined;
     }
-    name = name.replace(/^!/, "");
+    if (name.startsWith("!")) {
+      name = name.substring(1);
+    }
     const found = this.current?.findVariable(name);
     if (found) {
       return found;
@@ -557,8 +556,6 @@ export class CurrentScope {
 
   public push(stype: ScopeType, sname: string, start: Position, filename: string): void {
     const identifier: IScopeIdentifier = {stype, sname, start, filename, end: undefined};
-
-//    console.dir("push scope, " + stype);
 
     if (this.current === undefined) {
       // the top node
@@ -726,7 +723,6 @@ export class CurrentScope {
   }
 
   public pop(end: Position): SpaghettiScope {
-//    console.dir("pop scope, " + this.current?.getIdentifier().stype);
 
     this.allowHeaderUse = undefined;
     if (this.current === undefined) {

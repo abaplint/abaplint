@@ -1,12 +1,13 @@
 import {Issue} from "../issue";
 import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
-import {IStatement, Comment, MacroContent, Empty} from "../abap/2_statements/statements/_statement";
+import {Comment, MacroContent, Empty} from "../abap/2_statements/statements/_statement";
 import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
 import {StatementNode} from "../abap/nodes";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
+import {endsLoop} from "./_statement_blocks";
 
 export class UnreachableCodeConf extends BasicRuleConfig {
 }
@@ -46,7 +47,7 @@ export class UnreachableCode extends ABAPRule {
           || node.get() instanceof MacroContent
           || node.get() instanceof Empty) {
         continue;
-      } else if (this.isStructure(node.get())) {
+      } else if (this.isStructure(node)) {
         exit = false;
         continue;
       }
@@ -84,28 +85,26 @@ export class UnreachableCode extends ABAPRule {
     return false;
   }
 
-  private isStructure(s: IStatement): boolean {
+  private isStructure(node: StatementNode): boolean {
+    const s = node.get();
     if (s instanceof Statements.EndIf
         || s instanceof Statements.Else
-        || s instanceof Statements.EndLoop
         || s instanceof Statements.EndTry
         || s instanceof Statements.EndMethod
         || s instanceof Statements.EndModule
         || s instanceof Statements.EndForm
         || s instanceof Statements.EndTestSeam
         || s instanceof Statements.EndAt
-        || s instanceof Statements.EndSelect
         || s instanceof Statements.AtSelectionScreen
         || s instanceof Statements.EndFunction
         || s instanceof Statements.EndCase
-        || s instanceof Statements.EndWhile
-        || s instanceof Statements.EndDo
         || s instanceof Statements.Cleanup
         || s instanceof Statements.When
         || s instanceof Statements.WhenOthers
         || s instanceof Statements.WhenType
         || s instanceof Statements.Catch
-        || s instanceof Statements.ElseIf) {
+        || s instanceof Statements.ElseIf
+        || endsLoop(node)) {
       return true;
     }
     return false;

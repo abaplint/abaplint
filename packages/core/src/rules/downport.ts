@@ -405,6 +405,17 @@ Make sure to test the downported code, it might not always be completely correct
         }
       }
 
+      // a predicative method call, "IF foo( ).", parses in the low version, the syntax check refuses it
+      if (ret.length === 0) {
+        for (let i = 0; i < lowStatements.length; i++) {
+          const issue = this.replaceMethodConditional(lowStatements[i], highStatements[i], lowFile, highSyntax, true);
+          if (issue) {
+            ret.push(issue);
+            break;
+          }
+        }
+      }
+
       // a chained call with EXPORTING/IMPORTING/CHANGING/RECEIVING/EXCEPTIONS parses in the low
       // version, but 702 reads the last call of a chain as a functional call,
       // "Unexpected word CHANGING in functional method call"
@@ -1629,27 +1640,49 @@ ${indentation}`);
     return [];
   }
 
+  /** The READ TABLE addition that finds the row of a table expression, with a trailing space:
+   *
+   *    tab[ 1 ], tab[ INDEX 1 ]                    INDEX 1
+   *    tab[ KEY sec INDEX 1 ]                      INDEX 1 USING KEY sec
+   *    tab[ comp = 1 ]                             WITH KEY comp = 1
+   *    tab[ KEY sec [COMPONENTS] comp = 1 ]        WITH KEY sec COMPONENTS comp = 1
+   *    tab[ KEY primary_key [COMPONENTS] k = 1 ]   WITH KEY k = 1
+   *
+   * "WITH KEY sec COMPONENTS", not "WITH TABLE KEY sec COMPONENTS": like the table expression
+   * it takes the leading part of a sorted key, WITH TABLE KEY wants every component of the key.
+   *
+   * The primary key is read with the free key "WITH KEY k = 1", which is valid for every table
+   * category and every set of components. It finds the same row: a sorted or hashed table is
+   * still searched through its primary key when the components cover it, and a standard table
+   * is searched linearly either way. */
   private tableCondition(tableExpression: ExpressionNode) {
     let condition = "";
     let keyName = "";
     for (const c of tableExpression.getChildren() || []) {
+      const keyword = c instanceof TokenNode ? c.getFirstToken().getStr().toUpperCase() : "";
       if (c.getFirstToken().getStr() === "[" || c.getFirstToken().getStr() === "]") {
         continue;
-      } else if (c.get() instanceof Expressions.ComponentChainSimple && condition === "") {
+      } else if (keyword === "KEY" || keyword === "COMPONENTS" || keyword === "INDEX") {
+        continue;
+      } else if (c.get() instanceof Expressions.SimpleName) {
+        if (c.concatTokens().toUpperCase() !== "PRIMARY_KEY") {
+          keyName = c.concatTokens();
+        }
+        continue;
+      } else if ((c.get() instanceof Expressions.ComponentChainSimple || c.get() instanceof Expressions.Dynamic)
+          && condition === "") {
         if (keyName === "") {
           condition = "WITH KEY ";
         } else {
-          condition = "WITH TABLE KEY " + keyName + " COMPONENTS ";
+          condition = "WITH KEY " + keyName + " COMPONENTS ";
         }
       } else if (c.get() instanceof Expressions.Source && condition === "") {
         condition = "INDEX ";
-      } else if (c instanceof TokenNode && c.getFirstToken().getStr().toUpperCase() === "KEY") {
-        continue;
-      } else if (c.get() instanceof Expressions.SimpleName) {
-        keyName = c.concatTokens();
-        continue;
       }
       condition += c.concatTokens() + " ";
+    }
+    if (keyName !== "" && condition.startsWith("INDEX ")) {
+      condition += "USING KEY " + keyName + " ";
     }
     return condition;
   }
@@ -2502,19 +2535,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
       return undefined;
     }
 
-    let condition: string;
-    if (tableExpression.getChildren().length === 3) {
-      const index = tableExpression.findDirectExpression(Expressions.Source);
-      if (index === undefined) {
-        return undefined;
-      }
-      condition = `INDEX ${index.concatTokens()}`;
-    } else {
-      let concat = tableExpression.concatTokens();
-      concat = concat.substring(2);
-      concat = concat.substring(0, concat.length - 2);
-      condition = `WITH KEY ${concat}`;
-    }
+    const condition = this.tableCondition(tableExpression);
 
     let pre = "";
     for (const c of fieldChain!.getChildren()) {
@@ -2525,7 +2546,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     }
 
     const fsTarget = high.findDirectExpression(Expressions.FSTarget);
-    const code = `READ TABLE ${pre} ${condition} ASSIGNING ${fsTarget?.concatTokens()}.`;
+    const code = `READ TABLE ${pre} ${condition}ASSIGNING ${fsTarget?.concatTokens()}.`;
 
     const fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
 
@@ -3423,6 +3444,16 @@ ${indentation}    output = ${uniqueName}.\n`;
                 added = true;
               }
               body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks() + ".\n";
+            } else if (b instanceof ExpressionNode && b.get() instanceof Expressions.Source && this.isTextLiteral(b)) {
+              // INSERT INTO TABLE does not convert its operand like VALUE does: a text literal is only compatible with
+              // a row of type c of the same length, so it is assigned to the work area, which converts it
+              if (added === false) {
+                body += data;
+                added = true;
+              }
+              body += indentation + structureName + " = " + b.concatTokens() + ".\n";
+              body += indentation + `INSERT ${structureName} INTO TABLE ${uniqueName}.\n`;
+              skip = true;
             } else if (b.get() instanceof Expressions.Source) {
 // note: it wont work with APPEND for Hashed/Sorted Tables, so use INSERT,
               body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
@@ -3463,12 +3494,7 @@ ${indentation}    output = ${uniqueName}.\n`;
           }
         }
 
-        let condition: string;
-        if (tableExpression?.getChildren().length === 3) {
-          condition = "INDEX " + tableExpression?.findDirectExpression(Expressions.Source)?.concatTokens();
-        } else {
-          condition = "WITH KEY " + tableExpression?.concatTokens().replace("[ ", "").replace(" ]", "");
-        }
+        const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression).trim();
 
         body +=
           indentation + `READ TABLE ${tabName} INTO DATA(${rowName}) ${condition}.\n` +
@@ -3518,7 +3544,12 @@ ${indentation}    output = ${uniqueName}.\n`;
   private valueRowsNeedClear(valueBody: ExpressionNode): boolean {
     let shape: string | undefined = undefined;
     let rowSeen = false;
+    let literalSeen = false;
     for (const c of valueBody.getChildren()) {
+      const source = c instanceof ExpressionNode ? c.findDirectExpression(Expressions.Source) : undefined;
+      if (c.get() instanceof Expressions.ValueBodyLine && source !== undefined && this.isTextLiteral(source)) {
+        literalSeen = true;
+      }
       if (c.get() instanceof Expressions.FieldAssignment) {
         if (rowSeen === true) {
           return true;
@@ -3537,7 +3568,8 @@ ${indentation}    output = ${uniqueName}.\n`;
         shape = current;
       }
     }
-    return false;
+    // a text literal row is assigned to the work area, which an empty row "( )" expects to be initial
+    return literalSeen && rowSeen;
   }
 
   private outlineLet(node: ExpressionNode, indentation: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string {
@@ -3614,6 +3646,14 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  /** a source that is one text literal, like 'abc' */
+  private isTextLiteral(source: ExpressionNode): boolean {
+    const children = source.getChildren();
+    return children.length === 1
+      && children[0].get() instanceof Expressions.Constant
+      && children[0].getFirstToken().getStr().startsWith("'");
   }
 
   private findType(i: ExpressionNode, lowFile: ABAPFile, highSyntax: ISyntaxResult, ref = false): string | undefined {
@@ -4256,14 +4296,20 @@ ${indentation}    output = ${uniqueName}.\n`;
     return undefined;
   }
 
-  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
-    if (!(low.get() instanceof Unknown)) {
+  // parsed: the statement parses in the low version, as a predicative method call does, only the
+  // syntax check refuses it, while a predicate function like contains( ) exists in 702 and stays
+  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult,
+                                   parsed = false): Issue | undefined {
+    if (parsed === false && !(low.get() instanceof Unknown)) {
       return undefined;
     }
 
     for (const c of high.findAllExpressionsRecursive(Expressions.Compare)) {
       const chain = c.findDirectExpression(Expressions.MethodCallChain);
       if (chain === undefined) {
+        continue;
+      }
+      if (parsed === true && chain.getChildren().length === 1 && BuiltIn.isPredicate(chain.getFirstToken().getStr()) === true) {
         continue;
       }
 
@@ -4384,17 +4430,8 @@ ${indentation}    output = ${uniqueName}.\n`;
           continue;
         }
 
-        let condition = "";
-        for (const c of expression?.findFirstExpression(Expressions.TableExpression)?.getChildren() || []) {
-          if (c.getFirstToken().getStr() === "[" || c.getFirstToken().getStr() === "]") {
-            continue;
-          } else if (c.get() instanceof Expressions.ComponentChainSimple && condition === "") {
-            condition = "WITH KEY ";
-          } else if (c.get() instanceof Expressions.Source && condition === "") {
-            condition = "INDEX ";
-          }
-          condition += c.concatTokens() + " ";
-        }
+        const tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression);
 
         const tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
 
