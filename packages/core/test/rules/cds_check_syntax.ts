@@ -595,6 +595,24 @@ define root view entity ZR_BOM_CHG_TP
 }`, false, [projectedEntity]);
     expect(issues.length).to.equal(0);
   });
+
+  describe("root projection on an entity only known via an extension", () => {
+    const projection = `define root view entity ZC_X provider contract transactional_query as projection on I_X { key Id }`;
+    const rootIssues = (issues: readonly Issue[]) => issues.filter(i => i.getMessage().startsWith("ROOT keyword"));
+
+    it("accepts, the extension is not the extended entity", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const issues = await findIssues(projection, false, [extension]);
+      expect(rootIssues(issues).length).to.equal(0);
+    });
+
+    it("reports, the entity itself is in the registry and not a root", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const entity = new MemoryFile("i_x.ddls.asddls", `define view entity I_X as select from mara { key matnr as Id }`);
+      const issues = await findIssues(projection, false, [extension, entity]);
+      expect(rootIssues(issues).length).to.equal(1);
+    });
+  });
   describe("transactional projection on an entity which is not part of a business object", () => {
     const role = `define view entity ZI_Role as select from zrole_tab
   association [0..*] to ZI_RoleSpace as _SpaceAssignment on $projection.RoleName = _SpaceAssignment.RoleName
@@ -742,6 +760,28 @@ where _Space.SpaceTitle = 'A'`);
       _Space
 }`);
       expect(issues.length).to.equal(0);
+    });
+
+    it("accepts a path expression when the ON condition element is a cast of a field preserving type", async () => {
+      const issues = await findPathIssues(`define view ZI_UOM as select from t006
+  association [0..*] to ZI_UOM_TEXT as _Text on $projection.UnitOfMeasure = _Text.UnitOfMeasure
+{
+  key cast( msehi as msehi preserving type ) as UnitOfMeasure,
+  _Text[ 1: Language = $session.system_language ].UnitOfMeasureName as Name,
+  _Text
+}`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("reports a path expression when the ON condition element is a cast of an expression preserving type", async () => {
+      const issues = await findPathIssues(`define view entity ZI_RoleSpace as select from zrole_space_tab as RS
+  association [0..1] to ZI_Space as _Space on $projection.SpaceId  = _Space.SpaceId
+{
+  key cast( RS.a + RS.b as zspace_id preserving type ) as SpaceId,
+      _Space.SpaceTitle as SpaceTitle,
+      _Space
+}`);
+      expect(issues.length).to.equal(1);
     });
 
     it("reports path expressions via an association with a case element", async () => {

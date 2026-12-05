@@ -2041,6 +2041,33 @@
       },
       "type": "object"
     },
+    "ForbiddenAdditionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "additions": {
+          "description": "List of forbidden additions",
+          "items": {
+            "$ref": "#/definitions/IForbiddenAddition"
+          },
+          "type": "array"
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "required": [
+        "additions"
+      ],
+      "type": "object"
+    },
     "ForbiddenIdentifierConf": {
       "additionalProperties": false,
       "properties": {
@@ -3384,6 +3411,17 @@
                 }
               ],
               "description": "Check for function modules with global parameters\nhttps://rules.abaplint.org/fm_global_parameters_obsolete"
+            },
+            "forbidden_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Forbid use of specified additions in specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_addition"
             },
             "forbidden_identifier": {
               "anyOf": [
@@ -6113,6 +6151,17 @@
               ],
               "description": "Check for function modules with global parameters\nhttps://rules.abaplint.org/fm_global_parameters_obsolete"
             },
+            "forbidden_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Forbid use of specified additions in specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_addition"
+            },
             "forbidden_identifier": {
               "anyOf": [
                 {
@@ -7953,6 +8002,35 @@
       ],
       "type": "object"
     },
+    "IForbiddenAddition": {
+      "additionalProperties": false,
+      "properties": {
+        "addition": {
+          "description": "The forbidden addition, one or more keywords as written in ABAP, case insensitive, eg. \"PARTIALLY IMPLEMENTED\" or \"PARAMETER-TABLE\"",
+          "type": "string"
+        },
+        "exclude": {
+          "description": "Optional list of file regex filename patterns this entry does not apply to, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "description": "Optional explanation, appended to the issue message",
+          "type": "string"
+        },
+        "statement": {
+          "description": "The abaplint statement name the addition is forbidden in, case insensitive, spaces, underscores and dashes are ignored, so \"CALL FUNCTION\", \"CallFunction\" and \"call_function\" are the same. Use \"*\" to forbid the addition in every statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "addition"
+      ],
+      "type": "object"
+    },
     "IGlobalConfig": {
       "additionalProperties": false,
       "properties": {
@@ -7990,6 +8068,10 @@
           },
           "type": "array",
           "uniqueItems": true
+        },
+        "skipDependencyProcedures": {
+          "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
+          "type": "boolean"
         },
         "skipGeneratedBOPFInterfaces": {
           "type": "boolean"

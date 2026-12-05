@@ -61,6 +61,13 @@ export class DataDefinition extends AbstractObject {
     return this.parsedData?.definitionName;
   }
 
+  /** true for "extend view", "extend view entity", "extend custom entity" and "extend abstract entity", the
+   * definition name is then the name of the extended entity */
+  public isExtension(): boolean {
+    this.parse();
+    return this.parsedData?.tree?.get() instanceof CDSExtendView;
+  }
+
   public getDescription(): string | undefined {
     this.parse();
     return this.parsedData?.description;
