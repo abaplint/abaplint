@@ -34,6 +34,8 @@ export class CurrentScope {
   protected readonly reg: IRegistry;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
+  /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
+  private readonly allowHeaderUseOuter: Map<SpaghettiScopeNode, string> = new Map();
   protected parentObj: IObject;
   private readonly localFriends: Map<string, string[]> = new Map();
   /** types of the FOR and LET names used in a procedure, key is the scope node of the procedure */
@@ -565,6 +567,10 @@ export class CurrentScope {
       this.current = new SpaghettiScopeNode(identifier, parent);
       parent.addChild(this.current);
     }
+
+    if (this.allowHeaderUse !== undefined) {
+      this.allowHeaderUseOuter.set(this.current, this.allowHeaderUse);
+    }
   }
 
   public isOO(): boolean {
@@ -724,10 +730,12 @@ export class CurrentScope {
 
   public pop(end: Position): SpaghettiScope {
 
-    this.allowHeaderUse = undefined;
     if (this.current === undefined) {
+      this.allowHeaderUse = undefined;
       throw new Error("something wrong, top scope popped");
     }
+    this.allowHeaderUse = this.allowHeaderUseOuter.get(this.current);
+    this.allowHeaderUseOuter.delete(this.current);
     this.current.setEnd(end);
 
     const current = this.current;

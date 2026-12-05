@@ -302,6 +302,10 @@ export class Registry implements IRegistry {
   }
 
   public addDependency(file: IFile): IRegistry {
+    if (this.conf.getGlobal().skipDependencyTestclasses !== false
+        && file.getFilename().toLowerCase().endsWith(".clas.testclasses.abap")) {
+      return this;
+    }
     const type = file.getObjectType()?.toUpperCase();
     if (type === undefined) {
       return this;
