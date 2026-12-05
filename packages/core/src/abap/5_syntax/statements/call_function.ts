@@ -7,6 +7,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {LanguageVersion} from "../../../version";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {FunctionParameters} from "../expressions/function_parameters";
+import {MethodCallBody} from "../expressions/method_call_body";
 
 export class CallFunction implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -32,6 +33,7 @@ export class CallFunction implements StatementSyntax {
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       Source.runSyntax(s, input);
     }
+    MethodCallBody.checkTableOperands(node, input);
     for (const d of node.findDirectExpressions(Expressions.Destination)) {
       const source = d.findFirstExpression(Expressions.Source);
       if (source) {
