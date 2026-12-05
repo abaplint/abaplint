@@ -2448,6 +2448,93 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  it("line_exists(), chained table expression, the key of the last one", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+IF line_exists( mt_node[ index ]-t_child[ name = name ] ).
+  WRITE 'yes'.
+ENDIF.`;
+    const expected = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA temp1 LIKE sy-subrc.
+FIELD-SYMBOLS <temp1> LIKE LINE OF mt_node.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE mt_node INDEX index ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+READ TABLE <temp1>-t_child WITH KEY name = name TRANSPORTING NO FIELDS.
+temp1 = sy-subrc.
+IF temp1 = 0.
+  WRITE 'yes'.
+ENDIF.`;
+    testFixAll(abap, expected);
+  });
+
+  it("line_index(), chained table expression, the key of the last one", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA(i) = line_index( mt_node[ index ]-t_child[ name = name ] ).`;
+    const expected = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA i TYPE i.
+DATA temp1 LIKE sy-subrc.
+FIELD-SYMBOLS <temp1> LIKE LINE OF mt_node.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE mt_node INDEX index ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+READ TABLE <temp1>-t_child WITH KEY name = name TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+i = temp1.`;
+    testFixAll(abap, expected);
+  });
+
   it("line_exists(), two fields, voided", async () => {
     const abap = `FORM bar.
   DATA lt_list TYPE voided.
