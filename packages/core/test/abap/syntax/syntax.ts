@@ -613,7 +613,7 @@ READ TABLE lt_map WITH KEY tag = iv_tag TRANSPORTING NO FIELDS.`;
 
   it("program, SELECT, database table not found, no error, with WHERE", () => {
     const abap = `DATA loo TYPE string.
-    SELECT SINGLE * FROM something INTO @DATA(ls_data) WHERE moo = loo.`;
+    SELECT SINGLE * FROM something INTO @DATA(ls_data) WHERE moo = @loo.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
   });
@@ -3825,6 +3825,111 @@ DELETE TABLE lt_results FROM 10.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("dashed component names, structure with header line", () => {
+    const abap = `
+DATA: BEGIN OF g OCCURS 10,
+        mvke-matnr TYPE c LENGTH 18,
+        mara-meins-0109 TYPE c LENGTH 3,
+      END OF g.
+CLEAR g-mvke-matnr.
+g-mara-meins-0109 = 'KG'.
+WRITE g-mvke-matnr.
+WRITE g-mara-meins-0109.
+APPEND g.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, %G00", () => {
+    const abap = `
+DATA: BEGIN OF %g00 OCCURS 10,
+        mvke-matnr TYPE c LENGTH 18,
+        mara-meins-0109 TYPE c LENGTH 3,
+      END OF %g00.
+CLEAR %g00-mvke-matnr.
+%g00-mara-meins-0109 = 'KG'.
+IF %g00-mvke-matnr = %g00-mara-meins-0109.
+ENDIF.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, nested structure, longest match first", () => {
+    const abap = `
+TYPES: BEGIN OF ty_inner,
+         matnr TYPE c LENGTH 18,
+       END OF ty_inner.
+DATA: BEGIN OF s,
+        mvke TYPE ty_inner,
+        mvke-matnr TYPE REF TO i,
+      END OF s.
+DATA ref TYPE REF TO i.
+ref = s-mvke-matnr.
+s-mvke-matnr = ref.
+CLEAR s-mvke-matnr.
+WRITE s-mvke-matnr->*.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, not found", () => {
+    const abap = `
+DATA: BEGIN OF s,
+        mvke-matnr TYPE c LENGTH 18,
+      END OF s.
+WRITE s-mvke-meins.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("not found");
+  });
+
+  it("dashed variable name, SELECT INTO and WHERE", () => {
+    const abap = `
+DATA wa-tanum TYPE c LENGTH 10.
+SELECT SINGLE tanum FROM ltap INTO (wa-tanum) WHERE tanum = wa-tanum.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed field symbol names via macro, called twice", () => {
+    const abap = `
+DEFINE _fs.
+  FIELD-SYMBOLS <data-&1> TYPE any.
+END-OF-DEFINITION.
+_fs foo.
+_fs bar.
+DATA int TYPE i.
+ASSIGN int TO <data-foo>.
+<data-foo> = 2.
+WRITE <data-foo>.
+IF <data-bar> IS ASSIGNED.
+ENDIF.
+UNASSIGN <data-foo>.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed field symbol name, not found", () => {
+    const abap = `
+FIELD-SYMBOLS <data-foo> TYPE any.
+WRITE <data-bar>.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("<data-bar");
+  });
+
+  it("ADD FROM TO GIVING", () => {
+    const abap = `
+DATA: BEGIN OF s, wkg001 TYPE p, wkg002 TYPE p, wkg003 TYPE p, END OF s.
+DATA r TYPE p.
+DATA p_from TYPE i VALUE 1.
+DATA p_to TYPE i VALUE 3.
+ADD s-wkg001 FROM 1 TO 3 GIVING r.
+ADD s-wkg001 FROM p_from
+  TO p_to
+  GIVING r.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("get runtime inline", () => {
     const abap = `
   GET RUN TIME FIELD DATA(stop).
@@ -3890,8 +3995,8 @@ DELETE TABLE lt_results FROM 10.`;
     DATA lt_sha1 TYPE STANDARD TABLE OF ty_char40 WITH EMPTY KEY.
     SELECT * FROM ags_objects
       INTO TABLE @DATA(rt_list)
-      FOR ALL ENTRIES IN lt_sha1
-      WHERE sha1 = lt_sha1-table_line.`;
+      FOR ALL ENTRIES IN @lt_sha1
+      WHERE sha1 = @lt_sha1-table_line.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0, issues[0]?.getMessage());
   });
@@ -5977,6 +6082,23 @@ ENDCLASS.`;
     const abap = `CONCATENATE lv_str 'foobar' INTO DATA(lv_str) SEPARATED BY space.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
+  });
+
+  it("DESCRIBE FIELD HELP-ID, inline", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x HELP-ID DATA(lv_help).
+WRITE lv_help.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("DESCRIBE FIELD DECIMALS, target not found", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x DECIMALS lv_notfound.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lv_notfound");
   });
 
   it("DESCRIBE FIELD, inline", () => {
@@ -11335,6 +11457,60 @@ bar = |{ '626' ALPHA = IN }|.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, string template alpha, generic c, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE c
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic csequence, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE csequence
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, string template alpha, generic simple, issue 4904", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run
+      IMPORTING iv_value         TYPE simple
+      RETURNING VALUE(rv_result) TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    rv_result = |{ iv_value ALPHA = IN }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, moves int8 vs i", () => {
     const abap = `
 DATA a TYPE i.
@@ -15091,6 +15267,100 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.contain("must be escaped with @ in strict mode");
   });
 
+  it("strict mode must escape INTO target, #3578", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass
+    FROM tadir
+    WHERE object = @object
+    INTO package.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: "package" must be escaped with @ in strict mode`);
+  });
+
+  it("strict mode must escape INTO target, INTO before WHERE", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass FROM tadir INTO package WHERE object = @object.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: "package" must be escaped with @ in strict mode`);
+  });
+
+  it("strict mode must escape INTO list targets", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+DATA name TYPE tadir-obj_name.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass, obj_name FROM tadir WHERE object = @object INTO (@package, name).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: "name" must be escaped with @ in strict mode`);
+  });
+
+  it("strict mode must escape APPENDING TABLE target", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA packages TYPE STANDARD TABLE OF tadir-devclass WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass FROM tadir WHERE object = @object APPENDING TABLE packages.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: "packages" must be escaped with @ in strict mode`);
+  });
+
+  it("escaped INTO target makes strict mode, WHERE source must be escaped", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass FROM tadir INTO @package WHERE object = object.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: "object" must be escaped with @ in strict mode`);
+  });
+
+  it("strict mode, all escaped, no issues", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+DATA name TYPE tadir-obj_name.
+DATA packages TYPE STANDARD TABLE OF tadir-devclass WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass FROM tadir WHERE object = @object INTO @package.
+  SELECT SINGLE devclass, obj_name FROM tadir WHERE object = @object INTO (@package, @name).
+  SELECT devclass FROM tadir WHERE object = @object APPENDING TABLE @packages.
+  SELECT SINGLE devclass FROM tadir WHERE object = @object INTO @DATA(inline).
+  SELECT devclass FROM tadir WHERE object = @object INTO TABLE @DATA(inline_tab).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("not strict mode, nothing escaped, no issues", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA package TYPE tadir-devclass.
+DATA name TYPE tadir-obj_name.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass FROM tadir INTO package WHERE object = object.
+  SELECT SINGLE devclass obj_name FROM tadir INTO (package, name) WHERE object = object.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("type not compatible, char 40 to xstring", () => {
     const abap = `
 CLASS lcl DEFINITION.
@@ -15137,7 +15407,7 @@ START-OF-SELECTION.
   SELECT SINGLE devclass
     FROM tadir
     WHERE object = 'SDF' AND obj_name = 'SDF'
-    INTO package.`;
+    INTO @package.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -19216,6 +19486,88 @@ ENDINTERFACE.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, attribute via ALIASES of implemented interface, issue 3580", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~foo = \`bar\`.
+    WRITE lif2~foo.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, constant and type via ALIASES of implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  CONSTANTS c_foo TYPE i VALUE 2.
+  TYPES ty_foo TYPE string.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES c_bar FOR lif~c_foo.
+  ALIASES ty_bar FOR lif~ty_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lv_foo TYPE lif2~ty_bar.
+    lv_foo = |{ lif2~c_bar }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, unknown component via implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~bar = \`bar\`.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lif2~bar");
+  });
+
   it("ok, WRITE AT / with options", () => {
     const abap = `WRITE AT / 'sdfsd' AS LINE.`;
     const issues = runProgram(abap);
@@ -22339,6 +22691,17 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
   });
+
+  it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
+    const abap = `DATA lv_x TYPE xstring.
+FIELD-SYMBOLS <data> TYPE data.
+FIELD-SYMBOLS <simple> TYPE simple.
+REPLACE ALL OCCURRENCES OF <simple> IN <data> WITH <data> IN BYTE MODE.
+CONCATENATE <data> <simple> INTO lv_x IN BYTE MODE.
+CONCATENATE lv_x lv_x INTO <data> IN BYTE MODE.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
 });
 
 describe("syntax.ts, arithmetic with a reference, #3234", () => {
@@ -22898,6 +23261,7 @@ ENDCLASS.`;
     {name: "method call alone", code: `IF lv_c = lcl=>num( ). ENDIF.`},
     {name: "concatenation", code: `IF lv_c = lv_c && 'a'. ENDIF.`},
     {name: "bit expression", code: `IF lv_xs = lv_xs BIT-AND lv_xs. ENDIF.`},
+    {name: "BIT-NOT", code: `IF lv_xs = BIT-NOT lv_xs. ENDIF.`},
   ];
 
   for (const o of okay) {
@@ -23732,6 +24096,44 @@ i = ipow( base = 2 exp = 3 ).`, Release.v702, "ipow( ) requires 7.40 SP02");
   it("ipow( ), ok in 740sp02", () => {
     expectOk(`DATA i TYPE i.
 i = ipow( base = 2 exp = 3 ).`, Release.v740sp02);
+  });
+
+  it("contains( ) as a condition, error in 700", () => {
+    expectError(`DATA s TYPE string.
+IF contains( val = s sub = \`a\` ).
+ENDIF.`, Release.v700, "contains( ) requires 7.02");
+  });
+
+  it("predicative method call, error in 740sp05", () => {
+    expectError(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo RETURNING VALUE(r) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    IF foo( ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.`, Release.v740sp05, "Predicative method calls require 7.40 SP08");
+  });
+
+  it("predicative method call, ok in 740sp08", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo RETURNING VALUE(r) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    IF foo( ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.`, Release.v740sp08);
+  });
+
+  it("contains( ) as a condition, ok in 702", () => {
+    expectOk(`DATA s TYPE string.
+IF contains( val = s sub = \`a\` ).
+ENDIF.`, Release.v702);
   });
 
   it("xsdbool( ) with a variable, error in 740sp05", () => {

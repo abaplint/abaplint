@@ -16,66 +16,57 @@ export function parenthesized(source: ExpressionNode): ExpressionNode | undefine
   return undefined;
 }
 
+// the source without any parentheses around it, "( ( i + 1 ) )" gives "i + 1"
+export function withoutParentheses(source: ExpressionNode): ExpressionNode {
+  const inner = parenthesized(source);
+  return inner === undefined ? source : withoutParentheses(inner);
+}
+
 function startsWithParenthesis(source: ExpressionNode): boolean {
   const first = source.getFirstChild();
   return first instanceof TokenNode && first.getFirstToken().getStr() === "(";
 }
 
-// an arithmetic or bit expression, or a sign, "i + 1", "- i", "BIT-NOT x"
-function isArithmetic(source: ExpressionNode): boolean {
+/** An arithmetic expression or a sign, "i + 1", "- i", not in parentheses. With bit, also a bit expression,
+ * "a BIT-AND b" or "BIT-NOT a" */
+export function isArithmetic(source: ExpressionNode, options: {bit: boolean}): boolean {
   const children = source.getChildren();
   const first = children[0];
   if (first instanceof TokenNode && ["-", "+"].includes(first.getFirstToken().getStr())) {
     return true;
   }
-  // "BIT-NOT" is lexed as three tokens
-  if (first instanceof TokenNode && first.getFirstToken().getStr().toUpperCase() === "BIT"
+  // "BIT-NOT" is lexed as three tokens, as is the function "bit-set"
+  if (options.bit === true && first instanceof TokenNode && first.getFirstToken().getStr().toUpperCase() === "BIT"
       && children[2]?.concatTokens().toUpperCase() === "NOT") {
     return true;
   }
-  return source.findDirectExpression(Expressions.ArithOperator) !== undefined;
-}
-
-function callArguments(call: ExpressionNode): ExpressionNode[] {
-  const param = call.findDirectExpression(Expressions.MethodCallParam);
-  const unnamed = param?.findDirectExpression(Expressions.Source);
-  if (unnamed !== undefined) {
-    return [unnamed];
-  }
-  return (param?.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || [])
-    .map(p => p.findDirectExpression(Expressions.Source))
-    .filter((s): s is ExpressionNode => s !== undefined);
+  return children.some(c => c instanceof ExpressionNode && c.get() instanceof Expressions.ArithOperator
+    && (options.bit === true || c.concatTokens().toUpperCase().startsWith("BIT-") === false));
 }
 
 // Inside parentheses an operand is a calculation: an arithmetic expression, or a numeric built-in function
 // with an argument that is more than a data object, "abs( i + 1 )", "strlen( lcl=>get( ) )"
 function isCalculation(source: ExpressionNode, input: SyntaxInput): boolean {
-  if (isArithmetic(source)) {
+  const operand = withoutParentheses(source);
+  if (isArithmetic(operand, {bit: true})) {
     return true;
   }
-  const inner = parenthesized(source);
-  if (inner !== undefined) {
-    return isCalculation(inner, input);
-  }
-  const call = BuiltInCall.fromSource(source, input);
+  const call = BuiltInCall.fromSource(operand, input);
   return call !== undefined
     && BuiltInCall.isNumeric(call)
-    && callArguments(call).some(a => isComputed(a, input));
+    && BuiltInCall.callArguments(call).some(a => isComputed(a.source, input));
 }
 
 // the argument of a numeric built-in function is more than a data object: a calculation, a method call, a table or
 // constructor expression, a numeric built-in function, or a string expression or template with one of these.
 // A character-like built-in function is not, "to_upper( lcl=>get( ) )"
 function isComputed(source: ExpressionNode, input: SyntaxInput): boolean {
-  if (isArithmetic(source)) {
+  const operand = withoutParentheses(source);
+  if (isArithmetic(operand, {bit: true})) {
     return true;
   }
-  const inner = parenthesized(source);
-  if (inner !== undefined) {
-    return isComputed(inner, input);
-  }
 
-  for (const child of source.getChildren()) {
+  for (const child of operand.getChildren()) {
     if (child instanceof TokenNode) {
       const text = child.getFirstToken().getStr().toUpperCase();
       if (constructors.has(text)) {

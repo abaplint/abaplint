@@ -6,7 +6,7 @@ import {ABAPFile} from "../abap/abap_file";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {Position} from "../position";
 import {IRuleMetadata, RuleTag} from "./_irule";
-import {Release, releaseAtLeast} from "../version";
+import {LanguageVersion, Release, releaseAtLeast} from "../version";
 import {EditHelper, IEdit} from "../edit_helper";
 import {IStatement} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
@@ -80,6 +80,8 @@ export class ObsoleteStatementConf extends BasicRuleConfig {
   public sortExtract: boolean = true;
   /** Checks for TRANSLATE statement */
   public translate: boolean = true;
+  /** Checks for GET REFERENCE, only with language version Cloud, where it is deprecated */
+  public getReference: boolean = true;
 }
 
 export class ObsoleteStatement extends ABAPRule {
@@ -136,7 +138,10 @@ OCCURENCES: check for OCCURENCES vs OCCURRENCES
 
 CLIENT SPECIFIED, from 754: https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/abapselect_client_obsolete.html
 
-TRANSLATE: https://help.sap.com/docs/abap-cloud/abap-keywords-standard-abap/translate`,
+TRANSLATE: https://help.sap.com/docs/abap-cloud/abap-keywords-standard-abap/translate
+
+GET REFERENCE: only with language version Cloud, where it is deprecated, use REF instead,
+https://github.com/SAP-samples/abap-cheat-sheets/blob/main/19_ABAP_for_Cloud_Development.md`,
       badExample: `REFRESH itab.
 
 COMPUTE foo = 2 + 2.
@@ -380,6 +385,13 @@ ENDIF.`,
         issues.push(issue);
       }
 
+      // deprecated in ABAP for Cloud Development, it still compiles there
+      if (this.conf.getReference && sta instanceof Statements.GetReference
+          && this.reg.getConfig().getLanguageVersion() === LanguageVersion.Cloud) {
+        const issue = Issue.atStatement(file, staNode, "GET REFERENCE is deprecated, use REF", this.getMetadata().key, this.conf.severity);
+        issues.push(issue);
+      }
+
       if (releaseAtLeast(configRelease, Release.v754) && this.conf.clientSpecified
           && (sta instanceof Statements.Select
           || sta instanceof Statements.SelectLoop
@@ -508,24 +520,14 @@ ENDIF.`,
     return undefined;
   }
 
+  /** TRANSLATE target TO UPPER|LOWER CASE, no fix for TRANSLATE target USING source */
   private getTranslateFix(file: ABAPFile, statementNode: StatementNode): IEdit | undefined {
-    const tokens = statementNode.getTokens();
-    // tokens: TRANSLATE <target> TO UPPER|LOWER CASE .
-    // or:     TRANSLATE <target> USING <source> .
-    if (tokens.length < 4) {
+    const target = statementNode.findDirectExpression(Expressions.Target)?.concatTokens();
+    const upper = statementNode.findDirectTokenByText("UPPER") !== undefined;
+    if (target === undefined || (upper === false && statementNode.findDirectTokenByText("LOWER") === undefined)) {
       return undefined;
     }
-    const thirdToken = tokens[2].getStr().toUpperCase();
-    if (thirdToken !== "TO") {
-      return undefined;
-    }
-    const targetStr = tokens[1].getStr();
-    const directionToken = tokens[3].getStr().toUpperCase();
-    if (directionToken === "UPPER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_upper( " + targetStr + " ).");
-    } else if (directionToken === "LOWER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_lower( " + targetStr + " ).");
-    }
-    return undefined;
+    const replacement = `${target} = ${upper ? "to_upper" : "to_lower"}( ${target} ).`;
+    return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), replacement);
   }
 }

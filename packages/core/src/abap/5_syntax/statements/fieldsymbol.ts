@@ -4,19 +4,26 @@ import {TypedIdentifier} from "../../types/_typed_identifier";
 import {BasicTypes} from "../basic_types";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {StatementSyntax} from "../_statement_syntax";
-import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {voidIfGeneric} from "../_generic_definition";
 import {VoidType} from "../../types/basic";
+import {Identifier as TokenIdentifier} from "../../1_lexer/tokens";
 
 export class FieldSymbol implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const fs = node.findFirstExpression(Expressions.FieldSymbol);
-    const fsname = fs?.getFirstToken();
+    let fsname = fs?.getFirstToken();
     if (fs === undefined || fsname === undefined) {
       return;
     }
+    // name with dash, eg. "<data-foo>", tokens expanded from a macro all have the same position
+    const name = fs.getChildren().map(c => c.getFirstToken().getStr()).join("");
+    if (fs.getChildren().length > 1) {
+      fsname = new TokenIdentifier(fsname.getStart(), name);
+    }
 
-    if (fs.concatTokens().length > 30) {
-      const message = "FIELD-SYMBOLS name too long, " + fs.concatTokens();
+    if (name.length > 30) {
+      const message = "FIELD-SYMBOLS name too long, " + name;
       input.issues.push(syntaxIssue(input, fsname, message));
     }
 
@@ -30,15 +37,10 @@ export class FieldSymbol implements StatementSyntax {
     if (bfound) {
       // TYPE may name a generic type, LIKE may not: "FIELD-SYMBOLS <row> LIKE LINE OF <tab>" with
       // <tab> TYPE STANDARD TABLE does not activate, the same as "DATA ... LIKE" on it
-      if (node.findDirectExpression(Expressions.Type)?.getFirstToken().getStr().toUpperCase() === "LIKE"
-          && bfound.isGeneric() === true
-          && bfound.containsVoid() === false) {
-        const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + fs.concatTokens();
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        input.scope.addIdentifier(new TypedIdentifier(fsname, input.filename, VoidType.get(CheckSyntaxKey)));
-        return;
-      }
-      input.scope.addIdentifier(new TypedIdentifier(fsname, input.filename, bfound));
+      const like = node.findDirectExpression(Expressions.Type)?.getFirstToken().getStr().toUpperCase() === "LIKE";
+      const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + fs.concatTokens();
+      const generic = like ? voidIfGeneric(fsname, bfound, message, node, input) : undefined;
+      input.scope.addIdentifier(generic ?? new TypedIdentifier(fsname, input.filename, bfound));
       return;
     }
 

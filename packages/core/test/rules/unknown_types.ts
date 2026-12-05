@@ -2686,4 +2686,20 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("CDS simple type and CDS enumerated type", () => {
+    const abap = `
+DATA simple TYPE zsimple.
+DATA stacked TYPE zstacked.
+DATA enumerated TYPE zenum.
+DATA missing TYPE zmissing.`;
+    let issues = runMulti([
+      {filename: "zfoobar.prog.abap", contents: abap},
+      {filename: "zsimple.drty.acds", contents: "define type zsimple : abap.int4"},
+      {filename: "zstacked.drty.acds", contents: "define type zstacked : zsimple"},
+      {filename: "zenum.drty.acds", contents: "define type zenum : abap.int1 enum { ONE = initial; TWO = 2; }"},
+    ]);
+    issues = issues.filter(i => i.getKey() === key);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Variable "MISSING" contains unknown: ZMISSING not found, lookup`]);
+  });
+
 });

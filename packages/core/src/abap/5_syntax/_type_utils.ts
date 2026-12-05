@@ -8,8 +8,12 @@ import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
-import {BuiltIn} from "./_builtin";
+import {BuiltIn, BuiltInMethod} from "./_builtin";
 import {characterLikeLength, characterStartLength} from "./_character_start";
+import {IMethodDefinition} from "../types/_method_definition";
+import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
+import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {superClassChain} from "./_super_classes";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -20,6 +24,40 @@ export class TypeUtils {
     this.scope = scope;
   }
 
+  /** f, decfloat16, decfloat34 and the floating point types of the dictionary, not the generic decfloat */
+  public static isFloatingPoint(type: AbstractType | undefined): boolean {
+    return type instanceof FloatType
+      || type instanceof FloatingPointType
+      || type instanceof DecFloat16Type
+      || type instanceof DecFloat34Type;
+  }
+
+  /** a data or object reference */
+  public static isReference(type: AbstractType | undefined): boolean {
+    return type instanceof DataReference
+      || type instanceof ObjectReferenceType
+      || type instanceof GenericObjectReferenceType;
+  }
+
+  /** a deep type: a string, an xstring, a table, a reference, or a structure with one of these */
+  public static isDeep(type: AbstractType | undefined): boolean {
+    if (type instanceof StructureType) {
+      return type.getComponents().some(c => TypeUtils.isDeep(c.type));
+    }
+    return type instanceof StringType
+      || type instanceof XStringType
+      || type instanceof TableType
+      || TypeUtils.isReference(type);
+  }
+
+  /** a complete numeric type: i, int8, p and the floating point types, not a generic one like numeric or decfloat */
+  public static isNumeric(type: AbstractType | undefined): boolean {
+    return type instanceof IntegerType
+      || type instanceof Integer8Type
+      || type instanceof PackedType
+      || TypeUtils.isFloatingPoint(type);
+  }
+
   /** false for two elementary types which cannot be compared with each other: a date and a time, and a time stamp
    * of type utclong with anything but another one or a text of type c or string */
   public hasComparisonType(type1: AbstractType | undefined, type2: AbstractType | undefined): boolean {
@@ -28,13 +66,7 @@ export class TypeUtils {
       return false;
     }
     const other = type1 instanceof UTCLongType ? type2 : type2 instanceof UTCLongType ? type1 : undefined;
-    return !(other instanceof IntegerType
-      || other instanceof Integer8Type
-      || other instanceof PackedType
-      || other instanceof FloatType
-      || other instanceof FloatingPointType
-      || other instanceof DecFloat16Type
-      || other instanceof DecFloat34Type
+    return !(TypeUtils.isNumeric(other)
       || other instanceof DecFloatType
       || (other instanceof NumericType && !(other instanceof NGenericType))
       || other instanceof HexType
@@ -112,27 +144,21 @@ export class TypeUtils {
         }
       }
       return true;
-    } else if (type instanceof StringType
+    } else if (TypeUtils.isNumeric(type)
+        || type instanceof StringType
         || type instanceof CharacterType
         || type instanceof VoidType
         || type instanceof AnyType
         || type instanceof UnknownType
         || type instanceof NumericType
-        || type instanceof IntegerType
-        || type instanceof Integer8Type
         || type instanceof SimpleType
-        || type instanceof FloatType
-        || type instanceof FloatingPointType
         || type instanceof DecFloatType
-        || type instanceof DecFloat16Type
-        || type instanceof DecFloat34Type
         || type instanceof NumericGenericType
         || type instanceof CSequenceType
         || type instanceof CGenericType
         || type instanceof DateType
         || type instanceof DataType
         || type instanceof CLikeType
-        || type instanceof PackedType
         || type instanceof PGenericType
         || type instanceof TimeType
         || type instanceof EnumType) {
@@ -165,6 +191,15 @@ export class TypeUtils {
     return false;
   }
 
+  /** operand of a statement with IN BYTE MODE or IN CHARACTER MODE, the actual type behind "data" and "simple"
+   * is only known at runtime */
+  public isCharOrByteLike(type: AbstractType | undefined, byteMode: boolean): boolean {
+    if (byteMode === false) {
+      return this.isCharLikeStrict(type);
+    }
+    return this.isHexLike(type) || type instanceof DataType || type instanceof SimpleType;
+  }
+
   /** a number literal beyond the range of i */
   public isPackedConstant(type: AbstractType | undefined): boolean {
     return type instanceof PackedType && type.getAbstractTypeData()?.derivedFromConstant === true;
@@ -180,10 +215,6 @@ export class TypeUtils {
     if (tname === sname) {
       return true;
     }
-/*
-    console.dir(sid);
-    console.dir(tid);
-*/
     if (!(sid instanceof ClassDefinition || sid instanceof InterfaceDefinition)) {
       const found = this.scope.findObjectDefinition(sid.getName());
       if (found) {
@@ -259,13 +290,7 @@ export class TypeUtils {
   }
 
   private listAllSupers(cdef: ClassDefinition): string[] {
-    const ret: string[] = [];
-    let sup = cdef.getSuperClass();
-    while (sup !== undefined) {
-      ret.push(sup?.toUpperCase());
-      sup = this.scope.findClassDefinition(sup)?.getSuperClass()?.toUpperCase();
-    }
-    return ret;
+    return superClassChain(cdef, this.scope).supers.map(s => s.name);
   }
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
@@ -278,17 +303,8 @@ export class TypeUtils {
     return this.isAssignable(source, target);
   }
 
-  public isCastable(_source: AbstractType | undefined, _target: AbstractType | undefined): boolean {
-// todo
-    return true;
-  }
-
   public isCompareable(source1: AbstractType | undefined, source2: AbstractType | undefined,
                        node1: ExpressionNode, node2: ExpressionNode): boolean {
-    /*
-    console.dir(source1);
-    console.dir(source2);
-    */
     if (source1 === undefined || source2 === undefined) {
       return true;
     }
@@ -324,13 +340,6 @@ export class TypeUtils {
   }
 
   private isCalculated(node: ExpressionNode): boolean {
-    /*
-    if (node.getChildren().length === 1
-        && node.get() instanceof Expressions.Source
-        && node.getFirstChild()?.get() instanceof Expressions.MethodCallChain) {
-      return false;
-    }
-    */
 
     if (node.getChildren().length === 4
         && node.getFirstChild() instanceof TokenNodeRegex
@@ -393,15 +402,8 @@ export class TypeUtils {
    * the same kind as the parameter, numeric types mix, c, n and x only into the same or a longer length.
    * Returns false for a known mismatch of elementary types, true otherwise */
   private isFunctionalResultAssignable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
-    const isNumber = (t: AbstractType | undefined) => t instanceof IntegerType
-      || t instanceof Integer8Type
-      || t instanceof PackedType
-      || t instanceof FloatType
-      || t instanceof DecFloat16Type
-      || t instanceof DecFloat34Type;
-
     let kind: string;
-    if (isNumber(source)) {
+    if (TypeUtils.isNumeric(source)) {
       kind = "number";
     } else if (source instanceof CharacterType) {
       kind = "c";
@@ -423,7 +425,7 @@ export class TypeUtils {
       return true;
     }
 
-    if (isNumber(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
+    if (TypeUtils.isNumeric(target) || target instanceof NumericGenericType || target instanceof PGenericType) {
       return kind === "number";
     } else if (target instanceof CharacterType) {
       return source instanceof CharacterType && source.getLength() <= target.getLength();
@@ -490,11 +492,6 @@ export class TypeUtils {
                             node?: ExpressionNode,
                             builtin = false): boolean {
     const calculated = node ? this.isCalculated(node) : false;
-/*
-    console.dir(source);
-    console.dir(target);
-    console.dir(calculated);
-*/
     if (calculated && source instanceof StringType
         && (target instanceof XStringType || target instanceof XSequenceType)) {
       return false;
@@ -524,9 +521,7 @@ export class TypeUtils {
     // a structure, table or reference returned by a functional method follows the same rule as a variable
     const strictResult = functionalResult && (source instanceof StructureType
       || source instanceof TableType
-      || source instanceof DataReference
-      || source instanceof ObjectReferenceType
-      || source instanceof GenericObjectReferenceType);
+      || TypeUtils.isReference(source));
     if (calculated && strictResult === false) {
       return this.isAssignable(source, target);
     }
@@ -610,11 +605,7 @@ export class TypeUtils {
         }
         return false;
       }
-    } else if (source instanceof DateType || source instanceof TimeType) {
-      if (target instanceof CharacterType || target instanceof StringType) {
-        return false;
-      }
-    } else if (source instanceof NumericType) {
+    } else if (source instanceof DateType || source instanceof TimeType || source instanceof NumericType) {
       if (target instanceof CharacterType || target instanceof StringType) {
         return false;
       }
@@ -823,16 +814,99 @@ export class TypeUtils {
     return true;
   }
 
-  // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed
+  /** a data object passed to a by-reference parameter with a complete elementary type must be compatible:
+   * the same built-in type, the same length and the same number of decimals. Returns false only for a known
+   * mismatch, true whenever this cannot be decided: generic, void or unknown types, structures, tables,
+   * references, enumerations, DDIC floating point types and literals */
+  public isReferenceCompatibleElementary(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    const sourceKind = this.elementaryKind(source);
+    const targetKind = this.elementaryKind(target);
+    if (sourceKind === undefined || targetKind === undefined || sourceKind === targetKind) {
+      return true;
+    }
+    // the DDIC types DF16_DEC, DF34_DEC, D16D, D34D, ... are read as packed and UTCL as c LENGTH 27,
+    // so a DDIC type of these two kinds is not compared to a decimal floating point or utclong type
+    const ddicPacked = (t: AbstractType | undefined) => t instanceof PackedType && this.isFromDDIC(t);
+    const ddicChar = (t: AbstractType | undefined) => t instanceof CharacterType && this.isFromDDIC(t);
+    const decfloat = (t: AbstractType | undefined) => t instanceof DecFloat16Type || t instanceof DecFloat34Type;
+    if ((ddicPacked(source) && decfloat(target))
+        || (ddicPacked(target) && decfloat(source))
+        || (ddicChar(source) && target instanceof UTCLongType)
+        || (ddicChar(target) && source instanceof UTCLongType)) {
+      return true;
+    }
+    return false;
+  }
+
+  private isFromDDIC(type: AbstractType): boolean {
+    return type.getDDICName() !== undefined
+      || type.getDescription() !== undefined
+      || type.getConversionExit() !== undefined;
+  }
+
+  /** the built-in type with its length and decimals, undefined if not a complete elementary type checked here */
+  private elementaryKind(type: AbstractType | undefined): string | undefined {
+    if (type === undefined
+        || type.isGeneric() === true
+        || type.getAbstractTypeData()?.derivedFromConstant === true) {
+      return undefined;
+    } else if (type instanceof CharacterType) {
+      return "c" + type.getLength();
+    } else if (type instanceof NumericType && !(type instanceof NGenericType)) {
+      return "n" + type.getLength();
+    } else if (type instanceof HexType) {
+      return "x" + type.getLength();
+    } else if (type instanceof PackedType) {
+      return "p" + type.getLength() + "," + type.getDecimals();
+    } else if (type instanceof StringType) {
+      return "string";
+    } else if (type instanceof XStringType) {
+      return "xstring";
+    } else if (type instanceof DateType) {
+      return "d";
+    } else if (type instanceof TimeType) {
+      return "t";
+    } else if (type instanceof IntegerType) {
+      // also INT1 and INT2, so i is not told apart from b and s
+      return "i";
+    } else if (type instanceof Integer8Type) {
+      return "int8";
+    } else if (type instanceof FloatType) {
+      return "f";
+    } else if (type instanceof DecFloat16Type) {
+      return "decfloat16";
+    } else if (type instanceof DecFloat34Type) {
+      return "decfloat34";
+    } else if (type instanceof UTCLongType) {
+      return "utclong";
+    }
+    return undefined;
+  }
+
+  // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
-                             node?: ExpressionNode): boolean {
-    if (target instanceof CLikeType
-        && (source instanceof StructureType
-          || (source instanceof TableType && source.isWithHeader() && source.getRowType() instanceof StructureType))) {
-      return false;
+                             node?: ExpressionNode,
+                             characterLikeStructure = false): boolean {
+    const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
+    if (target instanceof CLikeType && structure instanceof StructureType) {
+      return characterLikeStructure && characterLikeLength(structure) !== undefined;
+    }
+    // an argument of type i, like off, len or occ of the string functions, is converted to i
+    if (target instanceof IntegerType) {
+      return this.isConvertibleToNumber(source);
     }
     return this.isAssignableStrict(source, target, node, true);
+  }
+
+  private isConvertibleToNumber(source: AbstractType | undefined): boolean {
+    if (source instanceof TableType) {
+      return source.isWithHeader() && this.isConvertibleToNumber(source.getRowType());
+    } else if (source instanceof StructureType) {
+      return this.isCharLikeStrict(source);
+    }
+    return !(source instanceof UTCLongType) && !TypeUtils.isReference(source);
   }
 
   // Typing with the classic STRUCTURE addition, ie. "FORM foo USING bar STRUCTURE zkey",
@@ -860,6 +934,9 @@ export class TypeUtils {
       // an elementary actual must be character-like, the formal structure purely character-like
       const length = characterLikeLength(target);
       return length !== undefined && source.getLength() >= length;
+    } else if (source instanceof IntegerType && target instanceof StructureType) {
+      // typing is not a conversion, an integer is never character-like
+      return false;
     }
 
     return this.isAssignableStrict(source, target, node);
@@ -870,10 +947,6 @@ export class TypeUtils {
       return true;
     }
 
-/*
-    console.dir(source);
-    console.dir(target);
-*/
     if (source instanceof UTCLongType || target instanceof UTCLongType) {
       return this.isUTCLongAssignable(source, target);
     }
@@ -982,7 +1055,8 @@ export class TypeUtils {
       } else if (source instanceof StringType && this.structureContainsString(target)) {
         return false;
       } else if (source instanceof IntegerType) {
-        return false;
+        // a purely character-like flat structure is handled like a field of type c
+        return characterLikeLength(target) !== undefined;
       } else if (this.isCharLike(target) && this.isCharLike(source)) {
         return true;
       }
@@ -1001,9 +1075,7 @@ export class TypeUtils {
         return true;
       } else if (source instanceof StructureType) {
         return this.isCharLikeStrict(source);
-      } else if (source instanceof DataReference
-          || source instanceof ObjectReferenceType
-          || source instanceof GenericObjectReferenceType) {
+      } else if (TypeUtils.isReference(source)) {
         return false;
       }
       return true;
@@ -1053,5 +1125,84 @@ export class TypeUtils {
       || type instanceof CSequenceType
       || type instanceof CGenericType
       || type instanceof SimpleType;
+  }
+
+  // A data object passed to an IMPORTING parameter by reference, with a complete elementary type,
+  // must be compatible with it, there is no conversion. An expression, a functional call or a literal
+  // is passed as a temporary of the type of the parameter, a parameter passed by value converts.
+  // Returns true if an issue was reported.
+  public checkReferenceCompatible(
+    source: ExpressionNode,
+    sourceType: AbstractType | undefined,
+    parameter: TypedIdentifier | undefined,
+    method: IMethodDefinition | VoidType,
+    input: SyntaxInput): boolean {
+
+    if (parameter === undefined
+        || method instanceof VoidType
+        || method instanceof BuiltInMethod
+        || parameter.getMeta().includes(IdentifierMeta.PassByValue)) {
+      return false;
+    }
+
+    // the type check first, it is cheaper than walking the source and most arguments are compatible
+    const targetType = parameter.getType();
+    if (this.isReferenceCompatibleElementary(sourceType, targetType) === true
+        || this.isDataObject(source, input) === false) {
+      return false;
+    }
+
+    const message = `The type "${sourceType?.toABAP()}" of "${source.concatTokens()}" is not compatible with the type "${
+      targetType.toABAP()}" of "${parameter.getName()}", passed by reference`;
+    input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+    return true;
+  }
+
+  // a variable, a constant, an attribute, a component or a field symbol, without offset, length, table
+  // expression, method call or dynamic component; an inline declared variable is left out, its type is inferred
+  private isDataObject(source: ExpressionNode, input: SyntaxInput): boolean {
+    if (!(source.get() instanceof Expressions.Source) || source.getChildren().length !== 1) {
+      return false;
+    }
+    const chain = source.getFirstChild();
+    if (!(chain instanceof ExpressionNode) || !(chain.get() instanceof Expressions.FieldChain)) {
+      return false;
+    }
+    if (this.hasNonDataObjectPart(chain)) {
+      return false;
+    }
+
+    const children = chain.getChildren();
+    if (children.length === 1) {
+      const name = children[0].concatTokens();
+      const found = input.scope.findVariable(name);
+      if (found === undefined || found.getMeta().includes(IdentifierMeta.InlineDefinition)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // a table expression, offset, length, method call or a token with a parenthesis, eg. a dynamic component,
+  // anywhere below the node, found in one walk
+  private hasNonDataObjectPart(node: ExpressionNode): boolean {
+    for (const child of node.getChildren()) {
+      if (child instanceof TokenNode) {
+        if (child.getFirstToken().getStr().includes("(")) {
+          return true;
+        }
+        continue;
+      }
+      const type = child.get();
+      if (type instanceof Expressions.TableExpression
+          || type instanceof Expressions.TableBody
+          || type instanceof Expressions.FieldOffset
+          || type instanceof Expressions.FieldLength
+          || type instanceof Expressions.MethodCall
+          || this.hasNonDataObjectPart(child)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

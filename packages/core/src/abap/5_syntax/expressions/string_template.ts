@@ -1,5 +1,5 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CLikeType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, Integer8Type, IntegerType, NumericGenericType, NumericType, PackedType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -49,6 +49,9 @@ export class StringTemplate {
           && !(type instanceof StringType)
           && !(type instanceof CLikeType)
           && !(type instanceof CharacterType)
+          && !(type instanceof CGenericType)
+          && !(type instanceof CSequenceType)
+          && !(type instanceof SimpleType)
           && !(type instanceof NumericGenericType)
           && !(type instanceof NumericType)
           && !(type instanceof AnyType)) {
@@ -102,18 +105,12 @@ export class StringTemplate {
       if (style instanceof TokenNode && style.concatTokens().toUpperCase() !== "SCIENTIFIC") {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
-      const floating = type instanceof FloatType
-        || type instanceof DecFloatType
-        || type instanceof DecFloat16Type
-        || type instanceof DecFloat34Type;
+      const floating = TypeUtils.isFloatingPoint(type) || type instanceof DecFloatType;
       const generic = type instanceof UnknownType
         || type instanceof VoidType
         || type instanceof AnyType
         || type instanceof NumericGenericType;
-      const numeric = floating
-        || type instanceof IntegerType
-        || type instanceof Integer8Type
-        || type instanceof PackedType;
+      const numeric = floating || TypeUtils.isNumeric(type);
       // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
       // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
       const ok = generic || floating

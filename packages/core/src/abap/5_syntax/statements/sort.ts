@@ -29,23 +29,6 @@ export class Sort implements StatementSyntax {
             && !(rowType instanceof AnyType)) {
           for (const component of node.findAllExpressions(Expressions.ComponentChain)) {
             ComponentChain.runSyntax(rowType, component, input);
-            /*
-            if (component.getChildren().length > 1) {
-              continue;
-            }
-            const cname = component.concatTokens().toUpperCase();
-            if (cname === "TABLE_LINE") {
-              continue;
-            } else if (!(rowType instanceof StructureType)) {
-              const message = "SORT, table row is not structured";
-              input.issues.push(syntaxIssue(input, tnode.getFirstToken(), message));
-              return;
-            } else if (rowType.getComponentByName(cname) === undefined) {
-              const message = `Field ${cname} does not exist in table row structure`;
-              input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-              return;
-            }
-              */
           }
         }
       } else if (ttype !== undefined

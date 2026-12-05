@@ -10,6 +10,9 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, PackedType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {BuiltIn} from "../_builtin";
+import {BuiltInCall} from "../_builtin_call";
+import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -63,20 +66,17 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source !== undefined && Source.isCalculation(source)) {
+      if (sourceType instanceof PackedType && source !== undefined
+          && (isArithmetic(withoutParentheses(source), {bit: true}) || Move.isCalculatingFunction(source, input))) {
         sourceType = new PackedType(8, 0);
       }
       InlineData.runSyntax(inline, input, sourceType);
       targetType = sourceType;
     }
 
-    if (node.findDirectTokenByText("?=")) {
-      if (new TypeUtils(input.scope).isCastable(sourceType, targetType) === false) {
-        const message = "Incompatible types";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      }
-    } else if (new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
+    // a down cast, "?=", is checked at runtime
+    if (node.findDirectTokenByText("?=") === undefined
+        && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
@@ -84,9 +84,24 @@ export class Move implements StatementSyntax {
 
   }
 
+  /** the source is a call of a built-in function which calculates in the calculation type, "abs( foo )" */
+  private static isCalculatingFunction(source: ExpressionNode, input: SyntaxInput): boolean {
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltIn.getCalculationArguments(BuiltInCall.callName(call)) !== undefined;
+  }
+
   /** "+=", "-=", "*=" and "/=" calculate with the target and the source */
   private static isCalculationAssignment(node: StatementNode): boolean {
-    const operator = node.getChildren().filter(c => c instanceof TokenNode).map(c => c.concatTokens()).join("");
+    // the first two characters of the tokens directly in the statement, "+=" and "-=" are two tokens each
+    let operator = "";
+    for (const child of node.getChildren()) {
+      if (child instanceof TokenNode) {
+        operator += child.getFirstToken().getStr();
+        if (operator.length >= 2) {
+          break;
+        }
+      }
+    }
     return /^[-+*\/]=/.test(operator);
   }
 
