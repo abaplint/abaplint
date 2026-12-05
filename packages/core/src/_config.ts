@@ -17,6 +17,8 @@ export interface IGlobalConfig {
    * for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without
    * syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE */
   skipDependencyProcedures?: boolean;
+  /** Skip .clas.testclasses.abap files of dependencies, default true */
+  skipDependencyTestclasses?: boolean;
   /** Clone and parse dependencies specified in .apack-manifest.xml if it is present */
   useApackDependencies?: boolean;
   /** Do not report any issues for includes without main programs */
