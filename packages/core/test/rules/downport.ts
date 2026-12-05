@@ -3860,6 +3860,78 @@ ENDCLASS.`;
     testFix(abap, expected);
   });
 
+  it("COND, a CAST in a THEN branch is not run before the IF", async () => {
+    const abap = `
+FORM foo USING descr TYPE REF TO cl_abap_typedescr.
+  DATA dec TYPE i.
+  dec = COND i( WHEN descr->type_kind = cl_abap_typedescr=>typekind_packed
+                THEN CAST cl_abap_elemdescr( descr )->decimals
+                ELSE 0 ).
+ENDFORM.`;
+    const expected = `
+FORM foo USING descr TYPE REF TO cl_abap_typedescr.
+  DATA dec TYPE i.
+  DATA temp1 TYPE i.
+  IF descr->type_kind = cl_abap_typedescr=>typekind_packed.
+    DATA temp2 TYPE REF TO cl_abap_elemdescr.
+    temp2 ?= descr.
+    temp1 = temp2->decimals.
+  ELSE.
+    temp1 = 0.
+  ENDIF.
+  dec = temp1.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("COND, a CONV in a THEN branch is not run before the IF", async () => {
+    const abap = `
+FORM foo USING kind TYPE string text TYPE string.
+  DATA lines TYPE i.
+  lines = COND i( WHEN kind = \`SKIP\` THEN nmax( val1 = 1 val2 = CONV i( text ) ) ELSE 1 ).
+ENDFORM.`;
+    const expected = `
+FORM foo USING kind TYPE string text TYPE string.
+  DATA lines TYPE i.
+  DATA temp1 TYPE i.
+  IF kind = \`SKIP\`.
+    DATA temp2 TYPE i.
+    temp2 = text.
+    temp1 = nmax( val1 = 1 val2 = temp2 ).
+  ELSE.
+    temp1 = 1.
+  ENDIF.
+  lines = temp1.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("COND, a CAST in the ELSE branch is not run before the IF", async () => {
+    const abap = `
+FORM foo USING obj TYPE REF TO object name TYPE string.
+  DATA type TYPE REF TO cl_abap_objectdescr.
+  type = COND #( WHEN obj IS BOUND
+                 THEN CAST cl_abap_objectdescr( cl_abap_typedescr=>describe_by_object_ref( obj ) )
+                 ELSE CAST cl_abap_objectdescr( cl_abap_typedescr=>describe_by_name( name ) ) ).
+ENDFORM.`;
+    const expected = `
+FORM foo USING obj TYPE REF TO object name TYPE string.
+  DATA type TYPE REF TO cl_abap_objectdescr.
+  DATA temp1 LIKE type.
+  IF obj IS BOUND.
+    DATA temp2 TYPE REF TO cl_abap_objectdescr.
+    temp2 ?= cl_abap_typedescr=>describe_by_object_ref( obj ).
+    temp1 = temp2.
+  ELSE.
+    DATA temp3 TYPE REF TO cl_abap_objectdescr.
+    temp3 ?= cl_abap_typedescr=>describe_by_name( name ).
+    temp1 = temp3.
+  ENDIF.
+  type = temp1.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
   it("COND without ELSE should CLEAR", async () => {
     const abap = `
     DATA int TYPE i.
@@ -5078,6 +5150,58 @@ ASSIGN tab[ 1 ] TO <row>.`;
 DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
 FIELD-SYMBOLS <row> LIKE LINE OF tab.
 READ TABLE tab INDEX 1 ASSIGNING <row>.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, the component of the row", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE tab[ 2 ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE tab INDEX 2 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, field symbol table and a key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE <tab>[ name = 'A' ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE <tab> WITH KEY name = 'A' ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
     testFix(abap, expected);
   });
 
@@ -6422,6 +6546,109 @@ ELSE.
 ENDIF.
 DATA(x) = temp1.`;
     testFix(abap, expected);
+  });
+
+  describe("SQL, a host variable named like a column", () => {
+    const ztab = new MemoryFile("ztab.tabl.xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZTAB</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>table</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <FIELDNAME>ID</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000020</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000010</LENG>
+     <MASK>  CHAR</MASK>
+    </DD03P>
+    <DD03P>
+     <FIELDNAME>NAME</FIELDNAME>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000040</INTLEN>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000020</LENG>
+     <MASK>  CHAR</MASK>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`);
+
+    it("WHERE id = @id, the value goes through a variable of its own", async () => {
+      const abap = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @id.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  DATA row TYPE ztab.
+  DATA(temp1) = id.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @temp1.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
+
+    it("UPDATE SET and WHERE, all the way down", async () => {
+      const abap = `
+FORM foo USING id TYPE ztab-id name TYPE ztab-name.
+  UPDATE ztab SET name = @name WHERE id = @id.
+ENDFORM.`;
+      const expected = `
+FORM foo USING id TYPE ztab-id name TYPE ztab-name.
+  DATA temp1 LIKE id.
+  temp1 = id.
+  DATA temp2 LIKE name.
+  temp2 = name.
+  UPDATE ztab SET name = temp2 WHERE id = temp1.
+ENDFORM.`;
+      testFixAll(abap, expected, [ztab]);
+    });
+
+    it("a name that is no column, only the @ is removed", async () => {
+      const abap = `
+FORM foo.
+  DATA lv_id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @lv_id.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA lv_id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO row WHERE id = lv_id.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
+
+    it("a target named like a column, only the @ is removed", async () => {
+      const abap = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  SELECT SINGLE id FROM ztab INTO @id WHERE name = 'A'.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  SELECT SINGLE id FROM ztab INTO id WHERE name = 'A'.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
   });
 
   it("SELECT, complex @ value", async () => {
