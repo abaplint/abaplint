@@ -13,6 +13,10 @@ export interface IGlobalConfig {
   skipGeneratedPersistentClasses?: boolean;
   skipGeneratedProxyClasses?: boolean;
   skipGeneratedProxyInterfaces?: boolean;
+  /** Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false
+   * for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without
+   * syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE */
+  skipDependencyProcedures?: boolean;
   /** Clone and parse dependencies specified in .apack-manifest.xml if it is present */
   useApackDependencies?: boolean;
   /** Do not report any issues for includes without main programs */
