@@ -21,6 +21,7 @@ import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {AnyType, DataReference, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
 import {Config} from "../config";
+import {DDIC} from "../ddic";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Issue} from "../issue";
 import {Class, Program} from "../objects";
@@ -994,6 +995,25 @@ Make sure to test the downported code, it might not always be completely correct
     return name;
   }
 
+  /** the column names of the database tables and views the statement names, upper case - a table that
+   * is not known, eg. void, adds none */
+  private sqlColumnNames(high: StatementNode): Set<string> {
+    const ret = new Set<string>();
+    const ddic = new DDIC(this.highReg);
+    for (const table of high.findAllExpressionsRecursive(Expressions.DatabaseTable)) {
+      if (table.findDirectExpression(Expressions.Dynamic) !== undefined) {
+        continue;
+      }
+      const type = ddic.lookupTableOrView(table.concatTokens()).type;
+      if (type instanceof StructureType) {
+        for (const component of type.getComponents()) {
+          ret.add(component.name.toUpperCase());
+        }
+      }
+    }
+    return ret;
+  }
+
   /** removes @'s and commas */
   private downportSQLExtras(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (!(low.get() instanceof Unknown)) {
@@ -1050,6 +1070,17 @@ ${indentation}${uniqueName} = ${source?.concatTokens()}.\n${indentation}`);
           const fix2 = EditHelper.replaceRange(lowFile, c.getFirstToken().getStart(), c.getLastToken().getEnd(), "@" + uniqueName);
           const fix = EditHelper.merge(fix2, fix1);
           return Issue.atToken(lowFile, low.getFirstToken(), "SQL, outline complex @", this.getMetadata().key, this.conf.severity, fix);
+        } else if (c.get() instanceof Expressions.SQLTarget === false
+            && tokens.length === 2
+            && this.sqlColumnNames(high).has(tokens[1].getStr().toUpperCase())) {
+          // without the @ a host variable named like a column of the statement's tables is that column,
+          // WHERE id = id compares the column with itself, so the value goes through a variable of its own
+          const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+          const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+          const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), `DATA(${uniqueName}) = ${tokens[1].getStr()}.\n${indentation}`);
+          const fix2 = EditHelper.replaceRange(lowFile, c.getFirstToken().getStart(), c.getLastToken().getEnd(), "@" + uniqueName);
+          const fix = EditHelper.merge(fix2, fix1);
+          return Issue.atToken(lowFile, low.getFirstToken(), "SQL, outline @ named like a column", this.getMetadata().key, this.conf.severity, fix);
         } else {
           addFix(c.getFirstToken());
         }
