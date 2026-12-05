@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {IFile} from "../../src/files/_ifile";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Position, Registry, SyntaxLogic} from "../../src";
-import {Class} from "../../src/objects";
+import {Class, Program} from "../../src/objects";
 
 describe("qualified name", () => {
   it("strange", async () => {
@@ -90,6 +90,74 @@ ENDCLASS.`;
       expect(a.getType().getQualifiedName()).to.equal("CHAR1");
       expect(a.getType().getDDICName()).to.equal("CHAR1");
     }
+  });
+
+  const syProg = `REPORT zfoo.
+DATA d_sy TYPE sy-datum.
+DATA d_like LIKE sy-datum.
+DATA subrc TYPE syst-subrc.
+DATA msgv LIKE sy-msgv2.
+DATA tvar TYPE sy-tvar3.
+DATA langu TYPE sy-langu.
+DATA uzeit TYPE sy-uzeit.
+DATA uname TYPE sy-uname.
+DATA d_builtin TYPE d.`;
+
+  function syScope(dataElements: string[]) {
+    const files: IFile[] = [new MemoryFile("zfoo.prog.abap", syProg)];
+    for (const name of dataElements) {
+      files.push(new MemoryFile(name.toLowerCase() + ".dtel.xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>${name}</ROLLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DDTEXT>${name}</DDTEXT>
+    <DATATYPE>CHAR</DATATYPE>
+    <LENG>000001</LENG>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`));
+    }
+    const reg = new Registry().addFiles(files).parse();
+    const obj = reg.getObject("PROG", "ZFOO") as Program;
+    return new SyntaxLogic(reg, obj).run().spaghetti.lookupPosition(new Position(2, 1), "zfoo.prog.abap")!;
+  }
+
+  it("sy components are typed with the data elements in the registry", async () => {
+    const scope = syScope(["SYST_DATUM", "SYST_SUBRC", "SYST_MSGV", "SYST_TVAR", "SYST_LANGU"]);
+
+    const expected = [["d_sy", "SYST_DATUM"], ["d_like", "SYST_DATUM"], ["subrc", "SYST_SUBRC"],
+      ["msgv", "SYST_MSGV"], ["tvar", "SYST_TVAR"], ["langu", "SYST_LANGU"]];
+    for (const [name, dataElement] of expected) {
+      const type = scope.findVariable(name)!.getType();
+      expect(type.getQualifiedName()).to.equal(dataElement);
+      expect(type.getDDICName()).to.equal(dataElement);
+    }
+    expect(scope.findVariable("langu")!.getType().getConversionExit()).to.equal("ISOLA");
+
+    // no data element in the registry, unchanged
+    expect(scope.findVariable("uzeit")!.getType().getQualifiedName()).to.equal(undefined);
+    expect(scope.findVariable("uname")!.getType().getQualifiedName()).to.equal("sy-uname");
+    expect(scope.findVariable("uname")!.getType().getDDICName()).to.equal(undefined);
+
+    const builtin = scope.findVariable("d_builtin")!.getType();
+    expect(builtin.getQualifiedName()).to.equal("D");
+    expect(builtin.getDDICName()).to.equal(undefined);
+  });
+
+  it("sy components without data elements in the registry", async () => {
+    const scope = syScope([]);
+
+    for (const name of ["d_sy", "d_like", "subrc", "msgv", "tvar", "uzeit"]) {
+      expect(scope.findVariable(name)!.getType().getDDICName()).to.equal(undefined);
+    }
+    expect(scope.findVariable("d_sy")!.getType().getQualifiedName()).to.equal(undefined);
+    expect(scope.findVariable("msgv")!.getType().getQualifiedName()).to.equal("sy-msgv2");
+    expect(scope.findVariable("langu")!.getType().getQualifiedName()).to.equal("sy-langu");
+    expect(scope.findVariable("langu")!.getType().getConversionExit()).to.equal("ISOLA");
   });
 
 });
