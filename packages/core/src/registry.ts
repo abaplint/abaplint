@@ -16,6 +16,7 @@ import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
 import {ABAPObject} from "./objects/_abap_object";
+import {ProxyObject} from "./objects/proxy_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
 class ParsingPerformance {
@@ -236,6 +237,10 @@ export class Registry implements IRegistry {
       this.ddicReferences.clear(obj);
       this.msagReferences.clear(obj);
       this.removeObject(obj);
+      if (obj instanceof ProxyObject) {
+        // the objects generated from the proxy are dependencies, they go with it
+        obj.removeGeneratedObjects(this);
+      }
     }
     return this;
   }

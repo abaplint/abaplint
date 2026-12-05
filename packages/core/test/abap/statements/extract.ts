@@ -5,6 +5,7 @@ import {Release, LanguageVersion} from "../../../src";
 const tests = [
   "EXTRACT header.",
   "EXTRACT.",
+  "EXTRACT op-raster.",
 ];
 
 statementType(tests, "EXTRACT", Statements.Extract);

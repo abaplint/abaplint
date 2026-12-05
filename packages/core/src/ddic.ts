@@ -245,6 +245,10 @@ export class DDIC {
     const upper = name.toUpperCase();
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
+      if (ddls.isExtension()) {
+        // an extension is named like the entity it extends, it does not define that entity
+        continue;
+      }
       if (ddls.getSQLViewName() === upper || ddls.getDefinitionName()?.toUpperCase() === upper) {
         return {type: ddls.parseType(this.reg), object: ddls};
       }
