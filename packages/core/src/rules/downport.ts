@@ -3904,18 +3904,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       }
 
       const uniqueName = this.uniqueName(i.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
-      let type = this.findType(i, lowFile, highSyntax);
+      const type = this.condType(i, high, lowFile, highSyntax);
       if (type === undefined) {
-        if (high.get() instanceof Statements.Move
-            && high.findDirectExpression(Expressions.Source) === i
-            && high.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.TargetField) !== undefined) {
-          type = "LIKE " + high.findDirectExpression(Expressions.Target)?.concatTokens();
-        }
-        if (type === undefined) {
-          continue;
-        }
-      } else {
-        type = "TYPE " + type;
+        continue;
       }
 
       const indent = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
@@ -3931,6 +3922,46 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  /** the type outlineCond( ) declares the result of a COND with, undefined if it cannot outline it */
+  private condType(i: ExpressionNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): string | undefined {
+    const type = this.findType(i, lowFile, highSyntax);
+    if (type !== undefined) {
+      return "TYPE " + type;
+    }
+    if (high.get() instanceof Statements.Move
+        && high.findDirectExpression(Expressions.Source) === i
+        && high.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.TargetField) !== undefined) {
+      return "LIKE " + high.findDirectExpression(Expressions.Target)?.concatTokens();
+    }
+    return undefined;
+  }
+
+  /** the nodes inside the THEN and ELSE results of a COND that outlineCond( ) can outline: a CAST or a
+   * CONV there must not be outlined before the statement, it would run although its branch is not taken,
+   * the COND is outlined first and puts each result into its branch of the IF */
+  private insideCondResults(high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Set<ExpressionNode> {
+    const ret = new Set<ExpressionNode>();
+    for (const i of high.findAllExpressionsRecursive(Expressions.Source)) {
+      if (i.getFirstToken().getStr().toUpperCase() !== "COND") {
+        continue;
+      }
+      const body = i.findDirectExpression(Expressions.CondBody);
+      if (body === undefined || this.condType(i, high, lowFile, highSyntax) === undefined) {
+        continue;
+      }
+      for (const result of body.findDirectExpressions(Expressions.Source)) {
+        ret.add(result);
+        for (const e of result.findAllExpressionsRecursive(Expressions.Cast)) {
+          ret.add(e);
+        }
+        for (const e of result.findAllExpressionsRecursive(Expressions.Source)) {
+          ret.add(e);
+        }
+      }
+    }
+    return ret;
   }
 
   private buildCondBody(body: ExpressionNode, uniqueName: string, indent: string, lowFile: ABAPFile, highSyntax: ISyntaxResult) {
@@ -3988,8 +4019,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
+    const inBranch = this.insideCondResults(high, lowFile, highSyntax);
     for (const i of high.findAllExpressionsRecursive(Expressions.Source)) {
-      if (i.getFirstToken().getStr().toUpperCase() !== "CONV") {
+      if (i.getFirstToken().getStr().toUpperCase() !== "CONV" || inBranch.has(i)) {
         continue;
       }
       const end = i.findDirectTokenByText(")");
@@ -4113,7 +4145,11 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
+    const inBranch = this.insideCondResults(high, lowFile, highSyntax);
     for (const i of high.findAllExpressionsRecursive(Expressions.Cast)) {
+      if (inBranch.has(i)) {
+        continue;
+      }
       const uniqueName = this.uniqueName(i.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
       const type = this.findType(i, lowFile, highSyntax, true);
       const body = i.findDirectExpression(Expressions.Source)?.concatTokens();
