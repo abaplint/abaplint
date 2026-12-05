@@ -582,6 +582,11 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
+    found = this.whileToDo(low, high, lowFile, highFile);
+    if (found) {
+      return found;
+    }
+
     found = this.downportEnum(low, high, lowFile, highSyntax, highFile);
     if (found) {
       return found;
@@ -4653,6 +4658,36 @@ ${indentation}`;
       }
     }
     return ret;
+  }
+
+  /** A WHILE condition that needs downporting becomes a DO with the condition as an IF at the start of
+   * each pass, the IF is then downported as any IF. Outlined in front of the WHILE, a table expression
+   * or line_exists( ) would be read once, before the first pass, and without the guard of an AND on
+   * its left. DO counts sy-index as WHILE does, and CONTINUE and EXIT behave the same */
+  private whileToDo(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highFile: ABAPFile): Issue | undefined {
+    if (!(low.get() instanceof Unknown) || !(high.get() instanceof Statements.While)) {
+      return undefined;
+    }
+
+    const loop = highFile.getStructure()?.findAllStructures(Structures.While).find(w => w.getFirstStatement() === high);
+    const endWhile = loop?.findDirectStatement(Statements.EndWhile);
+    const condition = high.findDirectExpression(Expressions.Cond);
+    if (endWhile === undefined || !(endWhile.get() instanceof Statements.EndWhile) || condition === undefined
+        || high.getChildren().length !== 3) {
+      return undefined;
+    }
+
+    const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+    const code = `DO.\n` +
+      indentation + `  IF ${condition.concatTokens()}.\n` +
+      indentation + `  ELSE.\n` +
+      indentation + `    EXIT.\n` +
+      indentation + `  ENDIF.`;
+    const fix1 = EditHelper.replaceRange(lowFile, endWhile.getFirstToken().getStart(), endWhile.getLastToken().getEnd(), "ENDDO.");
+    const fix2 = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
+    const fix = EditHelper.merge(fix1, fix2);
+
+    return Issue.atToken(lowFile, high.getFirstToken(), "Downport, WHILE condition to DO", this.getMetadata().key, this.conf.severity, fix);
   }
 
   private findStartOfIf(node: StatementNode, highFile: ABAPFile): Position | undefined {
