@@ -4489,10 +4489,23 @@ ${indentation}    output = ${uniqueName}.\n`;
           continue;
         }
 
-        const tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        // in a chain, itab[ i ]-sub[ k ], the function asks for the last table expression, the table is the
+        // chain before it, which the next pass outlines, a row it does not find raises as in the original
+        const fieldChain = expression.findFirstExpression(Expressions.Source)?.findDirectExpression(Expressions.FieldChain);
+        const last = fieldChain?.getLastChild();
+        let tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        let tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
+        if (last instanceof ExpressionNode && last.get() instanceof Expressions.TableExpression) {
+          tableExpression = last;
+          tableName = "";
+          for (const c of fieldChain!.getChildren()) {
+            if (c === last) {
+              break;
+            }
+            tableName += c.concatTokens();
+          }
+        }
         const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression);
-
-        const tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
 
         const uniqueName = this.uniqueName(node.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
         const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
