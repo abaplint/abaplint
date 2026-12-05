@@ -13,10 +13,23 @@ import {View} from "./objects/view";
 import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
 import {ABAPRelease, Release, releaseAtLeast} from "./version";
+import {IObjectAndToken} from "./_iddic_references";
 
 export interface ILookupResult {
   type: AbstractType;
   object?: IObject;
+}
+
+/** where-used entries for a lookup: the object found, or else one entry per given object type with the name looked
+ * up, so that adding such an object later sets the user dirty. CDS objects are not given yet: DDLS, also found by
+ * its SQL view name, and DRTY */
+export function lookupReferences(lookup: ILookupResult, types: readonly string[], name: string | undefined): IObjectAndToken[] {
+  if (lookup.object) {
+    return [{object: lookup.object}];
+  } else if (name === undefined || name === "") {
+    return [];
+  }
+  return types.map(type => ({type, name: name.toUpperCase()}));
 }
 
 export class DDIC {

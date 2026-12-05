@@ -2,7 +2,7 @@ import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
 import {IRegistry} from "../_iregistry";
-import {DDIC} from "../ddic";
+import {DDIC, lookupReferences} from "../ddic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {AnyType, DataReference, GenericObjectReferenceType} from "../abap/types/basic";
@@ -227,9 +227,7 @@ export class Table extends AbstractObject {
       if (comptype === "E") { // data element
         const lookup = ddic.lookupDataElement(field.ROLLNAME);
         components.push({name: field.FIELDNAME, type: lookup.type});
-        if (lookup.object) {
-          references.push({object: lookup.object});
-        }
+        references.push(...lookupReferences(lookup, ["DTEL"], field.ROLLNAME));
       } else if (field.FIELDNAME === ".INCLUDE"
           || field.FIELDNAME.startsWith(".INCLU-")) {
         if (field.PRECFIELD === undefined) {
@@ -238,9 +236,7 @@ export class Table extends AbstractObject {
         }
         const lookup = ddic.lookupTableOrView(field.PRECFIELD);
         let found = lookup.type;
-        if (lookup.object) {
-          references.push({object: lookup.object});
-        }
+        references.push(...lookupReferences(lookup, ["TABL", "VIEW"], field.PRECFIELD));
         if (found instanceof TypedIdentifier) {
           found = found.getType();
         }
@@ -273,9 +269,7 @@ export class Table extends AbstractObject {
       } else if (comptype === "S") {
         const lookup = ddic.lookupTableOrView(field.ROLLNAME);
         components.push({name: field.FIELDNAME, type: lookup.type});
-        if (lookup.object) {
-          references.push({object: lookup.object});
-        }
+        references.push(...lookupReferences(lookup, ["TABL", "VIEW"], field.ROLLNAME));
       } else if (comptype === "R") {
         if (field.ROLLNAME === undefined) {
           throw new Error("Expected ROLLNAME");
@@ -291,34 +285,24 @@ export class Table extends AbstractObject {
         } else if (field.REFTYPE === "S") {
           const lookup = ddic.lookupTableOrView(field.ROLLNAME);
           components.push({name: field.FIELDNAME, type: new DataReference(lookup.type)});
-          if (lookup.object) {
-            references.push({object: lookup.object});
-          }
+          references.push(...lookupReferences(lookup, ["TABL", "VIEW"], field.ROLLNAME));
         } else if (field.REFTYPE === "L") {
           const lookup = ddic.lookupTableType(field.ROLLNAME);
           components.push({name: field.FIELDNAME, type: new DataReference(lookup.type)});
-          if (lookup.object) {
-            references.push({object: lookup.object});
-          }
+          references.push(...lookupReferences(lookup, ["TTYP"], field.ROLLNAME));
         } else if (field.REFTYPE === "E") {
           const lookup = ddic.lookupDataElement(field.ROLLNAME);
           components.push({name: field.FIELDNAME, type: new DataReference(lookup.type)});
-          if (lookup.object) {
-            references.push({object: lookup.object});
-          }
+          references.push(...lookupReferences(lookup, ["DTEL"], field.ROLLNAME));
         } else {
           const lookup = ddic.lookupObject(field.ROLLNAME);
           components.push({name: field.FIELDNAME, type: lookup.type});
-          if (lookup.object) {
-            references.push({object: lookup.object});
-          }
+          references.push(...lookupReferences(lookup, ["CLAS", "INTF"], field.ROLLNAME));
         }
       } else if (comptype === "L") {
         const lookup = ddic.lookupTableType(field.ROLLNAME);
         components.push({name: field.FIELDNAME, type: lookup.type});
-        if (lookup.object) {
-          references.push({object: lookup.object});
-        }
+        references.push(...lookupReferences(lookup, ["TTYP"], field.ROLLNAME));
       } else if (comptype === "") { // built in
         if (field.ROLLNAME) {
           // typed with a data element, but its built-in type is given directly, still a reference
