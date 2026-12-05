@@ -98,6 +98,9 @@ export class Select {
           } else {
             const message = `Target variable ${name} not found in scope`;
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+            if (fae && input.scope.getType() === ScopeType.OpenSQL) {
+              input.scope.pop(node.getLastToken().getEnd());
+            }
             return;
           }
         }
@@ -162,7 +165,8 @@ export class Select {
       this.strictModeChecks(node, input);
     }
 
-    if (input.scope.getType() === ScopeType.OpenSQL) {
+    // only pop the scope pushed by this SELECT, a subquery must not close the FOR ALL ENTRIES scope of the outer SELECT
+    if (fae && input.scope.getType() === ScopeType.OpenSQL) {
       input.scope.pop(node.getLastToken().getEnd());
     }
   }
