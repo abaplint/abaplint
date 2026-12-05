@@ -261,6 +261,16 @@
           "type": "array",
           "uniqueItems": true
         },
+        "allowedNames": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Named exceptions per object type: an object of a type not listed in \"allowed\" is accepted if its name matches one of the regular expressions for its type, case in-sensitive. For SICF the URL of the service is matched too. Example: {\"TABL\": [\"^zfoo_t_01$\"], \"SICF\": [\"^/sap/bc/zfoo/$\"]}",
+          "type": "object"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
