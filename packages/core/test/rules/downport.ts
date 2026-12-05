@@ -2448,6 +2448,93 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  it("line_exists(), chained table expression, the key of the last one", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+IF line_exists( mt_node[ index ]-t_child[ name = name ] ).
+  WRITE 'yes'.
+ENDIF.`;
+    const expected = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA temp1 LIKE sy-subrc.
+FIELD-SYMBOLS <temp1> LIKE LINE OF mt_node.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE mt_node INDEX index ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+READ TABLE <temp1>-t_child WITH KEY name = name TRANSPORTING NO FIELDS.
+temp1 = sy-subrc.
+IF temp1 = 0.
+  WRITE 'yes'.
+ENDIF.`;
+    testFixAll(abap, expected);
+  });
+
+  it("line_index(), chained table expression, the key of the last one", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA(i) = line_index( mt_node[ index ]-t_child[ name = name ] ).`;
+    const expected = `
+TYPES: BEGIN OF ty_child,
+         name TYPE string,
+       END OF ty_child.
+TYPES ty_children TYPE STANDARD TABLE OF ty_child WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_node,
+         t_child TYPE ty_children,
+       END OF ty_node.
+DATA mt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
+DATA index TYPE i.
+DATA name TYPE string.
+DATA i TYPE i.
+DATA temp1 LIKE sy-subrc.
+FIELD-SYMBOLS <temp1> LIKE LINE OF mt_node.
+DATA temp2 LIKE sy-tabix.
+temp2 = sy-tabix.
+READ TABLE mt_node INDEX index ASSIGNING <temp1>.
+sy-tabix = temp2.
+IF sy-subrc <> 0.
+  RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+ENDIF.
+READ TABLE <temp1>-t_child WITH KEY name = name TRANSPORTING NO FIELDS.
+IF sy-subrc = 0.
+  temp1 = sy-tabix.
+ELSE.
+  temp1 = 0.
+ENDIF.
+i = temp1.`;
+    testFixAll(abap, expected);
+  });
+
   it("line_exists(), two fields, voided", async () => {
     const abap = `FORM bar.
   DATA lt_list TYPE voided.
@@ -10174,8 +10261,8 @@ ENDFORM.`;
     testFixAll(abap, expected);
   });
 
-  it("IS INSTANCE OF in WHILE, not downported", async () => {
-    const issues = await findIssues(`CLASS lcl_case DEFINITION.
+  it("IS INSTANCE OF in WHILE, checked on every pass", async () => {
+    const abap = `CLASS lcl_case DEFINITION.
 ENDCLASS.
 CLASS lcl_case IMPLEMENTATION.
 ENDCLASS.
@@ -10184,8 +10271,105 @@ FORM bar.
   WHILE lo_obj IS INSTANCE OF lcl_case.
     CLEAR lo_obj.
   ENDWHILE.
-ENDFORM.`);
-    expect(issues.length).to.equal(0);
+ENDFORM.`;
+    const expected = `CLASS lcl_case DEFINITION.
+ENDCLASS.
+CLASS lcl_case IMPLEMENTATION.
+ENDCLASS.
+FORM bar.
+  DATA lo_obj TYPE REF TO object.
+  DO.
+    DATA temp1 TYPE REF TO lcl_case.
+    DATA temp2 TYPE abap_bool.
+    TRY.
+        temp1 ?= lo_obj.
+        temp2 = boolc( temp1 IS BOUND ).
+      CATCH cx_sy_move_cast_error.
+        temp2 = abap_false.
+    ENDTRY.
+    IF temp2 = abap_true.
+    ELSE.
+      EXIT.
+    ENDIF.
+    CLEAR lo_obj.
+  ENDDO.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("WHILE, a table expression behind a guard, read on every pass inside the guard", async () => {
+    const abap = `FORM foo.
+  DATA it TYPE string_table.
+  DATA lv_idx TYPE i VALUE 2.
+  WHILE lines( it ) >= lv_idx AND it[ lv_idx ] = \`*\`.
+    lv_idx = lv_idx + 1.
+  ENDWHILE.
+ENDFORM.`;
+    const expected = `FORM foo.
+  DATA it TYPE string_table.
+  DATA lv_idx TYPE i VALUE 2.
+  DO.
+    FIELD-SYMBOLS <temp1> LIKE LINE OF it.
+    DATA temp2 LIKE sy-tabix.
+    IF lines( it ) >= lv_idx.
+      temp2 = sy-tabix.
+      READ TABLE it INDEX lv_idx ASSIGNING <temp1>.
+      sy-tabix = temp2.
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+      ENDIF.
+    ENDIF.
+    IF lines( it ) >= lv_idx AND <temp1> = \`*\`.
+    ELSE.
+      EXIT.
+    ENDIF.
+    lv_idx = lv_idx + 1.
+  ENDDO.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("WHILE line_exists( ), read on every pass", async () => {
+    const abap = `FORM foo.
+  DATA it TYPE string_table.
+  WHILE line_exists( it[ table_line = \`a\` ] ).
+    DELETE it INDEX 1.
+  ENDWHILE.
+ENDFORM.`;
+    const expected = `FORM foo.
+  DATA it TYPE string_table.
+  DO.
+    DATA temp1 LIKE sy-subrc.
+    READ TABLE it WITH KEY table_line = \`a\` TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+    IF temp1 = 0.
+    ELSE.
+      EXIT.
+    ENDIF.
+    DELETE it INDEX 1.
+  ENDDO.
+ENDFORM.`;
+    testFixAll(abap, expected);
+  });
+
+  it("WHILE, the first step only rewrites it into DO", async () => {
+    const abap = `FORM foo.
+  DATA it TYPE string_table.
+  WHILE line_exists( it[ table_line = \`a\` ] ).
+    DELETE it INDEX 1.
+  ENDWHILE.
+ENDFORM.`;
+    const expected = `FORM foo.
+  DATA it TYPE string_table.
+  DO.
+    IF line_exists( it[ table_line = \`a\` ] ).
+    ELSE.
+      EXIT.
+    ENDIF.
+    DELETE it INDEX 1.
+  ENDDO.
+ENDFORM.`;
+    testFix(abap, expected);
   });
 
   it("IS BOUND, no downport", async () => {

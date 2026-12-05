@@ -8033,6 +8033,10 @@
           "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
           "type": "boolean"
         },
+        "skipDependencyTestclasses": {
+          "description": "Skip .clas.testclasses.abap files of dependencies, default true",
+          "type": "boolean"
+        },
         "skipGeneratedBOPFInterfaces": {
           "type": "boolean"
         },
