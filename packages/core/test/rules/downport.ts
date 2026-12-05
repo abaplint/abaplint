@@ -5153,6 +5153,58 @@ READ TABLE tab INDEX 1 ASSIGNING <row>.`;
     testFix(abap, expected);
   });
 
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, the component of the row", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE tab[ 2 ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <box> TYPE any.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE tab INDEX 2 ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("ASSIGN COMPONENT OF STRUCTURE table expression, field symbol table and a key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+ASSIGN COMPONENT 'BOX' OF STRUCTURE <tab>[ name = 'A' ] TO <box>.`;
+    const expected = `
+TYPES: BEGIN OF ty,
+         box  TYPE c LENGTH 1,
+         name TYPE string,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+FIELD-SYMBOLS <tab> LIKE tab.
+FIELD-SYMBOLS <box> TYPE any.
+ASSIGN tab TO <tab>.
+FIELD-SYMBOLS <temp1> TYPE any.
+READ TABLE <tab> WITH KEY name = 'A' ASSIGNING <temp1>.
+IF sy-subrc = 0.
+  ASSIGN COMPONENT 'BOX' OF STRUCTURE <temp1> TO <box>.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
   it("lower case INTO", async () => {
     const abap = `
 data initial_numbers type standard table of i with default key.
@@ -6494,6 +6546,109 @@ ELSE.
 ENDIF.
 DATA(x) = temp1.`;
     testFix(abap, expected);
+  });
+
+  describe("SQL, a host variable named like a column", () => {
+    const ztab = new MemoryFile("ztab.tabl.xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZTAB</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>table</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <FIELDNAME>ID</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000020</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000010</LENG>
+     <MASK>  CHAR</MASK>
+    </DD03P>
+    <DD03P>
+     <FIELDNAME>NAME</FIELDNAME>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000040</INTLEN>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000020</LENG>
+     <MASK>  CHAR</MASK>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`);
+
+    it("WHERE id = @id, the value goes through a variable of its own", async () => {
+      const abap = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @id.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  DATA row TYPE ztab.
+  DATA(temp1) = id.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @temp1.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
+
+    it("UPDATE SET and WHERE, all the way down", async () => {
+      const abap = `
+FORM foo USING id TYPE ztab-id name TYPE ztab-name.
+  UPDATE ztab SET name = @name WHERE id = @id.
+ENDFORM.`;
+      const expected = `
+FORM foo USING id TYPE ztab-id name TYPE ztab-name.
+  DATA temp1 LIKE id.
+  temp1 = id.
+  DATA temp2 LIKE name.
+  temp2 = name.
+  UPDATE ztab SET name = temp2 WHERE id = temp1.
+ENDFORM.`;
+      testFixAll(abap, expected, [ztab]);
+    });
+
+    it("a name that is no column, only the @ is removed", async () => {
+      const abap = `
+FORM foo.
+  DATA lv_id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO @row WHERE id = @lv_id.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA lv_id TYPE ztab-id.
+  DATA row TYPE ztab.
+  SELECT SINGLE * FROM ztab INTO row WHERE id = lv_id.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
+
+    it("a target named like a column, only the @ is removed", async () => {
+      const abap = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  SELECT SINGLE id FROM ztab INTO @id WHERE name = 'A'.
+ENDFORM.`;
+      const expected = `
+FORM foo.
+  DATA id TYPE ztab-id.
+  SELECT SINGLE id FROM ztab INTO id WHERE name = 'A'.
+ENDFORM.`;
+      testFix(abap, expected, [ztab]);
+    });
   });
 
   it("SELECT, complex @ value", async () => {
