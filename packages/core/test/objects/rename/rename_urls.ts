@@ -78,6 +78,49 @@ describe("Rename URLs", () => {
     expect(reg.getFileByName("zapp.wapa.xml")!.getRaw()).to.include("<TEXT>runs on /sap/bc/zfoo</TEXT>");
   });
 
+  describe("a page padded to 255 characters, as abapGit stores it", () => {
+
+    function padded(line: string): string {
+      return line.padEnd(255, " ");
+    }
+
+    function renamePadded(lines: string[], newName: string): string[] {
+      const reg = new Registry().addFiles([
+        new MemoryFile("zfoo           0e8aa5bbbb68f6118b9cd7023.sicf.xml", sicf),
+        new MemoryFile("zapp.wapa.xml", wapa),
+        new MemoryFile("zapp.wapa.manifest.json", lines.join("\n")),
+      ]).parse();
+      const renamer = new Renamer(reg);
+      renamer.rename("SICF", "zfoo", newName);
+      renamer.renameURLs();
+      return reg.getFileByName("zapp.wapa.manifest.json")!.getRaw().split("\n");
+    }
+
+    it("a longer URL, the line keeps its 255 characters", () => {
+      const rows = renamePadded([padded(`  "uri": "/sap/bc/zfoo",`), padded("}")], "/ns/foo");
+      expect(rows[0].trimEnd()).to.equal(`  "uri": "/sap/bc/ns/foo",`);
+      expect(rows[0].length).to.equal(255);
+      expect(rows[1].length).to.equal(255);
+    });
+
+    it("a shorter URL, the line keeps its 255 characters", () => {
+      const rows = renamePadded([padded(`  "uri": "/sap/bc/zfoo",`)], "zf");
+      expect(rows[0].trimEnd()).to.equal(`  "uri": "/sap/bc/zf",`);
+      expect(rows[0].length).to.equal(255);
+    });
+
+    it("content that does not fit into 255 characters any more stays longer", () => {
+      const content = `"/sap/bc/zfoo"` + "x".repeat(255 - 14);
+      const rows = renamePadded([content], "/ns/foo");
+      expect(rows[0]).to.equal(`"/sap/bc/ns/foo"` + "x".repeat(255 - 14));
+    });
+
+    it("a line that is not padded keeps its length plus the difference", () => {
+      const rows = renamePadded([`  "uri": "/sap/bc/zfoo",`], "/ns/foo");
+      expect(rows[0]).to.equal(`  "uri": "/sap/bc/ns/foo",`);
+    });
+  });
+
   it("without a namespace", () => {
     const reg = registry();
     const renamer = new Renamer(reg);
