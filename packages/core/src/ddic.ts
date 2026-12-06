@@ -403,7 +403,7 @@ export class DDIC {
         return new Types.PackedType(packedLength, decimals, extra);
       }
       case "ACCP":
-        return new Types.CharacterType(6, extra); // YYYYMM
+        return new Types.NumericType(6, extra); // YYYYMM
       case "LANG":
         return new Types.CharacterType(1, extra);
       case "CLNT":
@@ -440,6 +440,8 @@ export class DDIC {
         return new Types.TimeType(extra); //HHMMSS
       case "DECFLOAT16": // len = 16
       case "DECFLOAT34": // len = 34
+      case "D16N":       // len = 16
+      case "D34N":       // len = 34
       case "D16R":       // len = 16
       case "D34R":       // len = 34
       case "DF16_RAW":   // len = 16
