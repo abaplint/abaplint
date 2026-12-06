@@ -1802,7 +1802,9 @@ DATA d_two TYPE zints-two.`}];
       ["ZRAW16", "RAW", "000016", Basic.HexType],
       ["ZDATS", "DATS", "000008", Basic.DateType],
       ["ZTIMS", "TIMS", "000006", Basic.TimeType],
-      ["ZFLTP", "FLTP", "000016", Basic.FloatingPointType]];
+      ["ZFLTP", "FLTP", "000016", Basic.FloatType],
+      ["ZDF16_RAW", "DF16_RAW", "000016", Basic.DecFloat16Type],
+      ["ZDF34_DEC", "DF34_DEC", "000031", Basic.DecFloat34Type]];
     const files = [{filename: "zstring_table.ttyp.xml", contents: ttyp}];
     for (const [name, dataType, length] of elements) {
       files.push({filename: name.toLowerCase() + ".doma.xml", contents: doma(name, dataType, length)});
