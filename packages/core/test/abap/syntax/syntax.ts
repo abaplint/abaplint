@@ -13528,6 +13528,163 @@ ENDCLASS.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("Attribute named like a method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Constant named like a protected method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PROTECTED SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PRIVATE SECTION.
+    CONSTANTS window TYPE i VALUE 1.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Event named like a method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    EVENTS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Method named like an attribute of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Attribute named like an attribute of the super class, reported once", () => {
+    const abap = `CLASS sup DEFINITION.
+  PROTECTED SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    CLASS-DATA window TYPE i.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already");
+  });
+
+  it("Attribute named like a private method of the super class, ok", () => {
+    const abap = `CLASS sup DEFINITION.
+  PRIVATE SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("Method named like a private attribute of the super class, ok", () => {
+    const abap = `CLASS sup DEFINITION.
+  PRIVATE SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
   it("Method redefinition visibility cannot be changed", () => {
     const abap = `CLASS sup DEFINITION.
   PROTECTED SECTION.
