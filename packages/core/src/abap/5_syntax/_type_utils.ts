@@ -553,6 +553,16 @@ export class TypeUtils {
       return this.isCharLikeStrict(source);
     }
 
+    // csequence is text-like, c and string only: d, t, n and a flat structure are character-like (clike),
+    // but a system refuses them for a csequence formal
+    if (target instanceof CSequenceType
+        && (source instanceof DateType
+          || source instanceof TimeType
+          || source instanceof NumericType
+          || (source instanceof StructureType && source.containsVoid() === false))) {
+      return false;
+    }
+
     if (target instanceof PGenericType) {
       return source instanceof PackedType
         || source instanceof PGenericType
