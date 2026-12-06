@@ -8,7 +8,7 @@ import {Issue, IProgress, IFile, Position, Config, Registry, Version, Release, I
 import {Formatter} from "./formatters/_format";
 import {FileOperations} from "./file_operations";
 import {ApackDependencyProvider} from "./apack_dependency_provider";
-import {ApplyFixes} from "./fixes";
+import {ApplyFixes, parseFixRules} from "./fixes";
 import {buildGitCloneArguments} from "./git_clone";
 import {Rename} from "./rename";
 
@@ -167,6 +167,8 @@ export type Arguments = {
   showVersion?: boolean,
   outputDefaultConfig?: boolean,
   runFix?: boolean,
+  /** comma separated rule keys, apply the quick fixes of these rules only, implies runFix */
+  fixRules?: string,
   runRename?: boolean,
   outFormat?: string,
   outFile?: string,
@@ -176,7 +178,7 @@ export type Arguments = {
 function displayHelp(): string {
   // follow https://docopt.org conventions,
   return "Usage:\n" +
-    "  abaplint [<abaplint.json> -f <format> -c --outformat <format> --outfile <file> --fix --file <file>] \n" +
+    "  abaplint [<abaplint.json> -f <format> -c --outformat <format> --outfile <file> --fix --fix-rules <rules> --file <file>] \n" +
     "  abaplint -h | --help      show this help\n" +
     "  abaplint -v | --version   show version\n" +
     "  abaplint -d | --default   show default configuration\n" +
@@ -186,6 +188,7 @@ function displayHelp(): string {
     "  --outformat <format>   output format, use in combination with outfile\n" +
     "  --outfile <file>       output issues to file in format\n" +
     "  --fix                  apply quick fixes to files\n" +
+    "  --fix-rules <rules>    like --fix, but only the quick fixes of these rules, comma separated rule keys\n" +
     "  --rename               rename object according to rules in abaplint.json\n" +
     "  -p                     output performance information\n" +
     "  -c                     compress files in memory\n" +
@@ -232,7 +235,12 @@ export async function run(arg: Arguments) {
     let deps: IFile[];
     const {config, base} = loadConfig(arg.configFilename);
     outputSyntaxConfig(config);
+    const runFix = arg.runFix === true || arg.fixRules !== undefined;
+    let fixRules: string[] | undefined = undefined;
     try {
+      if (arg.fixRules !== undefined) {
+        fixRules = parseFixRules(arg.fixRules, config);
+      }
       if (config.get().global.files === undefined) {
         throw "Error: Update abaplint configuration file to latest format";
       }
@@ -258,7 +266,7 @@ export async function run(arg: Arguments) {
       reg.addDependencies(deps);
       reg.addFiles(loaded); // if the object exists in repo, it should take precedence over deps
       await reg.parseAsync({progress, outputPerformance: arg.performanceInformation});
-      if (arg.runFix !== true) {
+      if (runFix !== true) {
         issues = issues.concat(reg.findIssues({progress, outputPerformance: arg.performanceInformation}));
         // require('v8').writeHeapSnapshot();
       }
@@ -270,8 +278,8 @@ export async function run(arg: Arguments) {
     }
 
     let extra = "";
-    if (arg.runFix === true && reg) {
-      await new ApplyFixes().applyFixes(reg, fs, {quiet: false, extraInfo: arg.performanceInformation});
+    if (runFix === true && reg) {
+      await new ApplyFixes().applyFixes(reg, fs, {quiet: false, extraInfo: arg.performanceInformation, rules: fixRules});
       issues = [...reg.findIssues()]; // used in exercism ABAP test runner
       extra = "Fixes applied";
     } else if (arg.runRename === true && reg) {
