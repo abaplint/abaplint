@@ -1,17 +1,10 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode} from "../../nodes";
 import {ObjectReferenceType} from "../../types/basic";
-import {BuiltIn} from "../_builtin";
+import {BuiltIn, BuiltinFloatingPoint, BuiltinNumericKind} from "../_builtin";
 import {ObjectOriented} from "../_object_oriented";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
-// the floating point functions calculate with binary floating point numbers, type f
-const FLOAT_FUNCTIONS = new Set(["ACOS", "ASIN", "ATAN", "COS", "SIN", "TAN", "COSH", "SINH", "TANH",
-  "EXP", "LOG", "LOG10", "SQRT"]);
-// the rounding functions calculate with decimal floating point numbers
-const DECFLOAT_FUNCTIONS = new Set(["ROUND", "RESCALE"]);
-// the general numeric functions take the calculation type of their argument, they are part of the same expression
-const NUMERIC_FUNCTIONS = new Set(["ABS", "SIGN", "CEIL", "FLOOR", "TRUNC", "FRAC", "IPOW", "NMAX", "NMIN"]);
 // the expressions between a call and its arguments, "round( val = x dec = 0 )"
 const ARGUMENT_EXPRESSIONS = [Expressions.MethodCallParam, Expressions.MethodParameters,
   Expressions.ParameterListS, Expressions.ParameterS];
@@ -59,12 +52,16 @@ function collect(node: ExpressionNode, input: SyntaxInput, found: {float?: Expre
       const upper = name(call);
       if (isBuiltin(upper, input) === false) {
         continue;
-      } else if (FLOAT_FUNCTIONS.has(upper)) {
+      }
+      const floatingPoint = BuiltIn.floatingPoint(upper);
+      const kind = BuiltIn.numericKind(upper, input.scope.getRelease());
+      if (floatingPoint === BuiltinFloatingPoint.Binary) {
         found.float = found.float ?? call;
-      } else if (DECFLOAT_FUNCTIONS.has(upper)) {
+      } else if (floatingPoint === BuiltinFloatingPoint.Decimal) {
         found.decfloat = found.decfloat ?? call;
-      } else if (NUMERIC_FUNCTIONS.has(upper) === false) {
-        // any other built-in function, "strlen( )", is an expression of its own
+      } else if (kind !== BuiltinNumericKind.Unary && kind !== BuiltinNumericKind.Calculation) {
+        // the other numeric functions, "abs( )" or "nmax( )", take the calculation type of their argument and are
+        // part of the same expression, any other built-in function, "strlen( )", is an expression of its own
         continue;
       }
       collect(call, input, found);
