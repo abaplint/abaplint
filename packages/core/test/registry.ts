@@ -278,6 +278,29 @@ describe("Registry, filename lookups", () => {
     expect(reg.isFileDependency("zfoo.prog.abap")).to.equal(false);
   });
 
+  it("dependency, testclasses file is skipped", () => {
+    const reg = new Registry();
+    reg.addDependencies([
+      new MemoryFile("zcl_foo.clas.abap", "CLASS zcl_foo DEFINITION PUBLIC. ENDCLASS. CLASS zcl_foo IMPLEMENTATION. ENDCLASS."),
+      new MemoryFile("zcl_foo.clas.testclasses.abap", "CLASS ltcl_test DEFINITION FOR TESTING. ENDCLASS. CLASS ltcl_test IMPLEMENTATION. ENDCLASS."),
+    ]);
+    expect(reg.getFileByName("zcl_foo.clas.abap")).to.not.equal(undefined);
+    expect(reg.getFileByName("zcl_foo.clas.testclasses.abap")).to.equal(undefined);
+    expect(reg.getFirstObject()!.getFiles().length).to.equal(1);
+  });
+
+  it("dependency, testclasses file is kept if skipDependencyTestclasses = false", () => {
+    const config = Config.getDefault().get();
+    config.global.skipDependencyTestclasses = false;
+    const reg = new Registry(new Config(JSON.stringify(config)));
+    reg.addDependencies([
+      new MemoryFile("zcl_foo.clas.abap", "CLASS zcl_foo DEFINITION PUBLIC. ENDCLASS. CLASS zcl_foo IMPLEMENTATION. ENDCLASS."),
+      new MemoryFile("zcl_foo.clas.testclasses.abap", "CLASS ltcl_test DEFINITION FOR TESTING. ENDCLASS. CLASS ltcl_test IMPLEMENTATION. ENDCLASS."),
+    ]);
+    expect(reg.getFileByName("zcl_foo.clas.testclasses.abap")).to.not.equal(undefined);
+    expect(reg.getFirstObject()!.getFiles().length).to.equal(2);
+  });
+
   it("removeDependency", () => {
     const reg = new Registry();
     reg.addDependency(new MemoryFile("zfoo.prog.abap", "WRITE 1."));
