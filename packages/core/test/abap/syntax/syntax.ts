@@ -23068,6 +23068,135 @@ INSERT 'HELLO' INTO TABLE itab.`;
   });
 });
 
+describe("syntax.ts, SELECT * into a target that does not match a deep database table", () => {
+  const msg = "The types for the database table and work area (or internal table) \"lt_row\" are not compatible";
+  const field = (name: string, inttype: string, datatype: string, leng: string) => `
+    <DD03P>
+     <TABNAME>ZDEEP</TABNAME>
+     <FIELDNAME>${name}</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>${inttype}</INTTYPE>
+     <DATATYPE>${datatype}</DATATYPE>
+     ${leng}
+    </DD03P>`;
+  const tabl = (fields: string) => `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZDEEP</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>deep</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>${fields}
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const key = field("ID", "C", "CHAR", "<KEYFLAG>X</KEYFLAG><INTLEN>000064</INTLEN><LENG>000032</LENG>");
+  const deep = tabl(key + field("CONTENT", "g", "STRG", "<INTLEN>000008</INTLEN>"));
+  const flat = tabl(key + field("NAME", "C", "CHAR", "<INTLEN>000020</INTLEN><LENG>000010</LENG>"));
+
+  function run(abap: string, xml = deep) {
+    return runMulti([
+      {filename: "zdeep.tabl.xml", contents: xml},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]).map(i => i.getMessage());
+  }
+
+  const plus = `
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zdeep.
+TYPES selected TYPE abap_bool.
+TYPES END OF ty_row.`;
+
+  it("INTO TABLE, the line has a column more", () => {
+    const issues = run(`${plus}
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+SELECT * FROM zdeep INTO TABLE @lt_row UP TO 5 ROWS.`);
+    expect(issues).to.deep.equal([msg]);
+  });
+
+  it("APPENDING TABLE, in strict form with INTO after WHERE", () => {
+    const issues = run(`${plus}
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+SELECT * FROM zdeep WHERE id = 'A' APPENDING TABLE @lt_row.`);
+    expect(issues).to.deep.equal([msg]);
+  });
+
+  it("INTO a work area with a column less", () => {
+    const issues = run(`
+TYPES: BEGIN OF ty_row,
+         id TYPE c LENGTH 32,
+       END OF ty_row.
+DATA lt_row TYPE ty_row.
+SELECT SINGLE * FROM zdeep INTO @lt_row.`);
+    expect(issues).to.deep.equal([msg]);
+  });
+
+  it("no error: CORRESPONDING FIELDS OF, the line type of the table, inline, a field list", () => {
+    const issues = run(`${plus}
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_same TYPE STANDARD TABLE OF zdeep WITH DEFAULT KEY.
+DATA ls_same TYPE zdeep.
+SELECT * FROM zdeep INTO CORRESPONDING FIELDS OF TABLE @lt_row.
+SELECT * FROM zdeep INTO TABLE @lt_same.
+SELECT SINGLE * FROM zdeep INTO @ls_same.
+SELECT * FROM zdeep INTO TABLE @DATA(lt_inline).
+SELECT id, content FROM zdeep INTO TABLE @lt_same.`);
+    expect(issues).to.deep.equal([]);
+  });
+
+  it("the client column has a void data element", () => {
+    const client = `
+    <DD03P>
+     <TABNAME>ZDEEP</TABNAME>
+     <FIELDNAME>MANDT</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <ROLLNAME>MANDT</ROLLNAME>
+     <ADMINFIELD>0</ADMINFIELD>
+     <NOTNULL>X</NOTNULL>
+     <COMPTYPE>E</COMPTYPE>
+    </DD03P>`;
+    const xml = tabl(client + key + field("CONTENT", "g", "STRG", "<INTLEN>000008</INTLEN>"));
+    const issues = run(`${plus}
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_same TYPE STANDARD TABLE OF zdeep WITH DEFAULT KEY.
+SELECT * FROM zdeep INTO TABLE @lt_row.
+SELECT * FROM zdeep INTO TABLE @lt_same.`, xml);
+    expect(issues).to.deep.equal([msg]);
+  });
+
+  it("no error: INCLUDE TYPE ... AS a group name", () => {
+    const issues = run(`
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zdeep AS db.
+TYPES END OF ty_row.
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+SELECT * FROM zdeep INTO TABLE @lt_row.`);
+    expect(issues).to.deep.equal([]);
+  });
+
+  it("no error: classic form without @, and a database table without a deep column", () => {
+    const issues = run(`${plus}
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+SELECT * FROM zdeep INTO TABLE lt_row.`);
+    expect(issues).to.deep.equal([]);
+    const flatIssues = run(`
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zdeep.
+TYPES selected TYPE abap_bool.
+TYPES END OF ty_row.
+DATA lt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+SELECT * FROM zdeep INTO TABLE @lt_row.`, flat);
+    expect(flatIssues).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, SELECT generic host field into inline", () => {
   it("field symbol TYPE any, no errors", () => {
     const abap = `
@@ -25198,6 +25327,87 @@ final+1(2) = 'ab'.`, Release.v702);
     expectOk(`DATA final TYPE c LENGTH 10.
 final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
+  });
+
+  it("APPEND short form ASSIGNING, table with header line", () => {
+    const abap = `
+DATA itab TYPE i OCCURS 0 WITH HEADER LINE.
+FIELD-SYMBOLS <fs> LIKE LINE OF itab.
+APPEND itab ASSIGNING <fs>.
+WRITE <fs>.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form ASSIGNING, table with header line, void row type", () => {
+    const abap = `
+DATA itab LIKE voided_struct OCCURS 0 WITH HEADER LINE.
+FIELD-SYMBOLS <fs> LIKE LINE OF itab.
+APPEND itab ASSIGNING <fs>.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form REFERENCE INTO, table with header line", () => {
+    const abap = `
+DATA itab TYPE i OCCURS 0 WITH HEADER LINE.
+APPEND itab REFERENCE INTO DATA(ref).
+WRITE ref->*.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form ASSIGNING, no header line, error", () => {
+    const abap = `
+DATA wa TYPE i.
+FIELD-SYMBOLS <fs> TYPE i.
+APPEND wa ASSIGNING <fs>.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("APPEND to non table type");
+  });
+
+  it("SELECT, old syntax host variable via interface attribute reference", () => {
+    const abap = `
+INTERFACE lif_profile.
+  TYPES: BEGIN OF ty_data,
+           mv_project_id TYPE i,
+         END OF ty_data.
+  DATA mh_data TYPE REF TO ty_data.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_profile.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lt TYPE STANDARD TABLE OF voided_table.
+    SELECT * FROM voided_table INTO TABLE lt
+      WHERE project_id EQ lif_profile~mh_data->mv_project_id.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("SELECT, old syntax host variable via interface attribute reference, unknown component", () => {
+    const abap = `
+INTERFACE lif_profile.
+  TYPES: BEGIN OF ty_data,
+           mv_project_id TYPE i,
+         END OF ty_data.
+  DATA mh_data TYPE REF TO ty_data.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_profile.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lt TYPE STANDARD TABLE OF voided_table.
+    SELECT * FROM voided_table INTO TABLE lt
+      WHERE project_id EQ lif_profile~mh_data->not_there.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(runProgram(abap).length).to.equal(1);
   });
 
 });
