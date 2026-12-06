@@ -7,6 +7,7 @@ import {
   DataReference,
   FloatingPointType,
   HexType,
+  NumericType,
   ObjectReferenceType,
   PackedType,
   StringType,
@@ -251,6 +252,64 @@ describe("Data element, parse main xml", () => {
     const type = dtel.parseType(reg);
     expect(type).to.be.instanceof(FloatingPointType);
   });
+
+  function builtInDataElement(name: string, dataType: string, length: number): string {
+    return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>${name}</ROLLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DATATYPE>${dataType}</DATATYPE>
+    <LENG>${String(length).padStart(6, "0")}</LENG>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  }
+
+  it("ACCP, n LENGTH 6", async () => {
+    const reg = new Registry();
+    reg.addFile(new MemoryFile("zaccp.dtel.xml", builtInDataElement("ZACCP", "ACCP", 6)));
+    await reg.parseAsync();
+    const type = (reg.getFirstObject()! as DataElement).parseType(reg);
+    expect(type).to.be.instanceof(NumericType);
+    expect((type as NumericType).getLength()).to.equal(6);
+  });
+
+  it("ACCP, passed to a CHANGING parameter typed n", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS n CHANGING val TYPE n.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD n.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA ac TYPE zaccp.
+  lcl=>n( CHANGING val = ac ).`;
+    const reg = new Registry();
+    reg.addFile(new MemoryFile("zaccp.dtel.xml", builtInDataElement("ZACCP", "ACCP", 6)));
+    reg.addFile(new MemoryFile("zaccp.prog.abap", abap));
+    await reg.parseAsync();
+    const issues = reg.findIssues().filter(i => i.getKey() === "check_syntax");
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  const decFloatCodes: [string, number][] = [["D16N", 16], ["D34N", 34]];
+  for (const [dataType, length] of decFloatCodes) {
+    it(dataType + ", the code of DECFLOAT" + length, async () => {
+      const reg = new Registry();
+      reg.addFile(new MemoryFile("zdecfloat.dtel.xml", builtInDataElement("ZDECFLOAT", dataType, length)));
+      await reg.parseAsync();
+      const type = (reg.getFirstObject()! as DataElement).parseType(reg);
+      expect(type).to.be.instanceof(FloatingPointType);
+      expect((type as FloatingPointType).getLength()).to.equal(length);
+    });
+  }
 
   it("AFF reference to predefined type", async () => {
     const json = affDataElement({
