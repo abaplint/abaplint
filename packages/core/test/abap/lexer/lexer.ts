@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
+import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringTemplateMiddle, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
 import {getTokens} from "../_utils";
 
 describe("lexer", () => {
@@ -158,6 +158,33 @@ describe("lexer", () => {
     const tokens = getTokens("|\\\\\\{|.");
     expect(tokens.length).to.equal(2);
     expect(tokens[0]).to.be.instanceof(StringTemplate);
+  });
+
+  it("string template, text literal directly before the closing brace", () => {
+    const tokens = getTokens("|{ foo PAD = '0'}|.");
+    expect(tokens.length).to.equal(7);
+    expect(tokens[4]).to.be.instanceof(StringToken);
+    expect(tokens[5]).to.be.instanceof(StringTemplateEnd);
+    expect(tokens[5].getStr()).to.equal("}|");
+  });
+
+  it("string template, string literal directly before the closing brace", () => {
+    const tokens = getTokens("|{ `0`}|.");
+    expect(tokens.length).to.equal(4);
+    expect(tokens[1]).to.be.instanceof(StringToken);
+    expect(tokens[2]).to.be.instanceof(StringTemplateEnd);
+  });
+
+  it("string template, literal directly before the middle brace", () => {
+    const tokens = getTokens("|{ 'a'}x{ 'b' }|.");
+    expect(tokens.length).to.equal(6);
+    expect(tokens[2]).to.be.instanceof(StringTemplateMiddle);
+    expect(tokens[2].getStr()).to.equal("}x{");
+  });
+
+  it("string template, identifier directly before the closing brace is not the end", () => {
+    const tokens = getTokens("|{ foo}|.");
+    expect(tokens.some(t => t instanceof StringTemplateEnd)).to.equal(false);
   });
 
   it("string template, two escaped backslashes before the closing pipe", () => {
