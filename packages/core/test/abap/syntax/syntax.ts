@@ -16779,6 +16779,86 @@ DELETE TABLE lt_results FROM 10.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  const faeTypes = `
+TYPES: BEGIN OF ty,
+         matnr TYPE c LENGTH 18,
+         werks TYPE c LENGTH 4,
+       END OF ty.
+DATA lt  TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA res TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.`;
+
+  it("SELECT FOR ALL ENTRIES, field after IN ( SELECT ) subquery", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  FOR ALL ENTRIES IN @lt
+  WHERE werks IN ( SELECT werks FROM t001w WHERE werks = 'X' )
+    AND matnr = @lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SELECT FOR ALL ENTRIES, field after EXISTS ( SELECT ) subquery", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  FOR ALL ENTRIES IN @lt
+  WHERE EXISTS ( SELECT werks FROM t001w WHERE werks = 'X' )
+    AND matnr = @lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SELECT FOR ALL ENTRIES, outer FAE table used inside subquery", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  FOR ALL ENTRIES IN @lt
+  WHERE werks IN ( SELECT werks FROM t001w WHERE werks = @lt-werks )
+    AND matnr = @lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SELECT without FOR ALL ENTRIES, table without header, after subquery", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  WHERE werks IN ( SELECT werks FROM t001w WHERE werks = 'X' )
+    AND matnr = @lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("Table without header, cannot access fields");
+  });
+
+  it("SELECT without FOR ALL ENTRIES, table without header", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  WHERE matnr = @lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("Table without header, cannot access fields");
+  });
+
+  it("SELECT FOR ALL ENTRIES with subquery, FAE table not accessible after the statement", () => {
+    const abap = faeTypes + `
+SELECT matnr, werks FROM marc INTO TABLE @res
+  FOR ALL ENTRIES IN @lt
+  WHERE werks IN ( SELECT werks FROM t001w WHERE werks = 'X' )
+    AND matnr = @lt-matnr.
+WRITE lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("Table without header, cannot access fields");
+  });
+
+  it("SELECT FOR ALL ENTRIES, nested subquery with its own FOR ALL ENTRIES keeps scopes balanced", () => {
+    const abap = faeTypes + `
+DATA lt2 TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+SELECT matnr, werks FROM marc INTO TABLE @res
+  FOR ALL ENTRIES IN @lt
+  WHERE werks IN ( SELECT werks FROM t001w FOR ALL ENTRIES IN @lt2 WHERE werks = @lt2-werks )
+    AND matnr = @lt-matnr.
+WRITE lt-matnr.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("Table without header, cannot access fields");
+    expect(issues[0]?.getStart().getRow()).to.equal(13);
+  });
+
   it("APPEND, dont cascade unknown error", () => {
     const abap = `
 DATA tab TYPE zunknown.
@@ -19484,6 +19564,88 @@ INTERFACE lif_sub.
 ENDINTERFACE.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, attribute via ALIASES of implemented interface, issue 3580", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~foo = \`bar\`.
+    WRITE lif2~foo.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, constant and type via ALIASES of implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  CONSTANTS c_foo TYPE i VALUE 2.
+  TYPES ty_foo TYPE string.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES c_bar FOR lif~c_foo.
+  ALIASES ty_bar FOR lif~ty_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lv_foo TYPE lif2~ty_bar.
+    lv_foo = |{ lif2~c_bar }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, unknown component via implemented interface", () => {
+    const abap = `
+INTERFACE lif.
+  DATA mv_foo TYPE string READ-ONLY.
+ENDINTERFACE.
+
+INTERFACE lif2.
+  INTERFACES lif.
+  ALIASES foo FOR lif~mv_foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif2.
+    METHODS constructor.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+    lif2~bar = \`bar\`.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("lif2~bar");
   });
 
   it("ok, WRITE AT / with options", () => {
@@ -24123,4 +24285,5 @@ final+1(2) = 'ab'.`, Release.v702);
 final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
   });
+
 });
