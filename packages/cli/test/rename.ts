@@ -488,4 +488,64 @@ ENDINTERFACE.`;
     ]);
   });
 
+  it("names: a listed object gets its own name, the others follow the patterns", async () => {
+    const clas = (name: string, body: string) => `CLASS ${name} DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const file1 = new MemoryFile("zcl_a_name_of_26_characters.clas.abap", clas("zcl_a_name_of_26_characters", ""));
+    const file2 = new MemoryFile("zcl_short.clas.abap", clas("zcl_short", `
+    NEW zcl_a_name_of_26_characters( )->run( ).`));
+    const reg = new Registry().addFiles([file1, file2]).parse();
+
+    const jsonFiles: any = {};
+    for (const f of [file1, file2]) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {
+      "names": [{"type": "clas", "oldName": "ZCL_A_NAME_OF_26_CHARACTERS", "newName": "zlonger_cl_a_name_26"}],
+      "patterns": [{"type": "CLAS", "oldName": "^zcl_(.*)$", "newName": "zlonger_cl_$1"}],
+    };
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.existsSync("zlonger_cl_a_name_26.clas.abap")).to.equal(true);
+    expect(mockFS.readFileSync("zlonger_cl_a_name_26.clas.abap").toString()).to.include("CLASS zlonger_cl_a_name_26 DEFINITION");
+    const caller = mockFS.readFileSync("zlonger_cl_short.clas.abap").toString();
+    expect(caller).to.include("CLASS zlonger_cl_short DEFINITION");
+    expect(caller).to.include("NEW zlonger_cl_a_name_26( )->run( ).");
+  });
+
+  it("names: the length limit holds for a listed name too", async () => {
+    const file1 = new MemoryFile("zcl_short.clas.abap", `CLASS zcl_short DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS zcl_short IMPLEMENTATION.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([file1]).parse();
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON({[file1.getFilename()]: file1.getRaw()}));
+
+    const config = reg.getConfig().get();
+    config.rename = {
+      "names": [{"type": "CLAS", "oldName": "zcl_short", "newName": "zcl_a_name_of_31_characters_xxx"}],
+      "patterns": [],
+    };
+
+    let message = "";
+    try {
+      new Rename(reg).run(config, "base", mockFS, true);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).to.include("CLAS ZCL_SHORT -> zcl_a_name_of_31_characters_xxx, 31 characters, at most 30");
+    expect(mockFS.existsSync("zcl_short.clas.abap")).to.equal(true);
+  });
+
 });
