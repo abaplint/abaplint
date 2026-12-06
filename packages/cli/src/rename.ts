@@ -141,33 +141,21 @@ export class Rename {
     });
   }
 
-  /** the objects to rename, each with the first pattern that matches it */
+  /** the objects to rename, each with its entry in names, else with the first pattern that matches it */
   private findRenames(rconfig: abaplint.IRenameSettings): IRename[] {
     const renames: IRename[] = [];
     for (const o of this.reg.getObjects()) {
       if (this.reg.isDependency(o) === true) {
         continue;
       }
-      for (const p of rconfig.patterns || []) {
-        if (!o.getType().match(p.type)) {
-          continue;
-        }
-        const regex = new RegExp(p.oldName, "i");
-        if (!regex.exec(o.getName())) {
-          continue;
-        }
-        renames.push({
-          type: o.getType(),
-          oldName: o.getName(),
-          newName: o.getName().replace(regex, p.newName),
-          maxLength: o.getAllowedNaming().maxLength,
-        });
-        break;
+      const found = this.findRename(rconfig, o.getType(), o.getName(), o.getAllowedNaming().maxLength);
+      if (found !== undefined) {
+        renames.push(found);
       }
       // the function modules of a group are renamed as FUNC, they are not objects of their own
       if (o instanceof abaplint.Objects.FunctionGroup) {
         for (const module of o.getModules()) {
-          const func = this.modulePattern(rconfig, module.getName());
+          const func = this.findRename(rconfig, "FUNC", module.getName(), 30);
           if (func !== undefined) {
             renames.push(func);
           }
@@ -177,13 +165,17 @@ export class Rename {
     return renames;
   }
 
-  /** the first pattern for the function module, the type is FUNC and the limit 30 characters */
-  private modulePattern(rconfig: abaplint.IRenameSettings, name: string): IRename | undefined {
-    const type = "FUNC";
+  /** the entry in names, else the first pattern that matches */
+  private findRename(rconfig: abaplint.IRenameSettings, type: string, name: string, maxLength: number): IRename | undefined {
+    const named = (rconfig.names || []).find(n =>
+      n.type.toUpperCase() === type && n.oldName.toUpperCase() === name.toUpperCase());
+    if (named !== undefined) {
+      return {type, oldName: name, newName: named.newName, maxLength};
+    }
     for (const p of rconfig.patterns || []) {
       const regex = new RegExp(p.oldName, "i");
       if (type.match(p.type) && regex.exec(name)) {
-        return {type, oldName: name, newName: name.replace(regex, p.newName), maxLength: 30};
+        return {type, oldName: name, newName: name.replace(regex, p.newName), maxLength};
       }
     }
     return undefined;
@@ -196,7 +188,8 @@ export class Rename {
     if (tooLong.length > 0) {
       throw new Error("Name not allowed, " + tooLong.length + " new name(s) too long:\n" + tooLong.map(r =>
         "  " + r.type + " " + r.oldName + " -> " + r.newName + ", " + r.newName.length +
-        " characters, at most " + r.maxLength).join("\n"));
+        " characters, at most " + r.maxLength).join("\n") +
+        "\nan entry in rename.names gives an object a name of its own");
     }
   }
 
