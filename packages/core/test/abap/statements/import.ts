@@ -29,6 +29,7 @@ const tests = [
   "IMPORT <bar> = <bar> FROM DATABASE indx(as) ID lv_bar.",
   "IMPORT foo FROM MEMORY.",
   `IMPORT foo TO bar FROM LOGFILE ID key.`,
+  "IMPORT a tab = tab FROM DATABASE indx(yp) ID key.",
 ];
 
 statementType(tests, "IMPORT", Statements.Import);

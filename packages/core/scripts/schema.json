@@ -261,6 +261,16 @@
           "type": "array",
           "uniqueItems": true
         },
+        "allowedNames": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Named exceptions per object type: an object of a type not listed in \"allowed\" is accepted if its name matches one of the regular expressions for its type, case in-sensitive. For SICF the URL of the service is matched too. Example: {\"TABL\": [\"^zfoo_t_01$\"], \"SICF\": [\"^/sap/bc/zfoo/$\"]}",
+          "type": "object"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -2195,6 +2205,34 @@
       ],
       "type": "object"
     },
+    "ForbiddenTypesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "description": "List of forbidden global types, array of string regex, case in-sensitive. Checked against the names of dictionary types, tables, classes and interfaces",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "type": "object"
+    },
     "ForbiddenVoidTypeConf": {
       "additionalProperties": false,
       "properties": {
@@ -3438,6 +3476,17 @@
                 }
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
+            },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
             },
             "forbidden_void_type": {
               "anyOf": [
@@ -6167,6 +6216,17 @@
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
             },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
+            },
             "forbidden_void_type": {
               "anyOf": [
                 {
@@ -8012,9 +8072,16 @@
           "uniqueItems": true
         },
         "noIssues": {
-          "description": "list of files to not report any issues for, case insensitive regex",
+          "description": "list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex and the rules that are still reported for these files",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/INoIssues"
+              }
+            ]
           },
           "type": "array",
           "uniqueItems": true
@@ -8057,6 +8124,27 @@
       },
       "required": [
         "files"
+      ],
+      "type": "object"
+    },
+    "INoIssues": {
+      "additionalProperties": false,
+      "properties": {
+        "except": {
+          "description": "rule keys which are still reported for these files, eg. \"parser_error\" and \"check_syntax\" to check that vendored code compiles without reporting its style. Default: none, no issues are reported",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "pattern": {
+          "description": "files to not report issues for, case insensitive regex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
       ],
       "type": "object"
     },
