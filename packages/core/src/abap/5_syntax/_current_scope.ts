@@ -63,7 +63,7 @@ export class CurrentScope {
   }
 
   private static addBuiltIn(s: CurrentScope, extras: string[]) {
-    const b = new BuiltIn();
+    const b = new BuiltIn(s.reg);
     const builtin = b.get(extras);
     s.addList(builtin);
     for (const t of b.getTypes()) {
