@@ -83,10 +83,12 @@ ${code}`;
   }
 
   // dictionary types of the floating point kinds, with the byte length of the field
-  const dictionary: {datatype: string, length: string, bytes: number}[] = [
-    {datatype: "FLTP", length: "000016", bytes: 8},
-    {datatype: "DF16_RAW", length: "000016", bytes: 8},
-    {datatype: "DF34_RAW", length: "000034", bytes: 16},
+  const dictionary: {datatype: string, length: string, bytes: number, type: string}[] = [
+    {datatype: "FLTP", length: "000016", bytes: 8, type: "F"},
+    {datatype: "DF16_RAW", length: "000016", bytes: 8, type: "a"},
+    {datatype: "DF34_RAW", length: "000034", bytes: 16, type: "e"},
+    {datatype: "DF16_DEC", length: "000016", bytes: 8, type: "a"},
+    {datatype: "DF34_DEC", length: "000031", bytes: 16, type: "e"},
   ];
 
   for (const d of dictionary) {
@@ -113,7 +115,7 @@ ${code}`;
     });
 
     it(`error: ${d.datatype}, half the length in bytes`, () => {
-      expect(run(`s = val(${d.bytes / 2}).`)).to.deep.equal([message("F")]);
+      expect(run(`s = val(${d.bytes / 2}).`)).to.deep.equal([message(d.type)]);
     });
   }
 
