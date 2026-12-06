@@ -2570,6 +2570,28 @@ START-OF-SELECTION.
     expect(issues[0].getMessage().toLowerCase()).to.contain("something");
   });
 
+  for (const [formal, actual] of [["IMPORTING", "EXPORTING"], ["EXPORTING", "IMPORTING"], ["CHANGING", "CHANGING"]]) {
+    it("unknown parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            unknown = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain('"UNKNOWN" does not exist');
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
+  }
+
   it("error, method importing parameter supplied twice", () => {
     const abap = `
 CLASS lcl_bar DEFINITION.
