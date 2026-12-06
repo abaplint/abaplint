@@ -21,6 +21,7 @@ import {RenameIAMApp} from "./rename_iam_app";
 import {RenameBusinessCatalog, RenameBusinessCatalogAppAssignment} from "./rename_business_catalog";
 import {RenameAuthorizationObject, RenameAuthorizationCheckField} from "./rename_authorization";
 import {RenameFunctionGroup} from "./rename_function_group";
+import {RenamePushChannel, RenameMessagingChannel} from "./rename_push_channel";
 import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
@@ -178,6 +179,10 @@ export class Renamer {
         return new RenameAuthorizationCheckField(this.reg);
       case "FUGR":
         return new RenameFunctionGroup(this.reg);
+      case "SAPC":
+        return new RenamePushChannel(this.reg);
+      case "SAMC":
+        return new RenameMessagingChannel(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }
