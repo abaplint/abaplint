@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import * as memfs from "memfs";
 import {Registry, IRegistry, Config, Version, MemoryFile} from "@abaplint/core";
-import {ApplyFixes} from "../src/fixes";
+import {ApplyFixes, parseFixRules} from "../src/fixes";
 import {PartialFS} from "../src/partial_fs";
 
 async function applyFixes(reg: IRegistry, fs: PartialFS) {
@@ -193,6 +193,72 @@ ENDCLASS.
 `;
 
     expect(expected).to.equal(result);
+  });
+
+  it("only the rules asked for", async () => {
+    const abap = "CREATE OBJECT lo_obj.\nmethod( var1 = value1 var2 = value2 ).\n";
+    const file = new MemoryFile("zfoobar.prog.abap", abap);
+    const reg = new Registry().addFile(file).parse();
+
+    const jsonFiles: any = {};
+    jsonFiles[file.getFilename()] = file.getRaw();
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    await new ApplyFixes().applyFixes(reg, mockFS, {quiet: true, rules: ["use_new"]});
+
+    const result = mockFS.readFileSync("zfoobar.prog.abap").toString();
+    expect(result).to.equal("lo_obj = NEW #( ).\nmethod( var1 = value1 var2 = value2 ).\n");
+  });
+
+  it("only the rules asked for, the other rules still apply without the option", async () => {
+    const abap = "CREATE OBJECT lo_obj.\nmethod( var1 = value1 var2 = value2 ).\n";
+    const file = new MemoryFile("zfoobar.prog.abap", abap);
+    const reg = new Registry().addFile(file).parse();
+
+    const jsonFiles: any = {};
+    jsonFiles[file.getFilename()] = file.getRaw();
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    await applyFixes(reg, mockFS);
+
+    const result = mockFS.readFileSync("zfoobar.prog.abap").toString();
+    expect(result).to.equal("lo_obj = NEW #( ).\nmethod( var1 = value1\n        var2 = value2 ).\n");
+  });
+
+  it("only the rules asked for, nothing to fix leaves the file alone", async () => {
+    const file = new MemoryFile("zfoobar.prog.abap", "CREATE OBJECT lo_obj.\n");
+    const reg = new Registry().addFile(file).parse();
+
+    const jsonFiles: any = {};
+    jsonFiles[file.getFilename()] = file.getRaw();
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    await new ApplyFixes().applyFixes(reg, mockFS, {quiet: true, rules: ["line_break_multiple_parameters"]});
+
+    const result = mockFS.readFileSync("zfoobar.prog.abap").toString();
+    expect(result).to.equal("CREATE OBJECT lo_obj.\n");
+  });
+
+});
+
+describe("Apply fixes, --fix-rules", () => {
+  it("comma separated, blanks ignored", () => {
+    const keys = parseFixRules("use_new, line_break_multiple_parameters,", Config.getDefault());
+    expect(keys).to.deep.equal(["use_new", "line_break_multiple_parameters"]);
+  });
+
+  it("no rule", () => {
+    expect(() => parseFixRules(" , ", Config.getDefault())).to.throw("no rule specified");
+  });
+
+  it("not a rule", () => {
+    expect(() => parseFixRules("use_new,use_newer", Config.getDefault())).to.throw("not a rule enabled in the configuration: use_newer");
+  });
+
+  it("a rule that is switched off", () => {
+    const config = Config.getDefault().get();
+    config.rules["use_new"] = false;
+    expect(() => parseFixRules("use_new", new Config(JSON.stringify(config)))).to.throw("not a rule enabled in the configuration: use_new");
   });
 
 });
