@@ -350,6 +350,31 @@ export class Select {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       }
     }
+
+    this.checkStrictListCommas(node, input);
+  }
+
+  /** in strict mode every list is separated by commas, also a list without any comma,
+   *  which is the classic form: SELECT a b ... @lv, ORDER BY a b, GROUP BY a b */
+  private static checkStrictListCommas(node: ExpressionNode, input: SyntaxInput) {
+    const lists: {name: string, list: ExpressionNode | undefined}[] = [
+      {name: "SELECT", list: node.findDirectExpression(Expressions.SQLFieldList)
+        ?? node.findDirectExpression(Expressions.SQLFields)?.findDirectExpression(Expressions.SQLFieldList)},
+      {name: "SELECT", list: node.findDirectExpression(Expressions.SQLFieldListLoop)},
+      {name: "GROUP BY", list: node.findDirectExpression(Expressions.SQLGroupBy)},
+      {name: "ORDER BY", list: node.findDirectExpression(Expressions.SQLOrderBy)},
+    ];
+    for (const {name, list} of lists) {
+      if (list === undefined || list.findDirectTokenByText(",") !== undefined) {
+        continue;
+      }
+      const elements = list.getChildren().filter(c => c.get() instanceof Expressions.SQLField
+        || c.get() instanceof Expressions.SQLFieldName);
+      if (elements.length > 1) {
+        const message = `${name}: the elements of the list must be separated by commas in strict mode`;
+        input.issues.push(syntaxIssue(input, elements[1].getFirstToken(), message));
+      }
+    }
   }
 
   /** "@target", "@DATA(target)" and "NEW @target" */

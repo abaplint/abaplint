@@ -15357,6 +15357,102 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.contain("must be escaped with @ in strict mode");
   });
 
+  it("strict mode, field list without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass obj_name FROM tadir WHERE object = @object INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, SELECT SINGLE field list without commas, INTO before WHERE", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+DATA row TYPE tadir.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass obj_name FROM tadir INTO CORRESPONDING FIELDS OF @row WHERE object = @object.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, ORDER BY without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object ORDER BY devclass obj_name INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`ORDER BY: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, GROUP BY without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass obj_name INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`GROUP BY: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, lists with commas, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass, obj_name ORDER BY devclass, obj_name
+    INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("strict mode, one element lists, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass FROM tadir WHERE object = @object GROUP BY devclass ORDER BY devclass INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("strict mode, ORDER BY PRIMARY KEY and SELECT *, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT * FROM tadir WHERE object = @object ORDER BY PRIMARY KEY INTO TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("not strict, lists without commas, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass obj_name FROM tadir
+    INTO CORRESPONDING FIELDS OF TABLE rows WHERE object = object GROUP BY devclass obj_name ORDER BY devclass obj_name.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("strict mode must escape INTO target, #3578", () => {
     const abap = `
 DATA object TYPE tadir-object.
