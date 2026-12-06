@@ -6,7 +6,7 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Let} from "./let";
 import {FieldAssignment} from "./field_assignment";
-import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
+import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 
@@ -131,6 +131,13 @@ export class ValueBody {
             && this.numericKind(rowType) !== sourceKind) {
 // a data object given as a row must be compatible with the row type, it is not converted
           const message = `VALUE, source type ${sourceKind} not compatible with row type ${this.numericKind(rowType)}`;
+          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+        } else if (rowType instanceof PackedType
+            && rowType.getDecimals() > 0
+            && sourceType instanceof IntegerType
+            && this.isConstant(s)) {
+// an integer literal given as a row is not converted to a packed row type with decimals
+          const message = `VALUE, source type i not compatible with row type ${rowType.toABAP()}`;
           input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
         } else if (rowType instanceof NumericType
             && sourceType instanceof CharacterType
