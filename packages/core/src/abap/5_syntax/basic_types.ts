@@ -1,4 +1,4 @@
-import {TypedIdentifier} from "../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {StatementNode, ExpressionNode} from "../nodes";
 import * as Expressions from "../2_statements/expressions";
 import * as Statements from "../2_statements/statements";
@@ -108,6 +108,20 @@ export class BasicTypes {
     return undefined;
   }
 
+  /** the generic type of a field symbol typed c, n, x or p without a length */
+  private static genericLength(type: AbstractType | undefined): AbstractType | undefined {
+    if (type instanceof Types.CharacterType) {
+      return Types.CGenericType.get();
+    } else if (type instanceof Types.NumericType) {
+      return Types.NGenericType.get();
+    } else if (type instanceof Types.HexType) {
+      return Types.XGenericType.get();
+    } else if (type instanceof Types.PackedType) {
+      return Types.PGenericType.get();
+    }
+    return type;
+  }
+
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
@@ -151,6 +165,10 @@ export class BasicTypes {
       }
 
       type = found?.getType();
+      if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
+        // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
+        type = BasicTypes.genericLength(type);
+      }
 
       if (found === undefined) {
         found = this.input.scope.findExtraLikeType(name);
