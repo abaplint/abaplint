@@ -31,6 +31,7 @@ import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {checkFunctionalCallParameters} from "./_check_functional_call";
 
 /*
 * Type interference, valid scenarios:
@@ -313,6 +314,7 @@ export class Source {
             MethodCallChain.runSyntax(first, input, targetType);
             return VoidType.get(CheckSyntaxKey);
           }
+          checkFunctionalCallParameters(first, input);
           const found = MethodCallChain.runSyntax(first, input, targetType);
           context = arithmetic === true ? this.infer(context, found, bit === false) : found;
           if (context === undefined) {

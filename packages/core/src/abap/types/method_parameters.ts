@@ -15,6 +15,7 @@ import {Identifier as IdentifierToken} from "../1_lexer/tokens/identifier";
 import {ScopeType} from "../5_syntax/_scope_type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {checkReservedName} from "../5_syntax/_reserved_names";
+import {Release, releaseAtLeast} from "../../version";
 
 // the keywords that can follow a parameter in each section, a plain parameter name is read as them
 const KEYWORDS_AFTER: {[section: string]: string[]} = {
@@ -227,6 +228,14 @@ export class MethodParameters implements IMethodParameters {
       if (this.isDuplicateName(id, input) === false) {
         this.returning = id;
       }
+    }
+
+    if (returning && (exporting || changing)
+        && input.scope.getOpenABAP() === false
+        && releaseAtLeast(input.scope.getRelease(), Release.v740sp02) === false) {
+      const message = "RETURNING together with " + (exporting ? "EXPORTING" : "CHANGING")
+        + " parameters is only possible from 7.40 SP02";
+      input.issues.push(syntaxIssue(input, returning.getFirstToken(), message));
     }
 
     this.workaroundRAP(node, input, parentName);

@@ -20044,6 +20044,115 @@ DELETE <table>.`;
 
 ////////////////////////////////////////////////////////////
 
+describe("syntax.ts, RETURNING with EXPORTING or CHANGING before 7.40 SP02", () => {
+  const lcl = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS exp EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+    CLASS-METHODS chg CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD exp.
+  ENDMETHOD.
+  METHOD chg.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("v702, the definitions are reported", () => {
+    const issues = runProgram(lcl, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an interface method", () => {
+    const abap = `
+INTERFACE lif.
+  METHODS m IMPORTING i TYPE i CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, IMPORTING and RETURNING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING i TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lv = lcl=>m( 1 ).
+  lv = lcl=>m( EXPORTING i = 1 ).
+  IF lcl=>m( i = 1 ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v702, the functional calls with IMPORTING and CHANGING are reported", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).
+  IF lo->exp( IMPORTING e = lv_y ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+      "A functional method call cannot pass CHANGING parameters before 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+    ]);
+  });
+
+  it("v702, a standalone call with IMPORTING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING e TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lcl=>m( IMPORTING e = lv ).`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v750, definitions and functional calls are fine", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, PERFORM parameters, STRUCTURE typing", () => {
 
   function tabl(name: string, fields: string[]): string {
