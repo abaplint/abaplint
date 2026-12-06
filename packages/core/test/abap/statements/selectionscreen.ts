@@ -82,6 +82,7 @@ const tests = [
   `SELECTION-SCREEN DEFAULT SCREEN 1010.`,
   `selection-screen begin of block file with frame title t-002.`,
   `SELECTION-SCREEN BEGIN OF SCREEN 2000 title foo-bar.`,
+  "SELECTION-SCREEN COMMENT +3(30) text-p01.",
 ];
 
 statementType(tests, "SELECTION-SCREEN", Statements.SelectionScreen);
