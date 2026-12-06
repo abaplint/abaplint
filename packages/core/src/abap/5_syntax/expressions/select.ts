@@ -24,6 +24,7 @@ import {FieldChain} from "./field_chain";
 import {WAt} from "../../1_lexer/tokens";
 import {Table} from "../../../objects/table";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {TypeUtils} from "../_type_utils";
 
 type FieldList = {code: string, as: string, expression: ExpressionNode}[];
 type DatabaseSourceInfo = {source: DatabaseTableSource, name: string, alias: string};
@@ -68,9 +69,11 @@ export class Select {
       SQLForAllEntries.runSyntax(fae, input);
     }
 
+    const targetTypes = new Map<ExpressionNode, AbstractType | undefined>();
     for (const t of node.findAllExpressions(Expressions.Target)) {
-      Target.runSyntax(t, input);
+      targetTypes.set(t, Target.runSyntax(t, input));
     }
+    this.checkStarIntoDeep(node, input, fields, dbSources, targetTypes);
 
     // check implicit into, the target field is implict equal to the table name
     if (skipImplicitInto === false
@@ -168,6 +171,52 @@ export class Select {
     // only pop the scope pushed by this SELECT, a subquery must not close the FOR ALL ENTRIES scope of the outer SELECT
     if (fae && input.scope.getType() === ScopeType.OpenSQL) {
       input.scope.pop(node.getLastToken().getEnd());
+    }
+  }
+
+  /** SELECT * FROM dbtab INTO TABLE @itab, or INTO @wa: without CORRESPONDING FIELDS OF the row of a database table
+   *  with a deep column, a string, is not assigned fragment by fragment, the target line must have its columns.
+   *  Reported in strict mode, for one database table, when the target line has more or fewer columns. A column of a
+ *  void type, the client, still counts as one, an .INCLUDE that cannot be resolved leaves the table unknown */
+  private static checkStarIntoDeep(node: ExpressionNode,
+                                   input: SyntaxInput,
+                                   fields: FieldList,
+                                   dbSources: DatabaseTableSource[],
+                                   targetTypes: Map<ExpressionNode, AbstractType | undefined>): void {
+    if (fields.length !== 1
+        || fields[0].code !== "*"
+        || dbSources.length !== 1
+        || dbSources[0] === undefined
+        || this.isStrictMode(node, input) === false) {
+      return;
+    }
+    const into = node.findDirectExpression(Expressions.SQLIntoTable) ?? node.findDirectExpression(Expressions.SQLIntoStructure);
+    if (into === undefined || into.findDirectTokenByText("CORRESPONDING") !== undefined) {
+      return;
+    }
+    const targets = into.findDirectExpressions(Expressions.SQLTarget);
+    const target = targets.length === 1 ? targets[0].findDirectExpression(Expressions.Target) : undefined;
+    if (target === undefined || target.findFirstExpression(Expressions.InlineData) !== undefined) {
+      return;
+    }
+
+    let type = targetTypes.get(target);
+    if (into.get() instanceof Expressions.SQLIntoTable) {
+      type = type instanceof TableType ? type.getRowType() : undefined;
+    }
+    const dbType = dbSources[0].parseType(input.scope.getRegistry());
+    if (!(type instanceof StructureType)
+        || !(dbType instanceof StructureType)
+        || TypeUtils.isDeep(dbType) === false) {
+      return;
+    }
+
+    // a group name, "INCLUDE TYPE ... AS name", is no column of its own
+    const count = (s: StructureType) => s.getComponents().filter(c => c.asInclude !== true).length;
+    if (count(type) !== count(dbType)) {
+      const message = "The types for the database table and work area (or internal table) \""
+        + target.concatTokens() + "\" are not compatible";
+      input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
     }
   }
 
