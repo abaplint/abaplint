@@ -6,7 +6,7 @@ import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
 import {IStructureComponent} from "../../types/basic";
 import * as Basic from "../../types/basic";
 import {Constant} from "../statements/constant";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 
 export class Constants {
@@ -24,12 +24,14 @@ export class Constants {
       const ctyp = c.get();
       if (c instanceof StatementNode && ctyp instanceof Statements.Constant) {
         const found = new Constant().runSyntax(c, input);
+        Constants.checkComponentName(found, input);
         if (found) {
           components.push({name: found.getName(), type: found.getType()});
           values[found.getName()] = found.getValue();
         }
       } else if (c instanceof StructureNode && ctyp instanceof Structures.Constants) {
         const {type: found, values: val} = new Constants().runSyntax(c, input);
+        Constants.checkComponentName(found, input);
         if (found) {
           components.push({name: found.getName(), type: found.getType()});
           values[found.getName()] = val;
@@ -45,5 +47,15 @@ export class Constants {
                                      new Basic.StructureType(components),
                                      [IdentifierMeta.ReadOnly, IdentifierMeta.Static], values);
     return {type, values};
+  }
+
+  /** the system reads SPACE as the built-in constant inside a structure of constants in
+   *  the OO context: "space" is not supported as a constant within structures, and the
+   *  compilation stops with "," expected */
+  private static checkComponentName(found: TypedIdentifier | undefined, input: SyntaxInput) {
+    if (found?.getName().toUpperCase() === "SPACE" && input.scope.isAnyOO()) {
+      const message = "\"SPACE\" is not supported as a component of a structure of constants in the OO context";
+      input.issues.push(syntaxIssue(input, found.getToken(), message));
+    }
   }
 }

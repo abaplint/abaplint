@@ -13438,6 +13438,253 @@ ENDCLASS.`;
     expect(issues[0].getMessage()).to.contain("already declared");
   });
 
+  it("CONSTANTS structure, component SPACE in a class", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, component SPACE in an interface", () => {
+    const abap = `INTERFACE lif.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDINTERFACE.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, nested component SPACE in a class", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        BEGIN OF inner,
+          space TYPE c LENGTH 1 VALUE 'X',
+        END OF inner,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, component SPACER in a class, ok", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        spacer TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("CONSTANTS structure, VALUE space in a class, ok", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        blank TYPE c LENGTH 1 VALUE space,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("CONSTANTS structure, component SPACE outside OO, ok", () => {
+    const abap = `CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("Attribute named like a method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Constant named like a protected method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PROTECTED SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PRIVATE SECTION.
+    CONSTANTS window TYPE i VALUE 1.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Event named like a method of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    EVENTS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Method named like an attribute of the super class", () => {
+    const abap = `CLASS sup DEFINITION.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already declared");
+  });
+
+  it("Attribute named like an attribute of the super class, reported once", () => {
+    const abap = `CLASS sup DEFINITION.
+  PROTECTED SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    CLASS-DATA window TYPE i.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("already");
+  });
+
+  it("Attribute named like a private method of the super class, ok", () => {
+    const abap = `CLASS sup DEFINITION.
+  PRIVATE SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("Method named like a private attribute of the super class, ok", () => {
+    const abap = `CLASS sup DEFINITION.
+  PRIVATE SECTION.
+    DATA window TYPE abap_bool.
+ENDCLASS.
+
+CLASS sup IMPLEMENTATION.
+ENDCLASS.
+
+CLASS lcl DEFINITION INHERITING FROM sup.
+  PUBLIC SECTION.
+    METHODS window.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD window.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
   it("Method redefinition visibility cannot be changed", () => {
     const abap = `CLASS sup DEFINITION.
   PROTECTED SECTION.
@@ -15265,6 +15512,102 @@ START-OF-SELECTION.
     INTO package.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.contain("must be escaped with @ in strict mode");
+  });
+
+  it("strict mode, field list without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass obj_name FROM tadir WHERE object = @object INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, SELECT SINGLE field list without commas, INTO before WHERE", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+DATA row TYPE tadir.
+
+START-OF-SELECTION.
+  SELECT SINGLE devclass obj_name FROM tadir INTO CORRESPONDING FIELDS OF @row WHERE object = @object.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`SELECT: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, ORDER BY without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object ORDER BY devclass obj_name INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`ORDER BY: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, GROUP BY without commas", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass obj_name INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.equal(`GROUP BY: the elements of the list must be separated by commas in strict mode`);
+  });
+
+  it("strict mode, lists with commas, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass, obj_name ORDER BY devclass, obj_name
+    INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("strict mode, one element lists, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass FROM tadir WHERE object = @object GROUP BY devclass ORDER BY devclass INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("strict mode, ORDER BY PRIMARY KEY and SELECT *, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT * FROM tadir WHERE object = @object ORDER BY PRIMARY KEY INTO TABLE @rows.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("not strict, lists without commas, ok", () => {
+    const abap = `
+DATA object TYPE tadir-object.
+DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  SELECT devclass obj_name FROM tadir
+    INTO CORRESPONDING FIELDS OF TABLE rows WHERE object = object GROUP BY devclass obj_name ORDER BY devclass obj_name.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("strict mode must escape INTO target, #3578", () => {
