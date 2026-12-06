@@ -15,6 +15,7 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
+import {ABAPObject} from "./objects/_abap_object";
 import {ProxyObject} from "./objects/proxy_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
@@ -222,6 +223,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     return this;
   }
 
@@ -229,6 +231,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -265,6 +268,7 @@ export class Registry implements IRegistry {
 
       found.addFile(f);
       this.dirty = true;
+      this.setUsersDirty(found);
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -323,6 +327,7 @@ export class Registry implements IRegistry {
   public removeDependency(obj: IObject) {
     delete this.dependencies[obj.getType()]?.[obj.getName()];
     this.removeObject(obj);
+    this.setUsersDirty(obj);
   }
 
   public isDependency(obj: IObject): boolean {
@@ -445,6 +450,24 @@ export class Registry implements IRegistry {
       }
     }
     return false;
+  }
+
+  /** sets dirty the objects whose types were built with a lookup of obj, found or not, then the objects using those.
+   * ABAP objects are not set dirty, that would parse them again, their syntax results are kept as before */
+  private setUsersDirty(obj: IObject): void {
+    const done = new Set<IObject>([obj]);
+    const todo = [obj];
+    while (todo.length > 0) {
+      for (const used of this.ddicReferences.listWhereUsed(todo.pop()!)) {
+        const user = this.getObject(used.type, used.name);
+        if (user === undefined || user instanceof ABAPObject || done.has(user)) {
+          continue;
+        }
+        done.add(user);
+        user.setDirty();
+        todo.push(user);
+      }
+    }
   }
 
   private findOrCreate(name: string, type?: string): IObject {
