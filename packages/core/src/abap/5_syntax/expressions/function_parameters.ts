@@ -4,7 +4,9 @@ import {Source} from "./source";
 import {Target} from "./target";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
-import {SyntaxInput, checkSuppliedOnce} from "../_syntax_input";
+import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
+import {AbstractType} from "../../types/basic/_abstract_type";
+import {TableAccessType, TableType} from "../../types/basic";
 
 export class FunctionParameters {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -25,11 +27,15 @@ export class FunctionParameters {
     // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
     // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
     const changingList = node.findExpressionAfterToken("CHANGING");
+    const tablesList = node.findExpressionAfterToken("TABLES");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const t = param.findDirectExpression(Expressions.Target);
         if (t) {
-          Target.runSyntax(t, input, paramList !== changingList);
+          const type = Target.runSyntax(t, input, paramList !== changingList);
+          if (paramList === tablesList) {
+            this.checkStandardTable(t, type, input);
+          }
         }
       }
     }
@@ -43,6 +49,22 @@ export class FunctionParameters {
       if (t) {
         Target.runSyntax(t, input);
       }
+    }
+  }
+
+  /** a TABLES parameter takes a standard table only, also in a dynamic call: a sorted or hashed
+   *  table, or one typed generically as INDEX TABLE or ANY TABLE, is refused */
+  private static checkStandardTable(target: ExpressionNode, type: AbstractType | undefined, input: SyntaxInput): void {
+    if (!(type instanceof TableType)) {
+      return;
+    }
+    const access = type.getAccessType();
+    if (access === TableAccessType.sorted
+        || access === TableAccessType.hashed
+        || access === TableAccessType.index
+        || access === TableAccessType.any) {
+      const message = "\"" + target.concatTokens() + "\" is not a standard table, TABLES parameters take standard tables only";
+      input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
     }
   }
 
