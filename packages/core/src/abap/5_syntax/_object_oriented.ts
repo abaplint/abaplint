@@ -38,6 +38,22 @@ export class ObjectOriented {
     this.scope.addListPrefix(idef.getAttributes().getStatic(), name + "~");
     this.scope.addListPrefix(idef.getAttributes().getInstance(), name + "~");
 
+    // aliases defined in the interface, ie. "lif~alias"
+    for (const alias of idef.getAliases()) {
+      const [compInterface, compName] = alias.getComponent().split("~");
+      const compDef = this.scope.findObjectDefinition(compInterface);
+      const n = name + "~" + alias.getName();
+      const attribute = this.searchAttributeName(compDef, compName) ?? this.searchConstantName(compDef, compName);
+      if (attribute) {
+        this.scope.addNamedIdentifier(n, attribute);
+        continue;
+      }
+      const type = this.searchTypeName(compDef, compName);
+      if (type) {
+        this.scope.addTypeNamed(n, type);
+      }
+    }
+
     for (const i of idef.getImplementing()) {
       if (ignore.includes(i.name.toUpperCase())) {
         continue;

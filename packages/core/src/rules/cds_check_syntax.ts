@@ -281,7 +281,8 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       const calculated = new Map<string, string>();
       for (const element of elements) {
         const name = element.findDirectExpression(CDSAs)?.findDirectExpression(CDSName);
-        if (name !== undefined && element.findDirectExpressionsMulti(CALCULATED_ELEMENT).length > 0) {
+        const isCalculated = element.findDirectExpressionsMulti(CALCULATED_ELEMENT).some(e => this.isPreservingFieldCast(e) === false);
+        if (name !== undefined && isCalculated) {
           calculated.set(this.name(name).toUpperCase(), this.name(name));
         }
       }
@@ -662,5 +663,12 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
 
   private name(node: ExpressionNode): string {
     return node.concatTokens().replace(/ /g, "");
+  }
+
+  /** "cast( field as type preserving type )", the operand is a plain field, not an expression */
+  private isPreservingFieldCast(node: ExpressionNode): boolean {
+    return node.get() instanceof CDSCast
+      && node.findDirectTokenByText("PRESERVING") !== undefined
+      && node.getChildren()[2]?.get() instanceof CDSPrefixedName;
   }
 }

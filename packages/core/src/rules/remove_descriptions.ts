@@ -112,24 +112,29 @@ Consider using ABAP Doc for documentation.`,
       return [];
     }
 
-    const desc = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DESCRIPTIONS;
-    if (desc === undefined) {
-      return [];
+    const values = parsed.abapGit["asx:abap"]["asx:values"];
+    const names: string[] = [];
+    for (const d of xmlToArray(values?.DESCRIPTIONS?.SEOCOMPOTX)) {
+      names.push(d.CMPNAME);
+    }
+    // parameter and exception descriptions
+    for (const d of xmlToArray(values?.DESCRIPTIONS_SUB?.SEOSUBCOTX)) {
+      names.push(d.CMPNAME + "/" + d.SCONAME);
     }
 
     const reported: {[key: string]: boolean} = {}; // there might be multiple translations
     const ret: Issue[] = [];
-    for (const d of xmlToArray(desc.SEOCOMPOTX)) {
-      const message = "Remove description for " + d.CMPNAME;
-      if (reported[d.CMPNAME] !== undefined) {
+    for (const name of names) {
+      if (reported[name] !== undefined) {
         continue;
       }
 
+      const message = "Remove description for " + name;
       const position = new Position(1, 1);
       const issue = Issue.atPosition(file, position, message, this.getMetadata().key, this.conf.severity);
       ret.push(issue);
 
-      reported[d.CMPNAME] = true;
+      reported[name] = true;
     }
     return ret;
   }
