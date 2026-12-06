@@ -29,15 +29,21 @@ export interface IGlobalConfig {
    * @uniqueItems true
   */
   exclude?: string[];
-  /** list of files to not report any issues for, case insensitive regex
+  /** list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex
+   * and the rules that are still reported for these files
    * @uniqueItems true
   */
-  noIssues?: string[];
-  /** list of rule keys which are still reported for the "noIssues" files, eg. "parser_error" and "check_syntax" to
-   * check that vendored code compiles without reporting its style
+  noIssues?: (string | INoIssues)[];
+}
+
+export interface INoIssues {
+  /** files to not report issues for, case insensitive regex */
+  pattern: string;
+  /** rule keys which are still reported for these files, eg. "parser_error" and "check_syntax" to check that
+   * vendored code compiles without reporting its style. Default: none, no issues are reported
    * @uniqueItems true
   */
-  noIssuesExcept?: string[];
+  except?: string[];
 }
 
 export interface IDependency {
