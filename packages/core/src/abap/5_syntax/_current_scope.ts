@@ -725,6 +725,30 @@ export class CurrentScope {
     return undefined;
   }
 
+  /** true in the code of a program, a function module or a form, outside any class or interface */
+  public isOutsideOO(): boolean {
+    let curr = this.current;
+    let program = false;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassDefinition
+          || stype === ScopeType.ClassImplementation
+          || stype === ScopeType.Interface
+          || stype === ScopeType.MethodDefinition
+          || stype === ScopeType.Dummy) {
+        return false;
+      } else if (stype === ScopeType.Program
+          || stype === ScopeType.FunctionGroup
+          || stype === ScopeType.FunctionModule
+          || stype === ScopeType.Form
+          || stype === ScopeType.SelectionEvent) {
+        program = true;
+      }
+      curr = curr.getParent();
+    }
+    return program;
+  }
+
   public isGlobalOO(): boolean {
     return this.parentObj.getType() === "INTF" || this.parentObj.getType() === "CLAS";
   }
