@@ -22681,6 +22681,72 @@ APPEND lo_row TO <ls_group>-rows.`;
   });
 });
 
+describe("syntax.ts, LOOP WHERE offset on a string component", () => {
+  const msg = "Offsets or lengths cannot be specified for fields of type \"STRING\" or \"XSTRING\" in the current statement";
+  const types = `
+TYPES: BEGIN OF ty_field,
+         name  TYPE string,
+         raw   TYPE xstring,
+         code  TYPE c LENGTH 10,
+         num   TYPE n LENGTH 4,
+       END OF ty_field.
+DATA lt_field TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+DATA ls_field TYPE ty_field.
+DATA lt_string TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA lv_string TYPE string.`;
+
+  it("length on a string component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name(1) <> \`%\`.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on a string component after AND, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code = 'A' AND name+1(2) = 'BC'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on an xstring component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE raw(1) = '00'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on table_line of a string table, error", () => {
+    const abap = types + `
+LOOP AT lt_string INTO lv_string WHERE table_line(1) = 'a'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on c and n components, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code(1) = 'A' AND num+2(2) = '01'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("string component without offset, and an offset on a string outside the WHERE, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name <> \`%\`.
+  IF ls_field-name(1) = 'x'.
+    lv_string = ls_field-name+1(2).
+  ENDIF.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, csequence parameter", () => {
   const lcl = `
 CLASS lcl DEFINITION.
