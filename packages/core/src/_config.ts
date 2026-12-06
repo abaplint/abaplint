@@ -93,7 +93,7 @@ export interface IRenameSettings {
    * @uniqueItems true
   */
   patterns: {
-    /** Object type, example "CLAS", regex, case insensitive */
+    /** Object type, example "CLAS", regex, case insensitive. "FUNC" matches the function modules of the function groups */
     type: string,
     /** Matches object name, regex, case insensitive */
     oldName: string,
