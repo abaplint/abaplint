@@ -22604,6 +22604,57 @@ lt_hex = VALUE #( ( '0000000000000001' ) ).`;
   });
 });
 
+describe("syntax.ts, VALUE integer literal row into packed line type", () => {
+  const types = `
+TYPES ty_value TYPE p LENGTH 16 DECIMALS 2.
+TYPES ty_t_value TYPE STANDARD TABLE OF ty_value WITH DEFAULT KEY.
+TYPES ty_whole TYPE p LENGTH 8 DECIMALS 0.
+TYPES ty_t_whole TYPE STANDARD TABLE OF ty_whole WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_s,
+         values TYPE ty_t_value,
+       END OF ty_s.
+DATA lt_value TYPE ty_t_value.
+DATA lv_value TYPE ty_value.`;
+
+  it("VALUE typed, integer literal rows, error", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( 35 ) ( 9 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE #, integer literal row into a component, error", () => {
+    const abap = types + `
+DATA ls TYPE ty_s.
+ls-values = VALUE #( ( 30 ) ( 10 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE, CONV row, packed variable row, ok", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( CONV ty_value( 35 ) ) ( lv_value ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("VALUE, integer literal row into packed without decimals, not reported", () => {
+    const abap = types + `
+DATA lt_whole TYPE ty_t_whole.
+lt_whole = VALUE ty_t_whole( ( 35 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("assignment of an integer literal to packed, ok", () => {
+    const abap = types + `
+lv_value = 35.
+APPEND 35 TO lt_value.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, APPEND table expression target", () => {
   const types = `
 TYPES: BEGIN OF ty_group,
@@ -22625,6 +22676,72 @@ APPEND lo_row TO mt_groups[ lv_index ]-rows.`;
 FIELD-SYMBOLS <ls_group> LIKE LINE OF mt_groups.
 READ TABLE mt_groups INDEX lv_index ASSIGNING <ls_group>.
 APPEND lo_row TO <ls_group>-rows.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, LOOP WHERE offset on a string component", () => {
+  const msg = "Offsets or lengths cannot be specified for fields of type \"STRING\" or \"XSTRING\" in the current statement";
+  const types = `
+TYPES: BEGIN OF ty_field,
+         name  TYPE string,
+         raw   TYPE xstring,
+         code  TYPE c LENGTH 10,
+         num   TYPE n LENGTH 4,
+       END OF ty_field.
+DATA lt_field TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+DATA ls_field TYPE ty_field.
+DATA lt_string TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA lv_string TYPE string.`;
+
+  it("length on a string component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name(1) <> \`%\`.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on a string component after AND, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code = 'A' AND name+1(2) = 'BC'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on an xstring component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE raw(1) = '00'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on table_line of a string table, error", () => {
+    const abap = types + `
+LOOP AT lt_string INTO lv_string WHERE table_line(1) = 'a'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on c and n components, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code(1) = 'A' AND num+2(2) = '01'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("string component without offset, and an offset on a string outside the WHERE, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name <> \`%\`.
+  IF ls_field-name(1) = 'x'.
+    lv_string = ls_field-name+1(2).
+  ENDIF.
+ENDLOOP.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -24417,6 +24534,79 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, LIKE a field symbol TYPE c, n, x or p without a length", () => {
+  const method = (body: string) => `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  for (const type of ["c", "n", "x", "p"]) {
+    it("error, DATA LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA copy LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("DATA definition cannot be generic");
+    });
+
+    it("error, DATA LIKE REF TO a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA ref LIKE REF TO <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
+    });
+
+    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    FIELD-SYMBOLS <copy> LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+    });
+  }
+
+  it("ok, LIKE a field symbol with a length", () => {
+    const issues = runProgram(method(`
+    FIELD-SYMBOLS <c> TYPE c LENGTH 10.
+    FIELD-SYMBOLS <n> TYPE n LENGTH 4.
+    FIELD-SYMBOLS <x> TYPE x LENGTH 2.
+    FIELD-SYMBOLS <p> TYPE p LENGTH 8 DECIMALS 2.
+    DATA c_copy LIKE <c>.
+    DATA n_ref LIKE REF TO <n>.
+    FIELD-SYMBOLS <x_copy> LIKE <x>.
+    DATA p_copy LIKE <p>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, LIKE a variable TYPE c, it has the length 1", () => {
+    const issues = runProgram(method(`
+    DATA val TYPE c.
+    DATA copy LIKE val.
+    DATA ref LIKE REF TO val.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, a field symbol TYPE c or p is used, not named in LIKE", () => {
+    const issues = runProgram(method(`
+    DATA text TYPE c LENGTH 10 VALUE 'abc'.
+    DATA amount TYPE p LENGTH 8 DECIMALS 2.
+    DATA ref TYPE REF TO data.
+    FIELD-SYMBOLS <c> TYPE c.
+    FIELD-SYMBOLS <p> TYPE p.
+    ASSIGN text TO <c>.
+    ASSIGN amount TO <p>.
+    <p> = <p> + 1.
+    GET REFERENCE OF <c> INTO ref.
+    WRITE / <c>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, LIKE a generically typed data object, STATICS", () => {
   const form = (body: string) => `FORM bar USING it TYPE ANY TABLE.
   FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
@@ -24797,4 +24987,67 @@ final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
   });
 
+});
+
+describe("syntax.ts, string template NUMBER on a generic operand", () => {
+  const msg = "Format directive \"NUMBER\" cannot be applied to the embedded expression";
+
+  it("field symbol TYPE any, error", () => {
+    const abap = `
+DATA lr_number TYPE REF TO data.
+DATA lv_text TYPE string.
+FIELD-SYMBOLS <number> TYPE any.
+CREATE DATA lr_number TYPE p LENGTH 16 DECIMALS 2.
+ASSIGN lr_number->* TO <number>.
+lv_text = |{ <number> NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include(msg);
+  });
+
+  it("parameters TYPE data, simple, clike, csequence, error", () => {
+    for (const type of ["data", "simple", "clike", "csequence"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = RAW }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.include(msg);
+    }
+  });
+
+  it("numeric types and generic numeric, ok", () => {
+    for (const type of ["i", "p", "f", "decfloat34", "numeric", "int8"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = USER }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.equal(undefined);
+    }
+  });
+
+  it("other options on a generic operand and NUMBER on a void type, ok", () => {
+    const abap = `
+DATA lv_text TYPE string.
+DATA lv_void TYPE zvoided_type.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN lv_text TO <any>.
+lv_text = |{ <any> WIDTH = 10 ALIGN = LEFT }|.
+lv_text = |{ <any> ALPHA = OUT }|.
+lv_text = |{ lv_void NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });
