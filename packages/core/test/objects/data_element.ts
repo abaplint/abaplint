@@ -5,7 +5,9 @@ import {DataElement} from "../../src/objects";
 import {
   CharacterType,
   DataReference,
-  FloatingPointType,
+  DecFloat16Type,
+  DecFloat34Type,
+  FloatType,
   HexType,
   NumericType,
   ObjectReferenceType,
@@ -250,7 +252,7 @@ describe("Data element, parse main xml", () => {
     await reg.parseAsync();
     const dtel = reg.getFirstObject()! as DataElement;
     const type = dtel.parseType(reg);
-    expect(type).to.be.instanceof(FloatingPointType);
+    expect(type).to.be.instanceof(FloatType);
   });
 
   function builtInDataElement(name: string, dataType: string, length: number): string {
@@ -299,15 +301,29 @@ START-OF-SELECTION.
     expect(issues.map(i => i.getMessage())).to.deep.equal([]);
   });
 
-  const decFloatCodes: [string, number][] = [["D16N", 16], ["D34N", 34]];
-  for (const [dataType, length] of decFloatCodes) {
-    it(dataType + ", the code of DECFLOAT" + length, async () => {
+  const floatTypes: [string, number, any][] = [
+    ["FLTP", 16, FloatType],
+    ["DECFLOAT16", 16, DecFloat16Type],
+    ["D16N", 16, DecFloat16Type],
+    ["D16R", 16, DecFloat16Type],
+    ["DF16_RAW", 16, DecFloat16Type],
+    ["D16D", 16, DecFloat16Type],
+    ["DF16_DEC", 16, DecFloat16Type],
+    ["DECFLOAT34", 34, DecFloat34Type],
+    ["D34N", 34, DecFloat34Type],
+    ["D34R", 34, DecFloat34Type],
+    ["DF34_RAW", 34, DecFloat34Type],
+    ["D34D", 31, DecFloat34Type],
+    ["DF34_DEC", 31, DecFloat34Type]];
+  for (const [dataType, length, clas] of floatTypes) {
+    it(dataType + ", built-in type " + new clas().toABAP(), async () => {
       const reg = new Registry();
-      reg.addFile(new MemoryFile("zdecfloat.dtel.xml", builtInDataElement("ZDECFLOAT", dataType, length)));
+      reg.addFile(new MemoryFile("zfloat.dtel.xml", builtInDataElement("ZFLOAT", dataType, length)));
       await reg.parseAsync();
       const type = (reg.getFirstObject()! as DataElement).parseType(reg);
-      expect(type).to.be.instanceof(FloatingPointType);
-      expect((type as FloatingPointType).getLength()).to.equal(length);
+      expect(type).to.be.instanceof(clas);
+      expect(type.getQualifiedName()).to.equal("ZFLOAT");
+      expect(type.getDDICName()).to.equal("ZFLOAT");
     });
   }
 
