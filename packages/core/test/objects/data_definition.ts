@@ -4,7 +4,7 @@ import {Registry} from "../../src/registry";
 import {MemoryFile} from "../../src/files/memory_file";
 import {DataDefinition} from "../../src/objects";
 import {
-  CharacterType, DateType, FloatingPointType, IntegerType, PackedType, StringType, StructureType, UnknownType,
+  CharacterType, DateType, DecFloat16Type, DecFloat34Type, FloatType, IntegerType, PackedType, StringType, StructureType, UnknownType,
   UTCLongType, VoidType,
 } from "../../src/abap/types/basic";
 
@@ -1245,11 +1245,10 @@ define view zi_params
   $parameters.p_upper as upper
 }`, [personDtel, personTabl]);
       const type = ddls.parseType(reg) as StructureType;
-      // the length is optional in CDS, decimal floating point numbers are FloatingPointType as for the ABAP Dictionary
-      for (const [name, length] of [["d16", 16], ["d34", 34], ["flt", 16]] as const) {
-        expect(type.getComponentByName(name)).to.be.instanceOf(FloatingPointType);
-        expect((type.getComponentByName(name) as FloatingPointType).getLength()).to.equal(length);
-      }
+      // the length is optional in CDS, floating point numbers are the built-in types as for the ABAP Dictionary
+      expect(type.getComponentByName("d16")).to.be.instanceOf(DecFloat16Type);
+      expect(type.getComponentByName("d34")).to.be.instanceOf(DecFloat34Type);
+      expect(type.getComponentByName("flt")).to.be.instanceOf(FloatType);
       expect(type.getComponentByName("utc")).to.be.instanceOf(UTCLongType);
       expect(type.getComponentByName("id_value")).to.be.instanceOf(IntegerType);
       expect(type.getComponentByName("id_value")?.getQualifiedName()).to.equal("ZPERSON_ID");
