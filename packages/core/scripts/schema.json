@@ -2205,6 +2205,34 @@
       ],
       "type": "object"
     },
+    "ForbiddenTypesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "description": "List of forbidden global types, array of string regex, case in-sensitive. Checked against the names of dictionary types, tables, classes and interfaces",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "type": "object"
+    },
     "ForbiddenVoidTypeConf": {
       "additionalProperties": false,
       "properties": {
@@ -3448,6 +3476,17 @@
                 }
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
+            },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
             },
             "forbidden_void_type": {
               "anyOf": [
@@ -6176,6 +6215,17 @@
                 }
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
+            },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
             },
             "forbidden_void_type": {
               "anyOf": [
