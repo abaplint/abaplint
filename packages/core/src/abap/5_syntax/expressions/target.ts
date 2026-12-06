@@ -117,7 +117,13 @@ export class Target {
           throw new Error("A generic reference cannot be dereferenced");
         }
       } else if (current.get() instanceof Expressions.ComponentName) {
-        context = ComponentName.runSyntax(context, current, input);
+        const dashed = ComponentName.findDashed(context, children, currentIndex - 1);
+        if (dashed) {
+          context = dashed.type;
+          currentIndex = dashed.last + 1;
+        } else {
+          context = ComponentName.runSyntax(context, current, input);
+        }
       } else if (current.get() instanceof Expressions.TableBody) {
         if (!(context instanceof TableType)
             && !(context instanceof VoidType)
@@ -198,7 +204,11 @@ export class Target {
     }
 
     const token = node.getFirstToken();
-    const name = token.getStr();
+    let name = token.getStr();
+    if (node.get() instanceof Expressions.TargetFieldSymbol && node instanceof ExpressionNode) {
+      // the name can contain a dash, eg. "<data-foo>"
+      name = node.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().replace(/ /g, "") ?? name;
+    }
 
     if (node.get() instanceof Expressions.TargetField
         || node.get() instanceof Expressions.TargetFieldSymbol) {

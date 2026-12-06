@@ -9,6 +9,7 @@ import {ObjectOriented} from "./_object_oriented";
 import {ClassConstant} from "../types/class_constant";
 import {isConstant} from "./_constant_operand";
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens/identifier";
+import {StringToken} from "../1_lexer/tokens/string";
 import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
@@ -1072,7 +1073,8 @@ export class BasicTypes {
         const first = conc.getFirstToken().getStr().substring(0, 1);
         let result = "";
         for (const token of conc.getAllTokens()) {
-          if (token.getStr() === "&") {
+          if (!(token instanceof StringToken)) {
+            // "&" and text symbols, "'abc'(001)"
             continue;
           } else {
             result += token.getStr().substring(1, token.getStr().length - 1);

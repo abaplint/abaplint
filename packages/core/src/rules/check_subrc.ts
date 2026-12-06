@@ -220,6 +220,7 @@ after the statement`,
   private isChecked(index: number, statements: readonly StatementNode[]): boolean {
     let assigned: string | undefined = undefined;
     let assignedn: string | undefined = undefined;
+    const checkTabix = statements[index].get() instanceof Statements.ReadTable;
 
     if (statements[index].get() instanceof Statements.Assign
         || statements[index].get() instanceof Statements.ReadTable) {
@@ -260,6 +261,7 @@ after the statement`,
           return true;
         }
         return concat.includes(" SY-SUBRC")
+          || (checkTabix && concat.includes(" SY-TABIX"))
           || concat.includes("CL_ABAP_UNIT_ASSERT=>ASSERT_SUBRC")
           || this.callsSubrcMethod(statement);
       }
