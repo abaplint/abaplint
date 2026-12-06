@@ -17,7 +17,7 @@ import {ABAPFile} from "../abap/abap_file";
 import {ExpressionNode, StatementNode, StructureNode, TokenNode} from "../abap/nodes";
 import {IClassDefinition} from "../abap/types/_class_definition";
 import {IMethodDefinition} from "../abap/types/_method_definition";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {AnyType, DataReference, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
 import {Config} from "../config";
@@ -1997,7 +1997,9 @@ ${indentation}CATCH ${className} INTO ${targetName}.`;
    *  as LIKE REF TO a generically typed field symbol or parameter does not activate */
   private refTypeOf(sourceName: string, node: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): string {
     const spag = highSyntax.spaghetti.lookupPosition(node.getFirstToken().getStart(), lowFile.getFilename());
-    if (spag?.findVariable(sourceName)?.getType().isGeneric() === true) {
+    const variable = spag?.findVariable(sourceName);
+    // a field symbol TYPE c, n, x or p without a length is generic as well
+    if (variable?.getType().isGeneric() === true || variable?.getMeta().includes(IdentifierMeta.GenericLength)) {
       return "TYPE REF TO data";
     }
     return "LIKE REF TO " + sourceName;

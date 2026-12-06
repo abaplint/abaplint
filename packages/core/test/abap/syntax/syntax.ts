@@ -22604,6 +22604,57 @@ lt_hex = VALUE #( ( '0000000000000001' ) ).`;
   });
 });
 
+describe("syntax.ts, VALUE integer literal row into packed line type", () => {
+  const types = `
+TYPES ty_value TYPE p LENGTH 16 DECIMALS 2.
+TYPES ty_t_value TYPE STANDARD TABLE OF ty_value WITH DEFAULT KEY.
+TYPES ty_whole TYPE p LENGTH 8 DECIMALS 0.
+TYPES ty_t_whole TYPE STANDARD TABLE OF ty_whole WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_s,
+         values TYPE ty_t_value,
+       END OF ty_s.
+DATA lt_value TYPE ty_t_value.
+DATA lv_value TYPE ty_value.`;
+
+  it("VALUE typed, integer literal rows, error", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( 35 ) ( 9 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE #, integer literal row into a component, error", () => {
+    const abap = types + `
+DATA ls TYPE ty_s.
+ls-values = VALUE #( ( 30 ) ( 10 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE, CONV row, packed variable row, ok", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( CONV ty_value( 35 ) ) ( lv_value ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("VALUE, integer literal row into packed without decimals, not reported", () => {
+    const abap = types + `
+DATA lt_whole TYPE ty_t_whole.
+lt_whole = VALUE ty_t_whole( ( 35 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("assignment of an integer literal to packed, ok", () => {
+    const abap = types + `
+lv_value = 35.
+APPEND 35 TO lt_value.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, APPEND table expression target", () => {
   const types = `
 TYPES: BEGIN OF ty_group,
@@ -24479,6 +24530,79 @@ ENDCLASS.`;
     const issues = runProgram(method(`
     FIELD-SYMBOLS <tab> TYPE string_table.
     FIELD-SYMBOLS <copy> LIKE <tab>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, LIKE a field symbol TYPE c, n, x or p without a length", () => {
+  const method = (body: string) => `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  for (const type of ["c", "n", "x", "p"]) {
+    it("error, DATA LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA copy LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("DATA definition cannot be generic");
+    });
+
+    it("error, DATA LIKE REF TO a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA ref LIKE REF TO <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
+    });
+
+    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    FIELD-SYMBOLS <copy> LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+    });
+  }
+
+  it("ok, LIKE a field symbol with a length", () => {
+    const issues = runProgram(method(`
+    FIELD-SYMBOLS <c> TYPE c LENGTH 10.
+    FIELD-SYMBOLS <n> TYPE n LENGTH 4.
+    FIELD-SYMBOLS <x> TYPE x LENGTH 2.
+    FIELD-SYMBOLS <p> TYPE p LENGTH 8 DECIMALS 2.
+    DATA c_copy LIKE <c>.
+    DATA n_ref LIKE REF TO <n>.
+    FIELD-SYMBOLS <x_copy> LIKE <x>.
+    DATA p_copy LIKE <p>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, LIKE a variable TYPE c, it has the length 1", () => {
+    const issues = runProgram(method(`
+    DATA val TYPE c.
+    DATA copy LIKE val.
+    DATA ref LIKE REF TO val.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, a field symbol TYPE c or p is used, not named in LIKE", () => {
+    const issues = runProgram(method(`
+    DATA text TYPE c LENGTH 10 VALUE 'abc'.
+    DATA amount TYPE p LENGTH 8 DECIMALS 2.
+    DATA ref TYPE REF TO data.
+    FIELD-SYMBOLS <c> TYPE c.
+    FIELD-SYMBOLS <p> TYPE p.
+    ASSIGN text TO <c>.
+    ASSIGN amount TO <p>.
+    <p> = <p> + 1.
+    GET REFERENCE OF <c> INTO ref.
+    WRITE / <c>.`));
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 });
