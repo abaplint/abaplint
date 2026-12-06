@@ -90,12 +90,17 @@ export class Select {
         }
         const nameToken = body?.findDirectExpression(Expressions.SQLFromSource);
         if (nameToken) {
-          const found = input.scope.findVariable(nameToken.concatTokens());
+          // the work area is named after the database table, an alias "AS name" is not part of it
+          const name = nameToken.findDirectExpression(Expressions.DatabaseTable)?.concatTokens() ?? nameToken.concatTokens();
+          const found = input.scope.findVariable(name);
           if (found) {
             input.scope.addReference(nameToken.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
           } else {
-            const message = `Target variable ${nameToken.concatTokens()} not found in scope`;
+            const message = `Target variable ${name} not found in scope`;
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+            if (fae && input.scope.getType() === ScopeType.OpenSQL) {
+              input.scope.pop(node.getLastToken().getEnd());
+            }
             return;
           }
         }
@@ -160,7 +165,8 @@ export class Select {
       this.strictModeChecks(node, input);
     }
 
-    if (input.scope.getType() === ScopeType.OpenSQL) {
+    // only pop the scope pushed by this SELECT, a subquery must not close the FOR ALL ENTRIES scope of the outer SELECT
+    if (fae && input.scope.getType() === ScopeType.OpenSQL) {
       input.scope.pop(node.getLastToken().getEnd());
     }
   }
@@ -306,6 +312,13 @@ export class Select {
       }
     }
 
+    // any INTO or APPENDING target is escaped with @
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target)) {
+        return true;
+      }
+    }
+
     // comma used in FROM
     const fieldList = node.findFirstExpression(Expressions.SQLFieldList);
     if (fieldList && fieldList.findDirectTokenByText(",")) {
@@ -330,6 +343,18 @@ export class Select {
       const message = `SELECT: "${source.concatTokens()}" must be escaped with @ in strict mode`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
+
+    for (const target of node.findAllExpressions(Expressions.SQLTarget)) {
+      if (this.isEscapedTarget(target) === false) {
+        const message = `SELECT: "${target.concatTokens()}" must be escaped with @ in strict mode`;
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      }
+    }
+  }
+
+  /** "@target", "@DATA(target)" and "NEW @target" */
+  private static isEscapedTarget(target: ExpressionNode): boolean {
+    return target.findDirectTokenByText("@") !== undefined;
   }
 
   /** an inline declaration cannot be the target of INTO or APPENDING CORRESPONDING FIELDS OF,

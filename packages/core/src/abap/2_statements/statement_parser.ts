@@ -15,6 +15,7 @@ import {Pragma} from "../1_lexer/tokens";
 import {IRegistry} from "../../_iregistry";
 import {IStatementRunnable} from "./statement_runnable";
 import {reclassifySelect} from "./_select_reclassify";
+import {Position} from "../../position";
 
 export const STATEMENT_MAX_TOKENS = 20000;
 // each operator nests the matching of Source one level deeper, "a && a && ..." exceeds the default
@@ -106,7 +107,7 @@ class StatementMap {
 
 class WorkArea {
   public readonly file: IFile;
-  public readonly tokens: readonly AbstractToken[];
+  public tokens: readonly AbstractToken[];
   public statements: StatementNode[];
 
   public constructor(file: IFile, tokens: readonly AbstractToken[]) {
@@ -144,15 +145,17 @@ export class StatementParser {
   private readonly release: ABAPRelease;
   private readonly languageVersion: LanguageVersion;
   private readonly reg?: IRegistry;
+  private readonly skipProcedureBodies: boolean;
 
   public constructor(release: ABAPRelease, reg?: IRegistry,
-                     languageVersion: LanguageVersion = LanguageVersion.Normal) {
+                     languageVersion: LanguageVersion = LanguageVersion.Normal, skipProcedureBodies = false) {
     if (!StatementParser.map) {
       StatementParser.map = new StatementMap();
     }
     this.release = release;
     this.languageVersion = languageVersion;
     this.reg = reg;
+    this.skipProcedureBodies = skipProcedureBodies;
   }
 
   /** input is one full object */
@@ -273,12 +276,89 @@ export class StatementParser {
 
 // for each statement, run statement matchers to figure out which kind of statement it is
   private categorize(wa: WorkArea) {
-    const result: StatementNode[] = [];
+    if (this.skipProcedureBodies === true) {
+      this.categorizeSkipBodies(wa);
+      return;
+    }
 
+    const result: StatementNode[] = [];
     for (const statement of wa.statements) {
       result.push(this.categorizeStatement(statement));
     }
     wa.statements = result;
+  }
+
+  /** as categorize, but the statements and comments between METHOD/FORM/FUNCTION and their end statement are dropped,
+   * for dependencies, where only the definitions are used. The source is assumed to be without syntax errors */
+  private categorizeSkipBodies(wa: WorkArea) {
+    const result: StatementNode[] = [];
+    let inMacro = false;
+    let end: {word: string, statement: new () => IStatement} | undefined = undefined;
+    let bodyStart: Position | undefined = undefined;
+    const bodies: {start: Position, end: Position}[] = [];
+
+    for (const statement of wa.statements) {
+      const first = statement.getFirstToken().getStr().toUpperCase();
+      if (end !== undefined) {
+        if (first === end.word) {
+          const categorized = this.categorizeStatement(statement);
+          if (categorized.get() instanceof end.statement) {
+            result.push(categorized);
+            bodies.push({start: bodyStart!, end: categorized.getFirstToken().getStart()});
+            end = undefined;
+          }
+        }
+        continue;
+      }
+
+      const categorized = this.categorizeStatement(statement);
+      result.push(categorized);
+      const type = categorized.get();
+      if (type instanceof Statements.Define) {
+        inMacro = true;
+      } else if (type instanceof Statements.EndOfDefinition) {
+        inMacro = false;
+      } else if (inMacro === true) {
+        continue;
+      } else if (type instanceof Statements.MethodImplementation) {
+        // AMDP bodies are left to nativeSQL()
+        if (categorized.findDirectExpression(Expressions.Language) === undefined) {
+          end = {word: "ENDMETHOD", statement: Statements.EndMethod};
+        }
+      } else if (type instanceof Statements.Form) {
+        end = {word: "ENDFORM", statement: Statements.EndForm};
+      } else if (type instanceof Statements.FunctionModule) {
+        end = {word: "ENDFUNCTION", statement: Statements.EndFunction};
+      }
+      if (end !== undefined) {
+        bodyStart = categorized.getLastToken().getEnd();
+      }
+    }
+
+    wa.statements = result;
+    if (bodies.length > 0) {
+      wa.tokens = this.dropBodyTokens(wa.tokens, bodies);
+    }
+  }
+
+  /** removes the tokens of the skipped bodies from the file tokens, so they are not kept in memory.
+   * Comparing positions also removes the colons of chained statements, which are not part of the statements' tokens.
+   * Tokens and bodies are both in source order */
+  private dropBodyTokens(tokens: readonly AbstractToken[],
+                         bodies: readonly {start: Position, end: Position}[]): AbstractToken[] {
+    const result: AbstractToken[] = [];
+    let i = 0;
+    for (const token of tokens) {
+      const start = token.getStart();
+      while (i < bodies.length && start.isBefore(bodies[i].end) === false) {
+        i++;
+      }
+      if (i < bodies.length && start.isBefore(bodies[i].start) === false) {
+        continue;
+      }
+      result.push(token);
+    }
+    return result;
   }
 
   private categorizeStatement(input: StatementNode) {
@@ -381,12 +461,18 @@ export class StatementParser {
     // and is not the chaining marker; recognized here because nativeSQL() runs
     // afterwards and can only re-wrap what this has already cut
     let native = false;
+    let chainComma = false;
 
-    for (const token of wa.tokens) {
+    for (let token of wa.tokens) {
       if (token instanceof Tokens.Comment) {
         wa.statements.push(new StatementNode(new Comment()).setChildren(this.tokensToNodes([token])));
         continue;
       }
+
+      if (chainComma === true && add.length === 0) {
+        token = this.whitespaceBefore(token);
+      }
+      chainComma = false;
 
       add.push(token);
 
@@ -401,6 +487,7 @@ export class StatementParser {
         } else if (str === "," && pre.length > 0) {
           wa.addUnknown(pre, add, colon);
           add = [];
+          chainComma = true;
         } else if (str === ":" && colon === undefined && native === false) {
           colon = token;
           add.pop(); // do not add colon token to statement
@@ -415,6 +502,18 @@ export class StatementParser {
     if (add.length > 0) {
       wa.addUnknown(pre, add, colon);
     }
+  }
+
+  /** a comma separating chained statements acts as whitespace, same as the lexer
+   * handles the chain colon, eg. the "(" in "WRITE: / 'a',(10) b." starts its
+   * statement and is lexed without whitespace before */
+  private whitespaceBefore(token: AbstractToken): AbstractToken {
+    if (token instanceof Tokens.ParenLeft) {
+      return new Tokens.WParenLeft(token.getStart(), token.getStr());
+    } else if (token instanceof Tokens.ParenLeftW) {
+      return new Tokens.WParenLeftW(token.getStart(), token.getStr());
+    }
+    return token;
   }
 
   /** whether the statement that just ended opens or closes a region where a

@@ -31,10 +31,14 @@ export class Import implements IStatement {
 
     const toeq = plus(seq(alt(ComponentChainSimple, FieldSymbol), "=", Target));
 
+    // short form (bare name) and "p = dobj" mixed in one parameter list
+    const mixed = plus(alt(seq(alt(ComponentChainSimple, FieldSymbol), "=", Target), Target));
+
     const target = alt(toeq,
                        to,
                        Dynamic,
-                       plus(Target));
+                       plus(Target),
+                       mixed);
 
     const options = per("ACCEPTING PADDING",
                         "IGNORING CONVERSION ERRORS",

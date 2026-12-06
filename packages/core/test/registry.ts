@@ -6,8 +6,15 @@ import {Version} from "../src/version";
 import {Config} from "../src/config";
 import {MemoryFile} from "../src/files/memory_file";
 import {Class, DataElement} from "../src/objects";
+import * as Objects from "../src/objects";
 import {AttributeLevel, Duration, RiskLevel} from "../src/abap/4_file_information/_abap_file_information";
 import {Visibility} from "../src/abap/4_file_information/visibility";
+import {SyntaxLogic} from "../src/abap/5_syntax/syntax";
+import {Write} from "../src/abap/2_statements/statements";
+import {LanguageServer} from "../src/lsp/language_server";
+import {LSPUtils} from "../src/lsp/_lsp_utils";
+import {IRegistry} from "../src/_iregistry";
+import {FindGlobalDefinitions} from "../src/abap/5_syntax/global_definitions/find_global_definitions";
 
 describe("Registry", () => {
 
@@ -269,6 +276,29 @@ describe("Registry, filename lookups", () => {
     expect(reg.getFileByName("zfoo.prog.abap")).to.equal(file);
     expect(reg.getFileByName("zfoo.prog.xml")).to.equal(undefined);
     expect(reg.isFileDependency("zfoo.prog.abap")).to.equal(false);
+  });
+
+  it("dependency, testclasses file is skipped", () => {
+    const reg = new Registry();
+    reg.addDependencies([
+      new MemoryFile("zcl_foo.clas.abap", "CLASS zcl_foo DEFINITION PUBLIC. ENDCLASS. CLASS zcl_foo IMPLEMENTATION. ENDCLASS."),
+      new MemoryFile("zcl_foo.clas.testclasses.abap", "CLASS ltcl_test DEFINITION FOR TESTING. ENDCLASS. CLASS ltcl_test IMPLEMENTATION. ENDCLASS."),
+    ]);
+    expect(reg.getFileByName("zcl_foo.clas.abap")).to.not.equal(undefined);
+    expect(reg.getFileByName("zcl_foo.clas.testclasses.abap")).to.equal(undefined);
+    expect(reg.getFirstObject()!.getFiles().length).to.equal(1);
+  });
+
+  it("dependency, testclasses file is kept if skipDependencyTestclasses = false", () => {
+    const config = Config.getDefault().get();
+    config.global.skipDependencyTestclasses = false;
+    const reg = new Registry(new Config(JSON.stringify(config)));
+    reg.addDependencies([
+      new MemoryFile("zcl_foo.clas.abap", "CLASS zcl_foo DEFINITION PUBLIC. ENDCLASS. CLASS zcl_foo IMPLEMENTATION. ENDCLASS."),
+      new MemoryFile("zcl_foo.clas.testclasses.abap", "CLASS ltcl_test DEFINITION FOR TESTING. ENDCLASS. CLASS ltcl_test IMPLEMENTATION. ENDCLASS."),
+    ]);
+    expect(reg.getFileByName("zcl_foo.clas.testclasses.abap")).to.not.equal(undefined);
+    expect(reg.getFirstObject()!.getFiles().length).to.equal(2);
   });
 
   it("removeDependency", () => {
@@ -752,4 +782,360 @@ ENDINTERFACE.`)).parse();
       ]);
   });
 
+});
+
+describe("Registry, procedure bodies of dependencies", () => {
+  const clas = (name: string, body: string) => `CLASS ${name} DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING iv TYPE i RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+  const writes = (o: ABAPObject) => o.getABAPFiles().flatMap(f => f.getStatements()).filter(s => s.get() instanceof Write).length;
+
+  it("are not parsed, project code uses the definition", () => {
+    const reg = new Registry()
+      .addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    WRITE iv.\n    rv = |{ iv }|.")))
+      .addFile(new MemoryFile("zcl_prj.clas.abap", clas("zcl_prj", "    WRITE iv.\n    rv = zcl_dep=>run( iv ).")))
+      .parse();
+    const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
+    const prj = reg.getObject("CLAS", "ZCL_PRJ") as Class;
+    expect(writes(dep)).to.equal(0);
+    expect(writes(prj)).to.equal(1);
+    expect(dep.getDefinition()?.getMethodDefinitions().getByName("run")?.getParameters().getAll().length).to.equal(2);
+    expect(new SyntaxLogic(reg, prj).run().issues).to.deep.equal([]);
+  });
+
+  it("are not parsed when the editor asks for the file, nothing is found inside them", () => {
+    const uri = "file:///deps/zcl_dep.clas.abap";
+    const reg = new Registry()
+      .addDependency(new MemoryFile(uri, clas("zcl_dep", "    DATA lv_count TYPE i.\n    WRITE lv_count.")))
+      .parse();
+    const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
+    const server = new LanguageServer(reg);
+    const inBody = {textDocument: {uri}, position: {line: 7, character: 11}};
+    expect(server.hover(inBody)).to.equal(undefined);
+    expect(server.gotoDefinition(inBody)).to.equal(undefined);
+    expect(JSON.stringify(server.hover({textDocument: {uri}, position: {line: 5, character: 10}}))).to.include("run");
+    expect(writes(dep)).to.equal(0);
+  });
+
+  const config = (skip: boolean | undefined) => {
+    const conf = Config.getDefault().get();
+    if (skip === undefined) {
+      delete conf.global.skipDependencyProcedures;
+    } else {
+      conf.global.skipDependencyProcedures = skip;
+    }
+    return new Config(JSON.stringify(conf));
+  };
+  const fugrXML = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <INCLUDES>
+    <SOBJ_NAME>LZFGTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZFG</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_FM</FUNCNAME>
+     <IMPORT>
+      <RSIMP>
+       <PARAMETER>IV</PARAMETER>
+       <TYP>I</TYP>
+      </RSIMP>
+     </IMPORT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const fugrFiles = [
+    new MemoryFile("zfg.fugr.xml", fugrXML),
+    new MemoryFile("zfg.fugr.saplzfg.abap", "INCLUDE lzfgtop.\nINCLUDE lzfguxx."),
+    new MemoryFile("zfg.fugr.lzfgtop.abap", "FUNCTION-POOL zfg."),
+    new MemoryFile("zfg.fugr.z_fm.abap", "FUNCTION z_fm.\n  WRITE iv.\nENDFUNCTION.")];
+
+  it("of function modules are not parsed, project code calls them", () => {
+    const reg = new Registry().addDependencies(fugrFiles)
+      .addFile(new MemoryFile("zprog.prog.abap", "CALL FUNCTION 'Z_FM' EXPORTING iv = 1."))
+      .parse();
+    expect(writes(reg.getObject("FUGR", "ZFG") as ABAPObject)).to.equal(0);
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZPROG") as ABAPObject).run().issues).to.deep.equal([]);
+  });
+
+  it("of FORMs in a dependency include are not parsed, a project program INCLUDEs it and PERFORMs them", () => {
+    const reg = new Registry()
+      .addDependency(new MemoryFile("zdep_inc.prog.abap", "FORM run USING iv TYPE i.\n  WRITE iv.\nENDFORM."))
+      .addDependency(new MemoryFile("zdep_inc.prog.xml", "<SUBC>I</SUBC>"))
+      .addFile(new MemoryFile("zprog.prog.abap", "INCLUDE zdep_inc.\nSTART-OF-SELECTION.\n  PERFORM run USING 1."))
+      .parse();
+    expect(writes(reg.getObject("PROG", "ZDEP_INC") as ABAPObject)).to.equal(0);
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZPROG") as ABAPObject).run().issues).to.deep.equal([]);
+  });
+
+  it("are parsed with skipDependencyProcedures false, skipped when the key is missing", () => {
+    const reg = new Registry(config(false))
+      .addDependency(new MemoryFile("zcl_dep.clas.abap", clas("zcl_dep", "    WRITE iv.")))
+      .addDependencies(fugrFiles)
+      .parse();
+    const dep = reg.getObject("CLAS", "ZCL_DEP") as Class;
+    const fugr = reg.getObject("FUGR", "ZFG") as ABAPObject;
+    expect(writes(dep)).to.equal(1);
+    expect(writes(fugr)).to.equal(1);
+    reg.setConfig(config(undefined));
+    reg.parse();
+    expect(writes(dep)).to.equal(0);
+    expect(writes(fugr)).to.equal(0);
+  });
+
+  it("of project objects are parsed", () => {
+    const reg = new Registry().addFiles(fugrFiles).parse();
+    expect(writes(reg.getObject("FUGR", "ZFG") as ABAPObject)).to.equal(1);
+  });
+
+});
+
+describe("Registry, parse runs only after changes", () => {
+  const dtelXML = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>ZDTEL</ROLLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DDTEXT>testing</DDTEXT>
+    <DATATYPE>CHAR</DATATYPE>
+    <LENG>000001</LENG>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const ttypXML = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TTYP" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD40V>
+    <TYPENAME>ZTTYP</TYPENAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <ROWTYPE>ZDTEL</ROWTYPE>
+    <ROWKIND>E</ROWKIND>
+    <ACCESSMODE>T</ACCESSMODE>
+    <KEYDEF>D</KEYDEF>
+    <KEYKIND>N</KEYKIND>
+    <DDTEXT>testing</DDTEXT>
+   </DD40V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const dtel = new MemoryFile("zdtel.dtel.xml", dtelXML);
+  const ttyp = new MemoryFile("zttyp.ttyp.xml", ttypXML);
+
+  // the table type does not cache its type, each parse pass sets its references again
+  function ttypReferences(reg: IRegistry): (string | undefined)[] {
+    return reg.getDDICReferences().listUsing(reg.getObject("TTYP", "ZTTYP")!).map(u => u.object?.getName());
+  }
+
+  async function countPasses(callback: () => unknown): Promise<number> {
+    const original = FindGlobalDefinitions.prototype.run;
+    let count = 0;
+    FindGlobalDefinitions.prototype.run = function (...args) {
+      count++;
+      return original.apply(this, args);
+    };
+    try {
+      await callback();
+    } finally {
+      FindGlobalDefinitions.prototype.run = original;
+    }
+    return count;
+  }
+
+
+  it("every object type is clean after parse()", () => {
+    const reg = new Registry();
+    for (const key in Objects) {
+      const constructor = (Objects as any)[key];
+      if (typeof constructor === "function") {
+        const type = new constructor("DUMMY").getType().toLowerCase();
+        reg.addFile(new MemoryFile("zdirty." + type + ".xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0"><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values/></asx:abap></abapGit>`));
+      }
+    }
+    reg.parse();
+    expect([...reg.getObjects()].filter(o => o.isDirty()).map(o => o.getType())).to.deep.equal([]);
+  });
+
+  it("parseAsync() without changes does not repeat the pass", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(1);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(0);
+  });
+
+  it("parse() and findIssuesObject() without changes do not repeat the pass", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp, new MemoryFile("zfoo.prog.abap", "WRITE 'hello'.")]);
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+    expect(await countPasses(() => {
+      reg.parse();
+      reg.findIssuesObject(reg.getObject("PROG", "ZFOO")!);
+      reg.findIssues();
+    })).to.equal(0);
+  });
+
+  it("updateFile, the next parse() runs the pass", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    reg.parse();
+    reg.updateFile(new MemoryFile("zdtel.dtel.xml", dtelXML.replace("testing", "changed")));
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("setConfig, the objects parsed on demand, the next parse() runs the pass", async () => {
+    const reg = new Registry().addFile(dtel);
+    reg.parse();
+    reg.setConfig(Config.getDefault());
+    // a getter parses the data element on demand
+    expect((reg.getObject("DTEL", "ZDTEL") as DataElement).getDataType()).to.equal("CHAR");
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("updateFile while parseAsync() waits for the progress, the next parse() runs the pass", async () => {
+    const prog = (text: string) => new MemoryFile("zfoo.prog.abap", text);
+    const reg = new Registry().addFiles([prog("WRITE 'a'."), new MemoryFile("zbar.prog.abap", "WRITE 'b'.")]);
+    let ticks = 0;
+    // like the language server, its progress gives other requests a chance to run
+    const progress = {
+      set: () => undefined,
+      tickSync: () => undefined,
+      tick: async () => {
+        ticks++;
+        if (ticks === 2) {
+          reg.updateFile(prog("WRITE 'c'."));
+          LSPUtils.getABAPFile(reg, "zfoo.prog.abap");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+      },
+    };
+    await reg.parseAsync({progress});
+    expect(ticks).to.be.greaterThan(1);
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("the pass fails, the next parse() runs it again", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    const original = FindGlobalDefinitions.prototype.run;
+    FindGlobalDefinitions.prototype.run = () => { throw new Error("pass failed"); };
+    try {
+      expect(() => reg.parse()).to.throw("pass failed");
+    } finally {
+      FindGlobalDefinitions.prototype.run = original;
+    }
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("the pass fails in parseAsync(), the next parseAsync() runs it again", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    const original = FindGlobalDefinitions.prototype.run;
+    FindGlobalDefinitions.prototype.run = () => { throw new Error("pass failed"); };
+    let failed = false;
+    try {
+      await reg.parseAsync();
+    } catch {
+      failed = true;
+    } finally {
+      FindGlobalDefinitions.prototype.run = original;
+    }
+    expect(failed).to.equal(true);
+    expect(await countPasses(() => reg.parseAsync())).to.equal(1);
+  });
+
+  it("setConfig, the next parse() runs the pass", async () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    reg.parse();
+    reg.setConfig(Config.getDefault());
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("removed object, references to it are updated", () => {
+    const reg = new Registry().addFiles([dtel, ttyp]);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal(["ZDTEL"]);
+
+    reg.removeFile(dtel);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal([]);
+  });
+
+  it("removeDependency, references to the object are updated", () => {
+    const reg = new Registry().addFile(ttyp).addDependency(dtel);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal(["ZDTEL"]);
+
+    reg.removeDependency(reg.getObject("DTEL", "ZDTEL")!);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal([]);
+  });
+
+  it("added object, read before parse(), references to it are updated", () => {
+    const reg = new Registry().addFile(ttyp);
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal([]);
+
+    reg.addFile(dtel);
+    // reading the object parses it on demand, the registry pass is still due
+    expect((reg.getObject("DTEL", "ZDTEL") as DataElement).getDataType()).to.equal("CHAR");
+    reg.parse();
+    expect(ttypReferences(reg)).to.deep.equal(["ZDTEL"]);
+  });
+
+  it("updated class, parsed on demand before parse(), its definition is built again", () => {
+    const abap = `CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS bar.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const reg = new Registry().addFile(new MemoryFile("zcl_foo.clas.abap", abap));
+    reg.parse();
+    const clas = reg.getObject("CLAS", "ZCL_FOO") as Class;
+    expect(clas.getDefinition()).to.not.equal(undefined);
+
+    reg.updateFile(new MemoryFile("zcl_foo.clas.abap", abap.replace("bar", "baz")));
+    // the language server reads a file this way, it parses the object alone, without the registry pass
+    LSPUtils.getABAPFile(reg, "zcl_foo.clas.abap");
+    reg.parse();
+    expect(clas.getDefinition()?.getMethodDefinitions().getByName("BAZ")).to.not.equal(undefined);
+  });
+
+  it("removeFile, the object keeps a file and is parsed on demand, the next parse() runs the pass", async () => {
+    const main = new MemoryFile("zcl_bar.clas.abap", `CLASS zcl_bar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_bar IMPLEMENTATION.
+ENDCLASS.`);
+    const locals = new MemoryFile("zcl_bar.clas.locals_imp.abap", `CLASS lcl_bar DEFINITION.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([main, locals]);
+    reg.parse();
+    reg.removeFile(locals);
+    LSPUtils.getABAPFile(reg, "zcl_bar.clas.abap");
+    expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("objects set dirty directly, findIssues() parses them again", () => {
+    // like the CLI after applying quick fixes, it clears the syntax results this way
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", "moo boo"));
+    const before = reg.findIssues().map(i => i.getKey());
+    expect(before).to.include("parser_error");
+    for (const obj of reg.getObjects()) {
+      obj.setDirty();
+    }
+    expect(reg.findIssues().map(i => i.getKey())).to.deep.equal(before);
+  });
 });

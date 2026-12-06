@@ -47,6 +47,8 @@ export class Config implements IConfiguration {
         skipGeneratedPersistentClasses: false,
         skipGeneratedProxyClasses: false,
         skipGeneratedProxyInterfaces: false,
+        skipDependencyProcedures: true,
+        skipDependencyTestclasses: true,
         useApackDependencies: false,
         skipIncludesWithoutMain: false,
         errorOnDuplicateFilenames: false,

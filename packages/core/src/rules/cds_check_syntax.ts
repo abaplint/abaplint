@@ -28,6 +28,7 @@ type Source = {
   entity: string,
   kind: "entity" | "path",
   type: StructureType | UnknownType | VoidType,
+  object: IObject | undefined,
 };
 
 const KNOWN_QUAN_DATA_ELEMENTS = ["MENGE_D"];
@@ -36,7 +37,8 @@ const KNOWN_CURR_DATA_ELEMENTS = ["BWERT", "DZWERT"];
 // Reserved names, cannot be used as element names, see DDIC table TRESE
 const RESERVED_ELEMENT_NAMES = ["BEGIN", "NUMBER", "POSITION", "ZONE", "HANDLER", "SECTION"];
 
-const MAX_LABEL_LENGTH = 40;
+// EndUserText.label is defined as String(60)
+const MAX_LABEL_LENGTH = 60;
 
 // Annotations which are not supported in CDS view entities
 const VIEW_ENTITY_FORBIDDEN_ANNOTATIONS = ["Semantics.unitOfMeasure", "Semantics.currencyCode"];
@@ -129,7 +131,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       }
 
       if (lookup.type instanceof StructureType || lookup.type instanceof UnknownType || lookup.type instanceof VoidType) {
-        sources.push({name: found.name, as: found.alias, entity, kind: found.entity.kind, type: lookup.type});
+        sources.push({name: found.name, as: found.alias, entity, kind: found.entity.kind, type: lookup.type, object: lookup.object});
       }
     }
 
@@ -279,7 +281,8 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       const calculated = new Map<string, string>();
       for (const element of elements) {
         const name = element.findDirectExpression(CDSAs)?.findDirectExpression(CDSName);
-        if (name !== undefined && element.findDirectExpressionsMulti(CALCULATED_ELEMENT).length > 0) {
+        const isCalculated = element.findDirectExpressionsMulti(CALCULATED_ELEMENT).some(e => this.isPreservingFieldCast(e) === false);
+        if (name !== undefined && isCalculated) {
           calculated.set(this.name(name).toUpperCase(), this.name(name));
         }
       }
@@ -629,7 +632,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
           continue;
         }
         const field = this.name(names[1]);
-        if (field !== "*" && source.type.getComponentByName(field) === undefined) {
+        if (field !== "*" && source.type.getComponentByName(field) === undefined && this.exposesAssociation(source, field) === false) {
           issues.push(Issue.atToken(file, names[1].getFirstToken(), `CDS field "${field}" not found in "${source.entity}"`,
                                     this.getMetadata().key, this.conf.severity));
         }
@@ -646,14 +649,26 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       if (source.kind === "path" || !(sourceType instanceof StructureType)) {
         continue;
       }
-      if (sourceType.getComponentByName(first) === undefined) {
+      if (sourceType.getComponentByName(first) === undefined && this.exposesAssociation(source, first) === false) {
         issues.push(Issue.atToken(file, names[0].getFirstToken(), `CDS field "${first}" not found in "${source.entity}"`,
                                   this.getMetadata().key, this.conf.severity));
       }
     }
   }
 
+  /** associations exposed by the source are not part of its structure type */
+  private exposesAssociation(source: Source, name: string): boolean {
+    return source.object instanceof DataDefinition && source.object.exposesAssociation(name);
+  }
+
   private name(node: ExpressionNode): string {
     return node.concatTokens().replace(/ /g, "");
+  }
+
+  /** "cast( field as type preserving type )", the operand is a plain field, not an expression */
+  private isPreservingFieldCast(node: ExpressionNode): boolean {
+    return node.get() instanceof CDSCast
+      && node.findDirectTokenByText("PRESERVING") !== undefined
+      && node.getChildren()[2]?.get() instanceof CDSPrefixedName;
   }
 }

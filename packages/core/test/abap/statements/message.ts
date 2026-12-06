@@ -1,4 +1,4 @@
-import {statementType, statementVersionOk, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionOk, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src/version";
 
@@ -40,6 +40,8 @@ const tests = [
   `message e100(c+) raising INCONSISTENT_INPUT.`,
   `MESSAGE s027(b~).`,
   `MESSAGE e014(r§).`,
+  `MESSAGE 'first part of a long text ' & 'second part'(w01) TYPE 'W'.`,
+  `MESSAGE 'first part'(w01) & ' second part' TYPE 'W'.`,
 ];
 
 statementType(tests, "MESSAGE", Statements.Message);
@@ -76,3 +78,8 @@ const keyUserFail = [
 ];
 
 statementVersionFail(keyUserFail, "MESSAGE RAISING KeyUser restrictions");
+
+// text symbol on a part of a literal concatenation
+statementExpectFail([
+  `MESSAGE 'first part ' & 'second part'(w01 TYPE 'W'.`,
+], "MESSAGE");

@@ -28,6 +28,8 @@ export type ParsedDataDefinition = {
   parameters: {name: string, type: string, annotations: string[]}[];
   sources: {name: string, as: string | undefined}[];
   associations: {name: string, as: string | undefined}[],
+  /** associations declared in this definition and exposed in its element list, by element name */
+  exposedAssociations: string[];
   relations: {name: string, as: string | undefined}[];
   tree: ExpressionNode | undefined;
 };
@@ -59,6 +61,13 @@ export class DataDefinition extends AbstractObject {
     return this.parsedData?.definitionName;
   }
 
+  /** true for "extend view", "extend view entity", "extend custom entity" and "extend abstract entity", the
+   * definition name is then the name of the extended entity */
+  public isExtension(): boolean {
+    this.parse();
+    return this.parsedData?.tree?.get() instanceof CDSExtendView;
+  }
+
   public getDescription(): string | undefined {
     this.parse();
     return this.parsedData?.description;
@@ -81,6 +90,13 @@ export class DataDefinition extends AbstractObject {
 
   public getParsedData() {
     return this.parsedData;
+  }
+
+  /** true if the element list exposes an association declared in this definition */
+  public exposesAssociation(name: string): boolean {
+    this.parse();
+    const upper = name.toUpperCase();
+    return this.parsedData?.exposedAssociations.some(a => a.toUpperCase() === upper) === true;
   }
 
   public listSources() {
@@ -134,6 +150,7 @@ export class DataDefinition extends AbstractObject {
       sources: [],
       relations: [],
       associations: [],
+      exposedAssociations: [],
       tree: undefined,
     };
 
@@ -259,6 +276,8 @@ export class DataDefinition extends AbstractObject {
 
       const name = found?.concatTokens();
       if (findNamed(this.parsedData!.associations, name) !== undefined) {
+        // associations are not part of the structure type, but can be used by consuming definitions
+        this.parsedData!.exposedAssociations.push(name);
         continue;
       }
 

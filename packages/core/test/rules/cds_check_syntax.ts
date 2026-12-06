@@ -283,7 +283,7 @@ define abstract entity ZA_CHG_REQ_PARAM
   it("reports a label which is too long", async () => {
     const table = transparentTable("ztab_domval", ["domain_field", "value_code", "value_position", "value_text"]);
     const issues = await findIssues(`@AccessControl.authorizationCheck: #NOT_REQUIRED
-@EndUserText.label: 'Domain Values - Basic Interface Definition'
+@EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -293,13 +293,35 @@ define view entity ZI_DOMVAL
       value_text     as ValueText
 }`, false, [table]);
     expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("CDS label is 42 characters, maximum is 40");
+    expect(issues[0].getMessage()).to.equal("CDS label is 61 characters, maximum is 60");
     expect(issues[0].getStart().getRow()).to.equal(2);
+  });
+
+  it("reports an element label which is too long", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  @EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal(["CDS label is 61 characters, maximum is 60"]);
+  });
+
+  it("accepts a label of 41 characters", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def Views'
+define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.length).to.equal(0);
   });
 
   it("accepts a label of maximum length", async () => {
     const table = transparentTable("ztab_domval", ["domain_field"]);
-    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def View'
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Definition for Value Helps 2'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -573,6 +595,24 @@ define root view entity ZR_BOM_CHG_TP
 }`, false, [projectedEntity]);
     expect(issues.length).to.equal(0);
   });
+
+  describe("root projection on an entity only known via an extension", () => {
+    const projection = `define root view entity ZC_X provider contract transactional_query as projection on I_X { key Id }`;
+    const rootIssues = (issues: readonly Issue[]) => issues.filter(i => i.getMessage().startsWith("ROOT keyword"));
+
+    it("accepts, the extension is not the extended entity", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const issues = await findIssues(projection, false, [extension]);
+      expect(rootIssues(issues).length).to.equal(0);
+    });
+
+    it("reports, the entity itself is in the registry and not a root", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const entity = new MemoryFile("i_x.ddls.asddls", `define view entity I_X as select from mara { key matnr as Id }`);
+      const issues = await findIssues(projection, false, [extension, entity]);
+      expect(rootIssues(issues).length).to.equal(1);
+    });
+  });
   describe("transactional projection on an entity which is not part of a business object", () => {
     const role = `define view entity ZI_Role as select from zrole_tab
   association [0..*] to ZI_RoleSpace as _SpaceAssignment on $projection.RoleName = _SpaceAssignment.RoleName
@@ -722,6 +762,28 @@ where _Space.SpaceTitle = 'A'`);
       expect(issues.length).to.equal(0);
     });
 
+    it("accepts a path expression when the ON condition element is a cast of a field preserving type", async () => {
+      const issues = await findPathIssues(`define view ZI_UOM as select from t006
+  association [0..*] to ZI_UOM_TEXT as _Text on $projection.UnitOfMeasure = _Text.UnitOfMeasure
+{
+  key cast( msehi as msehi preserving type ) as UnitOfMeasure,
+  _Text[ 1: Language = $session.system_language ].UnitOfMeasureName as Name,
+  _Text
+}`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("reports a path expression when the ON condition element is a cast of an expression preserving type", async () => {
+      const issues = await findPathIssues(`define view entity ZI_RoleSpace as select from zrole_space_tab as RS
+  association [0..1] to ZI_Space as _Space on $projection.SpaceId  = _Space.SpaceId
+{
+  key cast( RS.a + RS.b as zspace_id preserving type ) as SpaceId,
+      _Space.SpaceTitle as SpaceTitle,
+      _Space
+}`);
+      expect(issues.length).to.equal(1);
+    });
+
     it("reports path expressions via an association with a case element", async () => {
       const issues = await findPathIssues(`define view entity ZI_RoleSpace as select from zrole_space_tab as RS
   association [0..1] to ZI_Space as _Space on $projection.SpaceId  = _Space.SpaceId
@@ -782,6 +844,45 @@ ${elements}
       _Children`), false, [rootTable, child, childTable]);
       expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "nonexisting_field" not found in "zroot_tab"']);
       expect(issues[0].getStart().getRow()).to.equal(5);
+    });
+  });
+
+  describe("associations exposed by the source", () => {
+    const table = transparentTable("ztab", ["id", "name"], ["id"]);
+    const base = new MemoryFile("zi_base.ddls.asddls", `define view entity ZI_BASE as select from ztab
+  association [0..1] to ztab as _Other on _Other.id = $projection.id
+  association [0..1] to ztab as _Hidden on _Hidden.id = $projection.id
+{
+  key id,
+  _Other
+}`);
+
+    it("accepts an exposed association, unqualified", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Other.name as OtherName,
+  _Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("accepts an exposed association, qualified by the source", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE as Base
+{
+  key Base.id,
+  Base._Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("reports an association which the source declares but does not expose", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Hidden
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "_Hidden" not found in "ZI_BASE"']);
     });
   });
 

@@ -81,6 +81,7 @@ export * from "./exporting";
 export * from "./field_symbol_never_assigned";
 export * from "./final_newline";
 export * from "./fm_global_parameters_obsolete";
+export * from "./forbidden_addition";
 export * from "./forbidden_identifier";
 export * from "./forbidden_kernel_write";
 export * from "./forbidden_pseudo_and_pragma";
