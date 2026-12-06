@@ -22746,6 +22746,58 @@ INSERT lt_more[ 1 ] INTO TABLE lt_more.`;
   });
 });
 
+describe("syntax.ts, CALL FUNCTION, TABLES parameter takes a standard table", () => {
+  it("field symbol TYPE ANY TABLE, dynamic call, error", () => {
+    const abap = `
+DATA lv_fm TYPE c LENGTH 30 VALUE 'Z_FOO'.
+DATA lr_rows TYPE REF TO data.
+FIELD-SYMBOLS <rows> TYPE ANY TABLE.
+CREATE DATA lr_rows TYPE STANDARD TABLE OF i.
+ASSIGN lr_rows->* TO <rows>.
+CALL FUNCTION lv_fm
+  TABLES
+    rows = <rows>.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("\"<rows>\" is not a standard table, TABLES parameters take standard tables only");
+  });
+
+  it("sorted, hashed and INDEX TABLE, error", () => {
+    const abap = `
+DATA lt_sorted TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line.
+DATA lt_hashed TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line.
+FIELD-SYMBOLS <index> TYPE INDEX TABLE.
+ASSIGN lt_sorted TO <index>.
+CALL FUNCTION 'Z_FOO'
+  TABLES
+    a = lt_sorted
+    b = lt_hashed
+    c = <index>.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"lt_sorted\" is not a standard table, TABLES parameters take standard tables only",
+      "\"lt_hashed\" is not a standard table, TABLES parameters take standard tables only",
+      "\"<index>\" is not a standard table, TABLES parameters take standard tables only"]);
+  });
+
+  it("standard table, STANDARD TABLE field symbol, ok", () => {
+    const abap = `
+DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lt_sorted TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line.
+FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+ASSIGN lt_rows TO <rows>.
+CALL FUNCTION 'Z_FOO'
+  EXPORTING
+    sorted = lt_sorted
+  TABLES
+    a      = lt_rows
+    b      = <rows>
+  CHANGING
+    c      = lt_sorted.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, INSERT INTO TABLE compatibility", () => {
   it("INSERT character literal into table of c length 20, error", () => {
     const abap = `
