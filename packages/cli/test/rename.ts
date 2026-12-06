@@ -488,4 +488,52 @@ ENDINTERFACE.`;
     ]);
   });
 
+  it("FUNC, the function modules of a group are offered to the patterns", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>foo</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZFOOTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZFOO</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_FOO_GET</FUNCNAME>
+     <SHORT_TEXT>get</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const files = [
+      new MemoryFile("zfoo.fugr.xml", xml),
+      new MemoryFile("zfoo.fugr.saplzfoo.abap", "INCLUDE lzfootop."),
+      new MemoryFile("zfoo.fugr.lzfootop.abap", "FUNCTION-POOL zfoo."),
+      new MemoryFile("zfoo.fugr.z_foo_get.abap", "FUNCTION z_foo_get.\nENDFUNCTION."),
+      new MemoryFile("zfoo_report.prog.abap", "REPORT zfoo_report.\nCALL FUNCTION 'Z_FOO_GET'."),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [
+      {"type": "FUGR", "oldName": "^zfoo$", "newName": "zbar"},
+      {"type": "FUNC", "oldName": "^z_foo_(.*)$", "newName": "z_bar_$1"},
+    ]};
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.readFileSync("zbar.fugr.xml").toString()).to.include("<FUNCNAME>Z_BAR_GET</FUNCNAME>");
+    expect(mockFS.readFileSync("zbar.fugr.z_bar_get.abap").toString()).to.include("FUNCTION z_bar_get.");
+    expect(mockFS.readFileSync("zbar.fugr.lzbartop.abap").toString()).to.include("FUNCTION-POOL zbar.");
+    expect(mockFS.readFileSync("zfoo_report.prog.abap").toString()).to.include("CALL FUNCTION 'Z_BAR_GET'.");
+    expect(mockFS.existsSync("zfoo.fugr.z_foo_get.abap")).to.equal(false);
+  });
+
 });

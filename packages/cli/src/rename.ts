@@ -113,12 +113,32 @@ export class Rename {
         console.log("Renaming " + r.type + " " + r.oldName.padEnd(30, " ") + " -> " + r.newName);
       }
 
-      const result = renamer.rename(r.type, r.oldName, r.newName);
-      result.updatedFiles.forEach(f => { this.updatedFiles.add(f); });
-      result.deletedFiles.forEach(f => { this.deletedFiles.add(f); });
-      result.addedFiles.forEach(f => { this.addedFiles.add(f); });
+      this.addStep(renamer.rename(r.type, r.oldName, r.newName));
     }
     return renamer;
+  }
+
+  /** a file can be renamed by two steps, eg. a function module file by its group and by its module:
+   *  the name in between is not on disk, it is neither deleted nor written */
+  private addStep(result: ReturnType<abaplint.Rename["rename"]>) {
+    result.deletedFiles.forEach(f => {
+      if (this.addedFiles.delete(f) === false) {
+        this.deletedFiles.add(f);
+      }
+      this.updatedFiles.delete(f);
+    });
+    result.addedFiles.forEach(f => {
+      if (this.deletedFiles.delete(f) === true) {
+        this.updatedFiles.add(f);
+      } else {
+        this.addedFiles.add(f);
+      }
+    });
+    result.updatedFiles.forEach(f => {
+      if (this.addedFiles.has(f) === false) {
+        this.updatedFiles.add(f);
+      }
+    });
   }
 
   /** the objects to rename, each with the first pattern that matches it */
@@ -144,8 +164,29 @@ export class Rename {
         });
         break;
       }
+      // the function modules of a group are renamed as FUNC, they are not objects of their own
+      if (o instanceof abaplint.Objects.FunctionGroup) {
+        for (const module of o.getModules()) {
+          const func = this.modulePattern(rconfig, module.getName());
+          if (func !== undefined) {
+            renames.push(func);
+          }
+        }
+      }
     }
     return renames;
+  }
+
+  /** the first pattern for the function module, the type is FUNC and the limit 30 characters */
+  private modulePattern(rconfig: abaplint.IRenameSettings, name: string): IRename | undefined {
+    const type = "FUNC";
+    for (const p of rconfig.patterns || []) {
+      const regex = new RegExp(p.oldName, "i");
+      if (type.match(p.type) && regex.exec(name)) {
+        return {type, oldName: name, newName: name.replace(regex, p.newName), maxLength: 30};
+      }
+    }
+    return undefined;
   }
 
   /** Nothing is renamed if a new name is too long, and the error lists all of them: a pattern

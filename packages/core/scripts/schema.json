@@ -8173,7 +8173,7 @@
                 "type": "string"
               },
               "type": {
-                "description": "Object type, example \"CLAS\", regex, case insensitive",
+                "description": "Object type, example \"CLAS\", regex, case insensitive. \"FUNC\" matches the function modules of the function groups",
                 "type": "string"
               }
             },
