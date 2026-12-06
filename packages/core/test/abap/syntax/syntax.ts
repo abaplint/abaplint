@@ -24297,6 +24297,79 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, LIKE a field symbol TYPE c, n, x or p without a length", () => {
+  const method = (body: string) => `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  for (const type of ["c", "n", "x", "p"]) {
+    it("error, DATA LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA copy LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("DATA definition cannot be generic");
+    });
+
+    it("error, DATA LIKE REF TO a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA ref LIKE REF TO <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
+    });
+
+    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    FIELD-SYMBOLS <copy> LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+    });
+  }
+
+  it("ok, LIKE a field symbol with a length", () => {
+    const issues = runProgram(method(`
+    FIELD-SYMBOLS <c> TYPE c LENGTH 10.
+    FIELD-SYMBOLS <n> TYPE n LENGTH 4.
+    FIELD-SYMBOLS <x> TYPE x LENGTH 2.
+    FIELD-SYMBOLS <p> TYPE p LENGTH 8 DECIMALS 2.
+    DATA c_copy LIKE <c>.
+    DATA n_ref LIKE REF TO <n>.
+    FIELD-SYMBOLS <x_copy> LIKE <x>.
+    DATA p_copy LIKE <p>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, LIKE a variable TYPE c, it has the length 1", () => {
+    const issues = runProgram(method(`
+    DATA val TYPE c.
+    DATA copy LIKE val.
+    DATA ref LIKE REF TO val.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, a field symbol TYPE c or p is used, not named in LIKE", () => {
+    const issues = runProgram(method(`
+    DATA text TYPE c LENGTH 10 VALUE 'abc'.
+    DATA amount TYPE p LENGTH 8 DECIMALS 2.
+    DATA ref TYPE REF TO data.
+    FIELD-SYMBOLS <c> TYPE c.
+    FIELD-SYMBOLS <p> TYPE p.
+    ASSIGN text TO <c>.
+    ASSIGN amount TO <p>.
+    <p> = <p> + 1.
+    GET REFERENCE OF <c> INTO ref.
+    WRITE / <c>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, LIKE a generically typed data object, STATICS", () => {
   const form = (body: string) => `FORM bar USING it TYPE ANY TABLE.
   FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.

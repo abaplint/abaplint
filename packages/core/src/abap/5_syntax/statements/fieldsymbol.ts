@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
-import {TypedIdentifier} from "../../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {BasicTypes} from "../basic_types";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {StatementSyntax} from "../_statement_syntax";
@@ -40,10 +40,24 @@ export class FieldSymbol implements StatementSyntax {
       const like = node.findDirectExpression(Expressions.Type)?.getFirstToken().getStr().toUpperCase() === "LIKE";
       const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + fs.concatTokens();
       const generic = like ? voidIfGeneric(fsname, bfound, message, node, input) : undefined;
-      input.scope.addIdentifier(generic ?? new TypedIdentifier(fsname, input.filename, bfound));
+      const meta = FieldSymbol.isGenericLength(node) ? [IdentifierMeta.GenericLength] : [];
+      input.scope.addIdentifier(generic ?? new TypedIdentifier(fsname, input.filename, bfound, meta));
       return;
     }
 
     input.scope.addIdentifier(new TypedIdentifier(fsname, input.filename, new UnknownType("Fieldsymbol, fallback")));
+  }
+
+  /** TYPE c, n, x or p without a length: the field symbol keeps the length of what it points to */
+  private static isGenericLength(node: StatementNode): boolean {
+    const type = node.findDirectExpression(Expressions.Type);
+    if (type === undefined
+        || type.getFirstToken().getStr().toUpperCase() !== "TYPE"
+        || type.findFirstExpression(Expressions.Length) !== undefined
+        || type.findFirstExpression(Expressions.ConstantFieldLength) !== undefined) {
+      return false;
+    }
+    const name = type.findDirectExpression(Expressions.TypeName)?.concatTokens().toUpperCase();
+    return name === "C" || name === "N" || name === "X" || name === "P";
   }
 }
