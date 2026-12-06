@@ -91,6 +91,7 @@ import {CreateData} from "./statements/create_data";
 import {CallTransformation} from "./statements/call_transformation";
 import {GetLocale} from "./statements/get_locale";
 import {SetLocale} from "./statements/set_locale";
+import {SetCountry} from "./statements/set_country";
 import {Sort} from "./statements/sort";
 import {ReadReport} from "./statements/read_report";
 import {AuthorityCheck} from "./statements/authority_check";
@@ -237,6 +238,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new Unpack());
   addToMap(new Assign());
   addToMap(new SetLocale());
+  addToMap(new SetCountry());
   addToMap(new SetParameter());
   addToMap(new Convert());
   addToMap(new Controls());
