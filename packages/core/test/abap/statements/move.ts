@@ -343,6 +343,15 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_text = |{ ev_netwr CURRENCY = ev_ccrcy NUMBER = USER } { ev_ccrcy }|.`,
   `MOVE <fs>-field+40() TO adr-name2.`,
   `stru-/val/ue = <fs>-/foo/bar/moo/boo.`,
+  // literal directly before the closing bracket or brace, reported by parser_missing_space
+  `lv_val = lt_tab[ key1 = 'ABC']-field.`,
+  `lv_val = lt_tab[ key1 = 'ABC' ]-field.`,
+  `lv_val = lt_tab[ key1 = 'ABC']-field / 10.`,
+  `lv_val = lt_tab[ key1 = 'ABC' ]-field / 10.`,
+  `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0'}|.`,
+  `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.`,
+  "lv_val = |{ `0`}|.",
+  "lv_val = |{ 'a'}x{ 'b' }|.",
 ];
 
 statementType(tests, "MOVE", Statements.Move);
