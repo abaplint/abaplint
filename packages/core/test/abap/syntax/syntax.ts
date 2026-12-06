@@ -15413,7 +15413,8 @@ DATA object TYPE tadir-object.
 DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
 
 START-OF-SELECTION.
-  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass, obj_name ORDER BY devclass, obj_name INTO CORRESPONDING FIELDS OF TABLE @rows.`;
+  SELECT devclass, obj_name FROM tadir WHERE object = @object GROUP BY devclass, obj_name ORDER BY devclass, obj_name
+    INTO CORRESPONDING FIELDS OF TABLE @rows.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
   });
@@ -15446,7 +15447,8 @@ DATA object TYPE tadir-object.
 DATA rows TYPE STANDARD TABLE OF tadir WITH DEFAULT KEY.
 
 START-OF-SELECTION.
-  SELECT devclass obj_name FROM tadir INTO CORRESPONDING FIELDS OF TABLE rows WHERE object = object GROUP BY devclass obj_name ORDER BY devclass obj_name.`;
+  SELECT devclass obj_name FROM tadir
+    INTO CORRESPONDING FIELDS OF TABLE rows WHERE object = object GROUP BY devclass obj_name ORDER BY devclass obj_name.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
   });
