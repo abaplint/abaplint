@@ -24922,3 +24922,66 @@ final+1(2) = 'ab'.`, Release.v757);
   });
 
 });
+
+describe("syntax.ts, string template NUMBER on a generic operand", () => {
+  const msg = "Format directive \"NUMBER\" cannot be applied to the embedded expression";
+
+  it("field symbol TYPE any, error", () => {
+    const abap = `
+DATA lr_number TYPE REF TO data.
+DATA lv_text TYPE string.
+FIELD-SYMBOLS <number> TYPE any.
+CREATE DATA lr_number TYPE p LENGTH 16 DECIMALS 2.
+ASSIGN lr_number->* TO <number>.
+lv_text = |{ <number> NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include(msg);
+  });
+
+  it("parameters TYPE data, simple, clike, csequence, error", () => {
+    for (const type of ["data", "simple", "clike", "csequence"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = RAW }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.include(msg);
+    }
+  });
+
+  it("numeric types and generic numeric, ok", () => {
+    for (const type of ["i", "p", "f", "decfloat34", "numeric", "int8"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = USER }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.equal(undefined);
+    }
+  });
+
+  it("other options on a generic operand and NUMBER on a void type, ok", () => {
+    const abap = `
+DATA lv_text TYPE string.
+DATA lv_void TYPE zvoided_type.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN lv_text TO <any>.
+lv_text = |{ <any> WIDTH = 10 ALIGN = LEFT }|.
+lv_text = |{ <any> ALPHA = OUT }|.
+lv_text = |{ lv_void NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
