@@ -20,6 +20,7 @@ import {RenameInboundService} from "./rename_inbound_service";
 import {RenameIAMApp} from "./rename_iam_app";
 import {RenameBusinessCatalog, RenameBusinessCatalogAppAssignment} from "./rename_business_catalog";
 import {RenameAuthorizationObject, RenameAuthorizationCheckField} from "./rename_authorization";
+import {RenameFunctionGroup} from "./rename_function_group";
 import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
@@ -175,6 +176,8 @@ export class Renamer {
         return new RenameAuthorizationObject(this.reg);
       case "AUTH":
         return new RenameAuthorizationCheckField(this.reg);
+      case "FUGR":
+        return new RenameFunctionGroup(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }
