@@ -2,6 +2,9 @@ import {expect} from "chai";
 import {Config} from "../src/config";
 import {IConfig} from "../src/_config";
 import {Version} from "../src/version";
+import {Registry} from "../src/registry";
+import {MemoryFile} from "../src/files/memory_file";
+import {CheckSubrcConf} from "../src/rules/check_subrc";
 
 function getConfig(rules: any): IConfig {
   return {
@@ -101,6 +104,37 @@ describe("Config", () => {
     const conf = new Config(JSON.stringify(config));
 
     expect(conf.getVersion()).to.equal(Version.v816);
+  });
+
+
+  it("an option the rule config object leaves out keeps the rule's default, #4708", () => {
+    const conf = new Config(JSON.stringify(getConfig({"check_subrc": {"exclude": ["/src/legacy/"]}})));
+    const rule = conf.getEnabledRules().find(r => r.getMetadata().key === "check_subrc")!;
+    const ruleConf = rule.getConfig() as unknown as CheckSubrcConf;
+    expect(ruleConf.exclude).to.deep.equal(["/src/legacy/"]);
+    expect(ruleConf.readTable).to.equal(true);
+    expect(ruleConf.selectSingle).to.equal(true);
+  });
+
+  it("an option the rule config object sets wins over the default", () => {
+    const conf = new Config(JSON.stringify(getConfig({"check_subrc": {"readTable": false}})));
+    const rule = conf.getEnabledRules().find(r => r.getMetadata().key === "check_subrc")!;
+    const ruleConf = rule.getConfig() as unknown as CheckSubrcConf;
+    expect(ruleConf.readTable).to.equal(false);
+    expect(ruleConf.selectSingle).to.equal(true);
+  });
+
+  it("a partial rule config object still reports, #4708", () => {
+    const abap = `DATA lt_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lv_i TYPE i.
+READ TABLE lt_tab INDEX 1 INTO lv_i.
+WRITE lv_i.`;
+    const config = getConfig({"check_subrc": {"exclude": []}});
+    config.syntax.version = Version.v750;
+    const reg = new Registry(new Config(JSON.stringify(config)));
+    reg.addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+    const issues = reg.findIssues().filter(i => i.getKey() === "check_subrc");
+    expect(issues.length).to.equal(1);
   });
 
 });
