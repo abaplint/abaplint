@@ -22604,6 +22604,57 @@ lt_hex = VALUE #( ( '0000000000000001' ) ).`;
   });
 });
 
+describe("syntax.ts, VALUE integer literal row into packed line type", () => {
+  const types = `
+TYPES ty_value TYPE p LENGTH 16 DECIMALS 2.
+TYPES ty_t_value TYPE STANDARD TABLE OF ty_value WITH DEFAULT KEY.
+TYPES ty_whole TYPE p LENGTH 8 DECIMALS 0.
+TYPES ty_t_whole TYPE STANDARD TABLE OF ty_whole WITH DEFAULT KEY.
+TYPES: BEGIN OF ty_s,
+         values TYPE ty_t_value,
+       END OF ty_s.
+DATA lt_value TYPE ty_t_value.
+DATA lv_value TYPE ty_value.`;
+
+  it("VALUE typed, integer literal rows, error", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( 35 ) ( 9 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE #, integer literal row into a component, error", () => {
+    const abap = types + `
+DATA ls TYPE ty_s.
+ls-values = VALUE #( ( 30 ) ( 10 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("VALUE, source type i not compatible with row type p LENGTH 16 DECIMALS 2");
+  });
+
+  it("VALUE, CONV row, packed variable row, ok", () => {
+    const abap = types + `
+lt_value = VALUE ty_t_value( ( CONV ty_value( 35 ) ) ( lv_value ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("VALUE, integer literal row into packed without decimals, not reported", () => {
+    const abap = types + `
+DATA lt_whole TYPE ty_t_whole.
+lt_whole = VALUE ty_t_whole( ( 35 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("assignment of an integer literal to packed, ok", () => {
+    const abap = types + `
+lv_value = 35.
+APPEND 35 TO lt_value.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, APPEND table expression target", () => {
   const types = `
 TYPES: BEGIN OF ty_group,
