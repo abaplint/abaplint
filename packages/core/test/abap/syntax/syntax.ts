@@ -25059,6 +25059,87 @@ final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
   });
 
+  it("APPEND short form ASSIGNING, table with header line", () => {
+    const abap = `
+DATA itab TYPE i OCCURS 0 WITH HEADER LINE.
+FIELD-SYMBOLS <fs> LIKE LINE OF itab.
+APPEND itab ASSIGNING <fs>.
+WRITE <fs>.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form ASSIGNING, table with header line, void row type", () => {
+    const abap = `
+DATA itab LIKE voided_struct OCCURS 0 WITH HEADER LINE.
+FIELD-SYMBOLS <fs> LIKE LINE OF itab.
+APPEND itab ASSIGNING <fs>.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form REFERENCE INTO, table with header line", () => {
+    const abap = `
+DATA itab TYPE i OCCURS 0 WITH HEADER LINE.
+APPEND itab REFERENCE INTO DATA(ref).
+WRITE ref->*.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("APPEND short form ASSIGNING, no header line, error", () => {
+    const abap = `
+DATA wa TYPE i.
+FIELD-SYMBOLS <fs> TYPE i.
+APPEND wa ASSIGNING <fs>.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("APPEND to non table type");
+  });
+
+  it("SELECT, old syntax host variable via interface attribute reference", () => {
+    const abap = `
+INTERFACE lif_profile.
+  TYPES: BEGIN OF ty_data,
+           mv_project_id TYPE i,
+         END OF ty_data.
+  DATA mh_data TYPE REF TO ty_data.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_profile.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lt TYPE STANDARD TABLE OF voided_table.
+    SELECT * FROM voided_table INTO TABLE lt
+      WHERE project_id EQ lif_profile~mh_data->mv_project_id.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(runProgram(abap).length).to.equal(0);
+  });
+
+  it("SELECT, old syntax host variable via interface attribute reference, unknown component", () => {
+    const abap = `
+INTERFACE lif_profile.
+  TYPES: BEGIN OF ty_data,
+           mv_project_id TYPE i,
+         END OF ty_data.
+  DATA mh_data TYPE REF TO ty_data.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_profile.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA lt TYPE STANDARD TABLE OF voided_table.
+    SELECT * FROM voided_table INTO TABLE lt
+      WHERE project_id EQ lif_profile~mh_data->not_there.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(runProgram(abap).length).to.equal(1);
+  });
+
 });
 
 describe("syntax.ts, string template NUMBER on a generic operand", () => {

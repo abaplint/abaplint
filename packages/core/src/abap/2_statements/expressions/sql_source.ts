@@ -1,4 +1,4 @@
-import {seq, ver, tok, Expression, altPrio, AlsoIn} from "../combi";
+import {seq, ver, tok, Expression, altPrio, AlsoIn, stopBefore1} from "../combi";
 import {Release} from "../../../version";
 import {WAt, ParenLeft, ParenLeftW, WParenRightW} from "../../1_lexer/tokens";
 import {SQLAliasField, Source, SimpleSource3, SQLTypedLiteral} from ".";
@@ -11,6 +11,10 @@ export class SQLSource extends Expression {
 
     const at = ver(Release.v740sp05, seq(tok(WAt), altPrio(SimpleSource3, paren)), {also: AlsoIn.OpenABAP});
 
-    return altPrio(SQLTypedLiteral, SQLAliasField, SimpleSource3, at);
+    // "intf~attr->comp" is an old syntax host variable dereferenced via an interface attribute, not a table alias,
+    // the alias is dropped so SimpleSource3 reads the whole chain
+    const alias = seq(SQLAliasField, stopBefore1("->"));
+
+    return altPrio(SQLTypedLiteral, alias, SimpleSource3, at);
   }
 }

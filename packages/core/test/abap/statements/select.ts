@@ -2262,3 +2262,17 @@ statementExpectFail([
   `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k WHERE a~f1 = @lv INTO TABLE @DATA(lt).`,
   `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k ON a~k = d~k INTO TABLE @DATA(lt).`,
 ], "SELECT SQL expressions");
+
+// old syntax host variable dereferenced via an interface attribute, "intf~attr->comp"
+statementType([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ /foo/if_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->ms_data-project_id AND ext~f = 'A'.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id IN lif_profile~mh_data->mt_range.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id BETWEEN lif_profile~mh_data->mv_low AND lif_profile~mh_data->mv_high.`,
+], "SELECT", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->.`,
+  `SELECT * FROM zsome_table WHERE project_id EQ @lif_profile~mh_data-> INTO TABLE @lt.`,
+], "SELECT, interface attribute reference");

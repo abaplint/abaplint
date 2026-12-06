@@ -39,25 +39,28 @@ export class Append implements StatementSyntax {
       return;
     }
 
+    // short form "APPEND itab ASSIGNING <fs>." appends the header line to the body of itab
+    const tableType = target === undefined ? this.shortFormTable(node, input) : targetType;
+
     const fsTarget = node.findExpressionAfterToken("ASSIGNING");
     if (fsTarget && fsTarget.get() instanceof Expressions.FSTarget) {
-      if (!(targetType instanceof TableType) && !(targetType instanceof VoidType) && !(targetType instanceof UnknownType)) {
-        const message = "APPEND to non table type, " + targetType?.constructor.name;
+      if (!(tableType instanceof TableType) && !(tableType instanceof VoidType) && !(tableType instanceof UnknownType)) {
+        const message = "APPEND to non table type, " + tableType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      const rowType = targetType instanceof TableType ? targetType.getRowType() : targetType;
+      const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       FSTarget.runSyntax(fsTarget, input, InlineFS.typeForTableRow(rowType));
     }
 
     const dataTarget = node.findExpressionAfterToken("INTO");
     if (dataTarget && node.concatTokens().toUpperCase().includes(" REFERENCE INTO DATA(")) {
-      if (!(targetType instanceof TableType) && !(targetType instanceof VoidType) && !(targetType instanceof UnknownType)) {
-        const message = "APPEND to non table type, " + targetType?.constructor.name;
+      if (!(tableType instanceof TableType) && !(tableType instanceof VoidType) && !(tableType instanceof UnknownType)) {
+        const message = "APPEND to non table type, " + tableType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      const rowType = targetType instanceof TableType ? targetType.getRowType() : targetType;
+      const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       InlineData.runSyntax(dataTarget, input, new DataReference(rowType));
     }
 
@@ -136,5 +139,18 @@ export class Append implements StatementSyntax {
       Source.runSyntax(to, input);
     }
 
+  }
+
+  /** the table of the short form without TO, "APPEND itab ASSIGNING <fs>.", the source is a table with header line */
+  private shortFormTable(node: StatementNode, input: SyntaxInput): AbstractType | undefined {
+    const source = node.findDirectExpression(Expressions.SimpleSource4) ?? node.findDirectExpression(Expressions.Source);
+    if (source === undefined) {
+      return undefined;
+    }
+    const type = input.scope.findVariable(source.concatTokens())?.getType();
+    if (type instanceof TableType && type.isWithHeader() === false) {
+      return undefined;
+    }
+    return type;
   }
 }
