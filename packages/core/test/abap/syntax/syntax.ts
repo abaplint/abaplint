@@ -22630,6 +22630,74 @@ APPEND lo_row TO <ls_group>-rows.`;
   });
 });
 
+describe("syntax.ts, csequence parameter", () => {
+  const lcl = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_flat,
+             a TYPE c LENGTH 2,
+             b TYPE c LENGTH 3,
+           END OF ty_flat.
+    CLASS-METHODS quote IMPORTING val TYPE csequence RETURNING VALUE(result) TYPE string.
+    CLASS-METHODS like IMPORTING val TYPE clike RETURNING VALUE(result) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD quote.
+    result = val.
+  ENDMETHOD.
+  METHOD like.
+    result = val.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv_date TYPE d.
+  DATA lv_time TYPE t.
+  DATA lv_numc TYPE n LENGTH 10.
+  DATA lv_char TYPE c LENGTH 10.
+  DATA lv_string TYPE string.
+  DATA ls_flat TYPE lcl=>ty_flat.
+  DATA lv_result TYPE string.`;
+
+  it("TYPE d into csequence, error", () => {
+    const issues = runProgram(lcl + `
+  lv_result = lcl=>quote( lv_date ).`);
+    expect(issues[0]?.getMessage()).to.include("not compatible");
+  });
+
+  it("TYPE t into csequence, error", () => {
+    const issues = runProgram(lcl + `
+  lv_result = lcl=>quote( val = lv_time ).`);
+    expect(issues[0]?.getMessage()).to.include("not compatible");
+  });
+
+  it("TYPE n into csequence, error", () => {
+    const issues = runProgram(lcl + `
+  lv_result = lcl=>quote( lv_numc ).`);
+    expect(issues[0]?.getMessage()).to.include("not compatible");
+  });
+
+  it("flat structure into csequence, error", () => {
+    const issues = runProgram(lcl + `
+  lv_result = lcl=>quote( ls_flat ).`);
+    expect(issues[0]?.getMessage()).to.include("not compatible");
+  });
+
+  it("c, string, literals, template and CONV into csequence, d and a structure into clike, ok", () => {
+    const issues = runProgram(lcl + `
+  lv_result = lcl=>quote( lv_char ).
+  lv_result = lcl=>quote( lv_string ).
+  lv_result = lcl=>quote( 'abc' ).
+  lv_result = lcl=>quote( \`abc\` ).
+  lv_result = lcl=>quote( |{ lv_date }| ).
+  lv_result = lcl=>quote( CONV string( lv_date ) ).
+  lv_result = lcl=>like( lv_date ).
+  lv_result = lcl=>like( lv_numc ).
+  lv_result = lcl=>like( ls_flat ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, INSERT table expression target", () => {
   const types = `
 TYPES: BEGIN OF ty_group,
