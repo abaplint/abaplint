@@ -13438,6 +13438,96 @@ ENDCLASS.`;
     expect(issues[0].getMessage()).to.contain("already declared");
   });
 
+  it("CONSTANTS structure, component SPACE in a class", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, component SPACE in an interface", () => {
+    const abap = `INTERFACE lif.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDINTERFACE.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, nested component SPACE in a class", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        BEGIN OF inner,
+          space TYPE c LENGTH 1 VALUE 'X',
+        END OF inner,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.contain("SPACE");
+  });
+
+  it("CONSTANTS structure, component SPACER in a class, ok", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        spacer TYPE string VALUE \`SPACE\`,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("CONSTANTS structure, VALUE space in a class, ok", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        blank TYPE c LENGTH 1 VALUE space,
+      END OF cs_type.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("CONSTANTS structure, component SPACE outside OO, ok", () => {
+    const abap = `CONSTANTS:
+      BEGIN OF cs_type,
+        text  TYPE string VALUE \`TEXT\`,
+        space TYPE string VALUE \`SPACE\`,
+      END OF cs_type.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
   it("Attribute named like a method of the super class", () => {
     const abap = `CLASS sup DEFINITION.
   PUBLIC SECTION.
