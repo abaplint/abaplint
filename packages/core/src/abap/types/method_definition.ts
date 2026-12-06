@@ -8,6 +8,9 @@ import {IMethodDefinition} from "./_method_definition";
 import {ReferenceType} from "../5_syntax/_reference";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {findListedSuperclass} from "../5_syntax/_exception_order";
+import {superClassChain} from "../5_syntax/_super_classes";
+import {AbstractToken} from "../1_lexer/tokens/abstract_token";
+import {LanguageVersion, Release, releaseAtLeast, releaseText} from "../../version";
 
 export class MethodDefinition extends Identifier implements IMethodDefinition {
   private readonly visibility: Visibility;
@@ -84,6 +87,8 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
         input.issues.push(syntaxIssue(input, token, message));
       }
       listed.add(name.toUpperCase());
+      // deferred, a class declared with DEFINITION DEFERRED is only defined later
+      input.deferred.push(() => this.checkRaisingCategory(token, input));
       const clas = input.scope.findClassDefinition(name);
       if (clas) {
         input.scope.addReference(token, clas, ReferenceType.ObjectOrientedReference, input.filename, {ooName: name.toUpperCase(), ooType: "CLAS"});
@@ -124,6 +129,26 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
     const token = raising.getFirstToken();
     const message = "Parameter \"" + token.getStr() + "\" is read as the RAISING addition, rename it or escape it as !" + token.getStr();
     input.issues.push(syntaxIssue(input, token, message));
+  }
+
+  // before 7.55 only subclasses of CX_STATIC_CHECK and CX_DYNAMIC_CHECK can be declared, not CX_ROOT or CX_NO_CHECK.
+  // A class is skipped when its superclasses end in a void or unknown class before one of these is found
+  private checkRaisingCategory(token: AbstractToken, input: SyntaxInput): void {
+    if (releaseAtLeast(input.scope.getRelease(), Release.v755)
+        || input.scope.getLanguageVersion() === LanguageVersion.Cloud
+        || input.scope.getOpenABAP()) {
+      return;
+    }
+    const name = token.getStr().toUpperCase();
+    const cls = input.scope.findClassDefinition(name);
+    const supers = cls ? superClassChain(cls, input.scope).supers.map(s => s.name) : [];
+    const names = [name, ...supers];
+    const category = names.find(n => ["CX_ROOT", "CX_STATIC_CHECK", "CX_DYNAMIC_CHECK", "CX_NO_CHECK"].includes(n));
+    if (category === "CX_ROOT" || category === "CX_NO_CHECK") {
+      const message = `RAISING ${name}, only subclasses of CX_STATIC_CHECK or CX_DYNAMIC_CHECK can be declared`
+        + " before " + releaseText(Release.v755);
+      input.issues.push(syntaxIssue(input, token, message));
+    }
   }
 
   public getVisibility(): Visibility {
