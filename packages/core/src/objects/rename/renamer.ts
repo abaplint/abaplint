@@ -22,6 +22,8 @@ import {RenameBusinessCatalog, RenameBusinessCatalogAppAssignment} from "./renam
 import {RenameAuthorizationObject, RenameAuthorizationCheckField} from "./rename_authorization";
 import {RenameFunctionGroup} from "./rename_function_group";
 import {RenamePushChannel, RenameMessagingChannel} from "./rename_push_channel";
+import {RenameFunctionModule} from "./rename_function_module";
+import {FunctionGroup} from "../function_group";
 import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
@@ -29,6 +31,9 @@ export interface IRenameResult {
   addedFiles: Set<string>;
   updatedFiles: Set<string>;
 }
+
+/** a function module is no object of its own, FUNC is renamed in its function group */
+const FUNCTION_MODULE_MAX_LENGTH = 30;
 
 export class Renamer {
   private readonly reg: IRegistry;
@@ -109,7 +114,7 @@ export class Renamer {
 
     if (obj === undefined) {
       throw new Error("rename, object not found");
-    } else if (newName.length > obj.getAllowedNaming().maxLength) {
+    } else if (newName.length > (type === "FUNC" ? FUNCTION_MODULE_MAX_LENGTH : obj.getAllowedNaming().maxLength)) {
      // todo, also do not allow strange characters and spaces
       throw new Error("Name not allowed");
     }
@@ -121,6 +126,11 @@ export class Renamer {
 //////////////////
 
   private findObject(type: string, name: string) {
+    if (type === "FUNC") {
+      // a function module is part of its function group, the group is the object
+      return Array.from(this.reg.getObjectsByType("FUGR")).find(g =>
+        this.reg.isDependency(g) === false && (g as FunctionGroup).getModule(name) !== undefined);
+    }
     let obj = this.reg.getObject(type, name);
     if (obj === undefined && type === "SICF") {
       obj = Array.from(this.reg.getObjects()).find(o =>
@@ -179,6 +189,8 @@ export class Renamer {
         return new RenameAuthorizationCheckField(this.reg);
       case "FUGR":
         return new RenameFunctionGroup(this.reg);
+      case "FUNC":
+        return new RenameFunctionModule(this.reg);
       case "SAPC":
         return new RenamePushChannel(this.reg);
       case "SAMC":
