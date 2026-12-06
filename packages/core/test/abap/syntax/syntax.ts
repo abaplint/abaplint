@@ -22630,6 +22630,54 @@ APPEND lo_row TO <ls_group>-rows.`;
   });
 });
 
+describe("syntax.ts, INSERT table expression target", () => {
+  const types = `
+TYPES: BEGIN OF ty_group,
+         rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY,
+       END OF ty_group.
+DATA mt_groups TYPE STANDARD TABLE OF ty_group WITH DEFAULT KEY.
+DATA lt_more TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lv_index TYPE i.
+DATA lo_row TYPE i.`;
+
+  it("INSERT INTO TABLE table expression, error", () => {
+    const abap = types + `
+INSERT lo_row INTO TABLE mt_groups[ 1 ]-rows.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("INSERT, table expression not allowed in target");
+  });
+
+  it("INSERT INTO table expression INDEX, computed index, error", () => {
+    const abap = types + `
+INSERT lo_row INTO mt_groups[ lv_index + 1 ]-rows INDEX 1.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("INSERT, table expression not allowed in target");
+  });
+
+  it("INSERT LINES OF INTO TABLE table expression, error", () => {
+    const abap = types + `
+INSERT LINES OF lt_more INTO TABLE mt_groups[ lv_index ]-rows.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("INSERT, table expression not allowed in target");
+  });
+
+  it("INSERT INTO TABLE field symbol, ok", () => {
+    const abap = types + `
+FIELD-SYMBOLS <ls_group> LIKE LINE OF mt_groups.
+ASSIGN mt_groups[ lv_index ] TO <ls_group>.
+INSERT lo_row INTO TABLE <ls_group>-rows.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("INSERT with a table expression as source, ok", () => {
+    const abap = types + `
+INSERT lt_more[ 1 ] INTO TABLE lt_more.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, INSERT INTO TABLE compatibility", () => {
   it("INSERT character literal into table of c length 20, error", () => {
     const abap = `

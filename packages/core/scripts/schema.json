@@ -8155,6 +8155,34 @@
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
         },
+        "names": {
+          "description": "Explicit new names, checked before the patterns: a listed object is renamed to exactly this name, eg. a shorter one where a pattern would exceed the length limit of the object type",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "newName": {
+                "description": "New name",
+                "type": "string"
+              },
+              "oldName": {
+                "description": "Object name, case insensitive",
+                "type": "string"
+              },
+              "type": {
+                "description": "Object type, example \"CLAS\", case insensitive",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "oldName",
+              "newName"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "output": {
           "description": "output folder, if value is empty or undefined the changes are written inline in the input folders",
           "type": "string"
@@ -8173,7 +8201,7 @@
                 "type": "string"
               },
               "type": {
-                "description": "Object type, example \"CLAS\", regex, case insensitive",
+                "description": "Object type, example \"CLAS\", regex, case insensitive. \"FUNC\" matches the function modules of the function groups",
                 "type": "string"
               }
             },
