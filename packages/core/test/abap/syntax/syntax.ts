@@ -22681,6 +22681,72 @@ APPEND lo_row TO <ls_group>-rows.`;
   });
 });
 
+describe("syntax.ts, LOOP WHERE offset on a string component", () => {
+  const msg = "Offsets or lengths cannot be specified for fields of type \"STRING\" or \"XSTRING\" in the current statement";
+  const types = `
+TYPES: BEGIN OF ty_field,
+         name  TYPE string,
+         raw   TYPE xstring,
+         code  TYPE c LENGTH 10,
+         num   TYPE n LENGTH 4,
+       END OF ty_field.
+DATA lt_field TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+DATA ls_field TYPE ty_field.
+DATA lt_string TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA lv_string TYPE string.`;
+
+  it("length on a string component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name(1) <> \`%\`.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on a string component after AND, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code = 'A' AND name+1(2) = 'BC'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on an xstring component, error", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE raw(1) = '00'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("length on table_line of a string table, error", () => {
+    const abap = types + `
+LOOP AT lt_string INTO lv_string WHERE table_line(1) = 'a'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(msg);
+  });
+
+  it("offset and length on c and n components, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE code(1) = 'A' AND num+2(2) = '01'.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("string component without offset, and an offset on a string outside the WHERE, ok", () => {
+    const abap = types + `
+LOOP AT lt_field INTO ls_field WHERE name <> \`%\`.
+  IF ls_field-name(1) = 'x'.
+    lv_string = ls_field-name+1(2).
+  ENDIF.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, csequence parameter", () => {
   const lcl = `
 CLASS lcl DEFINITION.
@@ -24699,6 +24765,78 @@ CLASS lcl IMPLEMENTATION.
   ENDMETHOD.
   METHOD value_is_table.
     APPEND VALUE #( name = 'A' ) TO mt_rows.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, floating point and rounding functions in one arithmetic expression", () => {
+  const head = `
+CONSTANTS lc_radius TYPE i VALUE 110.
+DATA lv_cx TYPE i VALUE 118.
+DATA lv_angle TYPE f.
+DATA lv_dx TYPE f.
+DATA lv_dec TYPE decfloat34.
+DATA lv_x TYPE i.
+DATA lv_s TYPE string.`;
+  const expectError = (abap: string) => {
+    const issues = runProgram(head + "\n" + abap);
+    expect(issues[0]?.getMessage()).to.contain("Illegal combination of mathematical functions");
+  };
+  const expectOk = (abap: string) => {
+    const issues = runProgram(head + "\n" + abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  };
+
+  it("sin( ) inside round( ), error", () => {
+    expectError(`lv_x = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
+  });
+
+  it("sin( ) inside round( ), inline declaration, error", () => {
+    expectError(`DATA(lv_y) = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
+  });
+
+  it("round( ) next to sqrt( ), error", () => {
+    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).`);
+  });
+
+  it("cos( ) inside abs( ) inside rescale( ), error", () => {
+    expectError(`lv_dec = rescale( val = abs( cos( lv_angle ) ) dec = 2 ).`);
+  });
+
+  it("the float part in a statement of its own, ok", () => {
+    expectOk(`lv_dx = lc_radius * sin( lv_angle ).
+lv_x = lv_cx + round( val = lv_dx dec = 0 ).`);
+  });
+
+  it("one family alone, ok", () => {
+    expectOk(`lv_dec = round( val = lv_dec dec = 2 ).
+lv_dx = sqrt( lv_dx ) * sin( lv_angle ).
+lv_x = round( val = lc_radius * lv_cx dec = 0 ).`);
+  });
+
+  it("separate expressions, a string template and strlen( ), ok", () => {
+    expectOk(`lv_s = |{ sin( lv_angle ) } { round( val = lv_dec dec = 2 ) }|.
+lv_x = round( val = strlen( lv_s ) dec = 0 ) + lc_radius.`);
+  });
+
+  it("a method of the class named sin, ok", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS sin IMPORTING val TYPE f RETURNING VALUE(rv) TYPE i.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD sin.
+    rv = val.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_x TYPE i.
+    DATA lv_angle TYPE f.
+    lv_x = round( val = sin( lv_angle ) dec = 0 ).
   ENDMETHOD.
 ENDCLASS.`;
     const issues = runProgram(abap);
