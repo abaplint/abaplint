@@ -199,14 +199,16 @@ function numericSubstringType(
     return context;
   }
 
-  let remaining = context instanceof DateType ? 8 : context instanceof TimeType ? 6 : context.getLength();
+  const full = context instanceof DateType ? 8 : context instanceof TimeType ? 6 : context.getLength();
+  let remaining = full;
   if (hasOffset) {
     remaining = remaining - offset!;
   }
   if (hasLength) {
     remaining = Math.min(remaining, length!);
   }
-  if (remaining <= 0) {
+  if (remaining <= 0 || remaining === full) {
+    // the whole field, "d+0(8)" is the date itself
     return context;
   }
   return new NumericType(remaining);
