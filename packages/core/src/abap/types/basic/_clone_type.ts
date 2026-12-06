@@ -16,15 +16,15 @@ import {TimeType} from "./time_type";
 import {UTCLongType} from "./utc_long_type";
 import {XStringType} from "./xstring_type";
 
-/** the type as a new type named qualifiedName, eg. by TYPES or by a CDS simple type */
-export function cloneType(type: AbstractType, qualifiedName?: string): AbstractType {
+/** the type as a new type named qualifiedName, eg. by TYPES or by a CDS simple type, ddicName if it is a DDIC type */
+export function cloneType(type: AbstractType, qualifiedName?: string, ddicName?: string): AbstractType {
   // nested types(containing "-") will inherit the qualified names if possible
   // todo, this needs to be extended to all AbstractTypes
   if (!qualifiedName || qualifiedName.includes("-") === true) {
     return type;
   }
   // TYPES creates a new type, it is no longer the DDIC type
-  const data = {...type.getAbstractTypeData(), qualifiedName, ddicName: undefined};
+  const data = {...type.getAbstractTypeData(), qualifiedName, ddicName};
   if (type instanceof CharacterType) {
     type = new CharacterType(type.getLength(), data);
   } else if (type instanceof IntegerType) {
