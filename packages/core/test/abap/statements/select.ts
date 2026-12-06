@@ -604,6 +604,11 @@ WHERE  but000~partner IN ('1000' , '2000' , '3000' ).`,
   `SELECT col FROM ztab WHERE col = @class_name=>const_attr INTO TABLE @DATA(lt_r).`,
   `SELECT col FROM ztab WHERE NOT col LIKE '/prefix_pattern' INTO TABLE @DATA(lt_r).`,
   `SELECT COUNT(*) FROM (tab) CLIENT SPECIFIED CONNECTION (foo-bar) BYPASSING BUFFER WHERE (lt_where).`,
+  // missing spaces at host expressions and comma separated field lists, reported by parser_missing_space
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @('OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @( 'OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT a~f1,a~f2,( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
+  `SELECT a~f1,a~f2, ( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
 ];
 
 
