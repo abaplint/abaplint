@@ -136,7 +136,11 @@ export class RulesRunner {
     const globalNoIssues = this.reg.getConfig().getGlobal().noIssues || [];
     const globalNoIssuesPatterns = globalNoIssues.map(x => new RegExp(x, "i"));
     if (globalNoIssuesPatterns.length > 0) {
+      const stillReported = new Set(this.reg.getConfig().getGlobal().noIssuesExcept ?? []);
       for (let i = ret.length - 1; i >= 0; i--) {
+        if (stillReported.has(ret[i].getKey())) {
+          continue;
+        }
         const filename = ret[i].getFilename();
         if (ExcludeHelper.isExcluded(filename, globalNoIssuesPatterns)) {
           ret.splice(i, 1);

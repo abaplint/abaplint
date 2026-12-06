@@ -8019,6 +8019,14 @@
           "type": "array",
           "uniqueItems": true
         },
+        "noIssuesExcept": {
+          "description": "list of rule keys which are still reported for the \"noIssues\" files, eg. \"parser_error\" and \"check_syntax\" to check that vendored code compiles without reporting its style",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "skipDependencyProcedures": {
           "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
           "type": "boolean"

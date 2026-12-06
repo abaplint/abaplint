@@ -33,6 +33,11 @@ export interface IGlobalConfig {
    * @uniqueItems true
   */
   noIssues?: string[];
+  /** list of rule keys which are still reported for the "noIssues" files, eg. "parser_error" and "check_syntax" to
+   * check that vendored code compiles without reporting its style
+   * @uniqueItems true
+  */
+  noIssuesExcept?: string[];
 }
 
 export interface IDependency {

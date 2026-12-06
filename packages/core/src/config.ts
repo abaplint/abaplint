@@ -41,6 +41,7 @@ export class Config implements IConfiguration {
         files: "/src/**/*.*",
         exclude: [],
         noIssues: [],
+        noIssuesExcept: [],
         skipGeneratedBOPFInterfaces: false,
         skipGeneratedFunctionGroups: false,
         skipGeneratedGatewayClasses: false,

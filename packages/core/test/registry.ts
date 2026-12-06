@@ -525,6 +525,56 @@ describe("exclude list", () => {
     expect(issues.length).to.equal(0);
   });
 
+  it("noIssuesExcept, the rules listed are still reported for noIssue files", () => {
+    const rules = {"parser_error": true, "space_before_dot": true};
+    const file = new MemoryFile("foo.prog.abap", "WRITE 'a'    .\nsdfdsfs.");
+    const keys = (config: Config) => new Registry(config).addFile(file).findIssues().map(i => i.getKey()).sort();
+
+    const all = getConfig(rules);
+    expect(keys(all)).to.deep.equal(["parser_error", "space_before_dot"]);
+
+    const none = getConfig(rules);
+    none.getGlobal().noIssues = ["foo.prog.abap"];
+    expect(keys(none)).to.deep.equal([]);
+
+    const except = getConfig(rules);
+    except.getGlobal().noIssues = ["foo.prog.abap"];
+    except.getGlobal().noIssuesExcept = ["parser_error"];
+    expect(keys(except)).to.deep.equal(["parser_error"]);
+  });
+
+  it("noIssuesExcept, without noIssues everything is reported", () => {
+    const config = getConfig({"parser_error": true, "space_before_dot": true});
+    config.getGlobal().noIssuesExcept = ["parser_error"];
+
+    const file = new MemoryFile("foo.prog.abap", "WRITE 'a'    .\nsdfdsfs.");
+    const issues = new Registry(config).addFile(file).findIssues();
+    expect(issues.map(i => i.getKey()).sort()).to.deep.equal(["parser_error", "space_before_dot"]);
+  });
+
+  it("noIssuesExcept, a rule exclude still applies", () => {
+    const config = getConfig({"parser_error": {"exclude": ["foo.prog.abap"]}, "space_before_dot": true});
+    config.getGlobal().noIssues = ["foo.prog.abap"];
+    config.getGlobal().noIssuesExcept = ["parser_error"];
+
+    const file = new MemoryFile("foo.prog.abap", "WRITE 'a'    .\nsdfdsfs.");
+    const issues = new Registry(config).addFile(file).findIssues();
+    expect(issues.length).to.equal(0);
+  });
+
+  it("noIssuesExcept, other files are not affected", () => {
+    const config = getConfig({"parser_error": true, "space_before_dot": true});
+    config.getGlobal().noIssues = ["foo.prog.abap"];
+    config.getGlobal().noIssuesExcept = ["parser_error"];
+
+    const foo = new MemoryFile("foo.prog.abap", "WRITE 'a'    .");
+    const bar = new MemoryFile("bar.prog.abap", "WRITE 'a'    .");
+    const issues = new Registry(config).addFile(foo).addFile(bar).findIssues();
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getFilename()).to.equal("bar.prog.abap");
+    expect(issues[0].getKey()).to.equal("space_before_dot");
+  });
+
   it("will exclude issues based on the global exclude patterns", () => {
 
     const config = getConfig({
