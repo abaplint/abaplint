@@ -4,6 +4,7 @@ import {DateType} from "./date_type";
 import {DecFloat16Type} from "./decfloat16_type";
 import {DecFloat34Type} from "./decfloat34_type";
 import {FloatingPointType} from "./floating_point_type";
+import {FloatType} from "./float_type";
 import {HexType} from "./hex_type";
 import {Integer8Type} from "./integer8_type";
 import {IntegerType} from "./integer_type";
@@ -41,6 +42,8 @@ export function cloneType(type: AbstractType, qualifiedName?: string, ddicName?:
     type = new HexType(type.getLength(), data);
   } else if (type instanceof FloatingPointType) {
     type = new FloatingPointType(type.getLength(), data);
+  } else if (type instanceof FloatType) {
+    type = new FloatType(data);
   } else if (type instanceof DateType) {
     type = new DateType(data);
   } else if (type instanceof TimeType) {
