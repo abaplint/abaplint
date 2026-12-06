@@ -265,7 +265,10 @@ export class ExpandMacros {
     let previous: AbstractToken | undefined = undefined;
     let length = 0;
     for (const i of tokens) {
-      if (previous && previous?.getEnd().getCol() !== i.getStart().getCol()) {
+      // the name tokens must touch, a token on the next line is never part of the name,
+      // even if it starts at the column where the previous line ends, "clear_it:\n        a,"
+      if (previous && (previous.getEnd().getRow() !== i.getStart().getRow()
+          || previous.getEnd().getCol() !== i.getStart().getCol())) {
         break;
       } else if (i instanceof Tokens.Identifier || i.getStr() === "-") {
         if (macroName === undefined) {
