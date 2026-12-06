@@ -8072,9 +8072,16 @@
           "uniqueItems": true
         },
         "noIssues": {
-          "description": "list of files to not report any issues for, case insensitive regex",
+          "description": "list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex and the rules that are still reported for these files",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/INoIssues"
+              }
+            ]
           },
           "type": "array",
           "uniqueItems": true
@@ -8117,6 +8124,27 @@
       },
       "required": [
         "files"
+      ],
+      "type": "object"
+    },
+    "INoIssues": {
+      "additionalProperties": false,
+      "properties": {
+        "except": {
+          "description": "rule keys which are still reported for these files, eg. \"parser_error\" and \"check_syntax\" to check that vendored code compiles without reporting its style. Default: none, no issues are reported",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "pattern": {
+          "description": "files to not report issues for, case insensitive regex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
       ],
       "type": "object"
     },
