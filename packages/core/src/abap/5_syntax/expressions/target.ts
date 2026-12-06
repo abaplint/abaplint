@@ -16,20 +16,22 @@ import {checkMeInStaticMethod} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {targetReference} from "./_target_reference";
 
 export class Target {
   /**
    * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
    * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
    */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false,
+                          referenceType: ReferenceType | ReferenceType[] = ReferenceType.DataWriteReference): AbstractType | undefined {
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {
       // workaround for names with dashes
       const found = input.scope.findVariable(concat);
       if (found) {
-        input.scope.addReference(node.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
+        input.scope.addReference(node.getFirstToken(), found, referenceType, input.filename);
         return found.getType();
       }
     }
@@ -41,7 +43,7 @@ export class Target {
     }
 
     const top: {variable?: TypedIdentifier} = {};
-    let context = this.findTop(first, input, top);
+    let context = this.findTop(first, input, top, referenceType);
     if (context === undefined) {
       // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
       if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
@@ -148,8 +150,9 @@ export class Target {
           context = context.getRowType();
         }
       } else if (current.get() instanceof Expressions.AttributeName) {
-        const type = children.length === 0 ? ReferenceType.DataWriteReference : ReferenceType.DataReadReference;
-        context = AttributeName.runSyntax(context, current, input, type);
+        const type = Array.isArray(referenceType) ? targetReference(children, currentIndex)
+          : children.length === 0 ? ReferenceType.DataWriteReference : ReferenceType.DataReadReference;
+        context = AttributeName.runSyntax(context, current, input, type === ReferenceType.DataWriteReference ? referenceType : type);
       }
     }
 
@@ -198,7 +201,11 @@ export class Target {
   }
 
   // top.variable is set to the variable found for a TargetField or TargetFieldSymbol
-  private static findTop(node: INode | undefined, input: SyntaxInput, top: {variable?: TypedIdentifier}): AbstractType | undefined {
+  private static findTop(
+    node: INode | undefined,
+    input: SyntaxInput,
+    top: {variable?: TypedIdentifier},
+    referenceType: ReferenceType | ReferenceType[]): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
     }
@@ -217,7 +224,7 @@ export class Target {
       if (found && checkMeInStaticMethod(found, token, input) === true) {
         return VoidType.get(CheckSyntaxKey);
       } else if (found) {
-        input.scope.addReference(token, found, ReferenceType.DataWriteReference, input.filename);
+        input.scope.addReference(token, found, referenceType, input.filename);
       }
       if (name.includes("~")) {
         const idef = input.scope.findInterfaceDefinition(name.split("~")[0]);

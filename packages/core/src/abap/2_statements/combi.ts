@@ -822,7 +822,7 @@ export abstract class Expression implements IStatementRunnable {
 class Permutation implements IStatementRunnable {
   private readonly list: IStatementRunnable[];
 
-  public constructor(list: IStatementRunnable[]) {
+  public constructor(list: IStatementRunnable[], private readonly preferContinuation = false) {
     if (list.length < 2) {
       throw new Error("Permutation, length error, got " + list.length);
     }
@@ -842,29 +842,32 @@ class Permutation implements IStatementRunnable {
   }
 
   public run(r: Result[]): Result[] {
-    let result: Result[] | undefined = undefined;
-    let copy: IStatementRunnable[] | undefined = undefined;
+    const matches: Result[][] = [];
+    this.collect(this.list, r, matches, 0);
+    return this.preferContinuation ? matches.reverse().flat() : matches[0] ?? EMPTY;
+  }
 
-    for (let index = 0; index < this.list.length; index++) {
-      const temp = this.list[index].run(r);
-      if (temp.length !== 0) {
-// match
-        if (result === undefined || copy === undefined) {
-          result = [];
-          copy = this.list.slice();
+  private collect(options: readonly IStatementRunnable[], input: Result[], matches: Result[][], depth: number): void {
+    for (let index = 0; index < options.length; index++) {
+      const next = options[index].run(input);
+      if (next.length === 0) {
+        continue;
+      }
+      (matches[depth] ??= []).push(...next);
+      if (options.length === 1) {
+        continue;
+      }
+      const remaining = options.slice();
+      remaining.splice(index, 1);
+      if (this.preferContinuation) {
+        // Rank by the number of matched additions across all complete matches.
+        for (const match of next) {
+          this.collect(remaining, [match], matches, depth + 1);
         }
-        result.push(...temp);
-
-        const left = copy;
-        left.splice(index, 1);
-        if (left.length === 1) {
-          result.push(...left[0].run(temp));
-        } else {
-          result.push(...new Permutation(left).run(temp));
-        }
+      } else {
+        this.collect(remaining, next, matches, depth);
       }
     }
-    return result ?? EMPTY;
   }
 
   public railroad() {
@@ -1231,6 +1234,11 @@ export function per(first: InputType, second: InputType, ...rest: InputType[]): 
   const list = [mapInput(first), mapInput(second)];
   list.push(...rest.map(mapInput));
   return new Permutation(list);
+}
+export function perPrio(first: InputType, second: InputType, ...rest: InputType[]): IStatementRunnable {
+  const list = [mapInput(first), mapInput(second)];
+  list.push(...rest.map(mapInput));
+  return new Permutation(list, true);
 }
 export function star(first: InputType): IStatementRunnable {
   return new Star(mapInput(first));
