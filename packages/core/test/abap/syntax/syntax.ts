@@ -24462,6 +24462,78 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, floating point and rounding functions in one arithmetic expression", () => {
+  const head = `
+CONSTANTS lc_radius TYPE i VALUE 110.
+DATA lv_cx TYPE i VALUE 118.
+DATA lv_angle TYPE f.
+DATA lv_dx TYPE f.
+DATA lv_dec TYPE decfloat34.
+DATA lv_x TYPE i.
+DATA lv_s TYPE string.`;
+  const expectError = (abap: string) => {
+    const issues = runProgram(head + "\n" + abap);
+    expect(issues[0]?.getMessage()).to.contain("Illegal combination of mathematical functions");
+  };
+  const expectOk = (abap: string) => {
+    const issues = runProgram(head + "\n" + abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  };
+
+  it("sin( ) inside round( ), error", () => {
+    expectError(`lv_x = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
+  });
+
+  it("sin( ) inside round( ), inline declaration, error", () => {
+    expectError(`DATA(lv_y) = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
+  });
+
+  it("round( ) next to sqrt( ), error", () => {
+    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).`);
+  });
+
+  it("cos( ) inside abs( ) inside rescale( ), error", () => {
+    expectError(`lv_dec = rescale( val = abs( cos( lv_angle ) ) dec = 2 ).`);
+  });
+
+  it("the float part in a statement of its own, ok", () => {
+    expectOk(`lv_dx = lc_radius * sin( lv_angle ).
+lv_x = lv_cx + round( val = lv_dx dec = 0 ).`);
+  });
+
+  it("one family alone, ok", () => {
+    expectOk(`lv_dec = round( val = lv_dec dec = 2 ).
+lv_dx = sqrt( lv_dx ) * sin( lv_angle ).
+lv_x = round( val = lc_radius * lv_cx dec = 0 ).`);
+  });
+
+  it("separate expressions, a string template and strlen( ), ok", () => {
+    expectOk(`lv_s = |{ sin( lv_angle ) } { round( val = lv_dec dec = 2 ) }|.
+lv_x = round( val = strlen( lv_s ) dec = 0 ) + lc_radius.`);
+  });
+
+  it("a method of the class named sin, ok", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS sin IMPORTING val TYPE f RETURNING VALUE(rv) TYPE i.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD sin.
+    rv = val.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_x TYPE i.
+    DATA lv_angle TYPE f.
+    lv_x = round( val = sin( lv_angle ) dec = 0 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, release of built-in types, functions and inline FINAL( )", () => {
   const expectError = (abap: string, release: ABAPRelease, message: string) => {
     const issues = runProgram(abap, [], release);
