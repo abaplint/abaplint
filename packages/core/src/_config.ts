@@ -89,6 +89,18 @@ export interface IRenameSettings {
   /** also rename the URLs of renamed ICF nodes (SICF) in the pages of the BSP applications (WAPA),
    * eg. a data source in a manifest.json, a URL is matched as a whole path, disabled by default */
   urls?: boolean;
+  /** Explicit new names, checked before the patterns: a listed object is renamed to exactly this name,
+   * eg. a shorter one where a pattern would exceed the length limit of the object type
+   * @uniqueItems true
+  */
+  names?: {
+    /** Object type, example "CLAS", case insensitive */
+    type: string,
+    /** Object name, case insensitive */
+    oldName: string,
+    /** New name */
+    newName: string,
+  }[];
   /** List of rename patterns
    * @uniqueItems true
   */
