@@ -24468,6 +24468,79 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, LIKE a field symbol TYPE c, n, x or p without a length", () => {
+  const method = (body: string) => `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  for (const type of ["c", "n", "x", "p"]) {
+    it("error, DATA LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA copy LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("DATA definition cannot be generic");
+    });
+
+    it("error, DATA LIKE REF TO a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    DATA ref LIKE REF TO <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
+    });
+
+    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+      const issues = runProgram(method(`
+    FIELD-SYMBOLS <val> TYPE ${type}.
+    FIELD-SYMBOLS <copy> LIKE <val>.`));
+      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+    });
+  }
+
+  it("ok, LIKE a field symbol with a length", () => {
+    const issues = runProgram(method(`
+    FIELD-SYMBOLS <c> TYPE c LENGTH 10.
+    FIELD-SYMBOLS <n> TYPE n LENGTH 4.
+    FIELD-SYMBOLS <x> TYPE x LENGTH 2.
+    FIELD-SYMBOLS <p> TYPE p LENGTH 8 DECIMALS 2.
+    DATA c_copy LIKE <c>.
+    DATA n_ref LIKE REF TO <n>.
+    FIELD-SYMBOLS <x_copy> LIKE <x>.
+    DATA p_copy LIKE <p>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, LIKE a variable TYPE c, it has the length 1", () => {
+    const issues = runProgram(method(`
+    DATA val TYPE c.
+    DATA copy LIKE val.
+    DATA ref LIKE REF TO val.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("ok, a field symbol TYPE c or p is used, not named in LIKE", () => {
+    const issues = runProgram(method(`
+    DATA text TYPE c LENGTH 10 VALUE 'abc'.
+    DATA amount TYPE p LENGTH 8 DECIMALS 2.
+    DATA ref TYPE REF TO data.
+    FIELD-SYMBOLS <c> TYPE c.
+    FIELD-SYMBOLS <p> TYPE p.
+    ASSIGN text TO <c>.
+    ASSIGN amount TO <p>.
+    <p> = <p> + 1.
+    GET REFERENCE OF <c> INTO ref.
+    WRITE / <c>.`));
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
 describe("syntax.ts, LIKE a generically typed data object, STATICS", () => {
   const form = (body: string) => `FORM bar USING it TYPE ANY TABLE.
   FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
@@ -24929,4 +25002,67 @@ ENDCLASS.`;
     expect(runProgram(abap).length).to.equal(1);
   });
 
+});
+
+describe("syntax.ts, string template NUMBER on a generic operand", () => {
+  const msg = "Format directive \"NUMBER\" cannot be applied to the embedded expression";
+
+  it("field symbol TYPE any, error", () => {
+    const abap = `
+DATA lr_number TYPE REF TO data.
+DATA lv_text TYPE string.
+FIELD-SYMBOLS <number> TYPE any.
+CREATE DATA lr_number TYPE p LENGTH 16 DECIMALS 2.
+ASSIGN lr_number->* TO <number>.
+lv_text = |{ <number> NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include(msg);
+  });
+
+  it("parameters TYPE data, simple, clike, csequence, error", () => {
+    for (const type of ["data", "simple", "clike", "csequence"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = RAW }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.include(msg);
+    }
+  });
+
+  it("numeric types and generic numeric, ok", () => {
+    for (const type of ["i", "p", "f", "decfloat34", "numeric", "int8"]) {
+      const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS format IMPORTING iv TYPE ${type} RETURNING VALUE(rv) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD format.
+    rv = |{ iv NUMBER = USER }|.
+  ENDMETHOD.
+ENDCLASS.`;
+      const issues = runProgram(abap);
+      expect(issues[0]?.getMessage(), type).to.equal(undefined);
+    }
+  });
+
+  it("other options on a generic operand and NUMBER on a void type, ok", () => {
+    const abap = `
+DATA lv_text TYPE string.
+DATA lv_void TYPE zvoided_type.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN lv_text TO <any>.
+lv_text = |{ <any> WIDTH = 10 ALIGN = LEFT }|.
+lv_text = |{ <any> ALPHA = OUT }|.
+lv_text = |{ lv_void NUMBER = USER }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });

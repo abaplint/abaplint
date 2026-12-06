@@ -4940,6 +4940,21 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  it("GET REFERENCE of a field symbol TYPE c, n, x or p INTO inline, REF TO data", async () => {
+    for (const type of ["c", "n", "x", "p"]) {
+      const abap = `FORM run.
+  FIELD-SYMBOLS <val> TYPE ${type}.
+  GET REFERENCE OF <val> INTO DATA(temp1).
+ENDFORM.`;
+      const expected = `FORM run.
+  FIELD-SYMBOLS <val> TYPE ${type}.
+  DATA temp1 TYPE REF TO data.
+  GET REFERENCE OF <val> INTO temp1.
+ENDFORM.`;
+      testFix(abap, expected);
+    }
+  });
+
   it("GET REFERENCE of a typed field symbol INTO inline, LIKE REF TO", async () => {
     const abap = `FORM run.
   FIELD-SYMBOLS <tab> TYPE string_table.
