@@ -23,12 +23,20 @@ interface IBuiltinMethod {
   calculationArguments?: string[],
   // calculated in decimal floating point if the argument is a decimal floating point number, else the result is of type f
   decimalFloating?: boolean,
+  // the floating point functions calculate with binary floating point numbers, the rounding functions with
+  // decimal floating point numbers, one arithmetic expression cannot contain both
+  floatingPoint?: BuiltinFloatingPoint,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
 }
 
 // numeric functions of one argument like "abs", those with further parameters like "ipow", and the
 // length functions like "strlen"
+export enum BuiltinFloatingPoint {
+  Binary = "binary",
+  Decimal = "decimal",
+}
+
 export enum BuiltinNumericKind {
   Unary = "unary",
   Calculation = "calculation",
@@ -178,6 +186,7 @@ export class BuiltIn {
 
     "ACOS": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -187,6 +196,7 @@ export class BuiltIn {
 
     "ASIN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -196,6 +206,7 @@ export class BuiltIn {
 
     "ATAN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -386,6 +397,7 @@ export class BuiltIn {
 
     "COS": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -395,6 +407,7 @@ export class BuiltIn {
 
     "COSH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -486,6 +499,7 @@ export class BuiltIn {
 
     "EXP": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -647,6 +661,7 @@ export class BuiltIn {
 
     "LOG": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -657,6 +672,7 @@ export class BuiltIn {
 
     "LOG10": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -778,6 +794,7 @@ export class BuiltIn {
 
     "RESCALE": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Decimal,
       numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
@@ -803,6 +820,7 @@ export class BuiltIn {
 
     "ROUND": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Decimal,
       numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
@@ -872,6 +890,7 @@ export class BuiltIn {
 
     "SIN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -881,6 +900,7 @@ export class BuiltIn {
 
     "SINH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -890,6 +910,7 @@ export class BuiltIn {
 
     "SQRT": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -990,6 +1011,7 @@ export class BuiltIn {
 
     "TAN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -999,6 +1021,7 @@ export class BuiltIn {
 
     "TANH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -1165,6 +1188,11 @@ export class BuiltIn {
   /** the result is a decimal floating point number if the argument is one, else of type f */
   public static isDecimalFloatingFunction(name: string | undefined): boolean {
     return name !== undefined && BuiltIn.methods[name.toUpperCase()]?.decimalFloating === true;
+  }
+
+  /** binary for the floating point functions like "sin", decimal for the rounding functions, else undefined */
+  public static floatingPoint(name: string | undefined): BuiltinFloatingPoint | undefined {
+    return name === undefined ? undefined : BuiltIn.methods[name.toUpperCase()]?.floatingPoint;
   }
 
   public static isPredicate(name: string | undefined): boolean | undefined {
