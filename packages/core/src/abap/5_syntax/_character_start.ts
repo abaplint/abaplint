@@ -104,7 +104,8 @@ function initialPart(structure: StructureType): {length: number, complete: boole
   return {length, complete: true};
 }
 
-function alignment(type: AbstractType): number {
+/** the alignment in bytes of a field or structure in a Unicode system, a character takes two bytes */
+export function alignment(type: AbstractType): number {
   if (type instanceof StructureType) {
     return Math.max(1, ...type.getComponents().map(c => alignment(c.type)));
   } else if (type instanceof CharacterType || type instanceof NumericType

@@ -20286,15 +20286,15 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A4, prefix component type differs", () => {
+  it("A4, prefix component length differs, both purely character-like, fragment view matches", () => {
+    // zother is c10 c20, zkey is c10 c10: one character-like fragment each, the formal one is the shorter
     const abap = `
 DATA wa TYPE zother.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("A5, actual shorter than formal", () => {
@@ -20431,8 +20431,8 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A16, DDIC formal is flat, actual nests the same layout, approximation limit", () => {
-    // "big" is byte identical to zpair, but grouped differently, real ABAP accepts this
+  it("A16, DDIC formal is flat, actual nests the same layout", () => {
+    // "big" is byte identical to zpair, but grouped differently, the fragment views are the same
     const abap = `
 DATA: BEGIN OF big,
         s TYPE zpair,
@@ -20441,8 +20441,7 @@ PERFORM foo USING big.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   //////////////////////////////////////////////////////////
@@ -20525,15 +20524,14 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
   });
 
-  it("B8, actual row component type differs", () => {
+  it("B8, actual row component length differs, fragment view matches", () => {
     const abap = `
 DATA gt TYPE STANDARD TABLE OF zother WITH EMPTY KEY.
 PERFORM foo TABLES gt.
 FORM foo TABLES p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("B9, actual is a flat structure, not a table", () => {
@@ -20749,15 +20747,15 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p2");
   });
 
-  it("E4, reordered components with differing lengths", () => {
+  it("E4, reordered components with differing lengths, same character-like fragment", () => {
+    // c9 c5 and c5 c9 are both a single character-like fragment of length 14
     const abap = `
 DATA wa TYPE zswap.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("E5, FORM in an INCLUDE, PERFORM in the main program", () => {
