@@ -230,8 +230,10 @@ export class MethodParameters implements IMethodParameters {
       }
     }
 
+    // an object outside the error namespace is delivered, not activated, its definition may come from a later release
     if (returning && (exporting || changing)
         && input.scope.getOpenABAP() === false
+        && input.scope.getDDIC().inErrorNamespace(input.scope.getParentObj().getName()) === true
         && releaseAtLeast(input.scope.getRelease(), Release.v740sp02) === false) {
       const message = "RETURNING together with " + (exporting ? "EXPORTING" : "CHANGING")
         + " parameters is only possible from 7.40 SP02";

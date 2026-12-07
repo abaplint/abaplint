@@ -20077,6 +20077,26 @@ ENDINTERFACE.`;
     ]);
   });
 
+  it("v702, a global interface in the error namespace is reported", () => {
+    const abap = `INTERFACE zif_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("zif_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an object outside the error namespace is delivered, not reported", () => {
+    const abap = `INTERFACE if_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("if_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
   it("v702, IMPORTING and RETURNING is fine", () => {
     const abap = `
 CLASS lcl DEFINITION.
