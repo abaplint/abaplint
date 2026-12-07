@@ -23749,6 +23749,187 @@ START-OF-SELECTION.
   });
 });
 
+describe("syntax.ts, internal table with a deep line into one with another fragment view", () => {
+  const types = `
+TYPES: BEGIN OF ty_head,
+         id      TYPE c LENGTH 10,
+         content TYPE string,
+         note    TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.`;
+
+  it("functional method returning the deep table, the target line has two columns more", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT"]);
+  });
+
+  it("static functional call of another class", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+ENDCLASS.
+DATA lt_row TYPE ty_t_row.
+START-OF-SELECTION.
+  lt_row = lcl=>heads( ).`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of LT_ROW"]);
+  });
+
+  it("plain assignment, both directions", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_HEAD\" and \"LT_ROW\" are not mutually convertible",
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("the other direction alone", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("flat lines convert by fragments, a longer target line is fine", () => {
+    const abap = `
+TYPES: BEGIN OF ty_head,
+         id   TYPE c LENGTH 10,
+         note TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz TYPE abap_bool.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("deep lines with the same fragment view, other names and split text fields, are fine", () => {
+    const abap = `${types}
+TYPES: BEGIN OF ty_other,
+         key1 TYPE c LENGTH 4,
+         key2 TYPE c LENGTH 6,
+         text TYPE string,
+         memo TYPE c LENGTH 5,
+       END OF ty_other.
+DATA lt_head TYPE ty_t_head.
+DATA lt_other TYPE STANDARD TABLE OF ty_other WITH EMPTY KEY.
+DATA lt_same TYPE ty_t_head.
+lt_other = lt_head.
+lt_same = lt_head.
+DATA(lt_inline) = lt_head.
+lt_inline = lt_same.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("a database table with a string column, included with two columns more", () => {
+    const tabl = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZHEAD</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>head</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>ID</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <KEYFLAG>X</KEYFLAG>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000064</INTLEN>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000032</LENG>
+    </DD03P>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>CONTENT</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>g</INTTYPE>
+     <INTLEN>000008</INTLEN>
+     <DATATYPE>STRG</DATATYPE>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const abap = `
+TYPES ty_t_head TYPE STANDARD TABLE OF zhead WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zhead.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows IMPORTING it_head TYPE ty_t_head RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+    result = it_head.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runMulti([
+      {filename: "zhead.tabl.xml", contents: tabl},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT",
+      "\"IT_HEAD\" and \"RESULT\" are not mutually convertible"]);
+  });
+});
+
 describe("syntax.ts, result of a functional method passed to a parameter, #3585", () => {
   const types: {[name: string]: string} = {
     c2: "c LENGTH 2", c4: "c LENGTH 4", c10: "c LENGTH 10", n2: "n LENGTH 2", n4: "n LENGTH 4",
@@ -25070,8 +25251,15 @@ DATA lv_s TYPE string.`;
     expectError(`DATA(lv_y) = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
   });
 
-  it("round( ) next to sqrt( ), error", () => {
-    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).`);
+  it("round( ) next to tan( ), error", () => {
+    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + tan( lv_dx ).`);
+  });
+
+  it("exp( ), log( ), log10( ) and sqrt( ) with a rounding function, ok", () => {
+    expectOk(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).
+lv_dec = exp( lv_dx ) * rescale( val = lv_dec dec = 2 ).
+lv_x = round( val = log( lv_dx ) dec = 0 ) + log10( lv_dec ).
+lv_dec = sqrt( round( val = lv_x dec = 1 ) ).`);
   });
 
   it("cos( ) inside abs( ) inside rescale( ), error", () => {
