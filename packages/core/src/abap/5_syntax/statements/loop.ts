@@ -7,6 +7,7 @@ import {InlineData} from "../expressions/inline_data";
 import {InlineFS} from "../expressions/inline_fs";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCond} from "../expressions/component_cond";
+import {checkWhereOperands} from "../expressions/_check_builtin_operand";
 import {Dynamic} from "../expressions/dynamic";
 import {StatementSyntax} from "../_statement_syntax";
 import {LoopGroupBy} from "../expressions/loop_group_by";
@@ -99,6 +100,11 @@ export class Loop implements StatementSyntax {
     const cond = node.findDirectExpression(Expressions.ComponentCond);
     if (cond !== undefined) {
       ComponentCond.runSyntax(cond, input, rowType);
+      const whereMessage = checkWhereOperands(cond, input);
+      if (whereMessage !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), whereMessage));
+        return;
+      }
       if (Loop.checkStringOffset(cond, rowType, input) === true) {
         return;
       }

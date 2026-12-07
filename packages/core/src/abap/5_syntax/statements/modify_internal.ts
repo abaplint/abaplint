@@ -5,6 +5,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCond} from "../expressions/component_cond";
+import {checkWhereOperands} from "../expressions/_check_builtin_operand";
 import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
@@ -76,6 +77,11 @@ export class ModifyInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input);
+      const whereMessage = checkWhereOperands(t, input);
+      if (whereMessage !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), whereMessage));
+        return;
+      }
     }
 
   }

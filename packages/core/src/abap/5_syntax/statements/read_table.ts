@@ -11,9 +11,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {BuiltIn} from "../_builtin";
-import {BuiltInCall} from "../_builtin_call";
-import {Release, releaseAtLeast} from "../../../version";
+import {builtinOperandBefore740} from "../expressions/_check_builtin_operand";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -153,23 +151,10 @@ export class ReadTable implements StatementSyntax {
 
   }
 
-  // before 7.40 a WITH [TABLE] KEY operand is not an expression position, a built-in function from 7.02 on
-  // is read as a functional method call there, "method TO_UPPER is unknown" on a system, while
-  // functional methods and the older built-in functions like lines( ) are accepted
+  // before 7.40 a WITH [TABLE] KEY operand is not an expression position, see builtinOperandBefore740
   private checkKeyOperands(node: ExpressionNode, input: SyntaxInput): string | undefined {
-    if (input.scope.getOpenABAP() || releaseAtLeast(input.scope.getRelease(), Release.v740sp02)) {
-      return undefined;
-    }
-    for (const operand of node.findDirectExpressionsMulti([Expressions.Source, Expressions.SimpleSource4])) {
-      // a method of the same name hides the built-in function
-      const call = BuiltInCall.fromSource(operand, input);
-      const name = call === undefined ? undefined : BuiltInCall.callName(call);
-      if (name === undefined || BuiltIn.methods[name.toUpperCase()]?.release === undefined) {
-        continue;
-      }
-      return `Built-in function "${name}" cannot be a READ TABLE key operand before 7.40`;
-    }
-    return undefined;
+    const name = builtinOperandBefore740(node.findDirectExpressionsMulti([Expressions.Source, Expressions.SimpleSource4]), input);
+    return name === undefined ? undefined : `Built-in function "${name}" cannot be a READ TABLE key operand before 7.40`;
   }
 
 }

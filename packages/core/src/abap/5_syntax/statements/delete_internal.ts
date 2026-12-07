@@ -4,6 +4,7 @@ import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {ComponentCompare} from "../expressions/component_compare";
 import {ComponentCond} from "../expressions/component_cond";
+import {checkWhereOperands} from "../expressions/_check_builtin_operand";
 import {StatementSyntax} from "../_statement_syntax";
 import {ILookupResult} from "../../../ddic";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -74,6 +75,11 @@ export class DeleteInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input, targetType);
+      const whereMessage = checkWhereOperands(t, input);
+      if (whereMessage !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), whereMessage));
+        return;
+      }
     }
 
   }
