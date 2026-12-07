@@ -1,6 +1,11 @@
 import {expect} from "chai";
 import {runProgram} from "./syntax";
-import {LanguageVersion, Release} from "../../../src/version";
+import {LanguageVersion, Release, ReleaseName} from "../../../src/version";
+import {Registry} from "../../../src/registry";
+import {MemoryFile} from "../../../src/files/memory_file";
+import {Config} from "../../../src/config";
+import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
+import {Issue} from "../../../src/issue";
 
 const program = (classes: string, raising: string): string => `
 REPORT zraising.
@@ -27,6 +32,39 @@ CLASS ${name} IMPLEMENTATION.
 ENDCLASS.`;
 
 const run = (source: string, release = Release.v754) => runProgram(source, undefined, release);
+
+const gclass = (name: string, superclass: string) => ({filename: `${name}.clas.abap`, contents: `
+CLASS ${name} DEFINITION PUBLIC INHERITING FROM ${superclass} CREATE PUBLIC.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+ENDCLASS.`});
+
+// global exception classes, the RAISING clause is in the global class ZCL_RUN
+const runGlobal = (classes: {filename: string, contents: string}[], raising: string): Issue[] => {
+  const reg = new Registry();
+  reg.addFile(new MemoryFile("cx_root.clas.abap", `
+CLASS cx_root DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
+ENDCLASS.
+CLASS cx_root IMPLEMENTATION.
+ENDCLASS.`));
+  for (const c of classes) {
+    reg.addFile(new MemoryFile(c.filename, c.contents));
+  }
+  reg.addFile(new MemoryFile("zcl_run.clas.abap", `
+CLASS zcl_run DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run RAISING ${raising}.
+ENDCLASS.
+CLASS zcl_run IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`));
+  const config = reg.getConfig().get();
+  config.syntax.version = {release: Release.v754.name as ReleaseName, language: LanguageVersion.Normal};
+  reg.setConfig(new Config(JSON.stringify(config)));
+  reg.parse();
+  return new SyntaxLogic(reg, reg.getObject("CLAS", "ZCL_RUN")!).run().issues;
+};
 
 describe("syntax.ts, RAISING of a class that is not a subclass of CX_STATIC_CHECK or CX_DYNAMIC_CHECK", () => {
 
@@ -56,12 +94,11 @@ describe("syntax.ts, RAISING of a class that is not a subclass of CX_STATIC_CHEC
     expect(issues[0].getMessage()).to.include("RAISING LCX_SUB,");
   });
 
-  it("error, class defined after the method, DEFINITION DEFERRED", () => {
-    const deferred = ROOT + `
-CLASS lcx DEFINITION DEFERRED.`;
-    const issues = run(program(deferred, "lcx") + lclass("cx_no_check", "cx_root") + lclass("lcx", "cx_no_check"));
+  it("error, global class, indirect subclass of CX_NO_CHECK", () => {
+    const issues = runGlobal([gclass("cx_no_check", "cx_root"), gclass("zcx_base", "cx_no_check"),
+      gclass("zcx_sub", "zcx_base")], "zcx_sub");
     expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.include("RAISING LCX,");
+    expect(issues[0].getMessage()).to.include("RAISING ZCX_SUB,");
   });
 
   it("error, the second class of the RAISING clause", () => {
@@ -77,6 +114,20 @@ CLASS lcx DEFINITION DEFERRED.`;
   it("ok, indirect subclass of CX_STATIC_CHECK", () => {
     const classes = ROOT + lclass("cx_static_check", "cx_root") + lclass("lcx", "cx_static_check") + lclass("lcx_sub", "lcx");
     expect(run(program(classes, "lcx_sub")).length).to.equal(0);
+  });
+
+  it("ok, global class, indirect subclass of CX_STATIC_CHECK", () => {
+    const issues = runGlobal([gclass("cx_static_check", "cx_root"), gclass("zcx_base", "cx_static_check"),
+      gclass("zcx_sub", "zcx_base")], "zcx_sub");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("not checked, class declared with DEFINITION DEFERRED and defined after the method", () => {
+    // the check runs when the method definition is hit, the class is not defined yet and is skipped
+    const deferred = ROOT + `
+CLASS lcx DEFINITION DEFERRED.`;
+    const issues = run(program(deferred, "lcx") + lclass("cx_no_check", "cx_root") + lclass("lcx", "cx_no_check"));
+    expect(issues.length).to.equal(0);
   });
 
   it("ok, void class", () => {
