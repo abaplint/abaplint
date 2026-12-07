@@ -3728,7 +3728,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Finds inline declarations whose value is a generically typed parameter or field symbol\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
+              "description": "Finds inline declarations and CONV # whose type the compiler fixes from a generic type\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
             },
             "inline_packed_computation": {
               "anyOf": [
@@ -4004,6 +4004,17 @@
                 }
               ],
               "description": "Checks that methods don't have a mixture of returning and exporting/changing parameters\nTags: Styleguide, SingleFile, Syntax\nhttps://rules.abaplint.org/mix_returning"
+            },
+            "modify_key_only_table": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ModifyKeyOnlyTableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY on a database table whose fields are all key fields\nhttps://rules.abaplint.org/modify_key_only_table"
             },
             "modify_only_own_db_tables": {
               "anyOf": [
@@ -6467,7 +6478,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Finds inline declarations whose value is a generically typed parameter or field symbol\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
+              "description": "Finds inline declarations and CONV # whose type the compiler fixes from a generic type\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
             },
             "inline_packed_computation": {
               "anyOf": [
@@ -6743,6 +6754,17 @@
                 }
               ],
               "description": "Checks that methods don't have a mixture of returning and exporting/changing parameters\nTags: Styleguide, SingleFile, Syntax\nhttps://rules.abaplint.org/mix_returning"
+            },
+            "modify_key_only_table": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ModifyKeyOnlyTableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY on a database table whose fields are all key fields\nhttps://rules.abaplint.org/modify_key_only_table"
             },
             "modify_only_own_db_tables": {
               "anyOf": [
@@ -9250,6 +9272,23 @@
       "type": "object"
     },
     "MixReturningConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
+    "ModifyKeyOnlyTableConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
