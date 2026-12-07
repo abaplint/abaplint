@@ -13,6 +13,7 @@ import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
+import {checkFunctionalCallParameters} from "./_check_functional_call";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for byte-like operands, and those for bit patterns
@@ -42,6 +43,7 @@ export class Compare {
     }
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
+      checkFunctionalCallParameters(t, input);
       MethodCallChain.runSyntax(t, input);
       const message = this.predicativeCallMessage(t, input);
       if (message !== undefined) {
