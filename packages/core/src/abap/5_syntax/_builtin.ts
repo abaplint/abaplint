@@ -23,8 +23,9 @@ interface IBuiltinMethod {
   calculationArguments?: string[],
   // calculated in decimal floating point if the argument is a decimal floating point number, else the result is of type f
   decimalFloating?: boolean,
-  // the floating point functions calculate with binary floating point numbers, the rounding functions with
-  // decimal floating point numbers, one arithmetic expression cannot contain both
+  // the floating point functions without a decimal floating point variant calculate with binary floating point
+  // numbers, the rounding functions with decimal floating point numbers, one arithmetic expression cannot contain
+  // both; exp, log, log10 and sqrt have both variants and combine with either
   floatingPoint?: BuiltinFloatingPoint,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
@@ -499,7 +500,6 @@ export class BuiltIn {
 
     "EXP": {
       counter: BuiltIn.counter++,
-      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -661,7 +661,6 @@ export class BuiltIn {
 
     "LOG": {
       counter: BuiltIn.counter++,
-      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -672,7 +671,6 @@ export class BuiltIn {
 
     "LOG10": {
       counter: BuiltIn.counter++,
-      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
@@ -910,7 +908,6 @@ export class BuiltIn {
 
     "SQRT": {
       counter: BuiltIn.counter++,
-      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       decimalFloating: true,
       mandatory: {
