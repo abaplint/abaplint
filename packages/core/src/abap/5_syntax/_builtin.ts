@@ -599,7 +599,7 @@ export class BuiltIn {
       mandatory: {
         "val": CLikeType.get()},
       optional: {
-        "case": new CharacterType(1),
+        "case": CLikeType.get(),
         "sep": CLikeType.get(),
         "min": IntegerType.get(),
       },
@@ -1042,7 +1042,7 @@ export class BuiltIn {
       },
       optional:
       {
-        "case": new CharacterType(1),
+        "case": CLikeType.get(),
         "sep": CLikeType.get(),
         "min": IntegerType.get(),
       },
