@@ -307,4 +307,18 @@ export class RenamerHelper {
     }
     return changes;
   }
+
+  /** the handler class of a push channel application (SAPC), and the class pool of a class that
+   *  is authorized for a channel of a messaging channel application (SAMC) */
+  public renameChannelClassReferences(oldName: string, newName: string): TextDocumentEdit[] {
+    const changes: TextDocumentEdit[] = [];
+    for (const apc of this.reg.getObjectsByType("SAPC")) {
+      changes.push(...this.buildXMLFileEdits(apc as AbstractObject, "CLASS_NAME", oldName, newName));
+    }
+    const pool = (name: string) => name.toUpperCase().padEnd(30, "=") + "CP";
+    for (const amc of this.reg.getObjectsByType("SAMC")) {
+      changes.push(...this.buildXMLFileEdits(amc as AbstractObject, "PROGRAM_ID", pool(oldName), pool(newName)));
+    }
+    return changes;
+  }
 }

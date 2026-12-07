@@ -42,11 +42,16 @@ export abstract class ABAPObject extends AbstractObject {
       return {updated: false, runtime: 0};
     }
 
+    // dependencies are assumed to be without syntax errors, and syntax and rules of the project use the definitions
+    // of their procedures; a project program can INCLUDE a dependency include, the procedure bodies there are not
+    // seen then
+    const skipProcedureBodies = reg?.isDependency(this) === true
+      && reg.getConfig().getGlobal().skipDependencyProcedures !== false;
     const abapFiles = this.getFiles().filter(f => f.getFilename().endsWith(".abap"));
     let result;
     this.parsing = true;
     try {
-      result = new ABAPParser({release, globalMacros, reg, languageVersion}).parse(abapFiles);
+      result = new ABAPParser({release, globalMacros, reg, languageVersion, skipProcedureBodies}).parse(abapFiles);
     } finally {
       this.parsing = false;
     }

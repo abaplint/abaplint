@@ -261,6 +261,16 @@
           "type": "array",
           "uniqueItems": true
         },
+        "allowedNames": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Named exceptions per object type: an object of a type not listed in \"allowed\" is accepted if its name matches one of the regular expressions for its type, case in-sensitive. For SICF the URL of the service is matched too. Example: {\"TABL\": [\"^zfoo_t_01$\"], \"SICF\": [\"^/sap/bc/zfoo/$\"]}",
+          "type": "object"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -2195,6 +2205,34 @@
       ],
       "type": "object"
     },
+    "ForbiddenTypesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "description": "List of forbidden global types, array of string regex, case in-sensitive. Checked against the names of dictionary types, tables, classes and interfaces",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "type": "object"
+    },
     "ForbiddenVoidTypeConf": {
       "additionalProperties": false,
       "properties": {
@@ -3438,6 +3476,17 @@
                 }
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
+            },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
             },
             "forbidden_void_type": {
               "anyOf": [
@@ -6167,6 +6216,17 @@
               ],
               "description": "Forbid use of specified statements.\nTags: SingleFile\nhttps://rules.abaplint.org/forbidden_statement"
             },
+            "forbidden_types": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ForbiddenTypesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Avoid usage of specified global types, the counterpart of forbidden_statement for types.\nhttps://rules.abaplint.org/forbidden_types"
+            },
             "forbidden_void_type": {
               "anyOf": [
                 {
@@ -8012,12 +8072,27 @@
           "uniqueItems": true
         },
         "noIssues": {
-          "description": "list of files to not report any issues for, case insensitive regex",
+          "description": "list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex and the rules that are still reported for these files",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/INoIssues"
+              }
+            ]
           },
           "type": "array",
           "uniqueItems": true
+        },
+        "skipDependencyProcedures": {
+          "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
+          "type": "boolean"
+        },
+        "skipDependencyTestclasses": {
+          "description": "Skip .clas.testclasses.abap files of dependencies, default true",
+          "type": "boolean"
         },
         "skipGeneratedBOPFInterfaces": {
           "type": "boolean"
@@ -8052,12 +8127,61 @@
       ],
       "type": "object"
     },
+    "INoIssues": {
+      "additionalProperties": false,
+      "properties": {
+        "except": {
+          "description": "rule keys which are still reported for these files, eg. \"parser_error\" and \"check_syntax\" to check that vendored code compiles without reporting its style. Default: none, no issues are reported",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "pattern": {
+          "description": "files to not report issues for, case insensitive regex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "type": "object"
+    },
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
         "literals": {
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
+        },
+        "names": {
+          "description": "Explicit new names, checked before the patterns: a listed object is renamed to exactly this name, eg. a shorter one where a pattern would exceed the length limit of the object type",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "newName": {
+                "description": "New name",
+                "type": "string"
+              },
+              "oldName": {
+                "description": "Object name, case insensitive",
+                "type": "string"
+              },
+              "type": {
+                "description": "Object type, example \"CLAS\", case insensitive",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "oldName",
+              "newName"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "output": {
           "description": "output folder, if value is empty or undefined the changes are written inline in the input folders",
@@ -8077,7 +8201,7 @@
                 "type": "string"
               },
               "type": {
-                "description": "Object type, example \"CLAS\", regex, case insensitive",
+                "description": "Object type, example \"CLAS\", regex, case insensitive. \"FUNC\" matches the function modules of the function groups",
                 "type": "string"
               }
             },

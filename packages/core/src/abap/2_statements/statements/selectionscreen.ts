@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
 import {verNotLang, str, seq, altPrio, optPrio, alt, opt, per, regex as reg, tok} from "../combi";
-import {ParenLeft, WParenLeft, ParenRightW, ParenRight} from "../../1_lexer/tokens";
+import {ParenLeft, WParenLeft, ParenRightW, ParenRight, WPlus} from "../../1_lexer/tokens";
 import {Integer, Source, Field, Modif, InlineField, TextElement, BlockName, FieldSub, UserCommand} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -47,8 +47,14 @@ export class SelectionScreen implements IStatement {
                          Integer,
                          altPrio(tok(ParenRightW), tok(ParenRight)));
 
+    // COMMENT also allows a position relative to the previous element, eg. "+3(30)"
+    const commentPosition = seq(opt(altPrio(seq(tok(WPlus), reg(/^\d+$/)), reg(/^\/?[\d\w]+$/))),
+                                altPrio(tok(ParenLeft), tok(WParenLeft)),
+                                Integer,
+                                altPrio(tok(ParenRightW), tok(ParenRight)));
+
     const comment = seq("COMMENT",
-                        position,
+                        commentPosition,
                         opt(text),
                         opt(commentOpt));
 

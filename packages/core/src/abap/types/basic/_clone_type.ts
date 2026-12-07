@@ -4,6 +4,7 @@ import {DateType} from "./date_type";
 import {DecFloat16Type} from "./decfloat16_type";
 import {DecFloat34Type} from "./decfloat34_type";
 import {FloatingPointType} from "./floating_point_type";
+import {FloatType} from "./float_type";
 import {HexType} from "./hex_type";
 import {Integer8Type} from "./integer8_type";
 import {IntegerType} from "./integer_type";
@@ -16,15 +17,15 @@ import {TimeType} from "./time_type";
 import {UTCLongType} from "./utc_long_type";
 import {XStringType} from "./xstring_type";
 
-/** the type as a new type named qualifiedName, eg. by TYPES or by a CDS simple type */
-export function cloneType(type: AbstractType, qualifiedName?: string): AbstractType {
+/** the type as a new type named qualifiedName, eg. by TYPES or by a CDS simple type, ddicName if it is a DDIC type */
+export function cloneType(type: AbstractType, qualifiedName?: string, ddicName?: string): AbstractType {
   // nested types(containing "-") will inherit the qualified names if possible
   // todo, this needs to be extended to all AbstractTypes
   if (!qualifiedName || qualifiedName.includes("-") === true) {
     return type;
   }
   // TYPES creates a new type, it is no longer the DDIC type
-  const data = {...type.getAbstractTypeData(), qualifiedName, ddicName: undefined};
+  const data = {...type.getAbstractTypeData(), qualifiedName, ddicName};
   if (type instanceof CharacterType) {
     type = new CharacterType(type.getLength(), data);
   } else if (type instanceof IntegerType) {
@@ -41,6 +42,8 @@ export function cloneType(type: AbstractType, qualifiedName?: string): AbstractT
     type = new HexType(type.getLength(), data);
   } else if (type instanceof FloatingPointType) {
     type = new FloatingPointType(type.getLength(), data);
+  } else if (type instanceof FloatType) {
+    type = new FloatType(data);
   } else if (type instanceof DateType) {
     type = new DateType(data);
   } else if (type instanceof TimeType) {

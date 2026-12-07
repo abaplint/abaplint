@@ -50,6 +50,113 @@ export class TypeUtils {
       || TypeUtils.isReference(type);
   }
 
+  /** two internal tables whose line types are structures, at least one of them deep, with fragment views that
+   *  differ: a deep structure converts only into a structure with the same fragment view, the conversion by
+   *  fragments that lets a flat line go into a longer one does not apply. False whenever this cannot be decided */
+  public static isDeepLineMismatch(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    if (!(source instanceof TableType) || !(target instanceof TableType)
+        || source.isWithHeader() || target.isWithHeader()) {
+      return false;
+    }
+    const sourceRow = source.getRowType();
+    const targetRow = target.getRowType();
+    if (!(sourceRow instanceof StructureType) || !(targetRow instanceof StructureType)
+        || sourceRow.containsVoid() || targetRow.containsVoid()
+        || (TypeUtils.isDeep(sourceRow) === false && TypeUtils.isDeep(targetRow) === false)) {
+      return false;
+    }
+    const sourceView = TypeUtils.fragmentView(sourceRow);
+    const targetView = TypeUtils.fragmentView(targetRow);
+    if (sourceView === undefined || targetView === undefined) {
+      return false;
+    }
+    return sourceView.join("|") !== targetView.join("|");
+  }
+
+  /** the fragments of a structure: adjacent character-like components (c, n, d, t) form one fragment, adjacent
+   *  byte-like ones (x) another, every other component is a fragment of its own. Undefined for a type it cannot
+   *  place, like a generic or an enumerated one */
+  private static fragmentView(structure: StructureType): string[] | undefined {
+    const view: string[] = [];
+    let open: {kind: string, length: number} | undefined = undefined;
+    const close = () => {
+      if (open !== undefined) {
+        view.push(open.kind + open.length);
+        open = undefined;
+      }
+    };
+    const add = (type: AbstractType): boolean => {
+      let kind: string | undefined = undefined;
+      let length = 0;
+      if (type instanceof CharacterType || type instanceof NumericType) {
+        kind = "C";
+        length = type.getLength();
+      } else if (type instanceof DateType) {
+        kind = "C";
+        length = 8;
+      } else if (type instanceof TimeType) {
+        kind = "C";
+        length = 6;
+      } else if (type instanceof HexType) {
+        kind = "X";
+        length = type.getLength();
+      }
+      if (kind !== undefined) {
+        if (open !== undefined && open.kind !== kind) {
+          close();
+        }
+        open = open ?? {kind, length: 0};
+        open.length += length;
+        return true;
+      }
+
+      if (type instanceof StructureType) {
+        for (const c of type.getComponents()) {
+          // the name of a group, "INCLUDE TYPE ... AS name", is no component of its own
+          if (c.asInclude !== true && add(c.type) === false) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      let single: string | undefined = undefined;
+      if (type instanceof IntegerType) {
+        single = "I";
+      } else if (type instanceof Integer8Type) {
+        single = "INT8";
+      } else if (type instanceof PackedType) {
+        single = "P" + type.getLength() + "." + type.getDecimals();
+      } else if (type instanceof FloatType) {
+        single = "F";
+      } else if (type instanceof DecFloat16Type) {
+        single = "DECFLOAT16";
+      } else if (type instanceof DecFloat34Type) {
+        single = "DECFLOAT34";
+      } else if (type instanceof StringType) {
+        single = "STRING";
+      } else if (type instanceof XStringType) {
+        single = "XSTRING";
+      } else if (type instanceof TableType) {
+        single = "TABLE";
+      } else if (TypeUtils.isReference(type)) {
+        single = "REF";
+      }
+      if (single === undefined) {
+        return false;
+      }
+      close();
+      view.push(single);
+      return true;
+    };
+
+    if (add(structure) === false) {
+      return undefined;
+    }
+    close();
+    return view;
+  }
+
   /** a complete numeric type: i, int8, p and the floating point types, not a generic one like numeric or decfloat */
   public static isNumeric(type: AbstractType | undefined): boolean {
     return type instanceof IntegerType
@@ -553,6 +660,16 @@ export class TypeUtils {
       return this.isCharLikeStrict(source);
     }
 
+    // csequence is text-like, c and string only: d, t, n and a flat structure are character-like (clike),
+    // but a system refuses them for a csequence formal
+    if (target instanceof CSequenceType
+        && (source instanceof DateType
+          || source instanceof TimeType
+          || source instanceof NumericType
+          || (source instanceof StructureType && source.containsVoid() === false))) {
+      return false;
+    }
+
     if (target instanceof PGenericType) {
       return source instanceof PackedType
         || source instanceof PGenericType
@@ -893,8 +1010,9 @@ export class TypeUtils {
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && characterLikeLength(structure) !== undefined;
     }
-    // an argument of type i, like off, len or occ of the string functions, is converted to i
-    if (target instanceof IntegerType) {
+    // an argument of type i, like off, len or occ of the string functions, is converted to i,
+    // and minutes of utclong_add( ) is converted to int8
+    if (target instanceof IntegerType || target instanceof Integer8Type) {
       return this.isConvertibleToNumber(source);
     }
     return this.isAssignableStrict(source, target, node, true);
@@ -971,6 +1089,9 @@ export class TypeUtils {
           return true;
         } else if (sourceRowType instanceof VoidType || sourceRowType instanceof AnyType || sourceRowType instanceof UnknownType) {
           return true;
+        }
+        if (TypeUtils.isDeepLineMismatch(source, target)) {
+          return false;
         }
         if (targetRowType instanceof StructureType
             && this.structureContainsString(targetRowType)) {

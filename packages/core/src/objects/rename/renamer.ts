@@ -18,6 +18,12 @@ import {RenameBSPApplication} from "./rename_bsp_application";
 import {RenameHttpService} from "./rename_http_service";
 import {RenameInboundService} from "./rename_inbound_service";
 import {RenameIAMApp} from "./rename_iam_app";
+import {RenameBusinessCatalog, RenameBusinessCatalogAppAssignment} from "./rename_business_catalog";
+import {RenameAuthorizationObject, RenameAuthorizationCheckField} from "./rename_authorization";
+import {RenameFunctionGroup} from "./rename_function_group";
+import {RenamePushChannel, RenameMessagingChannel} from "./rename_push_channel";
+import {RenameFunctionModule} from "./rename_function_module";
+import {FunctionGroup} from "../function_group";
 import {IRenameSettings} from "../../_config";
 
 export interface IRenameResult {
@@ -25,6 +31,9 @@ export interface IRenameResult {
   addedFiles: Set<string>;
   updatedFiles: Set<string>;
 }
+
+/** a function module is no object of its own, FUNC is renamed in its function group */
+const FUNCTION_MODULE_MAX_LENGTH = 30;
 
 export class Renamer {
   private readonly reg: IRegistry;
@@ -105,7 +114,7 @@ export class Renamer {
 
     if (obj === undefined) {
       throw new Error("rename, object not found");
-    } else if (newName.length > obj.getAllowedNaming().maxLength) {
+    } else if (newName.length > (type === "FUNC" ? FUNCTION_MODULE_MAX_LENGTH : obj.getAllowedNaming().maxLength)) {
      // todo, also do not allow strange characters and spaces
       throw new Error("Name not allowed");
     }
@@ -117,6 +126,11 @@ export class Renamer {
 //////////////////
 
   private findObject(type: string, name: string) {
+    if (type === "FUNC") {
+      // a function module is part of its function group, the group is the object
+      return Array.from(this.reg.getObjectsByType("FUGR")).find(g =>
+        this.reg.isDependency(g) === false && (g as FunctionGroup).getModule(name) !== undefined);
+    }
     let obj = this.reg.getObject(type, name);
     if (obj === undefined && type === "SICF") {
       obj = Array.from(this.reg.getObjects()).find(o =>
@@ -165,6 +179,22 @@ export class Renamer {
         return new RenameInboundService(this.reg);
       case "SIA6":
         return new RenameIAMApp(this.reg);
+      case "SIA1":
+        return new RenameBusinessCatalog(this.reg);
+      case "SIA7":
+        return new RenameBusinessCatalogAppAssignment(this.reg);
+      case "SUSO":
+        return new RenameAuthorizationObject(this.reg);
+      case "AUTH":
+        return new RenameAuthorizationCheckField(this.reg);
+      case "FUGR":
+        return new RenameFunctionGroup(this.reg);
+      case "FUNC":
+        return new RenameFunctionModule(this.reg);
+      case "SAPC":
+        return new RenamePushChannel(this.reg);
+      case "SAMC":
+        return new RenameMessagingChannel(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }
