@@ -35,6 +35,20 @@ TYPES: BEGIN OF ty_string,
        END OF ty_string.
 DATA len TYPE i.`;
 
+  it("STRLEN of a structure declared with DATA BEGIN OF, c fields of different lengths", () => {
+    expect(run(`
+DATA: BEGIN OF st, a TYPE c LENGTH 10, b TYPE c LENGTH 5, END OF st.
+DATA len TYPE i.
+len = STRLEN( st ).`)).to.deep.equal([]);
+  });
+
+  it("error, STRLEN of a structure declared with DATA BEGIN OF, with an integer component", () => {
+    expect(run(`
+DATA: BEGIN OF st, a TYPE c LENGTH 10, i TYPE i, END OF st.
+DATA len TYPE i.
+len = STRLEN( st ).`)).to.have.length(1);
+  });
+
   it("strlen of a flat character-like structure", () => {
     expect(run(`${types}
 DATA ls TYPE ty_line.

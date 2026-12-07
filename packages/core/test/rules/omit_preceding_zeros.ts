@@ -24,6 +24,16 @@ exceptions
   {abap: `call function 'MOO'
 exceptions
   others = 1.`, cnt: 0},
+  // a numeric exception name is a name, "01" is not "1"
+  {abap: `call function 'MOO'
+exceptions
+  01 = 1
+  others = 2.`, cnt: 0},
+  {abap: `call function 'MOO'
+exceptions
+  01 = 01.`, cnt: 1},
+  {abap: "RAISE 01.", cnt: 0},
+  {abap: "MESSAGE e001(zz) RAISING 01.", cnt: 0},
 ];
 
 testRule(tests, OmitPrecedingZeros);
