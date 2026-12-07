@@ -297,9 +297,11 @@ export class BasicTypes {
       return cloneType(typ.getType(), qualifiedName);
     }
 
-    const type = this.input.scope.findTypePoolType(chainText)?.getType();
-    if (type) {
-      return type;
+    const poolType = this.input.scope.findTypePoolType(chainText);
+    if (poolType) {
+      // record the reference so go to definition works for types defined in a type pool
+      this.input.scope.addReference(typeName.getFirstToken(), poolType, ReferenceType.TypeReference, this.input.filename);
+      return poolType.getType();
     }
 
     if (tooNew === true && required !== undefined) {
