@@ -44,8 +44,7 @@ export class XMLConsistency implements IRule {
 * Documentation lines(TDLINE) in CLAS and INTF objects are max 72 characters, longer lines are cut by the system
 * Lock parameter names in ENQU objects are max 16 characters
 * DEVC objects are serialized as package.devc.xml
-* Texts and translations do not exceed maximum allowed length.
-* MSAG messages are sorted by number, as abapGit serializes them`,
+* Texts and translations do not exceed maximum allowed length.`,
       tags: [RuleTag.Naming, RuleTag.Syntax],
     };
   }
@@ -387,15 +386,8 @@ export class XMLConsistency implements IRule {
 
     const push = (issue: Issue | undefined) => { if (issue) { issues.push(issue); } };
 
-    let previous: string | undefined = undefined;
     for (const msg of obj.getMessages()) {
       push(this.checkTextLength(file, `TEXT[${msg.getNumber()}]`, msg.getMessage(), maxTextLength));
-      // abapGit serializes the messages sorted by number
-      if (previous !== undefined && msg.getNumber() < previous) {
-        const message = `Messages must be sorted by number in the XML, ${msg.getNumber()} comes after ${previous}`;
-        issues.push(Issue.atRow(file, 1, message, this.getMetadata().key, this.conf.severity));
-      }
-      previous = msg.getNumber();
     }
 
     for (const translation of obj.getTextsTranslations() ?? []) {
