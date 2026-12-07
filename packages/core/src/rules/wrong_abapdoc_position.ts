@@ -28,7 +28,9 @@ The following positions are reported,
 * in front of a chained keyword, ie. before "CONSTANTS:" instead of after the colon,
 * in the middle of a statement, ie. between the parameters of a METHODS definition,
 * directly in front of ENDCLASS, ENDINTERFACE or a SECTION statement,
-* separated from its declaration by a blank line or a normal comment, the system reads both as the end of the block.
+* in front of INTERFACES, which takes no ABAP Doc,
+* separated from its declaration by a blank line or a normal comment, the system reads both as the end of the block,
+  also inside a chain, between the ABAP Doc and the chained declaration.
 
 Only checks ABAP Doc inside class definitions and interfaces, and directly in front of them.
 
@@ -99,8 +101,9 @@ ENDCLASS.`,
         continue;
       }
 
-      // comments inside "next" are listed in front of it, only look at the rows above it
-      const nextRow = this.startRow(next);
+      // comments inside "next" are listed in front of it, only look at the rows above it; inside a chain
+      // the ABAP Doc documents the chained declaration, so look at the rows above that
+      const nextRow = this.documentedRow(statement, next);
       const trailing = statements[i - 1]?.getEnd().getRow() === statement.getStart().getRow();
       let last = statement;
       let separator: string | undefined = undefined;
@@ -144,6 +147,18 @@ ENDCLASS.`,
       && statement.getFirstToken().getStr().startsWith(`"!`);
   }
 
+  /** the row of the declaration the ABAP Doc stands in front of, the member of a chain if it is after the colon */
+  private documentedRow(abapdoc: StatementNode, next: StatementNode): number {
+    const colon = next.getColon();
+    if (colon !== undefined && abapdoc.getStart().isAfter(colon.getStart())) {
+      const member = next.getTokens().find(t => t.getStart().isAfter(colon.getStart()));
+      if (member !== undefined && member.getStart().isAfter(abapdoc.getStart())) {
+        return member.getRow();
+      }
+    }
+    return this.startRow(next);
+  }
+
   private startRow(statement: StatementNode): number {
     return Math.min(statement.getStart().getRow(), ...statement.getPragmas().map(p => p.getRow()));
   }
@@ -156,6 +171,8 @@ ENDCLASS.`,
         || type instanceof Statements.Protected
         || type instanceof Statements.Private) {
       return "ABAP Doc does not document anything, move or delete it";
+    } else if (type instanceof Statements.InterfaceDef) {
+      return "No ABAP Doc comments are possible for INTERFACES, use a normal comment";
     }
 
     const position = abapdoc.getStart();
