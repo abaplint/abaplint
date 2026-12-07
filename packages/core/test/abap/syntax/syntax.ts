@@ -11576,6 +11576,20 @@ GET BIT 1 OF lv_int INTO DATA(lv_bit).`;
     expect(issues[0]?.getMessage()).to.contain("byte-like");
   });
 
+  it("SET COUNTRY, unknown field", () => {
+    const abap = `SET COUNTRY unknown.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("SET COUNTRY, character-like field", () => {
+    const abap = `
+DATA country TYPE c LENGTH 3.
+SET COUNTRY country.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("SET BIT, error not byte like", () => {
     const abap = `
 DATA lv_int TYPE i.
