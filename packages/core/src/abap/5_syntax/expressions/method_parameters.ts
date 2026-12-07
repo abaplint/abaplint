@@ -1,4 +1,4 @@
-import {DataReference, StructureType, TableType, VoidType} from "../../types/basic";
+import {DataReference, StringType, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {ExpressionNode, TokenNode} from "../../nodes";
@@ -63,6 +63,28 @@ function isConvertedToString(method: IMethodDefinition, source: ExpressionNode, 
     return false;
   }
   return !(type instanceof StructureType || type instanceof TableType || TypeUtils.isReference(type));
+}
+
+// case of to_mixed( ) and from_mixed( ) is expected to be a character-like data object of fixed length,
+// a field or a text field literal of any length, not a string, a string expression or a function result
+function isNotFixedLengthCase(method: IMethodDefinition, name: string,
+                              source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)
+      || !["TO_MIXED", "FROM_MIXED"].includes(method.getName().toUpperCase())
+      || name !== "CASE") {
+    return false;
+  }
+  const children = source.getChildren();
+  if (children.length !== 1) {
+    return true;
+  }
+  const child = children[0];
+  if (child.get() instanceof Expressions.Constant) {
+    return child.getFirstToken().getStr().startsWith("'") === false;
+  } else if (child.get() instanceof Expressions.FieldChain || child.get() instanceof Expressions.TextElement) {
+    return type instanceof StringType;
+  }
+  return true;
 }
 
 export class MethodParameters {
@@ -256,7 +278,8 @@ export class MethodParameters {
         return;
       } else if ((isConvertedToString(method, item.source, item.sourceType) === false
             && assignable(item.sourceType, parameter.getType(), item.source) === false)
-          || isNotConvertibleToNumber(method, item.sourceType)) {
+          || isNotConvertibleToNumber(method, item.sourceType)
+          || isNotFixedLengthCase(method, item.name, item.source, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
