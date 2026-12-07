@@ -1010,8 +1010,9 @@ export class TypeUtils {
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && characterLikeLength(structure) !== undefined;
     }
-    // an argument of type i, like off, len or occ of the string functions, is converted to i
-    if (target instanceof IntegerType) {
+    // an argument of type i, like off, len or occ of the string functions, is converted to i,
+    // and minutes of utclong_add( ) is converted to int8
+    if (target instanceof IntegerType || target instanceof Integer8Type) {
       return this.isConvertibleToNumber(source);
     }
     return this.isAssignableStrict(source, target, node, true);
