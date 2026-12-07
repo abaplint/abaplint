@@ -20044,6 +20044,135 @@ DELETE <table>.`;
 
 ////////////////////////////////////////////////////////////
 
+describe("syntax.ts, RETURNING with EXPORTING or CHANGING before 7.40 SP02", () => {
+  const lcl = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS exp EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+    CLASS-METHODS chg CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD exp.
+  ENDMETHOD.
+  METHOD chg.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("v702, the definitions are reported", () => {
+    const issues = runProgram(lcl, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an interface method", () => {
+    const abap = `
+INTERFACE lif.
+  METHODS m IMPORTING i TYPE i CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, a global interface in the error namespace is reported", () => {
+    const abap = `INTERFACE zif_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("zif_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an object outside the error namespace is delivered, not reported", () => {
+    const abap = `INTERFACE if_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("if_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v702, IMPORTING and RETURNING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING i TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lv = lcl=>m( 1 ).
+  lv = lcl=>m( EXPORTING i = 1 ).
+  IF lcl=>m( i = 1 ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v702, the functional calls with IMPORTING and CHANGING are reported", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).
+  IF lo->exp( IMPORTING e = lv_y ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+      "A functional method call cannot pass CHANGING parameters before 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+    ]);
+  });
+
+  it("v702, a standalone call with IMPORTING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING e TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lcl=>m( IMPORTING e = lv ).`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v750, definitions and functional calls are fine", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, PERFORM parameters, STRUCTURE typing", () => {
 
   function tabl(name: string, fields: string[]): string {
@@ -23617,6 +23746,187 @@ START-OF-SELECTION.
   res = ref->attr + 1.
   res = 1 - ref->attr.`);
     expect(issues.length).to.equals(0);
+  });
+});
+
+describe("syntax.ts, internal table with a deep line into one with another fragment view", () => {
+  const types = `
+TYPES: BEGIN OF ty_head,
+         id      TYPE c LENGTH 10,
+         content TYPE string,
+         note    TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.`;
+
+  it("functional method returning the deep table, the target line has two columns more", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT"]);
+  });
+
+  it("static functional call of another class", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+ENDCLASS.
+DATA lt_row TYPE ty_t_row.
+START-OF-SELECTION.
+  lt_row = lcl=>heads( ).`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of LT_ROW"]);
+  });
+
+  it("plain assignment, both directions", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_HEAD\" and \"LT_ROW\" are not mutually convertible",
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("the other direction alone", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("flat lines convert by fragments, a longer target line is fine", () => {
+    const abap = `
+TYPES: BEGIN OF ty_head,
+         id   TYPE c LENGTH 10,
+         note TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz TYPE abap_bool.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("deep lines with the same fragment view, other names and split text fields, are fine", () => {
+    const abap = `${types}
+TYPES: BEGIN OF ty_other,
+         key1 TYPE c LENGTH 4,
+         key2 TYPE c LENGTH 6,
+         text TYPE string,
+         memo TYPE c LENGTH 5,
+       END OF ty_other.
+DATA lt_head TYPE ty_t_head.
+DATA lt_other TYPE STANDARD TABLE OF ty_other WITH EMPTY KEY.
+DATA lt_same TYPE ty_t_head.
+lt_other = lt_head.
+lt_same = lt_head.
+DATA(lt_inline) = lt_head.
+lt_inline = lt_same.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("a database table with a string column, included with two columns more", () => {
+    const tabl = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZHEAD</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>head</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>ID</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <KEYFLAG>X</KEYFLAG>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000064</INTLEN>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000032</LENG>
+    </DD03P>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>CONTENT</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>g</INTTYPE>
+     <INTLEN>000008</INTLEN>
+     <DATATYPE>STRG</DATATYPE>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const abap = `
+TYPES ty_t_head TYPE STANDARD TABLE OF zhead WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zhead.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows IMPORTING it_head TYPE ty_t_head RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+    result = it_head.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runMulti([
+      {filename: "zhead.tabl.xml", contents: tabl},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT",
+      "\"IT_HEAD\" and \"RESULT\" are not mutually convertible"]);
   });
 });
 
