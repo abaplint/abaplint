@@ -9158,6 +9158,21 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("FIND IN SECTION LENGTH, MATCH LENGTH inline", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION LENGTH 3 OF lv_text MATCH LENGTH DATA(lv_length).
+  WRITE lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FIND IN SECTION LENGTH, MATCH LENGTH, error expected, not found", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION OFFSET 1 LENGTH 3 OF lv_text MATCH LENGTH lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("lv_length");
+  });
+
   it("CALL METHOD, error expected, parameter not found", () => {
     const abap = `
 CLASS lcl DEFINITION.
