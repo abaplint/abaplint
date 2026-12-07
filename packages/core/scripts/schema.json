@@ -56,6 +56,23 @@
       ],
       "type": "object"
     },
+    "AbapdocEmptyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
     "AbapdocHtmlTagConf": {
       "additionalProperties": false,
       "properties": {
@@ -2531,6 +2548,17 @@
               ],
               "description": "Various checks regarding abapdoc.\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/abapdoc"
             },
+            "abapdoc_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AbapdocEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports ABAP Doc that documents nothing.\nTags: SingleFile\nhttps://rules.abaplint.org/abapdoc_empty"
+            },
             "abapdoc_html_tag": {
               "anyOf": [
                 {
@@ -3728,7 +3756,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Finds inline declarations whose value is a generically typed parameter or field symbol\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
+              "description": "Finds inline declarations and CONV # whose type the compiler fixes from a generic type\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
             },
             "inline_packed_computation": {
               "anyOf": [
@@ -5270,6 +5298,17 @@
               ],
               "description": "Various checks regarding abapdoc.\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/abapdoc"
             },
+            "abapdoc_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AbapdocEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports ABAP Doc that documents nothing.\nTags: SingleFile\nhttps://rules.abaplint.org/abapdoc_empty"
+            },
             "abapdoc_html_tag": {
               "anyOf": [
                 {
@@ -6467,7 +6506,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Finds inline declarations whose value is a generically typed parameter or field symbol\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
+              "description": "Finds inline declarations and CONV # whose type the compiler fixes from a generic type\nTags: Quickfix\nhttps://rules.abaplint.org/inline_generic_source"
             },
             "inline_packed_computation": {
               "anyOf": [
