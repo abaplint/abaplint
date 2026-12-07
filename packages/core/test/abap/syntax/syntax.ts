@@ -25122,8 +25122,15 @@ DATA lv_s TYPE string.`;
     expectError(`DATA(lv_y) = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
   });
 
-  it("round( ) next to sqrt( ), error", () => {
-    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).`);
+  it("round( ) next to tan( ), error", () => {
+    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + tan( lv_dx ).`);
+  });
+
+  it("exp( ), log( ), log10( ) and sqrt( ) with a rounding function, ok", () => {
+    expectOk(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).
+lv_dec = exp( lv_dx ) * rescale( val = lv_dec dec = 2 ).
+lv_x = round( val = log( lv_dx ) dec = 0 ) + log10( lv_dec ).
+lv_dec = sqrt( round( val = lv_x dec = 1 ) ).`);
   });
 
   it("cos( ) inside abs( ) inside rescale( ), error", () => {
