@@ -1268,9 +1268,90 @@ result = xsdbool( 'a' = cl_abap_typedescr=>typekind_int OR
 
     const expected = `
 DATA result TYPE abap_bool.
-result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR 'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR 'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
+result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR
+'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
+'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
 
     testFix(abap, expected);
+  });
+
+  it("xsdbool, a long multi-line condition keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_third_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+lv_flag = xsdbool( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
+  AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+  AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_third_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA temp1 TYPE xsdboolean.
+temp1 = boolc( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
+AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
+lv_flag = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("COND, a multi-line && in the result keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA lv_text TYPE string.
+lv_text = COND #( WHEN lv_flag = abap_true
+                  THEN lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+IF lv_flag = abap_true.
+  temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+ELSE.
+  CLEAR temp1.
+ENDIF.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("COND, a condition over several lines keeps its line breaks", async () => {
+    const abap = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA lv_text TYPE string.
+lv_text = COND #( WHEN lv_a = 1
+                    AND lv_b = 2 THEN \`x\` ).`;
+
+    const expected = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+IF lv_a = 1
+AND lv_b = 2.
+  temp1 = \`x\`.
+ELSE.
+  CLEAR temp1.
+ENDIF.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
   });
 
   it("xsdbool, first operand of &&, only the call is replaced", async () => {
@@ -8115,7 +8196,8 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD is_builtin.
-    rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR iv_type = 'uint32' ) ).
+    rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR
+iv_type = 'uint32' ) ).
   ENDMETHOD.
 ENDCLASS.`;
     testFix(abap, expected);
