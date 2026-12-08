@@ -2570,6 +2570,28 @@ START-OF-SELECTION.
     expect(issues[0].getMessage().toLowerCase()).to.contain("something");
   });
 
+  for (const [formal, actual] of [["IMPORTING", "EXPORTING"], ["EXPORTING", "IMPORTING"], ["CHANGING", "CHANGING"]]) {
+    it("unknown parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            unknown = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain('"UNKNOWN" does not exist');
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
+  }
+
   it("error, method importing parameter supplied twice", () => {
     const abap = `
 CLASS lcl_bar DEFINITION.
@@ -9134,6 +9156,21 @@ ENDCLASS.`;
   WRITE lv_end_site_offset.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FIND IN SECTION LENGTH, MATCH LENGTH inline", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION LENGTH 3 OF lv_text MATCH LENGTH DATA(lv_length).
+  WRITE lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FIND IN SECTION LENGTH, MATCH LENGTH, error expected, not found", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION OFFSET 1 LENGTH 3 OF lv_text MATCH LENGTH lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("lv_length");
   });
 
   it("CALL METHOD, error expected, parameter not found", () => {
@@ -20044,6 +20081,135 @@ DELETE <table>.`;
 
 ////////////////////////////////////////////////////////////
 
+describe("syntax.ts, RETURNING with EXPORTING or CHANGING before 7.40 SP02", () => {
+  const lcl = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS exp EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+    CLASS-METHODS chg CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD exp.
+  ENDMETHOD.
+  METHOD chg.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("v702, the definitions are reported", () => {
+    const issues = runProgram(lcl, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an interface method", () => {
+    const abap = `
+INTERFACE lif.
+  METHODS m IMPORTING i TYPE i CHANGING c TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, a global interface in the error namespace is reported", () => {
+    const abap = `INTERFACE zif_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("zif_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+    ]);
+  });
+
+  it("v702, an object outside the error namespace is delivered, not reported", () => {
+    const abap = `INTERFACE if_mixed PUBLIC.
+  METHODS m EXPORTING e TYPE i RETURNING VALUE(r) TYPE i.
+ENDINTERFACE.`;
+    const reg = new Registry().addFile(new MemoryFile("if_mixed.intf.abap", abap));
+    const issues = run(reg, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v702, IMPORTING and RETURNING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING i TYPE i RETURNING VALUE(r) TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lv = lcl=>m( 1 ).
+  lv = lcl=>m( EXPORTING i = 1 ).
+  IF lcl=>m( i = 1 ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v702, the functional calls with IMPORTING and CHANGING are reported", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).
+  IF lo->exp( IMPORTING e = lv_y ) = 2.
+  ENDIF.`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "RETURNING together with EXPORTING parameters is only possible from 7.40 SP02",
+      "RETURNING together with CHANGING parameters is only possible from 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+      "A functional method call cannot pass CHANGING parameters before 7.40 SP02",
+      "A functional method call cannot pass IMPORTING parameters before 7.40 SP02",
+    ]);
+  });
+
+  it("v702, a standalone call with IMPORTING is fine", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING e TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE i.
+  lcl=>m( IMPORTING e = lv ).`;
+    const issues = runProgram(abap, [], Release.v702);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("v750, definitions and functional calls are fine", () => {
+    const abap = lcl + `
+
+START-OF-SELECTION.
+  DATA lo TYPE REF TO lcl.
+  DATA lv TYPE i.
+  DATA lv_y TYPE i.
+  CREATE OBJECT lo.
+  lv = lo->exp( IMPORTING e = lv_y ).
+  lv = lcl=>chg( CHANGING c = lv_y ).`;
+    const issues = runProgram(abap, [], Release.v750);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, PERFORM parameters, STRUCTURE typing", () => {
 
   function tabl(name: string, fields: string[]): string {
@@ -20135,15 +20301,15 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A4, prefix component type differs", () => {
+  it("A4, prefix component length differs, both purely character-like, fragment view matches", () => {
+    // zother is c10 c20, zkey is c10 c10: one character-like fragment each, the formal one is the shorter
     const abap = `
 DATA wa TYPE zother.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("A5, actual shorter than formal", () => {
@@ -20280,8 +20446,8 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A16, DDIC formal is flat, actual nests the same layout, approximation limit", () => {
-    // "big" is byte identical to zpair, but grouped differently, real ABAP accepts this
+  it("A16, DDIC formal is flat, actual nests the same layout", () => {
+    // "big" is byte identical to zpair, but grouped differently, the fragment views are the same
     const abap = `
 DATA: BEGIN OF big,
         s TYPE zpair,
@@ -20290,8 +20456,7 @@ PERFORM foo USING big.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   //////////////////////////////////////////////////////////
@@ -20374,15 +20539,14 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
   });
 
-  it("B8, actual row component type differs", () => {
+  it("B8, actual row component length differs, fragment view matches", () => {
     const abap = `
 DATA gt TYPE STANDARD TABLE OF zother WITH EMPTY KEY.
 PERFORM foo TABLES gt.
 FORM foo TABLES p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("B9, actual is a flat structure, not a table", () => {
@@ -20598,15 +20762,15 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p2");
   });
 
-  it("E4, reordered components with differing lengths", () => {
+  it("E4, reordered components with differing lengths, same character-like fragment", () => {
+    // c9 c5 and c5 c9 are both a single character-like fragment of length 14
     const abap = `
 DATA wa TYPE zswap.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("E5, FORM in an INCLUDE, PERFORM in the main program", () => {
@@ -23684,6 +23848,62 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
+    const abap = `DATA s TYPE string VALUE \`banana\`.
+DATA t TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off) REPLACEMENT LENGTH DATA(len).
+t = |{ cnt } { off } { len }|.
+REPLACE FIRST OCCURRENCE OF \`n\` IN s WITH \`m\` REPLACEMENT COUNT FINAL(c2).
+t = c2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT inline declaration is an integer", () => {
+    const abap = `DATA s TYPE string.
+DATA r TYPE REF TO i.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT DATA(cnt).
+r = REF #( cnt ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, REPLACEMENT LINE inline declaration", () => {
+    const abap = `DATA lt_tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE lt_tab WITH \`b\` REPLACEMENT LINE DATA(lin).
+WRITE lin.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE ALL OCCURRENCES, RESULTS inline declaration is a table", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` RESULTS DATA(results).
+LOOP AT results INTO DATA(result).
+  WRITE result-offset.
+  WRITE result-length.
+  WRITE result-line.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE FIRST OCCURRENCE, RESULTS inline declaration is a structure", () => {
+    const abap = `DATA s TYPE string.
+REPLACE FIRST OCCURRENCE OF \`a\` IN s WITH \`o\` RESULTS DATA(result).
+WRITE result-offset.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT target not declared", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT cnt.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("cnt");
+  });
+
   it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
     const abap = `DATA lv_x TYPE xstring.
 FIELD-SYMBOLS <data> TYPE data.
@@ -23758,6 +23978,187 @@ START-OF-SELECTION.
   res = ref->attr + 1.
   res = 1 - ref->attr.`);
     expect(issues.length).to.equals(0);
+  });
+});
+
+describe("syntax.ts, internal table with a deep line into one with another fragment view", () => {
+  const types = `
+TYPES: BEGIN OF ty_head,
+         id      TYPE c LENGTH 10,
+         content TYPE string,
+         note    TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.`;
+
+  it("functional method returning the deep table, the target line has two columns more", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT"]);
+  });
+
+  it("static functional call of another class", () => {
+    const abap = `${types}
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+ENDCLASS.
+DATA lt_row TYPE ty_t_row.
+START-OF-SELECTION.
+  lt_row = lcl=>heads( ).`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of LT_ROW"]);
+  });
+
+  it("plain assignment, both directions", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_HEAD\" and \"LT_ROW\" are not mutually convertible",
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("the other direction alone", () => {
+    const abap = `${types}
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_head = lt_row.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "\"LT_ROW\" and \"LT_HEAD\" are not mutually convertible"]);
+  });
+
+  it("flat lines convert by fragments, a longer target line is fine", () => {
+    const abap = `
+TYPES: BEGIN OF ty_head,
+         id   TYPE c LENGTH 10,
+         note TYPE c LENGTH 5,
+       END OF ty_head.
+TYPES ty_t_head TYPE STANDARD TABLE OF ty_head WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE ty_head.
+TYPES selkz TYPE abap_bool.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA lt_head TYPE ty_t_head.
+DATA lt_row TYPE ty_t_row.
+lt_row = lt_head.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("deep lines with the same fragment view, other names and split text fields, are fine", () => {
+    const abap = `${types}
+TYPES: BEGIN OF ty_other,
+         key1 TYPE c LENGTH 4,
+         key2 TYPE c LENGTH 6,
+         text TYPE string,
+         memo TYPE c LENGTH 5,
+       END OF ty_other.
+DATA lt_head TYPE ty_t_head.
+DATA lt_other TYPE STANDARD TABLE OF ty_other WITH EMPTY KEY.
+DATA lt_same TYPE ty_t_head.
+lt_other = lt_head.
+lt_same = lt_head.
+DATA(lt_inline) = lt_head.
+lt_inline = lt_same.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("a database table with a string column, included with two columns more", () => {
+    const tabl = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZHEAD</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>TRANSP</TABCLASS>
+    <DDTEXT>head</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>ID</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <KEYFLAG>X</KEYFLAG>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000064</INTLEN>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000032</LENG>
+    </DD03P>
+    <DD03P>
+     <TABNAME>ZHEAD</TABNAME>
+     <FIELDNAME>CONTENT</FIELDNAME>
+     <DDLANGUAGE>E</DDLANGUAGE>
+     <ADMINFIELD>0</ADMINFIELD>
+     <INTTYPE>g</INTTYPE>
+     <INTLEN>000008</INTLEN>
+     <DATATYPE>STRG</DATATYPE>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const abap = `
+TYPES ty_t_head TYPE STANDARD TABLE OF zhead WITH EMPTY KEY.
+TYPES BEGIN OF ty_row.
+INCLUDE TYPE zhead.
+TYPES selkz  TYPE abap_bool.
+TYPES active TYPE c LENGTH 1.
+TYPES END OF ty_row.
+TYPES ty_t_row TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS heads RETURNING VALUE(result) TYPE ty_t_head.
+    CLASS-METHODS rows IMPORTING it_head TYPE ty_t_head RETURNING VALUE(result) TYPE ty_t_row.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD heads.
+  ENDMETHOD.
+  METHOD rows.
+    result = heads( ).
+    result = it_head.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runMulti([
+      {filename: "zhead.tabl.xml", contents: tabl},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "The result type of the functional method cannot be converted into the type of RESULT",
+      "\"IT_HEAD\" and \"RESULT\" are not mutually convertible"]);
   });
 });
 
@@ -25082,8 +25483,15 @@ DATA lv_s TYPE string.`;
     expectError(`DATA(lv_y) = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).`);
   });
 
-  it("round( ) next to sqrt( ), error", () => {
-    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).`);
+  it("round( ) next to tan( ), error", () => {
+    expectError(`lv_dx = round( val = lv_dec dec = 2 ) + tan( lv_dx ).`);
+  });
+
+  it("exp( ), log( ), log10( ) and sqrt( ) with a rounding function, ok", () => {
+    expectOk(`lv_dx = round( val = lv_dec dec = 2 ) + sqrt( lv_dx ).
+lv_dec = exp( lv_dx ) * rescale( val = lv_dec dec = 2 ).
+lv_x = round( val = log( lv_dx ) dec = 0 ) + log10( lv_dec ).
+lv_dec = sqrt( round( val = lv_x dec = 1 ) ).`);
   });
 
   it("cos( ) inside abs( ) inside rescale( ), error", () => {

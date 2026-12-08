@@ -32,6 +32,8 @@ const tests = [
   "REPLACE SUBSTRING 'a' IN var WITH 'b'.",
   "REPLACE REGEX 'a' IN var WITH 'b'.",
   "REPLACE PCRE 'a' IN var WITH 'b'.",
+  "REPLACE ALL OCCURRENCES OF 'a' IN var WITH 'b' RESULTS lt_results.",
+  "REPLACE ALL OCCURRENCES OF 'a' IN var WITH 'b' REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off).",
 ];
 
 statementType(tests, "REPLACE", Statements.Replace);

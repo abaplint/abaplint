@@ -23,6 +23,7 @@ export class Replace implements IStatement {
     const replo = seq("REPLACEMENT OFFSET", Target);
     const repll = seq("REPLACEMENT LENGTH", Target);
     const repli = seq("REPLACEMENT LINE", Target);
+    const results = seq("RESULTS", Target);
 
     const occ = altPrio("ALL OCCURRENCES",
                         "ALL OCCURENCES",
@@ -38,7 +39,7 @@ export class Replace implements IStatement {
     return seq("REPLACE",
                per(section, seq(opt(occ), source)),
                opt(seq("IN", opt("TABLE"), Target)),
-               opt(per(wit, into, cas, mode, repl, replo, repll, repli, length)));
+               opt(per(wit, into, cas, mode, repl, replo, repll, repli, results, length)));
   }
 
 }

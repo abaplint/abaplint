@@ -1,4 +1,5 @@
-import {DataReference, StructureType, TableType, VoidType} from "../../types/basic";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {DataReference, StringType, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {ExpressionNode, TokenNode} from "../../nodes";
@@ -20,12 +21,14 @@ import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
   name: string;
+  nameToken: AbstractToken;
   target: ExpressionNode;
   targetType: AbstractType | undefined;
 }
 
 interface IListItemS {
   name: string;
+  nameToken: AbstractToken;
   source: ExpressionNode;
   sourceType: AbstractType | undefined;
 }
@@ -63,6 +66,28 @@ function isConvertedToString(method: IMethodDefinition, source: ExpressionNode, 
     return false;
   }
   return !(type instanceof StructureType || type instanceof TableType || TypeUtils.isReference(type));
+}
+
+// case of to_mixed( ) and from_mixed( ) is expected to be a character-like data object of fixed length,
+// a field or a text field literal of any length, not a string, a string expression or a function result
+function isNotFixedLengthCase(method: IMethodDefinition, name: string,
+                              source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)
+      || !["TO_MIXED", "FROM_MIXED"].includes(method.getName().toUpperCase())
+      || name !== "CASE") {
+    return false;
+  }
+  const children = source.getChildren();
+  if (children.length !== 1) {
+    return true;
+  }
+  const child = children[0];
+  if (child.get() instanceof Expressions.Constant) {
+    return child.getFirstToken().getStr().startsWith("'") === false;
+  } else if (child.get() instanceof Expressions.FieldChain || child.get() instanceof Expressions.TextElement) {
+    return type instanceof StringType;
+  }
+  return true;
 }
 
 export class MethodParameters {
@@ -161,7 +186,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getExporting().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method exporting parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -197,7 +222,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getChanging().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method changing parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -245,7 +270,7 @@ export class MethodParameters {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
       if (parameter === undefined) {
         const message = "Method importing parameter \"" + item.name + "\" does not exist";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         continue;
       }
       // the parameter is supplied, even if its type is wrong
@@ -256,7 +281,8 @@ export class MethodParameters {
         return;
       } else if ((isConvertedToString(method, item.source, item.sourceType) === false
             && assignable(item.sourceType, parameter.getType(), item.source) === false)
-          || isNotConvertibleToNumber(method, item.sourceType)) {
+          || isNotConvertibleToNumber(method, item.sourceType)
+          || isNotFixedLengthCase(method, item.name, item.source, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
@@ -334,7 +360,7 @@ export class MethodParameters {
         }
       }
 
-      ret.push({name, source, sourceType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), source, sourceType});
     }
 
     return ret;
@@ -372,7 +398,7 @@ export class MethodParameters {
 
       const targetType = Target.runSyntax(target, input);
 
-      ret.push({name, target, targetType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), target, targetType});
     }
 
     return ret;

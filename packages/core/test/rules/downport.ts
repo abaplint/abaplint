@@ -6949,6 +6949,198 @@ ENDIF.`;
     testFix(abap, expected);
   });
 
+  it("line_exists() in IF behind AND, read only behind the guard", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           key TYPE i,
+         END OF ty_row.
+  DATA lr_tab TYPE REF TO data.
+  DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  IF lr_tab IS BOUND AND line_exists( lt_tab[ key = 1 ] ).
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           key TYPE i,
+         END OF ty_row.
+  DATA lr_tab TYPE REF TO data.
+  DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DATA temp1 LIKE sy-subrc.
+  IF lr_tab IS BOUND.
+    READ TABLE lt_tab WITH KEY key = 1 TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+  ENDIF.
+  IF lr_tab IS BOUND AND temp1 = 0.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_exists() in IF behind AND, the table is the dereferenced guard", async () => {
+    const abap = `FORM bar.
+  DATA lr_tab TYPE REF TO string_table.
+  IF lr_tab IS BOUND AND line_exists( lr_tab->*[ table_line = 'a' ] ).
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lr_tab TYPE REF TO string_table.
+  DATA temp1 LIKE sy-subrc.
+  IF lr_tab IS BOUND.
+    READ TABLE lr_tab->* WITH KEY table_line = 'a' TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+  ENDIF.
+  IF lr_tab IS BOUND AND temp1 = 0.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_index() in IF behind AND, read only behind the guard", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_on TYPE abap_bool.
+  IF lv_on = abap_true AND line_index( lt_list[ table_line = 1 ] ) > 1.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_on TYPE abap_bool.
+  DATA temp1 LIKE sy-subrc.
+  IF lv_on = abap_true.
+    READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+    IF sy-subrc = 0.
+      temp1 = sy-tabix.
+    ELSE.
+      temp1 = 0.
+    ENDIF.
+  ENDIF.
+  IF lv_on = abap_true AND temp1 > 1.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_exists() in IF behind OR, read only when the left operand is false", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  IF lt_list IS INITIAL OR line_exists( lt_list[ table_line = 1 ] ).
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA temp1 LIKE sy-subrc.
+  IF NOT ( lt_list IS INITIAL ).
+    READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+  ENDIF.
+  IF lt_list IS INITIAL OR temp1 = 0.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_exists() in IF behind AND, a sy-subrc read later is kept inside the guard", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_on TYPE abap_bool.
+  IF lv_on = abap_true AND line_exists( lt_list[ table_line = 1 ] ).
+    WRITE sy-subrc.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_on TYPE abap_bool.
+  DATA temp1 LIKE sy-subrc.
+  DATA temp2 LIKE sy-subrc.
+  IF lv_on = abap_true.
+    temp2 = sy-subrc.
+    READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+    sy-subrc = temp2.
+  ENDIF.
+  IF lv_on = abap_true AND temp1 = 0.
+    WRITE sy-subrc.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_exists() in IF behind a functional method call, not repeated in a guard", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS check RETURNING VALUE(rv) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD check.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  IF lcl=>check( ) = abap_true AND line_exists( lt_list[ table_line = 1 ] ).
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS check RETURNING VALUE(rv) TYPE abap_bool.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD check.
+  ENDMETHOD.
+ENDCLASS.
+FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA temp1 LIKE sy-subrc.
+  READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+  temp1 = sy-subrc.
+  IF lcl=>check( ) = abap_true AND temp1 = 0.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
+  it("line_exists() in IF behind a table expression, unconditional as before", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  IF lt_list[ 1 ] = 2 AND line_exists( lt_list[ table_line = 1 ] ).
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA temp1 LIKE sy-subrc.
+  READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+  temp1 = sy-subrc.
+  IF lt_list[ 1 ] = 2 AND temp1 = 0.
+    WRITE 'ok'.
+  ENDIF.
+ENDFORM.`;
+
+    testFix(abap, expected);
+  });
+
   it("line_exists() in ELSEIF, the IF reads sy-subrc", async () => {
     const abap = `
 DATA tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.

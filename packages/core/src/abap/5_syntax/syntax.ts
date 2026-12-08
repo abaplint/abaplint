@@ -121,6 +121,7 @@ import {SubtractCorresponding} from "./statements/subtract_corresponding";
 import {Multiply} from "./statements/multiply";
 import {Divide} from "./statements/divide";
 import {Condense} from "./statements/condense";
+import {Overlay} from "./statements/overlay";
 import {Controls} from "./statements/controls";
 import {While} from "./statements/while";
 import {SelectLoop} from "./statements/select_loop";
@@ -249,6 +250,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new Sort());
   addToMap(new Wait());
   addToMap(new Condense());
+  addToMap(new Overlay());
   addToMap(new SetBit());
   addToMap(new OpenDataset());
   addToMap(new CloseDataset());

@@ -13,6 +13,8 @@ import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
+import {checkFunctionalCallParameters} from "./_check_functional_call";
+import {ReferenceType} from "../_reference";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for byte-like operands, and those for bit patterns
@@ -42,12 +44,15 @@ export class Compare {
     }
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
+      checkFunctionalCallParameters(t, input);
       MethodCallChain.runSyntax(t, input);
       const message = this.predicativeCallMessage(t, input);
       if (message !== undefined) {
         input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
       }
     }
+
+    this.addInstanceOfReference(node, input);
 
     if (operandMessage !== undefined) {
       return;
@@ -266,4 +271,22 @@ export class Compare {
       || type instanceof XGenericType;
   }
 
+
+  // IS [NOT] INSTANCE OF <class>: the class is referenced like the one of WHEN TYPE
+  private static addInstanceOfReference(node: ExpressionNode, input: SyntaxInput): void {
+    const nameToken = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
+    if (nameToken === undefined) {
+      return;
+    }
+    const className = nameToken.getStr().toUpperCase();
+    const found = input.scope.existsObject(className);
+    if (found?.id) {
+      input.scope.addReference(nameToken, found.id, ReferenceType.ObjectOrientedReference, input.filename);
+    } else if (input.scope.getDDIC().inErrorNamespace(className) === false) {
+      input.scope.addReference(nameToken, undefined, ReferenceType.ObjectOrientedVoidReference, input.filename,
+                               {ooName: className, ooType: "Void"});
+    } else {
+      input.issues.push(syntaxIssue(input, nameToken, "Class " + className + " not found"));
+    }
+  }
 }
