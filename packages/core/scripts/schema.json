@@ -4033,6 +4033,17 @@
               ],
               "description": "Checks that methods don't have a mixture of returning and exporting/changing parameters\nTags: Styleguide, SingleFile, Syntax\nhttps://rules.abaplint.org/mix_returning"
             },
+            "modify_key_only_table": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ModifyKeyOnlyTableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY on a database table whose fields are all key fields\nhttps://rules.abaplint.org/modify_key_only_table"
+            },
             "modify_only_own_db_tables": {
               "anyOf": [
                 {
@@ -6783,6 +6794,17 @@
               ],
               "description": "Checks that methods don't have a mixture of returning and exporting/changing parameters\nTags: Styleguide, SingleFile, Syntax\nhttps://rules.abaplint.org/mix_returning"
             },
+            "modify_key_only_table": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ModifyKeyOnlyTableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY on a database table whose fields are all key fields\nhttps://rules.abaplint.org/modify_key_only_table"
+            },
             "modify_only_own_db_tables": {
               "anyOf": [
                 {
@@ -9289,6 +9311,23 @@
       "type": "object"
     },
     "MixReturningConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
+    "ModifyKeyOnlyTableConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
