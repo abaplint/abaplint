@@ -356,6 +356,195 @@ lrs->* = temp1.`;
     testFixAll(abap, expected);
   });
 
+  it("NEW type( rows ) as a method argument, a typed helper reference", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW ty_t( ( \`a\` ) ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO ty_t.
+CREATE DATA temp1.
+temp1->* = VALUE ty_t( ( \`a\` ) ).
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( ) as a method argument, a typed helper reference", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW ty_s( ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( value ) of a built-in type as a method argument", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW string( \`x\` ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO string.
+CREATE DATA temp1.
+temp1->* = \`x\`.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) as a method argument, indented", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+IF lo IS BOUND.
+  lo->m( NEW ty_s( a = 1 ) ).
+ENDIF.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+IF lo IS BOUND.
+  DATA temp1 TYPE REF TO ty_s.
+  CREATE DATA temp1.
+  temp1->* = VALUE ty_s( a = 1 ).
+  lo->m( temp1 ).
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into a data reference component, a typed helper reference", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+result-ref = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+temp1->* = VALUE ty_s( a = 1 ).
+result-ref = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into a data reference component, all the way down", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+result-ref = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+DATA temp2 TYPE ty_s.
+CLEAR temp2.
+temp2-a = 1.
+temp1->* = temp2.
+result-ref = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW type( one row ) into a generic data reference, a row and not a value", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA md TYPE REF TO data.
+md = NEW ty_t( ( \`a\` ) ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA md TYPE REF TO data.
+FIELD-SYMBOLS <temp1> TYPE any.
+CREATE DATA md TYPE ty_t.
+ASSIGN md->* TO <temp1>.
+<temp1> = VALUE ty_t( ( \`a\` ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW of a class as a method argument, CREATE OBJECT as before", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW lcl( ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO lcl.
+CREATE OBJECT temp1 TYPE lcl.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
   it("NEW of a type of a class into an inline declaration, all the way down", async () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
