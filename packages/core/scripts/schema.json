@@ -56,6 +56,23 @@
       ],
       "type": "object"
     },
+    "AbapdocEmptyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity"
+        }
+      },
+      "type": "object"
+    },
     "AbapdocHtmlTagConf": {
       "additionalProperties": false,
       "properties": {
@@ -2530,6 +2547,17 @@
                 }
               ],
               "description": "Various checks regarding abapdoc.\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/abapdoc"
+            },
+            "abapdoc_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AbapdocEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports ABAP Doc that documents nothing.\nTags: SingleFile\nhttps://rules.abaplint.org/abapdoc_empty"
             },
             "abapdoc_html_tag": {
               "anyOf": [
@@ -5280,6 +5308,17 @@
                 }
               ],
               "description": "Various checks regarding abapdoc.\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/abapdoc"
+            },
+            "abapdoc_empty": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AbapdocEmptyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports ABAP Doc that documents nothing.\nTags: SingleFile\nhttps://rules.abaplint.org/abapdoc_empty"
             },
             "abapdoc_html_tag": {
               "anyOf": [
