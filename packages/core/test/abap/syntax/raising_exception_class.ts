@@ -6,6 +6,7 @@ import {MemoryFile} from "../../../src/files/memory_file";
 import {Config} from "../../../src/config";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {Issue} from "../../../src/issue";
+import {ABAPObject} from "../../../src/objects/_abap_object";
 
 const program = (classes: string, raising: string): string => `
 REPORT zraising.
@@ -63,7 +64,7 @@ ENDCLASS.`));
   config.syntax.version = {release: Release.v754.name as ReleaseName, language: LanguageVersion.Normal};
   reg.setConfig(new Config(JSON.stringify(config)));
   reg.parse();
-  return new SyntaxLogic(reg, reg.getObject("CLAS", "ZCL_RUN")!).run().issues;
+  return new SyntaxLogic(reg, reg.getObject("CLAS", "ZCL_RUN") as ABAPObject).run().issues;
 };
 
 describe("syntax.ts, RAISING of a class that is not a subclass of CX_STATIC_CHECK or CX_DYNAMIC_CHECK", () => {
