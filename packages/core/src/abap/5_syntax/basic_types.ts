@@ -506,7 +506,7 @@ export class BasicTypes {
       options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
-      return this.rapTableFor(typename.concatTokens(), options);
+      return this.rapTableFor(typename.concatTokens());
     }
 
     // fallback to old style syntax, OCCURS etc
@@ -514,12 +514,13 @@ export class BasicTypes {
   }
 
   /** type of a RAP derived table type, ie the "TABLE FOR LOCK zentity" part of a type */
-  public rapTableFor(entityName: string, options?: Types.ITableOptions): AbstractType {
+  public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      return new Types.TableType(VoidType.get("RAP-TODO"), options ?? {
+      // derived types are complete standard tables, never generic
+      return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
-        keyType: Types.TableKeyType.user,
+        keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
         secondary: [],
       });
