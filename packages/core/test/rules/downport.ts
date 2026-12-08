@@ -356,6 +356,195 @@ lrs->* = temp1.`;
     testFixAll(abap, expected);
   });
 
+  it("NEW type( rows ) as a method argument, a typed helper reference", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW ty_t( ( \`a\` ) ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO ty_t.
+CREATE DATA temp1.
+temp1->* = VALUE ty_t( ( \`a\` ) ).
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( ) as a method argument, a typed helper reference", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW ty_s( ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( value ) of a built-in type as a method argument", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW string( \`x\` ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO string.
+CREATE DATA temp1.
+temp1->* = \`x\`.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) as a method argument, indented", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+IF lo IS BOUND.
+  lo->m( NEW ty_s( a = 1 ) ).
+ENDIF.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lo TYPE REF TO lcl.
+IF lo IS BOUND.
+  DATA temp1 TYPE REF TO ty_s.
+  CREATE DATA temp1.
+  temp1->* = VALUE ty_s( a = 1 ).
+  lo->m( temp1 ).
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into a data reference component, a typed helper reference", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+result-ref = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+temp1->* = VALUE ty_s( a = 1 ).
+result-ref = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( components ) into a data reference component, all the way down", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+result-ref = NEW ty_s( a = 1 ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+TYPES: BEGIN OF ty, ref TYPE REF TO ty_s, END OF ty.
+DATA result TYPE ty.
+DATA temp1 TYPE REF TO ty_s.
+CREATE DATA temp1.
+DATA temp2 TYPE ty_s.
+CLEAR temp2.
+temp2-a = 1.
+temp1->* = temp2.
+result-ref = temp1.`;
+    testFixAll(abap, expected);
+  });
+
+  it("NEW type( one row ) into a generic data reference, a row and not a value", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA md TYPE REF TO data.
+md = NEW ty_t( ( \`a\` ) ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA md TYPE REF TO data.
+FIELD-SYMBOLS <temp1> TYPE any.
+CREATE DATA md TYPE ty_t.
+ASSIGN md->* TO <temp1>.
+<temp1> = VALUE ty_t( ( \`a\` ) ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW of a class as a method argument, CREATE OBJECT as before", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo->m( NEW lcl( ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING ir TYPE REF TO data.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+DATA temp1 TYPE REF TO lcl.
+CREATE OBJECT temp1 TYPE lcl.
+lo->m( temp1 ).`;
+    testFix(abap, expected);
+  });
+
   it("NEW of a type of a class into an inline declaration, all the way down", async () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
@@ -1268,9 +1457,90 @@ result = xsdbool( 'a' = cl_abap_typedescr=>typekind_int OR
 
     const expected = `
 DATA result TYPE abap_bool.
-result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR 'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR 'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
+result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR
+'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
+'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
 
     testFix(abap, expected);
+  });
+
+  it("xsdbool, a long multi-line condition keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_third_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+lv_flag = xsdbool( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
+  AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+  AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_third_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA temp1 TYPE xsdboolean.
+temp1 = boolc( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
+AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
+lv_flag = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("COND, a multi-line && in the result keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA lv_text TYPE string.
+lv_text = COND #( WHEN lv_flag = abap_true
+                  THEN lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_flag TYPE abap_bool.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+IF lv_flag = abap_true.
+  temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+ELSE.
+  CLEAR temp1.
+ENDIF.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("COND, a condition over several lines keeps its line breaks", async () => {
+    const abap = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA lv_text TYPE string.
+lv_text = COND #( WHEN lv_a = 1
+                    AND lv_b = 2 THEN \`x\` ).`;
+
+    const expected = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+IF lv_a = 1
+AND lv_b = 2.
+  temp1 = \`x\`.
+ELSE.
+  CLEAR temp1.
+ENDIF.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
   });
 
   it("xsdbool, first operand of &&, only the call is replaced", async () => {
@@ -8307,7 +8577,8 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD is_builtin.
-    rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR iv_type = 'uint32' ) ).
+    rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR
+iv_type = 'uint32' ) ).
   ENDMETHOD.
 ENDCLASS.`;
     testFix(abap, expected);
