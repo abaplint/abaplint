@@ -16,6 +16,21 @@ ${body}
 ENDCLASS.`;
 }
 
+// a static method with the given parameters, called from START-OF-SELECTION
+function calls(typing: string, body: string): string {
+  return `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m ${typing}.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+${body}`;
+}
+
 const tests = [
   {abap: "parser error.", cnt: 0},
 
@@ -76,7 +91,7 @@ DATA(lv) = <fs>.`, cnt: 0},
   {abap: method("IMPORTING iv TYPE REF TO data", `    DATA(lv) = iv->*.`), cnt: 0},
   {abap: method("IMPORTING it TYPE ANY TABLE", `    DATA(lt) = it.`), cnt: 0},
 
-  // not an assignment
+  // an inline declaration at a generic EXPORTING formal parameter of a method call
   {abap: `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     METHODS m EXPORTING ev TYPE clike.
@@ -85,7 +100,27 @@ CLASS lcl IMPLEMENTATION.
   METHOD m.
     m( IMPORTING ev = DATA(lv) ).
   ENDMETHOD.
-ENDCLASS.`, cnt: 0},
+ENDCLASS.`, cnt: 1},
+  {abap: calls("EXPORTING ev TYPE clike ev2 TYPE i", `    lcl=>m( IMPORTING ev = DATA(lv) ev2 = DATA(lv2) ).`), cnt: 1},
+  {abap: calls("EXPORTING ev TYPE csequence", `    lcl=>m( IMPORTING ev = DATA(lv) ).`), cnt: 1},
+  {abap: calls("EXPORTING ev TYPE clike", `    lcl=>m( IMPORTING ev = DATA(lv) ) ##TYPE.`), cnt: 0},
+  {abap: calls("EXPORTING ev TYPE clike", `    DATA lv TYPE string.
+    lcl=>m( IMPORTING ev = lv ).`), cnt: 0},
+  {abap: calls("EXPORTING ev TYPE string", `    lcl=>m( IMPORTING ev = DATA(lv) ).`), cnt: 0},
+
+  // CONV # at a generic IMPORTING formal parameter of a method call
+  {abap: calls("IMPORTING iv TYPE clike", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( iv = CONV #( lv_p ) ).`), cnt: 1},
+  {abap: calls("IMPORTING iv TYPE clike", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( CONV #( lv_p ) ).`), cnt: 1},
+  {abap: calls("IMPORTING iv TYPE clike iv2 TYPE i", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( EXPORTING iv = CONV #( lv_p ) iv2 = CONV #( lv_p ) ).`), cnt: 1},
+  {abap: calls("IMPORTING iv TYPE clike", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( iv = CONV string( lv_p ) ).`), cnt: 0},
+  {abap: calls("IMPORTING iv TYPE string", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( iv = CONV #( lv_p ) ).`), cnt: 0},
+  {abap: calls("IMPORTING iv TYPE clike", `    DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( iv = CONV #( lv_p ) ) ##TYPE.`), cnt: 0},
 ];
 
 testRule(tests, InlineGenericSource);
@@ -123,5 +158,29 @@ describe("Rule inline_generic_source, message and position", () => {
       `The fixed type STRING is used for the generic type CLIKE of "url", declare "lv_url" with a type or use CONV`);
     expect(issues[0].getStart().getRow()).to.equal(7);
     expect(issues[0].getStart().getCol()).to.equal(10);
+  });
+});
+
+describe("Rule inline_generic_source, a generic formal parameter of a method call", () => {
+  function run(abap: string) {
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+    return new InlineGenericSource().initialize(reg).run(reg.getFirstObject()!);
+  }
+
+  it("an inline declaration at an EXPORTING formal parameter", () => {
+    const issues = run(calls("EXPORTING url TYPE clike", `    lcl=>m( IMPORTING url = DATA(lv_url) ).`));
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      `The fixed type STRING is used for the generic type CLIKE of "url", declare "lv_url" with a type`]);
+    expect(issues[0].getStart().getRow()).to.equal(11);
+    expect(issues[0].getStart().getCol()).to.equal(34);
+  });
+
+  it("CONV # at an IMPORTING formal parameter", () => {
+    const issues = run(calls("IMPORTING v1 TYPE clike", `    DATA lv_quan TYPE p LENGTH 10 DECIMALS 2.
+    lcl=>m( v1 = CONV #( lv_quan ) ).`));
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      `The fixed type STRING is used for the generic type CLIKE of "v1", name the type in CONV`]);
+    expect(issues[0].getStart().getRow()).to.equal(12);
+    expect(issues[0].getStart().getCol()).to.equal(23);
   });
 });

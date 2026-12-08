@@ -2570,6 +2570,28 @@ START-OF-SELECTION.
     expect(issues[0].getMessage().toLowerCase()).to.contain("something");
   });
 
+  for (const [formal, actual] of [["IMPORTING", "EXPORTING"], ["EXPORTING", "IMPORTING"], ["CHANGING", "CHANGING"]]) {
+    it("unknown parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            unknown = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain('"UNKNOWN" does not exist');
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
+  }
+
   it("error, method importing parameter supplied twice", () => {
     const abap = `
 CLASS lcl_bar DEFINITION.
@@ -9134,6 +9156,21 @@ ENDCLASS.`;
   WRITE lv_end_site_offset.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FIND IN SECTION LENGTH, MATCH LENGTH inline", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION LENGTH 3 OF lv_text MATCH LENGTH DATA(lv_length).
+  WRITE lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FIND IN SECTION LENGTH, MATCH LENGTH, error expected, not found", () => {
+    const abap = `DATA lv_text TYPE string.
+  FIND 'a' IN SECTION OFFSET 1 LENGTH 3 OF lv_text MATCH LENGTH lv_length.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("lv_length");
   });
 
   it("CALL METHOD, error expected, parameter not found", () => {
@@ -20264,15 +20301,15 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A4, prefix component type differs", () => {
+  it("A4, prefix component length differs, both purely character-like, fragment view matches", () => {
+    // zother is c10 c20, zkey is c10 c10: one character-like fragment each, the formal one is the shorter
     const abap = `
 DATA wa TYPE zother.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("A5, actual shorter than formal", () => {
@@ -20409,8 +20446,8 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("A16, DDIC formal is flat, actual nests the same layout, approximation limit", () => {
-    // "big" is byte identical to zpair, but grouped differently, real ABAP accepts this
+  it("A16, DDIC formal is flat, actual nests the same layout", () => {
+    // "big" is byte identical to zpair, but grouped differently, the fragment views are the same
     const abap = `
 DATA: BEGIN OF big,
         s TYPE zpair,
@@ -20419,8 +20456,7 @@ PERFORM foo USING big.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   //////////////////////////////////////////////////////////
@@ -20503,15 +20539,14 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
   });
 
-  it("B8, actual row component type differs", () => {
+  it("B8, actual row component length differs, fragment view matches", () => {
     const abap = `
 DATA gt TYPE STANDARD TABLE OF zother WITH EMPTY KEY.
 PERFORM foo TABLES gt.
 FORM foo TABLES p STRUCTURE zkey.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("B9, actual is a flat structure, not a table", () => {
@@ -20727,15 +20762,15 @@ ENDFORM.`;
     expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p2");
   });
 
-  it("E4, reordered components with differing lengths", () => {
+  it("E4, reordered components with differing lengths, same character-like fragment", () => {
+    // c9 c5 and c5 c9 are both a single character-like fragment of length 14
     const abap = `
 DATA wa TYPE zswap.
 PERFORM foo USING wa.
 FORM foo USING p STRUCTURE zpair.
 ENDFORM.`;
     const issues = runFixtures(abap);
-    expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("PERFORM parameter type not compatible, p");
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("E5, FORM in an INCLUDE, PERFORM in the main program", () => {
@@ -23803,6 +23838,62 @@ REPLACE ALL OCCURRENCES OF 'a' IN lv_uri WITH 'b' REPLACEMENT COUNT lv_i REPLACE
 REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
+    const abap = `DATA s TYPE string VALUE \`banana\`.
+DATA t TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off) REPLACEMENT LENGTH DATA(len).
+t = |{ cnt } { off } { len }|.
+REPLACE FIRST OCCURRENCE OF \`n\` IN s WITH \`m\` REPLACEMENT COUNT FINAL(c2).
+t = c2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT inline declaration is an integer", () => {
+    const abap = `DATA s TYPE string.
+DATA r TYPE REF TO i.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT DATA(cnt).
+r = REF #( cnt ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, REPLACEMENT LINE inline declaration", () => {
+    const abap = `DATA lt_tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE lt_tab WITH \`b\` REPLACEMENT LINE DATA(lin).
+WRITE lin.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE ALL OCCURRENCES, RESULTS inline declaration is a table", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` RESULTS DATA(results).
+LOOP AT results INTO DATA(result).
+  WRITE result-offset.
+  WRITE result-length.
+  WRITE result-line.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE FIRST OCCURRENCE, RESULTS inline declaration is a structure", () => {
+    const abap = `DATA s TYPE string.
+REPLACE FIRST OCCURRENCE OF \`a\` IN s WITH \`o\` RESULTS DATA(result).
+WRITE result-offset.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT target not declared", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT cnt.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("cnt");
   });
 
   it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {

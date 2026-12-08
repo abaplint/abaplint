@@ -10,6 +10,7 @@ import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
 import {characterLikeLength, characterStartLength} from "./_character_start";
+import {fragmentViewCovers} from "./_fragment_view";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
@@ -1010,8 +1011,9 @@ export class TypeUtils {
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && characterLikeLength(structure) !== undefined;
     }
-    // an argument of type i, like off, len or occ of the string functions, is converted to i
-    if (target instanceof IntegerType) {
+    // an argument of type i, like off, len or occ of the string functions, is converted to i,
+    // and minutes of utclong_add( ) is converted to int8
+    if (target instanceof IntegerType || target instanceof Integer8Type) {
       return this.isConvertibleToNumber(source);
     }
     return this.isAssignableStrict(source, target, node, true);
@@ -1027,13 +1029,18 @@ export class TypeUtils {
   }
 
   // Typing with the classic STRUCTURE addition, ie. "FORM foo USING bar STRUCTURE zkey",
-  // is not a compatibility check: ABAP only checks the fragment view up to the end of the
-  // formal structure, so the actual parameter is allowed to be longer. For TABLES parameters
-  // the table key is not part of the check at all.
+  // is not a compatibility check but a casting: ABAP only checks the fragment view up to the end of
+  // the formal structure, so the actual parameter is allowed to be longer, see fragmentViewCovers.
+  // For TABLES parameters the table key is not part of the check at all.
   public isAssignableStructureTyping(source: AbstractType | undefined,
                                      target: AbstractType | undefined,
                                      node?: ExpressionNode): boolean {
     if (source instanceof StructureType && target instanceof StructureType) {
+      const covers = fragmentViewCovers(source, target);
+      if (covers !== undefined) {
+        return covers;
+      }
+      // deep, or void or unknown components, compare component by component
       const sourceComponents = source.getComponents();
       const targetComponents = target.getComponents();
       if (sourceComponents.length < targetComponents.length) {
