@@ -40,9 +40,13 @@ export class When implements StatementSyntax {
 
   }
 
-  // a value after WHEN cannot be calculated, unlike the operand of CASE: no arithmetic expression, and of the
-  // numeric built-in functions only those with one unnamed argument, which is a data object
+  // a value after WHEN cannot be calculated, unlike the operand of CASE: no arithmetic expression, no string
+  // template, and of the numeric built-in functions only those with one unnamed argument, which is a data object
   private checkCalculation(source: ExpressionNode, input: SyntaxInput): string | undefined {
+    // a string template is a string calculation even without an embedded expression, |\n| included
+    if (source.getChildren().length === 1 && source.findDirectExpression(Expressions.StringTemplate) !== undefined) {
+      return "String calculation not permitted here";
+    }
     if (Compare.isArithmetic(source, input)) {
       return "Arithmetic expression not allowed after WHEN";
     }
