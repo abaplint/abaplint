@@ -2177,3 +2177,42 @@ describe("rule, xml_consistency, duplicate descriptions", () => {
     expect(issues[0].getMessage()).to.contain("RUN (language E)");
   });
 });
+
+describe("rule, xml_consistency, duplicate tags", () => {
+  const dtel = (body: string) => `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>ZCCC10</ROLLNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+${body}
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  it("tag repeated after other tags is reported", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zccc10.dtel.xml", dtel(`    <HEADLEN>10</HEADLEN>
+    <SCRLEN1>10</SCRLEN1>
+    <HEADLEN>10</HEADLEN>`)));
+    const issues = await run(reg);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("HEADLEN");
+  });
+
+  it("tags only used once are fine", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zccc10.dtel.xml", dtel(`    <HEADLEN>10</HEADLEN>
+    <SCRLEN1>10</SCRLEN1>`)));
+    const issues = await run(reg);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("repeated list rows next to each other are fine", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zcl_klaus.clas.xml", xml.replace("<STATE>1</STATE>", `<STATE>1</STATE>
+    <ITEM>A</ITEM>
+    <ITEM>B</ITEM>`)));
+    const issues = await run(reg);
+    expect(issues.length).to.equal(0);
+  });
+});

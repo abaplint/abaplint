@@ -35,6 +35,7 @@ export class XMLConsistency implements IRule {
       shortDescription: `Checks the consistency of main XML files`,
       extendedInformation: `Checks:
 * XML is well-formed and parseable
+* XML tags are not repeated after other tags, eg. a field serialized twice in a structure
 * Naming for CLAS and INTF objects
 * CLAS and INTF objects do not contain fields that abapGit clears, eg. AUTHOR, CREATEDON and VERSION
 * QUAN fields in TABL objects have reference table and field values
@@ -75,6 +76,10 @@ export class XMLConsistency implements IRule {
       if (res !== true) {
         issues.push(Issue.atRow(file, 1, "XML parser error: " + res.err.msg, this.getMetadata().key, this.conf.severity));
       } else {
+        const duplicate = this.findRepeatedTag(xml);
+        if (duplicate !== undefined) {
+          issues.push(Issue.atRow(file, 1, `Duplicate XML tag ${duplicate}`, this.getMetadata().key, this.conf.severity));
+        }
         for (const [attribute, regex] of ABAPGIT_ATTRIBUTES) {
           const value = xml.match(regex)?.[1];
           if (value !== undefined && value.match(/^v\d\.\d\.\d$/) === null) {
@@ -110,6 +115,39 @@ export class XMLConsistency implements IRule {
     }
 
     return issues;
+  }
+
+  // a list repeats its tag right after itself, a tag that comes back after other tags is a duplicate
+  private findRepeatedTag(xml: string): string | undefined {
+    let nodes: any[];
+    try {
+      nodes = new XMLParser({preserveOrder: true, ignoreAttributes: true, trimValues: false}).parse(xml);
+    } catch {
+      return undefined;
+    }
+    const walk = (children: any[]): string | undefined => {
+      const seen = new Set<string>();
+      let previous: string | undefined = undefined;
+      for (const child of children) {
+        const tag = Object.keys(child).find(k => k !== "#text" && k !== ":@");
+        if (tag === undefined) {
+          continue;
+        }
+        if (tag !== previous && seen.has(tag)) {
+          return tag;
+        }
+        seen.add(tag);
+        previous = tag;
+        if (Array.isArray(child[tag])) {
+          const found = walk(child[tag]);
+          if (found !== undefined) {
+            return found;
+          }
+        }
+      }
+      return undefined;
+    };
+    return walk(nodes);
   }
 
   private runClass(obj: Objects.Class, file: IFile): Issue[] {
