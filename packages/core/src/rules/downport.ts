@@ -4060,11 +4060,13 @@ ${indentation}    output = ${uniqueName}.\n`;
             throw "buildCondBody, unexpected token";
         }
       } else if (c.get() instanceof Expressions.Cond) {
-        code += c.concatTokens();
+        // the condition and the results keep their line breaks, joined onto one line a long one goes past
+        // the 255 characters a line can have
+        code += c.concatTokensWithLinebreaks();
       } else if (c.get() instanceof Expressions.Let) {
         code += this.outlineLet(c, indent, highSyntax, lowFile);
       } else if (c.get() instanceof Expressions.Source) {
-        code += indent + "  " + uniqueName + " = " + c.concatTokens() + ".\n";
+        code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks() + ".\n";
       } else if (c.get() instanceof Expressions.Throw) {
         code += indent + "  " + c.concatTokens().replace(/THROW /i, "RAISE EXCEPTION NEW ") + ".\n";
       } else {
@@ -4098,7 +4100,8 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      const body = i.findDirectExpression(Expressions.ConvBody)?.concatTokens();
+      // with its line breaks, joined onto one line a long body goes past the 255 characters a line can have
+      const body = i.findDirectExpression(Expressions.ConvBody)?.concatTokensWithLinebreaks();
       if (body === undefined) {
         continue;
       }
@@ -4346,8 +4349,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
 
         // make sure to convert to the correct type, RTTI might be used on the result of XSDBOOL
-        // only the call itself is replaced, the rest of the expression stays as it is
-        const code = "CONV xsdboolean( boolc( " + children[2].concatTokens() + " ) )";
+        // only the call itself is replaced, the rest of the expression stays as it is; the condition keeps
+        // its line breaks, joined onto one line a long one goes past the 255 characters a line can have
+        const code = "CONV xsdboolean( boolc( " + (children[2] as ExpressionNode).concatTokensWithLinebreaks() + " ) )";
         const fix = EditHelper.replaceRange(lowFile, children[0].getFirstToken().getStart(), children[3].getLastToken().getEnd(), code);
         return Issue.atToken(lowFile, token, "Use BOOLC", this.getMetadata().key, this.conf.severity, fix);
       }
