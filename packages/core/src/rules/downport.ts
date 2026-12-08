@@ -1637,7 +1637,10 @@ ${indentation}`);
         return [];
       }
 
-      if (child.findAllExpressionsRecursive(Expressions.FieldChain).includes(target) === false) {
+      // whether the operand holds the target, a table expression's field chain or a line_exists( ) call
+      const from = target.getFirstToken().getStart();
+      const to = target.getLastToken().getEnd();
+      if (from.isBefore(child.getFirstToken().getStart()) || child.getLastToken().getEnd().isBefore(to)) {
         term.push(child);
         continue;
       }
@@ -4536,19 +4539,32 @@ ${indentation}    output = ${uniqueName}.\n`;
           }
         }
 
+        // as for a table expression: the operands of an AND or OR in front of the function are evaluated
+        // first and can stop the evaluation, so the table is only read when they let it reach the function.
+        // An operand that still holds a table expression cannot be repeated in a guard before it is outlined,
+        // and table expressions wait for line functions, so that shape keeps the unconditional read
+        let guard: string[] = [];
+        if (node.get() instanceof Statements.If) {
+          const found = this.shortCircuitGuard(node.findDirectExpression(Expressions.Cond), expression);
+          guard = found === "later" ? [] : found;
+        }
+        const inner = guard.length > 0 ? indentation + "  " : indentation;
+
         const code = `DATA ${uniqueName} LIKE sy-subrc.\n` +
           keep.map(k => indentation + `DATA ${k.name} LIKE ${k.field}.\n`).join("") +
-          keep.map(k => indentation + `${k.name} = ${k.field}.\n`).join("") +
-          indentation + `READ TABLE ${tableName} ${condition}TRANSPORTING NO FIELDS.\n` +
+          (guard.length > 0 ? indentation + `IF ${guard.join(" AND ")}.\n` : "") +
+          keep.map(k => inner + `${k.name} = ${k.field}.\n`).join("") +
+          inner + `READ TABLE ${tableName} ${condition}TRANSPORTING NO FIELDS.\n` +
           (func === "LINE_EXISTS"
-            ? indentation + `${uniqueName} = sy-subrc.\n`
+            ? inner + `${uniqueName} = sy-subrc.\n`
             // line_index( ) is zero when the row is not found, sy-tabix is not, eg. after a binary search
-            : indentation + `IF sy-subrc = 0.\n` +
-              indentation + `  ${uniqueName} = sy-tabix.\n` +
-              indentation + `ELSE.\n` +
-              indentation + `  ${uniqueName} = 0.\n` +
-              indentation + `ENDIF.\n`) +
-          keep.map(k => indentation + `${k.field} = ${k.name}.\n`).join("") +
+            : inner + `IF sy-subrc = 0.\n` +
+              inner + `  ${uniqueName} = sy-tabix.\n` +
+              inner + `ELSE.\n` +
+              inner + `  ${uniqueName} = 0.\n` +
+              inner + `ENDIF.\n`) +
+          keep.map(k => inner + `${k.field} = ${k.name}.\n`).join("") +
+          (guard.length > 0 ? indentation + `ENDIF.\n` : "") +
           indentation ;
         const fix1 = EditHelper.insertAt(lowFile, insertAt, code);
         const start = expression.getFirstToken().getStart();
