@@ -23707,6 +23707,62 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
+    const abap = `DATA s TYPE string VALUE \`banana\`.
+DATA t TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off) REPLACEMENT LENGTH DATA(len).
+t = |{ cnt } { off } { len }|.
+REPLACE FIRST OCCURRENCE OF \`n\` IN s WITH \`m\` REPLACEMENT COUNT FINAL(c2).
+t = c2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT inline declaration is an integer", () => {
+    const abap = `DATA s TYPE string.
+DATA r TYPE REF TO i.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT DATA(cnt).
+r = REF #( cnt ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, REPLACEMENT LINE inline declaration", () => {
+    const abap = `DATA lt_tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE lt_tab WITH \`b\` REPLACEMENT LINE DATA(lin).
+WRITE lin.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE ALL OCCURRENCES, RESULTS inline declaration is a table", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` RESULTS DATA(results).
+LOOP AT results INTO DATA(result).
+  WRITE result-offset.
+  WRITE result-length.
+  WRITE result-line.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE FIRST OCCURRENCE, RESULTS inline declaration is a structure", () => {
+    const abap = `DATA s TYPE string.
+REPLACE FIRST OCCURRENCE OF \`a\` IN s WITH \`o\` RESULTS DATA(result).
+WRITE result-offset.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT target not declared", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT cnt.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("cnt");
+  });
+
   it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
     const abap = `DATA lv_x TYPE xstring.
 FIELD-SYMBOLS <data> TYPE data.
