@@ -6,6 +6,7 @@ import {RenameDomain} from "./rename_domain";
 import {RenameGlobalClass} from "./rename_global_class";
 import {RenameGlobalInterface} from "./rename_global_interface";
 import {RenameProgram} from "./rename_program";
+import {RenameDataDefinition} from "./rename_data_definition";
 import {RenameTable} from "./rename_table";
 import {RenameTableType} from "./rename_table_type";
 import {ObjectRenamer} from "./_object_renamer";
@@ -195,6 +196,8 @@ export class Renamer {
         return new RenamePushChannel(this.reg);
       case "SAMC":
         return new RenameMessagingChannel(this.reg);
+      case "DDLS":
+        return new RenameDataDefinition(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }
