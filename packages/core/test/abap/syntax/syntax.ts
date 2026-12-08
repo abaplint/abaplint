@@ -16375,6 +16375,21 @@ WRITE / lines( rulesets_cba ).`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("TYPE TABLE FOR READ RESULT, association, is not generic in VALUE", () => {
+    const ddls = `
+define root view entity zi_val_run as select from zfoo {
+  key field1
+}`;
+    const abap = `
+TYPES ty_findings TYPE TABLE FOR READ RESULT zi_val_run\\_findings.
+DATA(lt_findings) = VALUE ty_findings( ( ) ).`;
+    const issues = runMulti([
+      {filename: "zi_val_run.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR LOCK, keys is a table, failed and reported are voided", () => {
     const ddls = `
 define root view entity zi_lockentity as select from zfoo {
