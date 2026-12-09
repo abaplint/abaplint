@@ -2302,6 +2302,10 @@
           "description": "Add check for implicit data definition, require full typing.",
           "type": "boolean"
         },
+        "checkTypes": {
+          "description": "Add check for implicit type definition, require full typing.",
+          "type": "boolean"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
