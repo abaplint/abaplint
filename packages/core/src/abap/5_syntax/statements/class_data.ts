@@ -4,7 +4,7 @@ import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {DataDefinition} from "../expressions/data_definition";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {SyntaxInput} from "../_syntax_input";
-import {voidIfGeneric} from "../_generic_definition";
+import {voidIfGeneric, withStandardKey} from "../_generic_definition";
 import {checkReservedName} from "../_reserved_names";
 
 export class ClassData {
@@ -21,7 +21,7 @@ export class ClassData {
         return generic;
       }
       const meta = [...found.getMeta(), IdentifierMeta.Static];
-      return new TypedIdentifier(found.getToken(), input.filename, found.getType(), meta, found.getValue());
+      return new TypedIdentifier(found.getToken(), input.filename, withStandardKey(found).getType(), meta, found.getValue());
     }
 
     const fallback = node.findFirstExpression(Expressions.NamespaceSimpleName);
