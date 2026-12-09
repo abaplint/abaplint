@@ -430,6 +430,21 @@ Make sure to test the downported code, it might not always be completely correct
         }
       }
 
+      // READ TABLE with a 702 built-in function as a key operand parses in the low version, but 702
+      // reads the function as a method call, "Method TO_UPPER is unknown"
+      if (ret.length === 0) {
+        for (let i = 0; i < lowStatements.length; i++) {
+          if (lowStatements[i].getFirstToken().getStart() instanceof VirtualPosition) {
+            continue;
+          }
+          const issue = this.outlineReadTableKeyBuiltin(highStatements[i], lowFile, highSyntax);
+          if (issue) {
+            ret.push(issue);
+            break;
+          }
+        }
+      }
+
       // INSERT with a 702 built-in function as the operand parses in the low version, but 702
       // reads the function as a method call, "Method SUBSTRING does not exist"
       if (ret.length === 0) {
@@ -623,6 +638,11 @@ Make sure to test the downported code, it might not always be completely correct
     }
 
     found = this.outlineTableExpressionKeyBuiltin(low, high, lowFile, highSyntax);
+    if (found) {
+      return found;
+    }
+
+    found = this.outlineReadTableKeyBuiltin(high, lowFile, highSyntax);
     if (found) {
       return found;
     }
@@ -1774,6 +1794,53 @@ ${indentation}`);
         return Issue.atToken(lowFile, child.getFirstToken(), "Outline built-in function in table expression key",
                              this.getMetadata().key, this.conf.severity, fix);
       }
+    }
+
+    return undefined;
+  }
+
+  /** READ TABLE tab ... WITH [TABLE] KEY comp = to_upper( x ): before 7.40 a key operand is no expression
+   * position, a built-in function from 7.02 on is read as a functional method call there and is unknown on the
+   * system. The statement parses at 702, so the low statement is not Unknown; the operand is outlined into a
+   * variable of the type the built-in function returns. Older built-ins and functional method calls stay. */
+  private outlineReadTableKeyBuiltin(high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
+    if (!(high.get() instanceof Statements.ReadTable)) {
+      return undefined;
+    }
+    const compare = high.findDirectExpression(Expressions.ComponentCompareSimple);
+    if (compare === undefined) {
+      return undefined;
+    }
+
+    let afterComponent = false;
+    for (const child of compare.getChildren()) {
+      if (child.get() instanceof Expressions.ComponentChainSimple) {
+        afterComponent = true;
+        continue;
+      } else if (afterComponent === false
+          || !(child instanceof ExpressionNode)
+          || !(child.get() instanceof Expressions.Source || child.get() instanceof Expressions.SimpleSource4)) {
+        continue;
+      }
+      afterComponent = false;
+
+      const type = this.builtinReturnType(child, lowFile, highSyntax);
+      if (type === undefined) {
+        continue;
+      }
+
+      const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+      const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const code = `DATA ${uniqueName} TYPE ${type}.\n` +
+        indentation + `${uniqueName} = ${child.concatTokens()}.\n` +
+        indentation;
+
+      const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), code);
+      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), uniqueName);
+      const fix = EditHelper.merge(fix2, fix1);
+
+      return Issue.atToken(lowFile, child.getFirstToken(), "Outline built-in function in READ TABLE key",
+                           this.getMetadata().key, this.conf.severity, fix);
     }
 
     return undefined;
