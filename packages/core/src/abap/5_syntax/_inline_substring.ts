@@ -1,0 +1,31 @@
+import * as Expressions from "../2_statements/expressions";
+import {Combi} from "../2_statements/combi";
+import {ExpressionNode} from "../nodes";
+import {Release} from "../../version";
+import {SyntaxInput} from "./_syntax_input";
+
+// "DATA(len)" and "FINAL(len)" are parsed as inline declarations. Per the ABAP keyword documentation,
+// if a data object "data" or "final" exists, it is instead a substring access of that data object with
+// the length "len", here also "len" is expected to be a data object, else it is still a declaration.
+// Returns the operand re-read as a target with a length, undefined if it is an inline declaration
+export function inlineAsSubstring(inline: ExpressionNode, input: SyntaxInput): ExpressionNode | undefined {
+  if (!(inline.get() instanceof Expressions.InlineData)) {
+    return undefined;
+  }
+
+  const keyword = inline.getFirstToken().getStr();
+  const name = inline.findDirectExpression(Expressions.TargetField)?.getFirstToken().getStr();
+  if (name === undefined
+      || input.scope.findVariable(keyword) === undefined
+      || input.scope.findVariable(name) === undefined) {
+    return undefined;
+  }
+
+  // before inline declarations the same tokens are a field with a length
+  const nodes = Combi.run(new Expressions.Target(), inline.getAllTokens(), Release.v702);
+  const target = nodes?.[0];
+  if (nodes?.length !== 1 || !(target instanceof ExpressionNode) || target.findDirectExpression(Expressions.InlineData)) {
+    return undefined;
+  }
+  return target;
+}

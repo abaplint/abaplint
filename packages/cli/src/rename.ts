@@ -162,7 +162,9 @@ export class Rename {
         }
       }
     }
-    return renames;
+    // a behavior definition is renamed with the data definition of the same name
+    const ddls = new Set(renames.filter(r => r.type === "DDLS").map(r => r.oldName.toUpperCase()));
+    return renames.filter(r => r.type !== "BDEF" || ddls.has(r.oldName.toUpperCase()) === false);
   }
 
   /** the entry in names, else the first pattern that matches */

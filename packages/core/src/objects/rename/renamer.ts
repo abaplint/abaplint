@@ -111,6 +111,11 @@ export class Renamer {
   public buildEdits(type: string, oldName: string, newName: string): WorkspaceEdit | undefined {
     this.reg.parse(); // the registry must be parsed to dermine references
 
+    if (type.toUpperCase() === "BDEF" && this.reg.getObject("DDLS", oldName) !== undefined) {
+      // a behavior definition has the name of its root entity, it is renamed with the data definition
+      type = "DDLS";
+    }
+
     const obj = this.findObject(type, oldName);
 
     if (obj === undefined) {

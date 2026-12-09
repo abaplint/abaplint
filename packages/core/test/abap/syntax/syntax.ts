@@ -3742,6 +3742,28 @@ ENDDO.`;
     expect(issues[0].getMessage()).to.include("something");
   });
 
+  it("ok, BIT-NOT bit-set( ) and BIT-NOT boolx( ) next to another operand", () => {
+    const abap = `
+    DATA a TYPE x LENGTH 2 VALUE 'F0F0'.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 4 ) BIT-AND a.
+    x = a BIT-AND BIT-NOT boolx( bool = 1 = 1 bit = 3 ).
+    x = a BIT-AND ( BIT-NOT bit-set( 3 ) ).
+    x = BIT-NOT boolx( bool = 1 = 1 ) BIT-OR BIT-NOT bit-set( val = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
+    const abap = `
+    DATA s TYPE string.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 1 ) BIT-AND s.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("Operator only valid for XSTRING or HEX");
+  });
+
   it("bit-set( ) followed by BIT-AND, hex operand expected", () => {
     const abap = `
     DATA s TYPE string.
@@ -25756,6 +25778,48 @@ final+1(2) = 'ab'.`, Release.v702);
     expectOk(`DATA final TYPE c LENGTH 10.
 final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
+  });
+
+  it("data objects final and data with a variable length, substring access", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+DATA data TYPE c LENGTH 5 VALUE 'abcde'.
+DATA len TYPE i VALUE 2.
+final(len) = 'xy'.
+data(len) = 'xy'.
+WRITE: / final, / data, / len.`, Release.v757);
+  });
+
+  it("data object final with a constant length, substring checked against the field", () => {
+    expectError(`DATA final TYPE c LENGTH 1.
+CONSTANTS len TYPE i VALUE 2.
+final(len) = 'xy'.`, Release.v757, "Length 2 exceeds the remaining length 1 of the field");
+  });
+
+  it("data object data as a method argument, substring access", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING ev TYPE c.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA data TYPE c LENGTH 5.
+  DATA len TYPE i VALUE 2.
+  lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
+  });
+
+  it("data object final, name in parentheses is not a data object, inline declaration", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+final(newvar) = 'xy'.
+WRITE newvar.`, Release.v757);
+  });
+
+  it("no data object final, FINAL( ) declares an existing name again", () => {
+    expectError(`DATA len TYPE i VALUE 2.
+FINAL(len) = 'xy'.`, Release.v757, "Variable name \"len\" already defined");
   });
 
   it("APPEND short form ASSIGNING, table with header line", () => {
