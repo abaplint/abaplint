@@ -40,7 +40,38 @@ function run() {
     targetRules[rule].description = description + "\nhttps://rules.abaplint.org/" + rule;
   }
 
+  addDefaults(schema);
+
   fs.writeFileSync(filename, JSON.stringify(schema, null, 2));
+}
+
+// adds "default" to the properties of a definition, values not already defaulted
+function setDefaults(definition, values) {
+  if (definition === undefined || definition.properties === undefined) {
+    return;
+  }
+  for (const key of Object.keys(values)) {
+    const value = values[key];
+    const property = definition.properties[key];
+    if (property === undefined || value === undefined || property.default !== undefined) {
+      continue;
+    }
+    property.default = value;
+  }
+}
+
+// adds "default" to config properties, taken from the default config and fresh rule config instances
+function addDefaults(schema) {
+  const defaultConfig = abaplint.Config.getDefault().get();
+  for (const section of ["global", "syntax"]) {
+    const ref = schema.definitions.IConfig.properties[section]["$ref"];
+    setDefaults(schema.definitions[ref.split("/")[2]], defaultConfig[section]);
+  }
+
+  for (const rule of abaplint.ArtifactsRules.getRules()) {
+    const conf = rule.getConfig();
+    setDefaults(schema.definitions[conf.constructor.name], conf);
+  }
 }
 
 run();

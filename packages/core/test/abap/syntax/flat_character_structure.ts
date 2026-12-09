@@ -133,6 +133,30 @@ DATA ls TYPE ty_string.
 ls = 9030.`)).to.have.length(1);
   });
 
+  it("assign x and xstring to a flat character-like structure", () => {
+    expect(run(`${types}
+DATA ls TYPE ty_mixed.
+DATA x TYPE x LENGTH 4.
+DATA xs TYPE xstring.
+ls = x.
+ls = xs.
+MOVE x TO ls.`)).to.deep.equal([]);
+  });
+
+  it("error, assign x to a structure with an integer component", () => {
+    expect(run(`${types}
+DATA ls TYPE ty_int.
+DATA x TYPE x LENGTH 4.
+ls = x.`)).to.have.length(1);
+  });
+
+  it("error, assign xstring to a deep structure", () => {
+    expect(run(`${types}
+DATA ls TYPE ty_string.
+DATA xs TYPE xstring.
+ls = xs.`)).to.have.length(1);
+  });
+
   it("error, APPEND an integer to a table of rows with an integer component", () => {
     expect(run(`${types}
 DATA lt TYPE STANDARD TABLE OF ty_int WITH DEFAULT KEY.
