@@ -3742,6 +3742,28 @@ ENDDO.`;
     expect(issues[0].getMessage()).to.include("something");
   });
 
+  it("ok, BIT-NOT bit-set( ) and BIT-NOT boolx( ) next to another operand", () => {
+    const abap = `
+    DATA a TYPE x LENGTH 2 VALUE 'F0F0'.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 4 ) BIT-AND a.
+    x = a BIT-AND BIT-NOT boolx( bool = 1 = 1 bit = 3 ).
+    x = a BIT-AND ( BIT-NOT bit-set( 3 ) ).
+    x = BIT-NOT boolx( bool = 1 = 1 ) BIT-OR BIT-NOT bit-set( val = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
+    const abap = `
+    DATA s TYPE string.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 1 ) BIT-AND s.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("Operator only valid for XSTRING or HEX");
+  });
+
   it("bit-set( ) followed by BIT-AND, hex operand expected", () => {
     const abap = `
     DATA s TYPE string.
