@@ -644,4 +644,28 @@ ENDCLASS.`);
     expect(mockFS.readFileSync("zfoo_report.prog.abap").toString()).to.include("CALL FUNCTION 'Z_READ'.");
   });
 
+  it("a data definition and the behavior definition of the same name, both matched by a pattern", async () => {
+    const files = [
+      new MemoryFile("zi_ticket.ddls.asddls", "define root view entity ZI_TICKET as select from ztticket\n{\n  key id\n}"),
+      new MemoryFile("zi_ticket.bdef.asbdef", "managed implementation in class zbp_i_ticket unique;\ndefine behavior for ZI_TICKET\n{\n  create;\n}"),
+      new MemoryFile("zprog_eml.prog.abap", "REPORT zprog_eml.\nCOMMIT ENTITIES RESPONSE OF zi_ticket FAILED DATA(failed) REPORTED DATA(reported)."),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [{"type": "DDLS|BDEF", "oldName": "^zi_ticket$", "newName": "zi_case"}]};
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.readFileSync("zi_case.ddls.asddls").toString()).to.include("define root view entity ZI_CASE");
+    expect(mockFS.readFileSync("zi_case.bdef.asbdef").toString()).to.include("define behavior for ZI_CASE");
+    expect(mockFS.readFileSync("zprog_eml.prog.abap").toString()).to.include("COMMIT ENTITIES RESPONSE OF zi_case FAILED");
+    expect(mockFS.existsSync("zi_ticket.bdef.asbdef")).to.equal(false);
+  });
+
 });
