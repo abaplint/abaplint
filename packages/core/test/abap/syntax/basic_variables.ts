@@ -1054,6 +1054,26 @@ ENDCLASS.`;
     expect(identifier?.getType()).to.be.instanceof(Basic.IntegerType);
   });
 
+  it("Inline DATA definition, text literal with a doubled quote", () => {
+    const abap = `DATA(foobar) = 'it''s'.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 4);
+  });
+
+  it("Inline DATA definition, empty text literal", () => {
+    const abap = `DATA(foobar) = ''.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 1);
+  });
+
+  it("Inline DATA definition, text literals joined with the literal operator", () => {
+    const abap = `DATA(foobar) = 'ab ' & 'c'.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 4);
+  });
+
+  it("Inline DATA definition, empty text literals joined with the literal operator", () => {
+    const abap = `DATA(foobar) = '' & 'a' & ''.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 1);
+  });
+
   it("Inline DATA definition, packed arithmetic defaults to P(8,0)", () => {
     const abap = `
 TYPES ty_quantity TYPE p LENGTH 8 DECIMALS 3.
