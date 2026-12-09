@@ -2766,6 +2766,19 @@ START-OF-SELECTION.
     expect(issues.length).to.equals(0);
   });
 
+  it("IS INSTANCE OF object, ok", () => {
+    const abap = `
+INTERFACE lif.
+ENDINTERFACE.
+START-OF-SELECTION.
+  DATA ref TYPE REF TO object.
+  DATA intf TYPE REF TO lif.
+  ASSERT ref IS INSTANCE OF object.
+  ASSERT intf IS NOT INSTANCE OF OBJECT.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("attribute with interface prefix", () => {
     const abap = `
 INTERFACE lif_def.

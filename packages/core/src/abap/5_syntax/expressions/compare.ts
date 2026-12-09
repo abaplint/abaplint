@@ -279,6 +279,10 @@ export class Compare {
       return;
     }
     const className = nameToken.getStr().toUpperCase();
+    if (className === "OBJECT") {
+      // the built-in root class, nothing to reference
+      return;
+    }
     const found = input.scope.existsObject(className);
     if (found?.id) {
       input.scope.addReference(nameToken, found.id, ReferenceType.ObjectOrientedReference, input.filename);
