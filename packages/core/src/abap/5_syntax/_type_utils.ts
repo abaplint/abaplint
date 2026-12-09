@@ -1181,7 +1181,9 @@ export class TypeUtils {
         return true;
       } else if (source instanceof StringType && this.structureContainsString(target)) {
         return false;
-      } else if (source instanceof IntegerType) {
+      } else if (source instanceof IntegerType
+          || source instanceof HexType
+          || source instanceof XStringType) {
         // a purely character-like flat structure is handled like a field of type c
         return characterLikeLength(target) !== undefined;
       } else if (this.isCharLike(target) && this.isCharLike(source)) {
