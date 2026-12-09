@@ -25625,6 +25625,48 @@ final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
   });
 
+  it("data objects final and data with a variable length, substring access", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+DATA data TYPE c LENGTH 5 VALUE 'abcde'.
+DATA len TYPE i VALUE 2.
+final(len) = 'xy'.
+data(len) = 'xy'.
+WRITE: / final, / data, / len.`, Release.v757);
+  });
+
+  it("data object final with a constant length, substring checked against the field", () => {
+    expectError(`DATA final TYPE c LENGTH 1.
+CONSTANTS len TYPE i VALUE 2.
+final(len) = 'xy'.`, Release.v757, "Length 2 exceeds the remaining length 1 of the field");
+  });
+
+  it("data object data as a method argument, substring access", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING ev TYPE c.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA data TYPE c LENGTH 5.
+  DATA len TYPE i VALUE 2.
+  lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
+  });
+
+  it("data object final, name in parentheses is not a data object, inline declaration", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+final(newvar) = 'xy'.
+WRITE newvar.`, Release.v757);
+  });
+
+  it("no data object final, FINAL( ) declares an existing name again", () => {
+    expectError(`DATA len TYPE i VALUE 2.
+FINAL(len) = 'xy'.`, Release.v757, "Variable name \"len\" already defined");
+  });
+
   it("APPEND short form ASSIGNING, table with header line", () => {
     const abap = `
 DATA itab TYPE i OCCURS 0 WITH HEADER LINE.
