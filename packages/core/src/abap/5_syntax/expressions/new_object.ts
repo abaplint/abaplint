@@ -1,5 +1,6 @@
 import {ExpressionNode} from "../../nodes";
-import {ObjectReferenceType, VoidType, DataReference, UnknownType} from "../../types/basic";
+import {ObjectReferenceType, VoidType, DataReference, UnknownType, StructureType, TableType} from "../../types/basic";
+import {FieldAssignment} from "./field_assignment";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
@@ -110,6 +111,8 @@ export class NewObject {
 
     if (ret instanceof ObjectReferenceType) {
       this.parameters(node, ret, input);
+    } else if (ret instanceof DataReference) {
+      this.dataContent(node, ret.getType(), input);
     } else {
       for (const s of node.findAllExpressions(Expressions.Source)) {
         Source.runSyntax(s, input, ret);
@@ -123,6 +126,41 @@ export class NewObject {
     }
 
     return ret;
+  }
+
+  /** the content of NEW of a data type is the body of VALUE: a value of the type, components or rows,
+   *  so each source infers from the type of what it fills, as in VALUE type( ... ) */
+  private static dataContent(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
+    const children = node.getChildren();
+    const rowType = type instanceof TableType ? type.getRowType() : undefined;
+    // one row "( val )" of a table parses as a single Source too
+    const single = children.length === 5
+      && children[3].get() instanceof Expressions.Source
+      && !(rowType !== undefined && children[3].getFirstToken().getStr() === "(");
+    for (const c of children) {
+      if (!(c instanceof ExpressionNode)) {
+        continue;
+      } else if (c.get() instanceof Expressions.ParameterListS) {
+        for (const p of c.findDirectExpressions(Expressions.ParameterS)) {
+          const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
+          const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
+          const source = p.findDirectExpression(Expressions.Source);
+          if (source) {
+            Source.runSyntax(source, input, component ?? type);
+          }
+        }
+      } else if (c.get() instanceof Expressions.Source) {
+        const inner = c.getChildren();
+        if (children.length === 5 && single === false && inner.length === 3 && inner[1].get() instanceof Expressions.Source) {
+          // the one row, without its parentheses
+          Source.runSyntax(inner[1] as ExpressionNode, input, rowType);
+        } else {
+          Source.runSyntax(c, input, single ? type : rowType ?? type);
+        }
+      } else if (c.get() instanceof Expressions.FieldAssignment) {
+        FieldAssignment.runSyntax(c, input, rowType ?? type);
+      }
+    }
   }
 
   private static parameters(node: ExpressionNode, obj: ObjectReferenceType, input: SyntaxInput) {

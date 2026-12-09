@@ -6,9 +6,17 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkReservedName} from "../_reserved_names";
+import {inlineAsSubstring} from "../_inline_substring";
+import {Target} from "./target";
 
 export class InlineData {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, type: AbstractType | undefined): void {
+    const substring = inlineAsSubstring(node, input);
+    if (substring) {
+      Target.runSyntax(substring, input);
+      return;
+    }
+
     const token = node.findFirstExpression(Expressions.TargetField)?.getFirstToken();
     if (token && token.getStr().length > 30) {
       const message = "DATA name too long, " + token.getStr();

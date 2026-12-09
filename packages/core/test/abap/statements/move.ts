@@ -591,6 +591,34 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
 
+// CORRESPONDING, EXACT and lookup table
+statementType([
+  `s2 = CORRESPONDING #( EXACT s1 ).`,
+  `s2 = CORRESPONDING #( EXACT DEEP s1 ).`,
+  `s2 = CORRESPONDING #( DEEP EXACT s1 ).`,
+  `t2 = CORRESPONDING #( EXACT DEEP t1 DISCARDING DUPLICATES ).`,
+  `s2 = CORRESPONDING #( exact ).`,
+  `s2 = CORRESPONDING #( deep ).`,
+  `t3 = CORRESPONDING #( t1 FROM t2 USING key = k ).`,
+  `t1 = CORRESPONDING #( t1 FROM t2 USING a = a b = b ).`,
+  `t3 = CORRESPONDING ty_tab( t1 FROM t2 USING KEY primary_key key = k ).`,
+  `t3 = CORRESPONDING #( t1 FROM t2 USING KEY sec a = b MAPPING c = d EXCEPT e ).`,
+], "MOVE CORRESPONDING EXACT and lookup table", Statements.Move);
+
+// CORRESPONDING, APPENDING
+statementVersion([
+  {abap: `t3 = CORRESPONDING #( APPENDING ( t2 ) t1 ).`, rel: Release.v756},
+  {abap: `t3 = CORRESPONDING #( APPENDING BASE ( t2 ) t1 ).`, rel: Release.v756},
+  {abap: `s2 = CORRESPONDING #( DEEP APPENDING ( s2 ) s1 ).`, rel: Release.v756},
+  {abap: `s2 = CORRESPONDING #( DEEP APPENDING BASE ( s2 ) s1 MAPPING a = b ).`, rel: Release.v756},
+], "MOVE CORRESPONDING APPENDING", Statements.Move);
+
+statementExpectFail([
+  `t3 = CORRESPONDING #( APPENDING t1 ).`,
+  `t3 = CORRESPONDING #( t1 FROM t2 USING ).`,
+  `t3 = CORRESPONDING #( t1 FROM t2 USING KEY sec ).`,
+], "MOVE CORRESPONDING APPENDING and lookup table");
+
 // FOR GROUPS with WHERE
 statementVersionOk([
   {abap: `DATA(lt_sum) = VALUE ty_tab(
