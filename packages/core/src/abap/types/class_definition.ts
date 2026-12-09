@@ -341,6 +341,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     const scope = input.scope;
     let sup = this.getSuperClass();
     const names: Set<string> = new Set();
+    const attributeNames: Set<string> = new Set();
     const methods: Map<string, Visibility> = new Map();
 
     while (sup !== undefined) {
@@ -362,11 +363,27 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
       for (const a of cdef?.getAliases() || []) {
         names.add(a.getName().toUpperCase());
       }
+      // attributes, methods, events and aliases share one namespace, which includes
+      // the components a class inherits; a private one is not inherited
+      const attributes = cdef?.getAttributes();
+      for (const a of [...attributes?.getAll() || [], ...attributes?.getConstants() || []]) {
+        if (a.getVisibility() !== Visibility.Private) {
+          attributeNames.add(a.getName().toUpperCase());
+        }
+      }
       sup = cdef?.getSuperClass();
     }
 
+    // an attribute named like an inherited attribute is reported by the scope
+    const own: Identifier[] = [...this.attributes.getAll(), ...this.attributes.getConstants(), ...this.events as EventDefinition[]];
+    for (const a of own) {
+      if (names.has(a.getName().toUpperCase())) {
+        input.issues.push(syntaxIssue(input, a.getToken(), `${a.getName().toUpperCase()} already declared in superclass`));
+      }
+    }
+
     for (const m of this.getMethodDefinitions().getAll()) {
-      if (names.has(m.getName().toUpperCase())
+      if ((names.has(m.getName().toUpperCase()) || attributeNames.has(m.getName().toUpperCase()))
           && m.isRedefinition() === false) {
         input.issues.push(syntaxIssue(input, m.getToken(), `${m.getName().toUpperCase()} already declared in superclass`));
       }

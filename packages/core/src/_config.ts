@@ -29,10 +29,21 @@ export interface IGlobalConfig {
    * @uniqueItems true
   */
   exclude?: string[];
-  /** list of files to not report any issues for, case insensitive regex
+  /** list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex
+   * and the rules that are still reported for these files
    * @uniqueItems true
   */
-  noIssues?: string[];
+  noIssues?: (string | INoIssues)[];
+}
+
+export interface INoIssues {
+  /** files to not report issues for, case insensitive regex */
+  pattern: string;
+  /** rule keys which are still reported for these files, eg. "parser_error" and "check_syntax" to check that
+   * vendored code compiles without reporting its style. Default: none, no issues are reported
+   * @uniqueItems true
+  */
+  except?: string[];
 }
 
 export interface IDependency {
@@ -78,11 +89,23 @@ export interface IRenameSettings {
   /** also rename the URLs of renamed ICF nodes (SICF) in the pages of the BSP applications (WAPA),
    * eg. a data source in a manifest.json, a URL is matched as a whole path, disabled by default */
   urls?: boolean;
+  /** Explicit new names, checked before the patterns: a listed object is renamed to exactly this name,
+   * eg. a shorter one where a pattern would exceed the length limit of the object type
+   * @uniqueItems true
+  */
+  names?: {
+    /** Object type, example "CLAS", case insensitive */
+    type: string,
+    /** Object name, case insensitive */
+    oldName: string,
+    /** New name */
+    newName: string,
+  }[];
   /** List of rename patterns
    * @uniqueItems true
   */
   patterns: {
-    /** Object type, example "CLAS", regex, case insensitive */
+    /** Object type, example "CLAS", regex, case insensitive. "FUNC" matches the function modules of the function groups */
     type: string,
     /** Matches object name, regex, case insensitive */
     oldName: string,

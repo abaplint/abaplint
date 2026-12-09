@@ -1,4 +1,4 @@
-import {TypedIdentifier} from "../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {StatementNode, ExpressionNode} from "../nodes";
 import * as Expressions from "../2_statements/expressions";
 import * as Statements from "../2_statements/statements";
@@ -108,6 +108,20 @@ export class BasicTypes {
     return undefined;
   }
 
+  /** the generic type of a field symbol typed c, n, x or p without a length */
+  private static genericLength(type: AbstractType | undefined): AbstractType | undefined {
+    if (type instanceof Types.CharacterType) {
+      return Types.CGenericType.get();
+    } else if (type instanceof Types.NumericType) {
+      return Types.NGenericType.get();
+    } else if (type instanceof Types.HexType) {
+      return Types.XGenericType.get();
+    } else if (type instanceof Types.PackedType) {
+      return Types.PGenericType.get();
+    }
+    return type;
+  }
+
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
@@ -151,6 +165,10 @@ export class BasicTypes {
       }
 
       type = found?.getType();
+      if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
+        // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
+        type = BasicTypes.genericLength(type);
+      }
 
       if (found === undefined) {
         found = this.input.scope.findExtraLikeType(name);
@@ -279,9 +297,11 @@ export class BasicTypes {
       return cloneType(typ.getType(), qualifiedName);
     }
 
-    const type = this.input.scope.findTypePoolType(chainText)?.getType();
-    if (type) {
-      return type;
+    const poolType = this.input.scope.findTypePoolType(chainText);
+    if (poolType) {
+      // record the reference so go to definition works for types defined in a type pool
+      this.input.scope.addReference(typeName.getFirstToken(), poolType, ReferenceType.TypeReference, this.input.filename);
+      return poolType.getType();
     }
 
     if (tooNew === true && required !== undefined) {
@@ -484,7 +504,7 @@ export class BasicTypes {
       options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
-      return this.rapTableFor(typename.concatTokens(), options);
+      return this.rapTableFor(typename.concatTokens());
     }
 
     // fallback to old style syntax, OCCURS etc
@@ -492,12 +512,13 @@ export class BasicTypes {
   }
 
   /** type of a RAP derived table type, ie the "TABLE FOR LOCK zentity" part of a type */
-  public rapTableFor(entityName: string, options?: Types.ITableOptions): AbstractType {
+  public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      return new Types.TableType(VoidType.get("RAP-TODO"), options ?? {
+      // derived types are complete standard tables, never generic
+      return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
-        keyType: Types.TableKeyType.user,
+        keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
         secondary: [],
       });
