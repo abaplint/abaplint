@@ -702,6 +702,19 @@ export class CurrentScope {
     return group.getFilename() + ":" + group.getStart().getRow() + ":" + group.getStart().getCol();
   }
 
+  /** the class whose definition or implementation encloses the current code, undefined outside a class */
+  public getEnclosingClassOrDefinitionName(): string | undefined {
+    let curr = this.current;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassImplementation || stype === ScopeType.ClassDefinition) {
+        return curr.getIdentifier().sname;
+      }
+      curr = curr.getParent();
+    }
+    return undefined;
+  }
+
   public getEnclosingMethodName(): string | undefined {
     let curr = this.current;
     while (curr !== undefined) {
