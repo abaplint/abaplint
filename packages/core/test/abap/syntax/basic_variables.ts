@@ -2987,6 +2987,81 @@ DATA tab TYPE SORTED TABLE OF ty_node
     expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.empty);
   });
 
+  it("table without key, DATA gets the standard key", () => {
+    const abap = `
+    TYPES: BEGIN OF ty_row,
+             k TYPE i,
+             v TYPE string,
+           END OF ty_row.
+    DATA lt_rows TYPE STANDARD TABLE OF ty_row.`;
+    const tt = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+  });
+
+  it("table type with generic key, DATA gets the standard key", () => {
+    const abap = `
+    TYPES: BEGIN OF ty_row,
+             k TYPE i,
+             v TYPE string,
+           END OF ty_row.
+    TYPES ty_generic TYPE STANDARD TABLE OF ty_row.
+    DATA lt_rows TYPE ty_generic.`;
+    const tt = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("table without key, STATICS gets the standard key", () => {
+    const abap = `
+    FORM foo.
+      STATICS st_rows TYPE TABLE OF i.
+    ENDFORM.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(3, 7), "zfoobar.prog.abap");
+    const tt = scope?.findVariable("st_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("table without key, TYPES keeps the generic key", () => {
+    const abap = `
+    TYPES ty_generic TYPE STANDARD TABLE OF i.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH NON-UNIQUE KEY table_line.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(1, 1), "zfoobar.prog.abap");
+    const tt = scope?.findType("ty_generic")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.user);
+    const user = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(user.getOptions().keyType).to.equal(Basic.TableKeyType.user);
+    expect(user.getOptions().primaryKey?.keyFields).to.deep.equal(["TABLE_LINE"]);
+  });
+
+  it("dictionary table type with empty key", () => {
+    const ttyp = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TTYP" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD40V>
+    <TYPENAME>ZEMPTY_KEY</TYPENAME>
+    <ROWTYPE>INT4</ROWTYPE>
+    <ROWKIND>E</ROWKIND>
+    <DATATYPE>INT4</DATATYPE>
+    <ACCESSMODE>T</ACCESSMODE>
+    <KEYDEF>E</KEYDEF>
+    <KEYKIND>G</KEYKIND>
+   </DD40V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const abap = `DATA lt_rows TYPE zempty_key.`;
+    const identifier = runMulti([
+      {filename: "zempty_key.ttyp.xml", contents: ttyp},
+      {filename: "zfoobar.prog.abap", contents: abap}], "lt_rows");
+    const tt = identifier?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.empty);
+  });
+
   it("float!", () => {
     const abap = `DATA(lower_mask) = 2 ** 2.`;
     const identifier = resolveVariable(abap, "lower_mask");
