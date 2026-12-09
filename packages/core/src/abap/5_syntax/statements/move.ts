@@ -13,13 +13,18 @@ import {ExpressionNode, TokenNode} from "../../nodes";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {inlineAsSubstring} from "../_inline_substring";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const targets = node.findDirectExpressions(Expressions.Target);
     const firstTarget = targets[0];
 
-    const inline = firstTarget?.findDirectExpression(Expressions.InlineData);
+    let inline = firstTarget?.findDirectExpression(Expressions.InlineData);
+    if (inline && inlineAsSubstring(inline, input)) {
+      // "data(len) = ..." with data objects "data" and "len" is a substring, checked as a target below
+      inline = undefined;
+    }
 
     let targetType: AbstractType | undefined = undefined;
     if (inline === undefined) {
