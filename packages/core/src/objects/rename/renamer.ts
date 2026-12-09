@@ -6,6 +6,7 @@ import {RenameDomain} from "./rename_domain";
 import {RenameGlobalClass} from "./rename_global_class";
 import {RenameGlobalInterface} from "./rename_global_interface";
 import {RenameProgram} from "./rename_program";
+import {RenameDataDefinition} from "./rename_data_definition";
 import {RenameTable} from "./rename_table";
 import {RenameTableType} from "./rename_table_type";
 import {ObjectRenamer} from "./_object_renamer";
@@ -110,6 +111,11 @@ export class Renamer {
   public buildEdits(type: string, oldName: string, newName: string): WorkspaceEdit | undefined {
     this.reg.parse(); // the registry must be parsed to dermine references
 
+    if (type.toUpperCase() === "BDEF" && this.reg.getObject("DDLS", oldName) !== undefined) {
+      // a behavior definition has the name of its root entity, it is renamed with the data definition
+      type = "DDLS";
+    }
+
     const obj = this.findObject(type, oldName);
 
     if (obj === undefined) {
@@ -195,6 +201,8 @@ export class Renamer {
         return new RenamePushChannel(this.reg);
       case "SAMC":
         return new RenameMessagingChannel(this.reg);
+      case "DDLS":
+        return new RenameDataDefinition(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }

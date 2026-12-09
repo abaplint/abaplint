@@ -3742,6 +3742,28 @@ ENDDO.`;
     expect(issues[0].getMessage()).to.include("something");
   });
 
+  it("ok, BIT-NOT bit-set( ) and BIT-NOT boolx( ) next to another operand", () => {
+    const abap = `
+    DATA a TYPE x LENGTH 2 VALUE 'F0F0'.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 4 ) BIT-AND a.
+    x = a BIT-AND BIT-NOT boolx( bool = 1 = 1 bit = 3 ).
+    x = a BIT-AND ( BIT-NOT bit-set( 3 ) ).
+    x = BIT-NOT boolx( bool = 1 = 1 ) BIT-OR BIT-NOT bit-set( val = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
+    const abap = `
+    DATA s TYPE string.
+    DATA x TYPE xstring.
+    x = BIT-NOT bit-set( 1 ) BIT-AND s.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("Operator only valid for XSTRING or HEX");
+  });
+
   it("bit-set( ) followed by BIT-AND, hex operand expected", () => {
     const abap = `
     DATA s TYPE string.
@@ -16375,6 +16397,21 @@ WRITE / lines( rulesets_cba ).`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("TYPE TABLE FOR READ RESULT, association, is not generic in VALUE", () => {
+    const ddls = `
+define root view entity zi_val_run as select from zfoo {
+  key field1
+}`;
+    const abap = `
+TYPES ty_findings TYPE TABLE FOR READ RESULT zi_val_run\\_findings.
+DATA(lt_findings) = VALUE ty_findings( ( ) ).`;
+    const issues = runMulti([
+      {filename: "zi_val_run.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR LOCK, keys is a table, failed and reported are voided", () => {
     const ddls = `
 define root view entity zi_lockentity as select from zfoo {
@@ -23707,6 +23744,62 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
+    const abap = `DATA s TYPE string VALUE \`banana\`.
+DATA t TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off) REPLACEMENT LENGTH DATA(len).
+t = |{ cnt } { off } { len }|.
+REPLACE FIRST OCCURRENCE OF \`n\` IN s WITH \`m\` REPLACEMENT COUNT FINAL(c2).
+t = c2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT inline declaration is an integer", () => {
+    const abap = `DATA s TYPE string.
+DATA r TYPE REF TO i.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT DATA(cnt).
+r = REF #( cnt ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, REPLACEMENT LINE inline declaration", () => {
+    const abap = `DATA lt_tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE lt_tab WITH \`b\` REPLACEMENT LINE DATA(lin).
+WRITE lin.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE ALL OCCURRENCES, RESULTS inline declaration is a table", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` RESULTS DATA(results).
+LOOP AT results INTO DATA(result).
+  WRITE result-offset.
+  WRITE result-length.
+  WRITE result-line.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE FIRST OCCURRENCE, RESULTS inline declaration is a structure", () => {
+    const abap = `DATA s TYPE string.
+REPLACE FIRST OCCURRENCE OF \`a\` IN s WITH \`o\` RESULTS DATA(result).
+WRITE result-offset.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE, REPLACEMENT COUNT target not declared", () => {
+    const abap = `DATA s TYPE string.
+REPLACE ALL OCCURRENCES OF \`a\` IN s WITH \`o\` REPLACEMENT COUNT cnt.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("cnt");
+  });
+
   it("REPLACE IN BYTE MODE, CONCATENATE IN BYTE MODE, generic data and simple are known at runtime only", () => {
     const abap = `DATA lv_x TYPE xstring.
 FIELD-SYMBOLS <data> TYPE data.
@@ -25552,6 +25645,48 @@ final+1(2) = 'ab'.`, Release.v702);
     expectOk(`DATA final TYPE c LENGTH 10.
 final(2) = 'ab'.
 final+1(2) = 'ab'.`, Release.v757);
+  });
+
+  it("data objects final and data with a variable length, substring access", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+DATA data TYPE c LENGTH 5 VALUE 'abcde'.
+DATA len TYPE i VALUE 2.
+final(len) = 'xy'.
+data(len) = 'xy'.
+WRITE: / final, / data, / len.`, Release.v757);
+  });
+
+  it("data object final with a constant length, substring checked against the field", () => {
+    expectError(`DATA final TYPE c LENGTH 1.
+CONSTANTS len TYPE i VALUE 2.
+final(len) = 'xy'.`, Release.v757, "Length 2 exceeds the remaining length 1 of the field");
+  });
+
+  it("data object data as a method argument, substring access", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m EXPORTING ev TYPE c.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA data TYPE c LENGTH 5.
+  DATA len TYPE i VALUE 2.
+  lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
+  });
+
+  it("data object final, name in parentheses is not a data object, inline declaration", () => {
+    expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
+final(newvar) = 'xy'.
+WRITE newvar.`, Release.v757);
+  });
+
+  it("no data object final, FINAL( ) declares an existing name again", () => {
+    expectError(`DATA len TYPE i VALUE 2.
+FINAL(len) = 'xy'.`, Release.v757, "Variable name \"len\" already defined");
   });
 
   it("APPEND short form ASSIGNING, table with header line", () => {
