@@ -78,6 +78,12 @@ export class Source {
     // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
     let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
+    if (this.isBitNotOfBuiltinCall(first, children)) {
+      // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
+      children.splice(0, 2);
+      first = children.shift();
+    }
+
     if (first instanceof TokenNode) {
       const token = first.getFirstToken();
       const tok = token.getStr().toUpperCase();
@@ -441,6 +447,16 @@ export class Source {
   }
 
 ////////////////////////////////
+
+  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", true if a bit-set( ) or boolx( ) call follows it
+  private static isBitNotOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
+                                       children: (ExpressionNode | TokenNode)[]): boolean {
+    const text = (n: ExpressionNode | TokenNode | undefined) => n?.concatTokens().toUpperCase();
+    if (!(first instanceof TokenNode) || text(first) !== "BIT" || text(children[1]) !== "NOT") {
+      return false;
+    }
+    return text(children[2]) === "BOOLX" || (text(children[2]) === "BIT" && text(children[4]) === "SET");
+  }
 
   // checks the arguments of a built-in function call parsed as part of the source, bit-set( ) or boolx( ),
   // removes the call from the children and returns its type
