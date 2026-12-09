@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType, ObjectReferenceType, StringType, TableAccessType} from "../../types/basic";
+import {VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType, ObjectReferenceType, StringType, TableAccessType, TableKeyType} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
 import {Target} from "../expressions/target";
@@ -47,6 +47,13 @@ export class ReadTable implements StatementSyntax {
       if (keyMessage !== undefined) {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), keyMessage));
         return;
+      }
+      if (concat.includes(" WITH TABLE KEY ")) {
+        const tableKeyMessage = this.checkTableKeyComplete(node, components, sourceType, firstSource.concatTokens());
+        if (tableKeyMessage !== undefined) {
+          input.issues.push(syntaxIssue(input, components.getFirstToken(), tableKeyMessage));
+          return;
+        }
       }
     }
 
@@ -151,6 +158,47 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
+  // a part of it is WITH KEY; only a key with known components is checked, not a default key
+  private checkTableKeyComplete(node: StatementNode, components: ExpressionNode,
+                                sourceType: AbstractType, tableName: string): string | undefined {
+    if (!(sourceType instanceof TableType)) {
+      return undefined;
+    }
+    const options = sourceType.getOptions();
+    if (options.keyType === TableKeyType.default) {
+      return undefined;
+    }
+
+    let keyName = "PRIMARY_KEY";
+    if (node.findDirectTokenByText("COMPONENTS") !== undefined) {
+      const name = node.findExpressionAfterToken("KEY");
+      if (name === undefined || !(name.get() instanceof Expressions.Field)) {
+        return undefined;
+      }
+      keyName = name.concatTokens().toUpperCase();
+    }
+
+    const key = keyName === "PRIMARY_KEY"
+      ? options.primaryKey
+      : options.secondary?.find(k => k.name.toUpperCase() === keyName);
+    if (key === undefined || key.keyFields.length === 0) {
+      return undefined;
+    }
+
+    if (components.findDirectExpression(Expressions.Dynamic) !== undefined) {
+      return undefined;
+    }
+    const given = new Set(components.findDirectExpressions(Expressions.ComponentChainSimple)
+      .map(c => c.concatTokens().toUpperCase().replace(/\s+/g, "")));
+    const missing = key.keyFields.find(f => given.has(f.toUpperCase()) === false);
+    if (missing === undefined) {
+      return undefined;
+    }
+    return `Component "${missing.toUpperCase()}" of key "${keyName}" of table "${tableName.toUpperCase()}"`
+      + " is not specified or is incomplete";
   }
 
   // before 7.40 a WITH [TABLE] KEY operand is not an expression position, a built-in function from 7.02 on
