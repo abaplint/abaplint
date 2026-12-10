@@ -151,6 +151,7 @@ class SpagHelper {
 export class Downport implements IRule {
   private lowReg: IRegistry;
   private highReg: IRegistry;
+  private highStatements: readonly StatementNode[] = [];
   private conf = new DownportConf();
   private counter: number;
   private graph: IncludeGraph | undefined;
@@ -339,6 +340,7 @@ Make sure to test the downported code, it might not always be completely correct
 
       const lowStatements = lowFile.getStatements();
       const highStatements = highFile.getStatements();
+      this.highStatements = highStatements;
       if (lowStatements.length !== highStatements.length) {
         // after applying a fix, there might be more statements in lowFile
         // should highReg be initialized again?
@@ -509,6 +511,64 @@ Make sure to test the downported code, it might not always be completely correct
 
 ////////////////////
 
+  /** the name of a void type written as "TYPE name" for a method parameter, where the value is that of the parameter
+   * itself: an inline declaration receiving the result of a method call or an IMPORTING/RECEIVING actual, or a #
+   * constructor passed as an actual. A row, component or dereference of it is void without a name */
+  private namedVoid(type: AbstractType, node: ExpressionNode): string | undefined {
+    const name = type instanceof VoidType ? type.getQualifiedName() : undefined;
+    if (name === undefined) {
+      return undefined;
+    }
+    const start = node.getFirstToken().getStart();
+    const statement = this.highStatements.find(s => (s.getStart().isBefore(start) || s.getStart().equals(start)) && start.isAfter(s.getEnd()) === false);
+    const path = statement === undefined ? undefined : this.pathTo(statement, node);
+    if (statement === undefined || path === undefined) {
+      return undefined;
+    }
+
+    if (node.get() instanceof Expressions.InlineData) {
+      const target = path[path.length - 1];
+      const parent = path[path.length - 2];
+      if (parent instanceof ExpressionNode && parent.get() instanceof Expressions.ParameterT) {
+        return name.toLowerCase();
+      }
+      const source = statement.findDirectExpression(Expressions.Source);
+      const chain = source?.getChildren().length === 1 ? source.findDirectExpression(Expressions.MethodCallChain) : undefined;
+      if (statement.get() instanceof Statements.Move
+          && parent === statement
+          && target.get() instanceof Expressions.Target
+          && chain?.getLastChild()?.get() instanceof Expressions.MethodCall) {
+        return name.toLowerCase();
+      }
+    } else if (node.get() instanceof Expressions.TypeNameOrInfer) {
+      // path: ..., Source, constructor body or keyword ..., TypeNameOrInfer
+      let sourceIndex = path.length - 1;
+      while (sourceIndex > 0 && !(path[sourceIndex].get() instanceof Expressions.Source)) {
+        sourceIndex--;
+      }
+      const parent = sourceIndex > 0 ? path[sourceIndex - 1] : undefined;
+      if (parent?.get() instanceof Expressions.ParameterS || parent?.get() instanceof Expressions.MethodCallParam) {
+        return name.toLowerCase();
+      }
+    }
+    return undefined;
+  }
+
+  /** the nodes from the statement down to the node, the statement first, the node not included */
+  private pathTo(root: StatementNode | ExpressionNode, node: ExpressionNode): (StatementNode | ExpressionNode)[] | undefined {
+    for (const child of root.getChildren()) {
+      if (child === node) {
+        return [root];
+      } else if (child instanceof ExpressionNode) {
+        const found = this.pathTo(child, node);
+        if (found) {
+          return [root, ...found];
+        }
+      }
+    }
+    return undefined;
+  }
+
   /** for a statement no downport applies to, an issue without fix if it stays invalid in the low version */
   private notDownported(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (this.lowReg.getConfig().isOpenABAP()) {
@@ -527,7 +587,7 @@ Make sure to test the downported code, it might not always be completely correct
           && r.position.getStart().equals(token.getStart())
           && r.resolved instanceof TypedIdentifier
           && r.resolved.getType() instanceof VoidType
-          && r.resolved.getType().getQualifiedName() === undefined);
+          && this.namedVoid(r.resolved.getType(), infer) === undefined);
         if (voided === true) {
           return Issue.atToken(lowFile, token, "Cannot downport, inferred type is void",
                                this.getMetadata().key, this.conf.severity);
@@ -544,7 +604,7 @@ Make sure to test the downported code, it might not always be completely correct
       }
       const name = nameToken.getStr();
       const found = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename())?.findVariable(name);
-      if (found?.getType() instanceof VoidType && found.getType().getQualifiedName() === undefined) {
+      if (found?.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         return Issue.atToken(lowFile, i.getFirstToken(), `Cannot downport, type of ${name} is void`,
                              this.getMetadata().key, this.conf.severity);
       }
@@ -3827,6 +3887,10 @@ ${indentation}    output = ${uniqueName}.\n`;
             || (type instanceof DataReference && type.toABAP().toUpperCase() === "REF TO DATA")) {
           return type instanceof GenericObjectReferenceType ? "REF TO object" : "REF TO data";
         }
+        const voidName = this.namedVoid(type, expr);
+        if (voidName !== undefined) {
+          return voidName;
+        }
       }
     }
     if (inferred === undefined) {
@@ -3962,7 +4026,8 @@ ${indentation}    output = ${uniqueName}.\n`;
     if (isReference === true && !(table?.getType() instanceof VoidType)) {
       return undefined;
     } else if (isReference === false
-        && (!(found?.getType() instanceof VoidType) || found.getType().getQualifiedName() !== undefined)) {
+        && (!(found?.getType() instanceof VoidType)
+        || (found.getType().getQualifiedName() !== undefined && found.getType() !== table?.getType()))) {
       return undefined;
     }
 
@@ -4005,7 +4070,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       const found = spag.findVariable(name);
       if (found === undefined) {
         continue;
-      } else if (found.getType() instanceof VoidType && found.getType().getQualifiedName() === undefined) {
+      } else if (found.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         continue;
       } else if (found.getType() instanceof StructureType && found.getType().getQualifiedName() === undefined) {
         continue;

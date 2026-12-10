@@ -5,6 +5,7 @@ import {UnknownType} from "../../types/basic";
 import {BasicTypes} from "../basic_types";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
+import {namedVoid} from "./method_param";
 
 export class MethodDefReturning {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[]): TypedIdentifier {
@@ -18,7 +19,7 @@ export class MethodDefReturning {
       throw new AssertError("method_parameter.ts, unexpected structure");
     }
 
-    let found = new BasicTypes(input).parseType(type);
+    let found = namedVoid(new BasicTypes(input).parseType(type), type);
 
     const message = "RETURNING parameter must be fully specified";
     const typeText = type.concatTokens().toUpperCase();
