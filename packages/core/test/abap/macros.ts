@@ -191,4 +191,37 @@ cr: itab1, itab2, itab3.`;
     expect(refreshes.map(c => c.getTokens()[1].getStr())).to.deep.equal(["itab1", "itab2", "itab3"]);
   });
 
+  it("chained macro call, colon ends the line, next line starts at the column where the name ends", () => {
+    // "a" starts in column 9, where "clear_it" ends, it must not be read as part of the macro name
+    const abap = `
+DEFINE clear_it.
+  CLEAR &1.
+END-OF-DEFINITION.
+clear_it:
+        a,
+        b.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschainnl.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(2);
+    const clears = result.statements.filter(s => s.get() instanceof Statements.Clear);
+    expect(clears.map(c => c.getTokens()[1].getStr())).to.deep.equal(["a", "b"]);
+  });
+
+  it("chained macro call inside FORM, colon ends the line", () => {
+    const abap = `
+FORM foo.
+  DEFINE clear_it.
+    CLEAR &1.
+  END-OF-DEFINITION.
+  clear_it:
+          a,
+          b.
+ENDFORM.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschainform.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(2);
+  });
+
 });

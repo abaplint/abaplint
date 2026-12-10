@@ -50,16 +50,19 @@ export class Find implements StatementSyntax {
       this.inline(cfound, input, IntegerType.get());
     }
 
-    const lnfound = node.findExpressionAfterToken("LENGTH");
-    if (lnfound && lnfound.get() instanceof Expressions.Target) {
-      this.inline(lnfound, input, IntegerType.get());
+    // LENGTH also follows SECTION, where a Source comes after it
+    const lnfound = node.findExpressionsAfterToken("LENGTH");
+    for (const l of lnfound) {
+      if (l.get() instanceof Expressions.Target) {
+        this.inline(l, input, IntegerType.get());
+      }
     }
 
     if (node.findDirectTokenByText("SUBMATCHES")) {
       for (const t of node.findDirectExpressions(Expressions.Target)) {
-        if (t === rfound || t === lfound || t === cfound || t === lnfound) {
+        if (t === rfound || t === lfound || t === cfound) {
           continue;
-        } else if (ofound.indexOf(t) >= 0) {
+        } else if (ofound.indexOf(t) >= 0 || lnfound.indexOf(t) >= 0) {
           continue;
         }
         const inline = t?.findDirectExpression(Expressions.InlineData);

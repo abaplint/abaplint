@@ -2,6 +2,7 @@
 import {IGlobalConfig, IDependency, ISyntaxSettings, IRenameSettings, IAbaplintAppSettings} from "../src/_config";
 import {SevenBitAsciiConf} from "../src/rules/7bit_ascii";
 import {AbapdocConf} from "../src/rules/abapdoc";
+import {AbapdocEmptyConf} from "../src/rules/abapdoc_empty";
 import {AbapdocHtmlTagConf} from "../src/rules/abapdoc_html_tag";
 import {AbapdocLeadingAtConf} from "../src/rules/abapdoc_leading_at";
 import {AbapdocParameterNamesConf} from "../src/rules/abapdoc_parameter_names";
@@ -88,6 +89,7 @@ import {ForbiddenIdentifierConf} from "../src/rules/forbidden_identifier";
 import {ForbiddenKernelWriteConf} from "../src/rules/forbidden_kernel_write";
 import {ForbiddenPseudoAndPragmaConf} from "../src/rules/forbidden_pseudo_and_pragma";
 import {ForbiddenStatementConf} from "../src/rules/forbidden_statement";
+import {ForbiddenTypesConf} from "../src/rules/forbidden_types";
 import {ForbiddenVoidTypeConf} from "../src/rules/forbidden_void_type";
 import {FormTablesObsoleteConf} from "../src/rules/form_tables_obsolete";
 import {FullyTypeConsantsConf} from "../src/rules/fully_type_constants";
@@ -135,6 +137,7 @@ import {MethodLengthConf} from "../src/rules/method_length";
 import {MethodOverwritesBuiltInConf} from "../src/rules/method_overwrites_builtin";
 import {MethodParameterNamesConf} from "../src/rules/method_parameter_names";
 import {MixReturningConf} from "../src/rules/mix_returning";
+import {ModifyKeyOnlyTableConf} from "../src/rules/modify_key_only_table";
 import {ModifyOnlyOwnDBTablesConf} from "../src/rules/modify_only_own_db_tables";
 import {MSAGConsistencyConf} from "../src/rules/msag_consistency";
 import {NamesNoDashConf} from "../src/rules/names_no_dash";
@@ -263,6 +266,7 @@ export interface IConfig {
   rules: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
+    "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
     "abapdoc_leading_at"?: AbapdocLeadingAtConf | boolean,
     "abapdoc_parameter_names"?: AbapdocParameterNamesConf | boolean,
@@ -349,6 +353,7 @@ export interface IConfig {
     "forbidden_kernel_write"?: ForbiddenKernelWriteConf | boolean,
     "forbidden_pseudo_and_pragma"?: ForbiddenPseudoAndPragmaConf | boolean,
     "forbidden_statement"?: ForbiddenStatementConf | boolean,
+    "forbidden_types"?: ForbiddenTypesConf | boolean,
     "forbidden_void_type"?: ForbiddenVoidTypeConf | boolean,
     "form_tables_obsolete"?: FormTablesObsoleteConf | boolean,
     "fully_type_constants"?: FullyTypeConsantsConf | boolean,
@@ -396,6 +401,7 @@ export interface IConfig {
     "method_overwrites_builtin"?: MethodOverwritesBuiltInConf | boolean,
     "method_parameter_names"?: MethodParameterNamesConf | boolean,
     "mix_returning"?: MixReturningConf | boolean,
+    "modify_key_only_table"?: ModifyKeyOnlyTableConf | boolean,
     "modify_only_own_db_tables"?: ModifyOnlyOwnDBTablesConf | boolean,
     "msag_consistency"?: MSAGConsistencyConf | boolean,
     "names_no_dash"?: NamesNoDashConf | boolean,
@@ -513,6 +519,7 @@ export interface IConfig {
   targetRules?: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
+    "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
     "abapdoc_leading_at"?: AbapdocLeadingAtConf | boolean,
     "abapdoc_parameter_names"?: AbapdocParameterNamesConf | boolean,
@@ -599,6 +606,7 @@ export interface IConfig {
     "forbidden_kernel_write"?: ForbiddenKernelWriteConf | boolean,
     "forbidden_pseudo_and_pragma"?: ForbiddenPseudoAndPragmaConf | boolean,
     "forbidden_statement"?: ForbiddenStatementConf | boolean,
+    "forbidden_types"?: ForbiddenTypesConf | boolean,
     "forbidden_void_type"?: ForbiddenVoidTypeConf | boolean,
     "form_tables_obsolete"?: FormTablesObsoleteConf | boolean,
     "fully_type_constants"?: FullyTypeConsantsConf | boolean,
@@ -646,6 +654,7 @@ export interface IConfig {
     "method_overwrites_builtin"?: MethodOverwritesBuiltInConf | boolean,
     "method_parameter_names"?: MethodParameterNamesConf | boolean,
     "mix_returning"?: MixReturningConf | boolean,
+    "modify_key_only_table"?: ModifyKeyOnlyTableConf | boolean,
     "modify_only_own_db_tables"?: ModifyOnlyOwnDBTablesConf | boolean,
     "msag_consistency"?: MSAGConsistencyConf | boolean,
     "names_no_dash"?: NamesNoDashConf | boolean,

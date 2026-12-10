@@ -3,12 +3,14 @@ import {VoidType, CharacterType, StructureType, IStructureComponent, IntegerType
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens";
 import {Position} from "../../position";
 import {AbstractType} from "../types/basic/_abstract_type";
+import {cloneType} from "../types/basic/_clone_type";
 import {IMethodDefinition} from "../types/_method_definition";
 import {Visibility} from "../4_file_information/visibility";
 import {Identifier} from "../4_file_information/_identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {IMethodParameters} from "../types/_method_parameters";
 import {ABAPRelease, Release, releaseAtLeast} from "../../version";
+import {IRegistry} from "../../_iregistry";
 
 interface IBuiltinMethod {
   counter: number,
@@ -21,12 +23,21 @@ interface IBuiltinMethod {
   calculationArguments?: string[],
   // calculated in decimal floating point if the argument is a decimal floating point number, else the result is of type f
   decimalFloating?: boolean,
+  // the floating point functions without a decimal floating point variant calculate with binary floating point
+  // numbers, the rounding functions with decimal floating point numbers, one arithmetic expression cannot contain
+  // both; exp, log, log10 and sqrt have both variants and combine with either
+  floatingPoint?: BuiltinFloatingPoint,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
 }
 
 // numeric functions of one argument like "abs", those with further parameters like "ipow", and the
 // length functions like "strlen"
+export enum BuiltinFloatingPoint {
+  Binary = "binary",
+  Decimal = "decimal",
+}
+
 export enum BuiltinNumericKind {
   Unary = "unary",
   Calculation = "calculation",
@@ -176,6 +187,7 @@ export class BuiltIn {
 
     "ACOS": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -185,6 +197,7 @@ export class BuiltIn {
 
     "ASIN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -194,6 +207,7 @@ export class BuiltIn {
 
     "ATAN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -384,6 +398,7 @@ export class BuiltIn {
 
     "COS": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -393,6 +408,7 @@ export class BuiltIn {
 
     "COSH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -583,7 +599,7 @@ export class BuiltIn {
       mandatory: {
         "val": CLikeType.get()},
       optional: {
-        "case": new CharacterType(1),
+        "case": CLikeType.get(),
         "sep": CLikeType.get(),
         "min": IntegerType.get(),
       },
@@ -776,6 +792,7 @@ export class BuiltIn {
 
     "RESCALE": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Decimal,
       numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
@@ -801,6 +818,7 @@ export class BuiltIn {
 
     "ROUND": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Decimal,
       numeric: BuiltinNumericKind.Calculation,
       mandatory: {
         "val": new NumericGenericType(),
@@ -870,6 +888,7 @@ export class BuiltIn {
 
     "SIN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -879,6 +898,7 @@ export class BuiltIn {
 
     "SINH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -988,6 +1008,7 @@ export class BuiltIn {
 
     "TAN": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -997,6 +1018,7 @@ export class BuiltIn {
 
     "TANH": {
       counter: BuiltIn.counter++,
+      floatingPoint: BuiltinFloatingPoint.Binary,
       numeric: BuiltinNumericKind.Unary,
       mandatory: {
         "val": new NumericGenericType(),
@@ -1020,7 +1042,7 @@ export class BuiltIn {
       },
       optional:
       {
-        "case": new CharacterType(1),
+        "case": CLikeType.get(),
         "sep": CLikeType.get(),
         "min": IntegerType.get(),
       },
@@ -1107,6 +1129,13 @@ export class BuiltIn {
   };
 
   private row = 1;
+  private readonly reg: IRegistry;
+  private static readonly syCache = new WeakMap<IRegistry, TypedIdentifier[]>();
+
+  /** reg: the components of sy are named with the data elements of SYST that the registry has */
+  public constructor(reg: IRegistry) {
+    this.reg = reg;
+  }
 
   private static buildDefinition(method: IBuiltinMethod, name: string): IMethodDefinition {
     if (method.cache) {
@@ -1158,6 +1187,11 @@ export class BuiltIn {
     return name !== undefined && BuiltIn.methods[name.toUpperCase()]?.decimalFloating === true;
   }
 
+  /** binary for the floating point functions like "sin", decimal for the rounding functions, else undefined */
+  public static floatingPoint(name: string | undefined): BuiltinFloatingPoint | undefined {
+    return name === undefined ? undefined : BuiltIn.methods[name.toUpperCase()]?.floatingPoint;
+  }
+
   public static isPredicate(name: string | undefined): boolean | undefined {
     if (name === undefined) {
       return undefined;
@@ -1187,8 +1221,9 @@ export class BuiltIn {
 
   public getTypes(): TypedIdentifier[] {
     // the identifiers are identical for every object, share them to reduce memory usage
+    const sy = this.getSY();
     if (BuiltIn.typesCache === undefined) {
-      const ret: TypedIdentifier[] = this.buildSY();
+      const ret: TypedIdentifier[] = [];
 
       {
         const id = new TokenIdentifier(new Position(1, 1), "abap_bool");
@@ -1203,15 +1238,13 @@ export class BuiltIn {
       BuiltIn.typesCache = ret;
     }
 
-    return BuiltIn.typesCache;
+    return [...sy, ...BuiltIn.typesCache];
   }
 
   public get(extras: string[]): TypedIdentifier[] {
-    const ret: TypedIdentifier[] = [];
+    const ret: TypedIdentifier[] = [...this.getSY()];
 
     if (BuiltIn.getCache.length === 0) {
-      BuiltIn.getCache.push(...this.buildSY());
-
       BuiltIn.getCache.push(this.buildVariable("screen"));
 
       BuiltIn.getCache.push(this.buildConstant("%_ENDIAN"));
@@ -1268,180 +1301,200 @@ export class BuiltIn {
     return new TypedIdentifier(id, BuiltIn.filename, VoidType.get(name), [IdentifierMeta.BuiltIn]);
   }
 
+  // sy is shared by the objects of a registry to reduce memory usage,
+  // assumes the SYST_ data elements in the registry do not change
+  private getSY(): TypedIdentifier[] {
+    let sy = BuiltIn.syCache.get(this.reg);
+    if (sy === undefined) {
+      sy = this.buildSY();
+      BuiltIn.syCache.set(this.reg, sy);
+    }
+    return sy;
+  }
+
+  // the component is typed with its data element if the registry has it, TVAR0..9 and MSGV1..4 share one
+  private systComponent(name: string, type: AbstractType): IStructureComponent {
+    const dataElement = "SYST_" + name.replace(/^(tvar|msgv)[0-9]$/, "$1").toUpperCase();
+    if (this.reg.getObject("DTEL", dataElement) === undefined) {
+      return {name, type};
+    }
+    return {name, type: cloneType(type, dataElement, dataElement)};
+  }
+
   private buildSY(): TypedIdentifier[] {
     const components: IStructureComponent[] = [];
     // NOTE: fields must be in correct sequence for the syntax check
-    components.push({name: "index", type: IntegerType.get()});
-    components.push({name: "pagno", type: IntegerType.get()});
-    components.push({name: "tabix", type: IntegerType.get()});
-    components.push({name: "tfill", type: IntegerType.get()});
-    components.push({name: "tlopc", type: IntegerType.get()});
-    components.push({name: "tmaxl", type: IntegerType.get()});
-    components.push({name: "toccu", type: IntegerType.get()});
-    components.push({name: "ttabc", type: IntegerType.get()});
-    components.push({name: "tstis", type: IntegerType.get()});
-    components.push({name: "ttabi", type: IntegerType.get()});
-    components.push({name: "dbcnt", type: IntegerType.get()});
-    components.push({name: "fdpos", type: IntegerType.get()});
-    components.push({name: "colno", type: IntegerType.get()});
-    components.push({name: "linct", type: IntegerType.get()});
-    components.push({name: "linno", type: IntegerType.get()});
-    components.push({name: "linsz", type: IntegerType.get()});
-    components.push({name: "pagct", type: IntegerType.get()});
-    components.push({name: "macol", type: IntegerType.get()});
-    components.push({name: "marow", type: IntegerType.get()});
-    components.push({name: "tleng", type: IntegerType.get()});
-    components.push({name: "sfoff", type: IntegerType.get()});
-    components.push({name: "willi", type: IntegerType.get()});
-    components.push({name: "lilli", type: IntegerType.get()});
-    components.push({name: "subrc", type: IntegerType.get()});
-    components.push({name: "fleng", type: IntegerType.get()});
-    components.push({name: "cucol", type: IntegerType.get()});
-    components.push({name: "curow", type: IntegerType.get()});
-    components.push({name: "lsind", type: IntegerType.get()});
-    components.push({name: "listi", type: IntegerType.get()});
-    components.push({name: "stepl", type: IntegerType.get()});
-    components.push({name: "tpagi", type: IntegerType.get()});
-    components.push({name: "winx1", type: IntegerType.get()});
-    components.push({name: "winy1", type: IntegerType.get()});
-    components.push({name: "winx2", type: IntegerType.get()});
-    components.push({name: "winy2", type: IntegerType.get()});
-    components.push({name: "winco", type: IntegerType.get()});
-    components.push({name: "winro", type: IntegerType.get()});
-    components.push({name: "windi", type: IntegerType.get()});
-    components.push({name: "srows", type: IntegerType.get()});
-    components.push({name: "scols", type: IntegerType.get()});
-    components.push({name: "loopc", type: IntegerType.get()});
-    components.push({name: "folen", type: IntegerType.get()});
-    components.push({name: "fodec", type: IntegerType.get()});
-    components.push({name: "tzone", type: IntegerType.get()});
-    components.push({name: "dayst", type: new CharacterType(1)});
-    components.push({name: "ftype", type: new CharacterType(1)});
-    components.push({name: "appli", type: new HexType(2)});
-    components.push({name: "fdayw", type: AnyType.get()});
-    components.push({name: "ccurs", type: new PackedType(5, 0)});
-    components.push({name: "ccurt", type: new PackedType(5, 0)});
-    components.push({name: "debug", type: new CharacterType(1)});
-    components.push({name: "ctype", type: new CharacterType(1)});
-    components.push({name: "input", type: new CharacterType(1, {qualifiedName: "sy-input"})});
-    components.push({name: "langu", type: new CharacterType(1, {qualifiedName: "sy-langu", conversionExit: "ISOLA"})});
-    components.push({name: "modno", type: IntegerType.get()});
-    components.push({name: "batch", type: new CharacterType(1, {qualifiedName: "sy-batch"})});
-    components.push({name: "binpt", type: new CharacterType(1, {qualifiedName: "sy-binpt"})});
-    components.push({name: "calld", type: new CharacterType(1, {qualifiedName: "sy-calld"})});
-    components.push({name: "dynnr", type: new CharacterType(4, {qualifiedName: "sy-dynnr"})});
-    components.push({name: "dyngr", type: new CharacterType(4, {qualifiedName: "sy-dyngr"})});
-    components.push({name: "newpa", type: new CharacterType(1)});
-    components.push({name: "pri40", type: new CharacterType(1)});
-    components.push({name: "rstrt", type: new CharacterType(1)});
-    components.push({name: "wtitl", type: new CharacterType(1, {qualifiedName: "sy-wtitl"})});
-    components.push({name: "cpage", type: IntegerType.get()});
-    components.push({name: "dbnam", type: new CharacterType(20, {qualifiedName: "sy-dbnam"})});
-    components.push({name: "mandt", type: new CharacterType(3, {qualifiedName: "sy-mandt"})});
-    components.push({name: "prefx", type: new CharacterType(3)});
-    components.push({name: "fmkey", type: new CharacterType(3)});
-    components.push({name: "pexpi", type: new NumericType(1)});
-    components.push({name: "prini", type: new NumericType(1)});
-    components.push({name: "primm", type: new CharacterType(1)});
-    components.push({name: "prrel", type: new CharacterType(1)});
-    components.push({name: "playo", type: new CharacterType(5)});
-    components.push({name: "prbig", type: new CharacterType(1)});
-    components.push({name: "playp", type: new CharacterType(1)});
-    components.push({name: "prnew", type: new CharacterType(1)});
-    components.push({name: "prlog", type: new CharacterType(1)});
-    components.push({name: "pdest", type: new CharacterType(4, {qualifiedName: "sy-pdest"})});
-    components.push({name: "plist", type: new CharacterType(12)});
-    components.push({name: "pauth", type: new NumericType(2)});
-    components.push({name: "prdsn", type: new CharacterType(6)});
-    components.push({name: "pnwpa", type: new CharacterType(1)});
-    components.push({name: "callr", type: new CharacterType(8, {qualifiedName: "sy-callr"})});
-    components.push({name: "repi2", type: new CharacterType(40)});
-    components.push({name: "rtitl", type: new CharacterType(70)});
-    components.push({name: "prrec", type: new CharacterType(12)});
-    components.push({name: "prtxt", type: new CharacterType(68)});
-    components.push({name: "prabt", type: new CharacterType(12)});
-    components.push({name: "lpass", type: new CharacterType(4)});
-    components.push({name: "nrpag", type: new CharacterType(1)});
-    components.push({name: "paart", type: new CharacterType(16)});
-    components.push({name: "prcop", type: new NumericType(3)});
-    components.push({name: "batzs", type: new CharacterType(1)});
-    components.push({name: "bspld", type: new CharacterType(1)});
-    components.push({name: "brep4", type: new CharacterType(4)});
-    components.push({name: "batzo", type: new CharacterType(1)});
-    components.push({name: "batzd", type: new CharacterType(1)});
-    components.push({name: "batzw", type: new CharacterType(1)});
-    components.push({name: "batzm", type: new CharacterType(1)});
-    components.push({name: "ctabl", type: new CharacterType(4)});
-    components.push({name: "dbsys", type: new CharacterType(10, {qualifiedName: "sy-dbsys"})});
-    components.push({name: "dcsys", type: new CharacterType(4)});
-    components.push({name: "macdb", type: new CharacterType(4)});
-    components.push({name: "sysid", type: new CharacterType(8, {qualifiedName: "sy-sysid"})});
-    components.push({name: "opsys", type: new CharacterType(10, {qualifiedName: "sy-opsys"})});
-    components.push({name: "pfkey", type: new CharacterType(20, {qualifiedName: "sy-pfkey"})});
-    components.push({name: "saprl", type: new CharacterType(4, {qualifiedName: "sy-saprl"})});
-    components.push({name: "tcode", type: new CharacterType(20, {qualifiedName: "sy-tcode"})});
-    components.push({name: "ucomm", type: new CharacterType(70, {qualifiedName: "sy-ucomm"})});
-    components.push({name: "cfwae", type: new CharacterType(5)});
-    components.push({name: "chwae", type: new CharacterType(5)});
-    components.push({name: "spono", type: new CharacterType(10, {qualifiedName: "sy-spono"})});
-    components.push({name: "sponr", type: new NumericType(10)});
-    components.push({name: "waers", type: new CharacterType(5)});
-    components.push({name: "cdate", type: new DateType()});
-    components.push({name: "datum", type: new DateType()});
-    components.push({name: "slset", type: new CharacterType(14, {qualifiedName: "sy-slset"})});
-    components.push({name: "subty", type: new HexType(1)});
-    components.push({name: "subcs", type: new CharacterType(1)});
-    components.push({name: "group", type: new CharacterType(1)});
-    components.push({name: "ffile", type: new CharacterType(8)});
-    components.push({name: "uzeit", type: new TimeType()});
-    components.push({name: "dsnam", type: new CharacterType(8)});
-    components.push({name: "tabid", type: new CharacterType(8)});
-    components.push({name: "tfdsn", type: new CharacterType(8)});
-    components.push({name: "uname", type: new CharacterType(12, {qualifiedName: "sy-uname"})});
-    components.push({name: "lstat", type: new CharacterType(16)});
-    components.push({name: "abcde", type: new CharacterType(26, {qualifiedName: "sy-abcde"})});
-    components.push({name: "marky", type: new CharacterType(1)});
-    components.push({name: "sfnam", type: new CharacterType(30)});
-    components.push({name: "tname", type: new CharacterType(30)});
-    components.push({name: "msgli", type: new CharacterType(60, {qualifiedName: "sy-msgli"})});
-    components.push({name: "title", type: new CharacterType(70, {qualifiedName: "sy-title"})});
-    components.push({name: "entry", type: new CharacterType(72)});
-    components.push({name: "lisel", type: new CharacterType(255, {qualifiedName: "sy-lisel"})});
-    components.push({name: "uline", type: new CharacterType(255, {qualifiedName: "sy-uline"})});
-    components.push({name: "xcode", type: new CharacterType(70)});
-    components.push({name: "cprog", type: new CharacterType(40, {qualifiedName: "sy-cprog"})});
-    components.push({name: "xprog", type: new CharacterType(40)});
-    components.push({name: "xform", type: new CharacterType(30)});
-    components.push({name: "ldbpg", type: new CharacterType(40, {qualifiedName: "sy-ldbpg"})});
-    components.push({name: "tvar0", type: new CharacterType(20, {qualifiedName: "sy-tvar0"})});
-    components.push({name: "tvar1", type: new CharacterType(20, {qualifiedName: "sy-tvar1"})});
-    components.push({name: "tvar2", type: new CharacterType(20, {qualifiedName: "sy-tvar2"})});
-    components.push({name: "tvar3", type: new CharacterType(20, {qualifiedName: "sy-tvar3"})});
-    components.push({name: "tvar4", type: new CharacterType(20, {qualifiedName: "sy-tvar4"})});
-    components.push({name: "tvar5", type: new CharacterType(20, {qualifiedName: "sy-tvar5"})});
-    components.push({name: "tvar6", type: new CharacterType(20, {qualifiedName: "sy-tvar6"})});
-    components.push({name: "tvar7", type: new CharacterType(20, {qualifiedName: "sy-tvar7"})});
-    components.push({name: "tvar8", type: new CharacterType(20, {qualifiedName: "sy-tvar8"})});
-    components.push({name: "tvar9", type: new CharacterType(20, {qualifiedName: "sy-tvar9"})});
-    components.push({name: "msgid", type: new CharacterType(20, {qualifiedName: "sy-msgid"})});
-    components.push({name: "msgty", type: new CharacterType(1, {qualifiedName: "sy-msgty"})});
-    components.push({name: "msgno", type: new NumericType(3, "sy-msgno")});
-    components.push({name: "msgv1", type: new CharacterType(50, {qualifiedName: "sy-msgv1"})});
-    components.push({name: "msgv2", type: new CharacterType(50, {qualifiedName: "sy-msgv2"})});
-    components.push({name: "msgv3", type: new CharacterType(50, {qualifiedName: "sy-msgv3"})});
-    components.push({name: "msgv4", type: new CharacterType(50, {qualifiedName: "sy-msgv4"})});
-    components.push({name: "oncom", type: new CharacterType(1)});
-    components.push({name: "vline", type: new CharacterType(1, {qualifiedName: "sy-vline"})});
-    components.push({name: "winsl", type: new CharacterType(79)});
-    components.push({name: "staco", type: IntegerType.get()});
-    components.push({name: "staro", type: IntegerType.get()});
-    components.push({name: "datar", type: new CharacterType(1, {qualifiedName: "sy-datar"})});
-    components.push({name: "host", type: new CharacterType(32, {qualifiedName: "sy-host"})});
-    components.push({name: "locdb", type: new CharacterType(1)});
-    components.push({name: "locop", type: new CharacterType(1)});
-    components.push({name: "datlo", type: new DateType()});
-    components.push({name: "timlo", type: new TimeType()});
-    components.push({name: "zonlo", type: new CharacterType(6, {qualifiedName: "sy-zonlo"})});
+    components.push(this.systComponent("index", IntegerType.get()));
+    components.push(this.systComponent("pagno", IntegerType.get()));
+    components.push(this.systComponent("tabix", IntegerType.get()));
+    components.push(this.systComponent("tfill", IntegerType.get()));
+    components.push(this.systComponent("tlopc", IntegerType.get()));
+    components.push(this.systComponent("tmaxl", IntegerType.get()));
+    components.push(this.systComponent("toccu", IntegerType.get()));
+    components.push(this.systComponent("ttabc", IntegerType.get()));
+    components.push(this.systComponent("tstis", IntegerType.get()));
+    components.push(this.systComponent("ttabi", IntegerType.get()));
+    components.push(this.systComponent("dbcnt", IntegerType.get()));
+    components.push(this.systComponent("fdpos", IntegerType.get()));
+    components.push(this.systComponent("colno", IntegerType.get()));
+    components.push(this.systComponent("linct", IntegerType.get()));
+    components.push(this.systComponent("linno", IntegerType.get()));
+    components.push(this.systComponent("linsz", IntegerType.get()));
+    components.push(this.systComponent("pagct", IntegerType.get()));
+    components.push(this.systComponent("macol", IntegerType.get()));
+    components.push(this.systComponent("marow", IntegerType.get()));
+    components.push(this.systComponent("tleng", IntegerType.get()));
+    components.push(this.systComponent("sfoff", IntegerType.get()));
+    components.push(this.systComponent("willi", IntegerType.get()));
+    components.push(this.systComponent("lilli", IntegerType.get()));
+    components.push(this.systComponent("subrc", IntegerType.get()));
+    components.push(this.systComponent("fleng", IntegerType.get()));
+    components.push(this.systComponent("cucol", IntegerType.get()));
+    components.push(this.systComponent("curow", IntegerType.get()));
+    components.push(this.systComponent("lsind", IntegerType.get()));
+    components.push(this.systComponent("listi", IntegerType.get()));
+    components.push(this.systComponent("stepl", IntegerType.get()));
+    components.push(this.systComponent("tpagi", IntegerType.get()));
+    components.push(this.systComponent("winx1", IntegerType.get()));
+    components.push(this.systComponent("winy1", IntegerType.get()));
+    components.push(this.systComponent("winx2", IntegerType.get()));
+    components.push(this.systComponent("winy2", IntegerType.get()));
+    components.push(this.systComponent("winco", IntegerType.get()));
+    components.push(this.systComponent("winro", IntegerType.get()));
+    components.push(this.systComponent("windi", IntegerType.get()));
+    components.push(this.systComponent("srows", IntegerType.get()));
+    components.push(this.systComponent("scols", IntegerType.get()));
+    components.push(this.systComponent("loopc", IntegerType.get()));
+    components.push(this.systComponent("folen", IntegerType.get()));
+    components.push(this.systComponent("fodec", IntegerType.get()));
+    components.push(this.systComponent("tzone", IntegerType.get()));
+    components.push(this.systComponent("dayst", new CharacterType(1)));
+    components.push(this.systComponent("ftype", new CharacterType(1)));
+    components.push(this.systComponent("appli", new HexType(2)));
+    components.push(this.systComponent("fdayw", AnyType.get()));
+    components.push(this.systComponent("ccurs", new PackedType(5, 0)));
+    components.push(this.systComponent("ccurt", new PackedType(5, 0)));
+    components.push(this.systComponent("debug", new CharacterType(1)));
+    components.push(this.systComponent("ctype", new CharacterType(1)));
+    components.push(this.systComponent("input", new CharacterType(1, {qualifiedName: "sy-input"})));
+    components.push(this.systComponent("langu", new CharacterType(1, {qualifiedName: "sy-langu", conversionExit: "ISOLA"})));
+    components.push(this.systComponent("modno", IntegerType.get()));
+    components.push(this.systComponent("batch", new CharacterType(1, {qualifiedName: "sy-batch"})));
+    components.push(this.systComponent("binpt", new CharacterType(1, {qualifiedName: "sy-binpt"})));
+    components.push(this.systComponent("calld", new CharacterType(1, {qualifiedName: "sy-calld"})));
+    components.push(this.systComponent("dynnr", new CharacterType(4, {qualifiedName: "sy-dynnr"})));
+    components.push(this.systComponent("dyngr", new CharacterType(4, {qualifiedName: "sy-dyngr"})));
+    components.push(this.systComponent("newpa", new CharacterType(1)));
+    components.push(this.systComponent("pri40", new CharacterType(1)));
+    components.push(this.systComponent("rstrt", new CharacterType(1)));
+    components.push(this.systComponent("wtitl", new CharacterType(1, {qualifiedName: "sy-wtitl"})));
+    components.push(this.systComponent("cpage", IntegerType.get()));
+    components.push(this.systComponent("dbnam", new CharacterType(20, {qualifiedName: "sy-dbnam"})));
+    components.push(this.systComponent("mandt", new CharacterType(3, {qualifiedName: "sy-mandt"})));
+    components.push(this.systComponent("prefx", new CharacterType(3)));
+    components.push(this.systComponent("fmkey", new CharacterType(3)));
+    components.push(this.systComponent("pexpi", new NumericType(1)));
+    components.push(this.systComponent("prini", new NumericType(1)));
+    components.push(this.systComponent("primm", new CharacterType(1)));
+    components.push(this.systComponent("prrel", new CharacterType(1)));
+    components.push(this.systComponent("playo", new CharacterType(5)));
+    components.push(this.systComponent("prbig", new CharacterType(1)));
+    components.push(this.systComponent("playp", new CharacterType(1)));
+    components.push(this.systComponent("prnew", new CharacterType(1)));
+    components.push(this.systComponent("prlog", new CharacterType(1)));
+    components.push(this.systComponent("pdest", new CharacterType(4, {qualifiedName: "sy-pdest"})));
+    components.push(this.systComponent("plist", new CharacterType(12)));
+    components.push(this.systComponent("pauth", new NumericType(2)));
+    components.push(this.systComponent("prdsn", new CharacterType(6)));
+    components.push(this.systComponent("pnwpa", new CharacterType(1)));
+    components.push(this.systComponent("callr", new CharacterType(8, {qualifiedName: "sy-callr"})));
+    components.push(this.systComponent("repi2", new CharacterType(40)));
+    components.push(this.systComponent("rtitl", new CharacterType(70)));
+    components.push(this.systComponent("prrec", new CharacterType(12)));
+    components.push(this.systComponent("prtxt", new CharacterType(68)));
+    components.push(this.systComponent("prabt", new CharacterType(12)));
+    components.push(this.systComponent("lpass", new CharacterType(4)));
+    components.push(this.systComponent("nrpag", new CharacterType(1)));
+    components.push(this.systComponent("paart", new CharacterType(16)));
+    components.push(this.systComponent("prcop", new NumericType(3)));
+    components.push(this.systComponent("batzs", new CharacterType(1)));
+    components.push(this.systComponent("bspld", new CharacterType(1)));
+    components.push(this.systComponent("brep4", new CharacterType(4)));
+    components.push(this.systComponent("batzo", new CharacterType(1)));
+    components.push(this.systComponent("batzd", new CharacterType(1)));
+    components.push(this.systComponent("batzw", new CharacterType(1)));
+    components.push(this.systComponent("batzm", new CharacterType(1)));
+    components.push(this.systComponent("ctabl", new CharacterType(4)));
+    components.push(this.systComponent("dbsys", new CharacterType(10, {qualifiedName: "sy-dbsys"})));
+    components.push(this.systComponent("dcsys", new CharacterType(4)));
+    components.push(this.systComponent("macdb", new CharacterType(4)));
+    components.push(this.systComponent("sysid", new CharacterType(8, {qualifiedName: "sy-sysid"})));
+    components.push(this.systComponent("opsys", new CharacterType(10, {qualifiedName: "sy-opsys"})));
+    components.push(this.systComponent("pfkey", new CharacterType(20, {qualifiedName: "sy-pfkey"})));
+    components.push(this.systComponent("saprl", new CharacterType(4, {qualifiedName: "sy-saprl"})));
+    components.push(this.systComponent("tcode", new CharacterType(20, {qualifiedName: "sy-tcode"})));
+    components.push(this.systComponent("ucomm", new CharacterType(70, {qualifiedName: "sy-ucomm"})));
+    components.push(this.systComponent("cfwae", new CharacterType(5)));
+    components.push(this.systComponent("chwae", new CharacterType(5)));
+    components.push(this.systComponent("spono", new CharacterType(10, {qualifiedName: "sy-spono"})));
+    components.push(this.systComponent("sponr", new NumericType(10)));
+    components.push(this.systComponent("waers", new CharacterType(5)));
+    components.push(this.systComponent("cdate", new DateType()));
+    components.push(this.systComponent("datum", new DateType()));
+    components.push(this.systComponent("slset", new CharacterType(14, {qualifiedName: "sy-slset"})));
+    components.push(this.systComponent("subty", new HexType(1)));
+    components.push(this.systComponent("subcs", new CharacterType(1)));
+    components.push(this.systComponent("group", new CharacterType(1)));
+    components.push(this.systComponent("ffile", new CharacterType(8)));
+    components.push(this.systComponent("uzeit", new TimeType()));
+    components.push(this.systComponent("dsnam", new CharacterType(8)));
+    components.push(this.systComponent("tabid", new CharacterType(8)));
+    components.push(this.systComponent("tfdsn", new CharacterType(8)));
+    components.push(this.systComponent("uname", new CharacterType(12, {qualifiedName: "sy-uname"})));
+    components.push(this.systComponent("lstat", new CharacterType(16)));
+    components.push(this.systComponent("abcde", new CharacterType(26, {qualifiedName: "sy-abcde"})));
+    components.push(this.systComponent("marky", new CharacterType(1)));
+    components.push(this.systComponent("sfnam", new CharacterType(30)));
+    components.push(this.systComponent("tname", new CharacterType(30)));
+    components.push(this.systComponent("msgli", new CharacterType(60, {qualifiedName: "sy-msgli"})));
+    components.push(this.systComponent("title", new CharacterType(70, {qualifiedName: "sy-title"})));
+    components.push(this.systComponent("entry", new CharacterType(72)));
+    components.push(this.systComponent("lisel", new CharacterType(255, {qualifiedName: "sy-lisel"})));
+    components.push(this.systComponent("uline", new CharacterType(255, {qualifiedName: "sy-uline"})));
+    components.push(this.systComponent("xcode", new CharacterType(70)));
+    components.push(this.systComponent("cprog", new CharacterType(40, {qualifiedName: "sy-cprog"})));
+    components.push(this.systComponent("xprog", new CharacterType(40)));
+    components.push(this.systComponent("xform", new CharacterType(30)));
+    components.push(this.systComponent("ldbpg", new CharacterType(40, {qualifiedName: "sy-ldbpg"})));
+    components.push(this.systComponent("tvar0", new CharacterType(20, {qualifiedName: "sy-tvar0"})));
+    components.push(this.systComponent("tvar1", new CharacterType(20, {qualifiedName: "sy-tvar1"})));
+    components.push(this.systComponent("tvar2", new CharacterType(20, {qualifiedName: "sy-tvar2"})));
+    components.push(this.systComponent("tvar3", new CharacterType(20, {qualifiedName: "sy-tvar3"})));
+    components.push(this.systComponent("tvar4", new CharacterType(20, {qualifiedName: "sy-tvar4"})));
+    components.push(this.systComponent("tvar5", new CharacterType(20, {qualifiedName: "sy-tvar5"})));
+    components.push(this.systComponent("tvar6", new CharacterType(20, {qualifiedName: "sy-tvar6"})));
+    components.push(this.systComponent("tvar7", new CharacterType(20, {qualifiedName: "sy-tvar7"})));
+    components.push(this.systComponent("tvar8", new CharacterType(20, {qualifiedName: "sy-tvar8"})));
+    components.push(this.systComponent("tvar9", new CharacterType(20, {qualifiedName: "sy-tvar9"})));
+    components.push(this.systComponent("msgid", new CharacterType(20, {qualifiedName: "sy-msgid"})));
+    components.push(this.systComponent("msgty", new CharacterType(1, {qualifiedName: "sy-msgty"})));
+    components.push(this.systComponent("msgno", new NumericType(3, "sy-msgno")));
+    components.push(this.systComponent("msgv1", new CharacterType(50, {qualifiedName: "sy-msgv1"})));
+    components.push(this.systComponent("msgv2", new CharacterType(50, {qualifiedName: "sy-msgv2"})));
+    components.push(this.systComponent("msgv3", new CharacterType(50, {qualifiedName: "sy-msgv3"})));
+    components.push(this.systComponent("msgv4", new CharacterType(50, {qualifiedName: "sy-msgv4"})));
+    components.push(this.systComponent("oncom", new CharacterType(1)));
+    components.push(this.systComponent("vline", new CharacterType(1, {qualifiedName: "sy-vline"})));
+    components.push(this.systComponent("winsl", new CharacterType(79)));
+    components.push(this.systComponent("staco", IntegerType.get()));
+    components.push(this.systComponent("staro", IntegerType.get()));
+    components.push(this.systComponent("datar", new CharacterType(1, {qualifiedName: "sy-datar"})));
+    components.push(this.systComponent("host", new CharacterType(32, {qualifiedName: "sy-host"})));
+    components.push(this.systComponent("locdb", new CharacterType(1)));
+    components.push(this.systComponent("locop", new CharacterType(1)));
+    components.push(this.systComponent("datlo", new DateType()));
+    components.push(this.systComponent("timlo", new TimeType()));
+    components.push(this.systComponent("zonlo", new CharacterType(6, {qualifiedName: "sy-zonlo"})));
 
     const type = new StructureType(components);
 

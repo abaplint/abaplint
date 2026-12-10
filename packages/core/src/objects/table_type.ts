@@ -76,6 +76,8 @@ export class TableType extends AbstractObject {
     let keyType = Types.TableKeyType.user;
     if (this.parsedXML?.keydef === "D") {
       keyType = Types.TableKeyType.default;
+    } else if (this.parsedXML?.keydef === "E") {
+      keyType = Types.TableKeyType.empty;
     }
 
     const tableOptions: ITableOptions = {
