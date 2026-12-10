@@ -36,7 +36,7 @@ export function buildSelectSingleCore(allowInto = false): IStatementRunnable {
     SQLFrom, client, byp, conn,
     altPrio(
       seq(intoSingle, byp, whereClause, groupHaving, trailingOpts),
-      seq(optPrio(sqlFields), whereClause, groupHaving, trailingOpts, optPrio(intoSingle), conn),
+      seq(optPrio(sqlFields), whereClause, groupHaving, trailingOpts, optPrio(intoSingle), conn, optPrio(privileged)),
     ),
   );
   const singleIntoBeforeFrom = seq(intoSingle, SQLFrom, client, byp, conn, whereClause, groupHaving, trailingOpts);
@@ -87,6 +87,7 @@ export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatem
       seq(intoForPackSize, optPrio(SQLPackageSize), byp, upToOffset, optPrio(SQLOrderBy)),
       seq(intoSingle, byp, upToOffset),
     )),
+    optPrio(privileged),
     optPrio(SQLOptions),
   );
 
