@@ -216,6 +216,7 @@ export * from "./superfluous_value";
 export * from "./suspicious_loop";
 export * from "./sy_modification";
 export * from "./sy_read_restriction";
+export * from "./sy_tabix_after_read";
 export * from "./tabl_enhancement_category";
 export * from "./tables_declared_locally";
 export * from "./try_cast_empty_catch";
