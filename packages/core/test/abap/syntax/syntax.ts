@@ -7732,6 +7732,21 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal("Method parameter type not compatible, IV_REPOSITORY_ID");
   });
 
+  it("checks the 30-character limit on local type declarations", () => {
+    const limit = "t".repeat(30);
+    const long = limit + "x";
+    for (const name of [limit, long]) {
+      for (const declaration of [
+        `TYPES ${name} TYPE i.`,
+        `TYPES ${name} TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`,
+        `TYPES: BEGIN OF ${name}, col TYPE i, END OF ${name}.`,
+      ]) {
+        const issues = runProgram(declaration);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(name === limit ? [] : ["Type name longer than 30 characters"]);
+      }
+    }
+  });
+
   it("structure field name longer than 30 characters", () => {
     const abap = `
 TYPES: BEGIN OF ty_bar,
