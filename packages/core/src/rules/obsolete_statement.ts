@@ -13,6 +13,10 @@ import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {SourceFieldSymbol} from "../abap/2_statements/expressions";
 
 
+/** the built-in functions with a "regex =" parameter */
+const REGEX_BUILTINS = new Set(["count", "contains", "find", "find_end", "match", "matches", "replace",
+  "substring_after", "substring_before", "substring_from", "substring_to"]);
+
 export class ObsoleteStatementConf extends BasicRuleConfig {
   /** Check for REFRESH statement */
   public refresh: boolean = true;
@@ -60,7 +64,8 @@ export class ObsoleteStatementConf extends BasicRuleConfig {
   public sortByFS: boolean = true;
   /** Checks for CALL TRANSFORMATION OBJECTS */
   public callTransformation: boolean = true;
-  /** Check for POSIX REGEX usage */
+  /** Check for POSIX REGEX usage: FIND/REPLACE REGEX, the posix methods of cl_abap_regex and cl_abap_matcher,
+   * and regex = of the built-in string functions */
   public regex: boolean = true;
   /** Check for OCCURENCES vs OCCURRENCES usage */
   public occurences: boolean = true;
@@ -413,6 +418,7 @@ ENDIF.`,
             issues.push(issue);
           }
         } else {
+          issues.push(...this.checkRegexBuiltin(file, staNode));
           const classNameExpression = staNode.findFirstExpression(Expressions.ClassName);
           const methodNameExpression = staNode.findFirstExpression(Expressions.MethodName);
 
@@ -433,6 +439,33 @@ ENDIF.`,
             }
           }
         }
+      }
+    }
+    return issues;
+  }
+
+  /** the built-in string functions take a POSIX regular expression with "regex =", "pcre =" is the replacement */
+  private checkRegexBuiltin(file: ABAPFile, statementNode: StatementNode): Issue[] {
+    const issues: Issue[] = [];
+    if (statementNode.getPragmas().some(p => p.getStr().toUpperCase() === "##REGEX_POSIX")) {
+      return issues;
+    }
+    for (const call of statementNode.findAllExpressionsRecursive(Expressions.MethodCall)) {
+      const name = call.findDirectExpression(Expressions.MethodName)?.concatTokens().toLowerCase();
+      if (name === undefined || REGEX_BUILTINS.has(name) === false) {
+        continue;
+      }
+      // a built-in function is called without an object or class in front of it
+      const chain = statementNode.findAllExpressionsRecursive(Expressions.MethodCallChain).find(c => c.getChildren().includes(call));
+      if (chain === undefined || chain.getFirstChild() !== call) {
+        continue;
+      }
+      const regex = call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.ParameterListS)
+        ?.findDirectExpressions(Expressions.ParameterS)
+        .find(p => p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toLowerCase() === "regex");
+      if (regex !== undefined) {
+        const message = "regex = of " + name + "( ) is POSIX, obsolete, use pcre =";
+        issues.push(Issue.atToken(file, regex.getFirstToken(), message, this.getMetadata().key, this.conf.severity));
       }
     }
     return issues;
