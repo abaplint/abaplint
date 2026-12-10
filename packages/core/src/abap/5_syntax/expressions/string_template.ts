@@ -1,5 +1,5 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -60,6 +60,12 @@ export class StringTemplate {
           return VoidType.get(CheckSyntaxKey);
         }
 
+        if (format && this.hasOption(format, "NUMBER") && this.isGenericNotNumeric(type)) {
+          const message = "Format directive \"NUMBER\" cannot be applied to the embedded expression, its static type is generic";
+          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+
         if (format) {
           const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
           if (message) {
@@ -83,6 +89,29 @@ export class StringTemplate {
     }
 
     return ret;
+  }
+
+  private static hasOption(format: ExpressionNode, name: string): boolean {
+    const children = format.getChildren();
+    for (let i = 0; i < children.length - 1; i++) {
+      const c = children[i];
+      if (c instanceof TokenNode
+          && c.concatTokens().toUpperCase() === name
+          && children[i + 1].concatTokens() === "=") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // NUMBER takes an operand whose static type is numeric, a system refuses a generic one like
+  // any, data, simple, clike or csequence, even when the data object at runtime is numeric
+  private static isGenericNotNumeric(type: AbstractType): boolean {
+    return type instanceof AnyType
+      || type instanceof DataType
+      || type instanceof SimpleType
+      || type instanceof CLikeType
+      || type instanceof CSequenceType;
   }
 
   private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {

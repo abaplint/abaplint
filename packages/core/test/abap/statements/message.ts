@@ -83,3 +83,8 @@ statementVersionFail(keyUserFail, "MESSAGE RAISING KeyUser restrictions");
 statementExpectFail([
   `MESSAGE 'first part ' & 'second part'(w01 TYPE 'W'.`,
 ], "MESSAGE");
+
+// classic function modules can have exceptions named by a number
+statementType([
+  "MESSAGE e001(zz) RAISING 01.",
+], "MESSAGE, numeric exception name", Statements.Message);

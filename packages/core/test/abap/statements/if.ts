@@ -110,6 +110,11 @@ const tests = [
   "IF |{ lv_host CASE = (cl_abap_format=>c_lower) }| EQ 'http'.",
   "IF <foo>-bar IS ASSIGNED.",
   "IF p_all = 'X'OR p_app = 'X'.",
+  // literal directly before the closing bracket of a table expression, reported by parser_missing_space
+  "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC'] ).",
+  "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC' ] ).",
+  "IF lt_tab[ key1 = 'ABC']-field = 'A'.",
+  "IF lt_tab[ key1 = 'ABC' ]-field = 'A'.",
 ];
 
 statementType(tests, "IF", Statements.If);

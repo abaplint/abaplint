@@ -14,6 +14,7 @@ import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
 import {checkMeInStaticMethod} from "./source_field";
 import {offsetLengthType} from "./_substring";
+import {inlineAsSubstring} from "../_inline_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {targetReference} from "./_target_reference";
@@ -25,6 +26,12 @@ export class Target {
    */
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false,
                           referenceType: ReferenceType | ReferenceType[] = ReferenceType.DataWriteReference): AbstractType | undefined {
+
+    const inline = node.findDirectExpression(Expressions.InlineData);
+    const reread = inline ? inlineAsSubstring(inline, input) : undefined;
+    if (reread) {
+      return this.runSyntax(reread, input, allowReadOnly);
+    }
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {

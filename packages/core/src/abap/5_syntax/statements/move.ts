@@ -8,18 +8,23 @@ import {StatementSyntax} from "../_statement_syntax";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dereference} from "../expressions/dereference";
-import {AnyType, DataType, PackedType} from "../../types/basic";
+import {AnyType, DataType, PackedType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {inlineAsSubstring} from "../_inline_substring";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const targets = node.findDirectExpressions(Expressions.Target);
     const firstTarget = targets[0];
 
-    const inline = firstTarget?.findDirectExpression(Expressions.InlineData);
+    let inline = firstTarget?.findDirectExpression(Expressions.InlineData);
+    if (inline && inlineAsSubstring(inline, input)) {
+      // "data(len) = ..." with data objects "data" and "len" is a substring, checked as a target below
+      inline = undefined;
+    }
 
     let targetType: AbstractType | undefined = undefined;
     if (inline === undefined) {
@@ -74,6 +79,21 @@ export class Move implements StatementSyntax {
       targetType = sourceType;
     }
 
+    // a deep line converts only into a line with the same fragment view, a flat source line into a deep target
+    // line keeps the general message below
+    if (inline === undefined
+        && firstTarget !== undefined
+        && sourceType instanceof TableType
+        && TypeUtils.isDeep(sourceType.getRowType())
+        && TypeUtils.isDeepLineMismatch(sourceType, targetType)) {
+      const target = firstTarget.concatTokens().toUpperCase();
+      const message = Move.isFunctionalCall(source)
+        ? "The result type of the functional method cannot be converted into the type of " + target
+        : "\"" + source!.concatTokens().toUpperCase() + "\" and \"" + target + "\" are not mutually convertible";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     // a down cast, "?=", is checked at runtime
     if (node.findDirectTokenByText("?=") === undefined
         && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
@@ -82,6 +102,17 @@ export class Move implements StatementSyntax {
       return;
     }
 
+  }
+
+  /** the source is a single method call, "foo( )" or "lo->foo( )" */
+  private static isFunctionalCall(source: ExpressionNode | undefined): boolean {
+    const children = source?.getChildren() ?? [];
+    const chain = children[0];
+    if (children.length !== 1 || !(chain instanceof ExpressionNode) || !(chain.get() instanceof Expressions.MethodCallChain)) {
+      return false;
+    }
+    const last = chain.getLastChild();
+    return last instanceof ExpressionNode && last.get() instanceof Expressions.MethodCall;
   }
 
   /** the source is a call of a built-in function which calculates in the calculation type, "abs( foo )" */

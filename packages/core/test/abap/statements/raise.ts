@@ -76,3 +76,13 @@ const keyUserOk = [
 ];
 
 statementVersionOk(keyUserOk, "RAISE KeyUser allowed", Statements.Raise);
+
+// classic function modules can have exceptions named by a number
+statementType([
+  "RAISE 01.",
+  "RAISE 99.",
+], "RAISE, numeric exception name", Statements.Raise);
+
+statementVersionFail([
+  {abap: "RAISE 01.", rel: Release.Newest, langVer: LanguageVersion.Cloud},
+], "RAISE, numeric exception name");

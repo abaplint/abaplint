@@ -1014,6 +1014,14 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("SET COUNTRY", async () => {
+    const abap = `
+    DATA country TYPE c LENGTH 3.
+    SET COUNTRY country.`;
+    const issues = await runSingle(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("LOOP with GROUP", async () => {
     const abap = `
 TYPES: BEGIN OF ty_line,

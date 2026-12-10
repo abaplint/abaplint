@@ -63,7 +63,7 @@ export class CurrentScope {
   }
 
   private static addBuiltIn(s: CurrentScope, extras: string[]) {
-    const b = new BuiltIn();
+    const b = new BuiltIn(s.reg);
     const builtin = b.get(extras);
     s.addList(builtin);
     for (const t of b.getTypes()) {
@@ -700,6 +700,19 @@ export class CurrentScope {
 
   private static groupKey(group: TypedIdentifier): string {
     return group.getFilename() + ":" + group.getStart().getRow() + ":" + group.getStart().getCol();
+  }
+
+  /** the class whose definition or implementation encloses the current code, undefined outside a class */
+  public getEnclosingClassOrDefinitionName(): string | undefined {
+    let curr = this.current;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassImplementation || stype === ScopeType.ClassDefinition) {
+        return curr.getIdentifier().sname;
+      }
+      curr = curr.getParent();
+    }
+    return undefined;
   }
 
   public getEnclosingMethodName(): string | undefined {
