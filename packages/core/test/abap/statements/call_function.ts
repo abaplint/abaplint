@@ -334,3 +334,17 @@ const versionsFail = [
 ];
 
 statementVersionFail(versionsFail, "APPEND");
+
+// classic function modules can have exceptions named by a number
+statementType([
+  `CALL FUNCTION 'Z_SOMETHING'
+  EXCEPTIONS
+    99     = 1
+    01     = 2
+    OTHERS = 3.`,
+  "CALL FUNCTION 'Z_SOMETHING' EXCEPTIONS 01 = 1 error_message = 2.",
+], "CALL FUNCTION, numeric exception names", Statements.CallFunction);
+
+statementVersionFail([
+  {abap: "CALL FUNCTION 'Z_SOMETHING' EXCEPTIONS 01 = 1.", rel: Release.Newest, langVer: LanguageVersion.Cloud},
+], "CALL FUNCTION, numeric exception names");

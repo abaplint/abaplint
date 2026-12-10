@@ -9,6 +9,8 @@ DATA f TYPE f.
 DATA x TYPE x LENGTH 4.
 DATA xs TYPE xstring.
 DATA i8 TYPE int8.
+DATA b TYPE int1.
+DATA i2 TYPE int2.
 DATA t TYPE t.
 DATA ul TYPE utclong.
 DATA dref TYPE REF TO i.
@@ -46,11 +48,12 @@ const calls = [
   "s = to_mixed( val = `abc` min = OP ).",
   "s = from_mixed( val = `abc` min = OP ).",
   "ul = utclong_add( val = ul days = OP ).",
+  "ul = utclong_add( val = ul minutes = OP ).",
 ];
 
 describe("syntax.ts, arguments of type i of built-in functions are converted to i", () => {
   for (const call of [...calls, "xs = boolx( bool = s IS INITIAL bit = OP )."]) {
-    for (const operand of ["c", "f", "x", "s", "xs", "i8", "t", "chars"]) {
+    for (const operand of ["r", "b", "i2", "c", "f", "x", "s", "xs", "i8", "t", "chars"]) {
       const code = call.replace("OP", operand);
       it(`${code} is valid`, () => {
         expect(runProgram(declarations + code).map(issue => issue.getMessage())).to.deep.equal([]);

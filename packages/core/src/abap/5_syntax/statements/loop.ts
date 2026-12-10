@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType} from "../../types/basic";
+import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
@@ -99,6 +99,9 @@ export class Loop implements StatementSyntax {
     const cond = node.findDirectExpression(Expressions.ComponentCond);
     if (cond !== undefined) {
       ComponentCond.runSyntax(cond, input, rowType);
+      if (Loop.checkStringOffset(cond, rowType, input) === true) {
+        return;
+      }
     }
 
     if (targetConcat
@@ -118,8 +121,10 @@ export class Loop implements StatementSyntax {
       let key: ITableKey | undefined;
       const name = keyName?.get() instanceof Expressions.SimpleName ? keyName.getFirstToken().getStr().toUpperCase() : undefined;
       // it might be dynamic, in that case we cannot check anything; and
-      // primary_key is the predefined name of the primary key every table has
-      if (name !== undefined && name !== "PRIMARY_KEY") {
+      // primary_key is the predefined name of the primary key every table has, it might also have an alias
+      if (name !== undefined
+          && name !== "PRIMARY_KEY"
+          && name !== topType.getOptions().primaryKey?.alias?.toUpperCase()) {
         key = topType.getOptions().secondary?.find(k => k.name.toUpperCase() === name);
         if (key === undefined) {
           const message = "Key " + keyName?.concatTokens() + " not found in table type";
@@ -190,4 +195,34 @@ export class Loop implements StatementSyntax {
     }
 
   }
+
+  /** a system refuses an offset or a length on a component of type string or xstring in the WHERE */
+  private static checkStringOffset(cond: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput): boolean {
+    for (const compare of cond.findAllExpressions(Expressions.ComponentCompare)) {
+      const chain = compare.findDirectExpression(Expressions.ComponentChainSimple);
+      if (chain === undefined
+          || (chain.findDirectExpression(Expressions.FieldOffset) === undefined
+          && chain.findDirectExpression(Expressions.FieldLength) === undefined)) {
+        continue;
+      }
+      let type: AbstractType | undefined = rowType;
+      for (const child of chain.getChildren()) {
+        if (child.get() instanceof Expressions.ComponentName) {
+          const name = child.concatTokens();
+          if (name.toUpperCase() !== "TABLE_LINE") {
+            type = type instanceof StructureType ? type.getComponentByName(name) : undefined;
+          }
+        } else if (child.get() instanceof Expressions.Dereference || child.concatTokens() === "->") {
+          type = undefined;
+        }
+      }
+      if (type instanceof StringType || type instanceof XStringType) {
+        const message = "Offsets or lengths cannot be specified for fields of type \"STRING\" or \"XSTRING\" in the current statement";
+        input.issues.push(syntaxIssue(input, chain.getFirstToken(), message));
+        return true;
+      }
+    }
+    return false;
+  }
+
 }

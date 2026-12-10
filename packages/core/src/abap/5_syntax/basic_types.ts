@@ -1,4 +1,4 @@
-import {TypedIdentifier} from "../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {StatementNode, ExpressionNode} from "../nodes";
 import * as Expressions from "../2_statements/expressions";
 import * as Statements from "../2_statements/statements";
@@ -14,6 +14,8 @@ import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
 import {ClassDefinition, InterfaceDefinition} from "../types";
+import {IClassDefinition} from "../types/_class_definition";
+import {IInterfaceDefinition} from "../types/_interface_definition";
 import {Field, FieldSub, TypeTableKey} from "../2_statements/expressions";
 import {BuiltIn} from "./_builtin";
 import {Position} from "../../position";
@@ -108,6 +110,20 @@ export class BasicTypes {
     return undefined;
   }
 
+  /** the generic type of a field symbol typed c, n, x or p without a length */
+  private static genericLength(type: AbstractType | undefined): AbstractType | undefined {
+    if (type instanceof Types.CharacterType) {
+      return Types.CGenericType.get();
+    } else if (type instanceof Types.NumericType) {
+      return Types.NGenericType.get();
+    } else if (type instanceof Types.HexType) {
+      return Types.XGenericType.get();
+    } else if (type instanceof Types.PackedType) {
+      return Types.PGenericType.get();
+    }
+    return type;
+  }
+
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
@@ -151,6 +167,10 @@ export class BasicTypes {
       }
 
       type = found?.getType();
+      if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
+        // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
+        type = BasicTypes.genericLength(type);
+      }
 
       if (found === undefined) {
         found = this.input.scope.findExtraLikeType(name);
@@ -279,9 +299,11 @@ export class BasicTypes {
       return cloneType(typ.getType(), qualifiedName);
     }
 
-    const type = this.input.scope.findTypePoolType(chainText)?.getType();
-    if (type) {
-      return type;
+    const poolType = this.input.scope.findTypePoolType(chainText);
+    if (poolType) {
+      // record the reference so go to definition works for types defined in a type pool
+      this.input.scope.addReference(typeName.getFirstToken(), poolType, ReferenceType.TypeReference, this.input.filename);
+      return poolType.getType();
     }
 
     if (tooNew === true && required !== undefined) {
@@ -377,6 +399,10 @@ export class BasicTypes {
     };
     let start = 1;
     if (isNamed === false) {
+      const alias = firstKey?.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        primaryKey.alias = alias.concatTokens();
+      }
       for (const k of firstKey?.findDirectExpressions(FieldSub) || []) {
         primaryKey.keyFields.push(k.concatTokens().toUpperCase());
       }
@@ -484,7 +510,7 @@ export class BasicTypes {
       options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
-      return this.rapTableFor(typename.concatTokens(), options);
+      return this.rapTableFor(typename.concatTokens());
     }
 
     // fallback to old style syntax, OCCURS etc
@@ -492,12 +518,13 @@ export class BasicTypes {
   }
 
   /** type of a RAP derived table type, ie the "TABLE FOR LOCK zentity" part of a type */
-  public rapTableFor(entityName: string, options?: Types.ITableOptions): AbstractType {
+  public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      return new Types.TableType(VoidType.get("RAP-TODO"), options ?? {
+      // derived types are complete standard tables, never generic
+      return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
-        keyType: Types.TableKeyType.user,
+        keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
         secondary: [],
       });
@@ -739,6 +766,22 @@ export class BasicTypes {
   }
 
   // todo, rewrite this method
+  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code */
+  private typeNotVisible(def: IClassDefinition | IInterfaceDefinition, found: TypedIdentifier): string | undefined {
+    const helper = new ObjectOriented(this.input.scope);
+    let declaring: IClassDefinition | IInterfaceDefinition | undefined = def;
+    while (declaring !== undefined) {
+      const entry = declaring.getTypeDefinitions().getAll().find(e => e.type === found);
+      if (entry !== undefined) {
+        return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
+      }
+      const sup: string | undefined = declaring instanceof ClassDefinition ? declaring.getSuperClass() : undefined;
+      declaring = sup === undefined ? undefined : this.input.scope.findClassDefinition(sup);
+    }
+    // an alias or an interface type, interface types are public
+    return undefined;
+  }
+
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
     const chainText = expr.concatTokens().toUpperCase();
@@ -808,6 +851,12 @@ export class BasicTypes {
         foundType = byName?.getType();
         if (byName === undefined || foundType === undefined) {
           return new Types.UnknownType(subs[0] + " not found in class or interface");
+        }
+        const notVisible = this.typeNotVisible(obj, byName);
+        if (notVisible !== undefined) {
+          const message = `Access to ${notVisible} type "${subs[0]}" is not allowed`;
+          this.input.issues.push(syntaxIssue(this.input, expr.getFirstToken(), message));
+          return Types.VoidType.get(CheckSyntaxKey);
         }
 
         const token = expr.getChildren()[2]?.getFirstToken();

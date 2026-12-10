@@ -18,7 +18,12 @@ export class InsertInternal implements StatementSyntax {
 
     let targetType: AbstractType | undefined;
     const t = node.findDirectExpression(Expressions.Target);
-    if (t) {
+    if (t?.findDirectExpression(Expressions.TableExpression) !== undefined) {
+      // a system refuses itab[ 1 ]-comp as the table of INSERT, as it does for APPEND
+      const message = "INSERT, table expression not allowed in target";
+      input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
+      return;
+    } else if (t) {
       targetType = Target.runSyntax(t, input);
     }
     // a generically typed dref->* is checked at runtime, except where an index table is expected

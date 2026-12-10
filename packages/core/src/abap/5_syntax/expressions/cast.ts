@@ -6,6 +6,7 @@ import {Source} from "./source";
 import {BasicTypes} from "../basic_types";
 import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {Let} from "./let";
 
 export class Cast {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType {
@@ -16,7 +17,12 @@ export class Cast {
       return VoidType.get(CheckSyntaxKey);
     }
 
+    // the LET bindings are visible in the operand only
+    const scoped = Let.runSyntax(node.findDirectExpression(Expressions.Let), input);
     Source.runSyntax(sourceNode, input);
+    if (scoped === true) {
+      input.scope.pop(sourceNode.getLastToken().getEnd());
+    }
     let tt: AbstractType | undefined = undefined;
 
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);

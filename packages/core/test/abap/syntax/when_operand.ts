@@ -62,6 +62,19 @@ describe("syntax.ts, calculations after WHEN", () => {
     });
   }
 
+  const templates = ["|\\n|", "|a|", "||", "|{ b }|", "|a{ s }b|", "1 OR |a|", "|a| OR b"];
+  for (const value of templates) {
+    it("error, WHEN " + value, () => {
+      expect(when(value)).to.deep.equal(["String calculation not permitted here"]);
+    });
+  }
+
+  for (const value of ["'a'", "\`a\`", "c", "s", "'a' OR \`b\` OR s", "strlen( s )"]) {
+    it("ok, a literal or a data object of a string, WHEN " + value, () => {
+      expect(issuesOf(`CASE s.\n  WHEN ${value}.\nENDCASE.`)).to.deep.equal([]);
+    });
+  }
+
   for (const operand of ["a + 1", "- a", "abs( a + 1 )", "ipow( base = a exp = 2 )"]) {
     it("ok, CASE " + operand, () => {
       expect(issuesOf(`CASE ${operand}.\n  WHEN 1.\nENDCASE.`)).to.deep.equal([]);
