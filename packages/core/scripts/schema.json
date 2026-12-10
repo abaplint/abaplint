@@ -9742,6 +9742,11 @@
           "type": "boolean",
           "default": true
         },
+        "reassignedInLoop": {
+          "description": "Report ASSIGN ... TO <fs>, UNASSIGN <fs> and the ASSIGNING <fs> addition of INSERT, APPEND, COLLECT, MODIFY and READ TABLE inside LOOP AT ... ASSIGNING <fs>, where <fs> is the field symbol of the loop",
+          "type": "boolean",
+          "default": true
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -9756,7 +9761,8 @@
       "required": [
         "nestedLoop",
         "intoFieldSymbol",
-        "usedAfterLoop"
+        "usedAfterLoop",
+        "reassignedInLoop"
       ],
       "type": "object"
     },
