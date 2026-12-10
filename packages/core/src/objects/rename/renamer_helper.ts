@@ -318,7 +318,7 @@ export class RenamerHelper {
       }
       changes.push(...this.buildXMLFileEdits(project as AbstractObject, "MPC", oldName, newName));
       changes.push(...this.buildXMLFileEdits(project as AbstractObject, "DPC", oldName, newName));
-      changes.push(...this.buildGatewayArtifactEdits(project as AbstractObject, oldName, newName));
+      changes.push(...this.buildGatewayArtifactEdits(project as AbstractObject, "CLAS", oldName, newName));
     }
     for (const type of ["IWMO", "IWSV"]) {
       for (const obj of this.reg.getObjectsByType(type)) {
@@ -331,9 +331,9 @@ export class RenamerHelper {
     return changes;
   }
 
-  /** a generated artifact of a Gateway project names its class in NAME and TROBJ_NAME, only the
-   *  artifacts of type CLAS are changed, NAME is used for other things in the project too */
-  private buildGatewayArtifactEdits(project: AbstractObject, oldName: string, newName: string): TextDocumentEdit[] {
+  /** a generated artifact of a Gateway project names its object in NAME and TROBJ_NAME, only the
+   *  artifacts of the given TROBJ_TYPE are changed, NAME is used for other things in the project too */
+  public buildGatewayArtifactEdits(project: AbstractObject, type: string, oldName: string, newName: string): TextDocumentEdit[] {
     const changes: TextDocumentEdit[] = [];
     const xml = project.getXMLFile();
     if (xml === undefined) {
@@ -351,7 +351,7 @@ export class RenamerHelper {
         end++;
       }
       const item = rows.slice(start, end);
-      if (item.some(r => r.trim() === "<TROBJ_TYPE>CLAS</TROBJ_TYPE>")) {
+      if (item.some(r => r.trim() === "<TROBJ_TYPE>" + type + "</TROBJ_TYPE>")) {
         for (let i = start; i < end; i++) {
           for (const t of ["NAME", "TROBJ_NAME"]) {
             const search = "<" + t + ">" + oldName.toUpperCase() + "</" + t + ">";
