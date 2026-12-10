@@ -9580,6 +9580,19 @@ ENDFORM.`);
     expect(issues.length).to.equal(0);
   });
 
+  it("READ TABLE WITH TABLE KEY, a built-in in the key operand stays for open-abap", async () => {
+    const issues = await findIssues(`FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA ls_row TYPE ty_row.
+  DATA lv_name TYPE string.
+  READ TABLE lt_rows INTO ls_row WITH TABLE KEY name = to_upper( lv_name ).
+ENDFORM.`, Version.OpenABAP);
+    expect(issues.length).to.equal(0);
+  });
+
   it("chained call with CHANGING, outline the object", async () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.

@@ -1806,6 +1806,8 @@ ${indentation}`);
   private outlineReadTableKeyBuiltin(high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (!(high.get() instanceof Statements.ReadTable)) {
       return undefined;
+    } else if (this.lowReg.getConfig().isOpenABAP()) {
+      return undefined;
     }
     const compare = high.findDirectExpression(Expressions.ComponentCompareSimple);
     if (compare === undefined) {
