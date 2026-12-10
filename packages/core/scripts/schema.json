@@ -5669,6 +5669,17 @@
               ],
               "description": "Find unnecessary chaining, all statements are checked\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_chaining"
             },
+            "unnecessary_continue": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnnecessaryContinueConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds a CONTINUE that is the last statement of a loop body\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_continue"
+            },
             "unnecessary_copy": {
               "anyOf": [
                 {
@@ -8441,6 +8452,17 @@
               ],
               "description": "Find unnecessary chaining, all statements are checked\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_chaining"
             },
+            "unnecessary_continue": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnnecessaryContinueConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds a CONTINUE that is the last statement of a loop body\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_continue"
+            },
             "unnecessary_copy": {
               "anyOf": [
                 {
@@ -11021,7 +11043,7 @@
           "default": true
         },
         "regex": {
-          "description": "Check for POSIX REGEX usage",
+          "description": "Check for POSIX REGEX usage: FIND/REPLACE REGEX, the posix methods of cl_abap_regex and cl_abap_matcher, and regex = of the built-in string functions",
           "type": "boolean",
           "default": true
         },
@@ -12947,6 +12969,25 @@
       "required": [
         "ignoreExceptions"
       ],
+      "type": "object"
+    },
+    "UnnecessaryContinueConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "UnnecessaryCopyConf": {
