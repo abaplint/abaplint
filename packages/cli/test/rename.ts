@@ -754,6 +754,8 @@ ENDCLASS.`;
       expect(kept).to.not.equal(undefined);
       expect(reg.isDependency(kept!)).to.equal(true);
     });
+  });
+
   it("SMIM, the patterns match the file name of a MIME object, the GUID stays", async () => {
     const guid = "027c66aaa6591edfa9bb6b42f39e45dd";
     const xml = `<?xml version="1.0" encoding="utf-8"?>
