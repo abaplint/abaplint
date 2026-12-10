@@ -64,6 +64,39 @@ export function fragmentViewCovers(source: StructureType, target: StructureType)
   return true;
 }
 
+/** Conversion between two flat structures: the fragment views have to match over the length of the
+ * shorter one. All fragments but the last of the view with fewer fragments are the same in both, the
+ * last one is at the same place and of the same kind, a character-like or byte-like one at most as long
+ * as the other, a numeric one of the same length. With the same number of fragments, the last two
+ * character-like or byte-like fragments may differ in length. Returns undefined if one of the fragment
+ * views is not known */
+export function fragmentViewsMatch(source: StructureType, target: StructureType): boolean | undefined {
+  const sourceView = fragmentView(source);
+  const targetView = fragmentView(target);
+  if (sourceView === undefined || targetView === undefined) {
+    return undefined;
+  }
+
+  const shorter = sourceView.length <= targetView.length ? sourceView : targetView;
+  const longer = shorter === sourceView ? targetView : sourceView;
+  for (let i = 0; i < shorter.length; i++) {
+    const s = shorter[i];
+    const l = longer[i];
+    if (s.kind !== l.kind || s.offset !== l.offset) {
+      return false;
+    } else if (s.bytes === l.bytes) {
+      continue;
+    }
+    const last = i === shorter.length - 1;
+    if (last === false || (s.kind !== "c" && s.kind !== "x")) {
+      return false;
+    } else if (shorter.length < longer.length && s.bytes > l.bytes) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // appends the fields of the structure, returns the offset after it, or undefined if the layout is not known
 function layout(structure: StructureType, offset: number, fields: IFragment[]): number | undefined {
   for (const component of structure.getComponents()) {
