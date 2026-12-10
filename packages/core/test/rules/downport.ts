@@ -11823,4 +11823,11 @@ ENDIF.
 WRITE <temp1>-foo.`;
     testFixNotFound(abap, expected, undefined);
   });
+
+  it("SELECT with SQL literal", async () => {
+    const issues = await findIssues("SELECT SINGLE devclass, 'FOO' AS foo FROM tadir INTO @DATA(result) WHERE pgmid = 'R3TR'.");
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("SQL literals are not supported");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
 });
