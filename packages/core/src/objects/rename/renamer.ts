@@ -10,6 +10,7 @@ import {RenameDataDefinition} from "./rename_data_definition";
 import {RenameServiceDefinition} from "./rename_service_definition";
 import {RenameServiceBinding} from "./rename_service_binding";
 import {RenameMIMEObject} from "./rename_mime_object";
+import {RenameGatewayModel, RenameGatewayProject, RenameGatewayService, RenameGatewayServiceGroup} from "./rename_gateway";
 import {RenameTable} from "./rename_table";
 import {RenameTableType} from "./rename_table_type";
 import {ObjectRenamer} from "./_object_renamer";
@@ -215,6 +216,14 @@ export class Renamer {
         return new RenameServiceBinding(this.reg);
       case "SMIM":
         return new RenameMIMEObject(this.reg);
+      case "IWSV":
+        return new RenameGatewayService(this.reg);
+      case "IWMO":
+        return new RenameGatewayModel(this.reg);
+      case "IWPR":
+        return new RenameGatewayProject(this.reg);
+      case "G4BA":
+        return new RenameGatewayServiceGroup(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }
