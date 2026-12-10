@@ -2981,6 +2981,32 @@ DATA tab TYPE SORTED TABLE OF ty_node
     expect(obj).to.equal(undefined);
   });
 
+  it("table INITIAL SIZE", () => {
+    const abap = `DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY INITIAL SIZE 10.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(10);
+  });
+
+  it("table INITIAL SIZE, after a key with components", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key COMPONENTS a INITIAL SIZE 0.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(0);
+  });
+
+  it("table INITIAL SIZE, RANGE OF", () => {
+    const abap = `DATA tab TYPE RANGE OF i INITIAL SIZE 5.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(5);
+  });
+
+  it("table without INITIAL SIZE", () => {
+    const abap = `DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(undefined);
+  });
+
   it("table DEFAULT KEY", () => {
     const abap = `
     TYPES: BEGIN OF ts_field,

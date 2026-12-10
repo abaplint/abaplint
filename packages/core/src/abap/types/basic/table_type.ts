@@ -28,6 +28,8 @@ export type ITableOptions = {
   keyType: TableKeyType,
   primaryKey?: ITableKey,
   secondary?: ITableKey[],
+  /** from "INITIAL SIZE n", undefined if not given */
+  initialSize?: number,
 };
 
 export class TableType extends AbstractType {
