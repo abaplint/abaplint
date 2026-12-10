@@ -21836,6 +21836,147 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, member visibility outside a class", () => {
+  const clas = `
+CLASS zcl_vis DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS pub RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_pub TYPE string.
+    DATA mv_pub TYPE string.
+  PROTECTED SECTION.
+    CLASS-METHODS main RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_attr TYPE string.
+  PRIVATE SECTION.
+    CLASS-METHODS priv RETURNING VALUE(result) TYPE string.
+    CONSTANTS gc_priv TYPE string VALUE 'x'.
+    DATA mv_priv TYPE string.
+ENDCLASS.
+CLASS zcl_vis IMPLEMENTATION.
+  METHOD pub.
+    result = priv( ).
+  ENDMETHOD.
+  METHOD main.
+    result = gc_priv.
+  ENDMETHOD.
+  METHOD priv.
+    result = gv_attr.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const fugrXml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>test</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZVISTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZVIS</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_VIS</FUNCNAME>
+     <SHORT_TEXT>test</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const prog = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis_report.prog.abap", contents: `REPORT zvis_report.
+DATA lv TYPE string.
+DATA lo TYPE REF TO zcl_vis.
+${body}`}]).map(i => i.getMessage());
+
+  const fm = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis.fugr.xml", contents: fugrXml},
+    {filename: "zvis.fugr.saplzvis.abap", contents: `INCLUDE lzvistop.`},
+    {filename: "zvis.fugr.lzvistop.abap", contents: `FUNCTION-POOL zvis.`},
+    {filename: "zvis.fugr.z_vis.abap", contents: `FUNCTION z_vis.
+  DATA lv TYPE string.
+${body}
+ENDFUNCTION.`}]).map(i => i.getMessage());
+
+  it("error, protected static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>main( ).`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>priv( ).`)).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static attribute from a report", () => {
+    expect(prog(`lv = zcl_vis=>gv_attr.`)).to.deep.equal([`Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private constant from a report", () => {
+    expect(prog(`lv = zcl_vis=>gc_priv.`)).to.deep.equal([`Attribute "gc_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private instance attribute written from a report", () => {
+    expect(prog(`CREATE OBJECT lo.
+lo->mv_priv = lv.`)).to.deep.equal([`Attribute "mv_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static method from a form", () => {
+    expect(prog(`PERFORM run.
+FORM run.
+  lv = zcl_vis=>main( ).
+ENDFORM.`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, protected static method and attribute from a function module", () => {
+    expect(fm(`  lv = zcl_vis=>main( ).
+  lv = zcl_vis=>gv_attr.`)).to.deep.equal([
+      `Method "main" is protected and cannot be accessed`,
+      `Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private method of a local class from the program", () => {
+    const issues = runProgram(`
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+  PRIVATE SECTION.
+    CLASS-METHODS priv.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD priv.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  lcl=>priv( ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("ok, public members from a report, a form and a function module", () => {
+    expect(prog(`lv = zcl_vis=>pub( ).
+lv = zcl_vis=>gv_pub.
+CREATE OBJECT lo.
+lv = lo->mv_pub.
+PERFORM run.
+FORM run.
+  lv = zcl_vis=>pub( ).
+ENDFORM.`)).to.deep.equal([]);
+    expect(fm(`  lv = zcl_vis=>pub( ).
+  lv = zcl_vis=>gv_pub.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method from a local subclass in a report", () => {
+    expect(prog(`CLASS lcl_sub DEFINITION INHERITING FROM zcl_vis.
+  PUBLIC SECTION.
+    CLASS-METHODS run RETURNING VALUE(result) TYPE string.
+ENDCLASS.
+CLASS lcl_sub IMPLEMENTATION.
+  METHOD run.
+    result = main( ) && zcl_vis=>gv_attr.
+  ENDMETHOD.
+ENDCLASS.`)).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, SUPER-> calling another method", () => {
   const superClass = `
 CLASS lcl_super DEFINITION.
