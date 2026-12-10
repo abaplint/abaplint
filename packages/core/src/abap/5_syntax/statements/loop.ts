@@ -121,8 +121,10 @@ export class Loop implements StatementSyntax {
       let key: ITableKey | undefined;
       const name = keyName?.get() instanceof Expressions.SimpleName ? keyName.getFirstToken().getStr().toUpperCase() : undefined;
       // it might be dynamic, in that case we cannot check anything; and
-      // primary_key is the predefined name of the primary key every table has
-      if (name !== undefined && name !== "PRIMARY_KEY") {
+      // primary_key is the predefined name of the primary key every table has, it might also have an alias
+      if (name !== undefined
+          && name !== "PRIMARY_KEY"
+          && name !== topType.getOptions().primaryKey?.alias?.toUpperCase()) {
         key = topType.getOptions().secondary?.find(k => k.name.toUpperCase() === name);
         if (key === undefined) {
           const message = "Key " + keyName?.concatTokens() + " not found in table type";

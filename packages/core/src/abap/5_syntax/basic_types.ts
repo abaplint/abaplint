@@ -399,6 +399,10 @@ export class BasicTypes {
     };
     let start = 1;
     if (isNamed === false) {
+      const alias = firstKey?.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        primaryKey.alias = alias.concatTokens();
+      }
       for (const k of firstKey?.findDirectExpressions(FieldSub) || []) {
         primaryKey.keyFields.push(k.concatTokens().toUpperCase());
       }
