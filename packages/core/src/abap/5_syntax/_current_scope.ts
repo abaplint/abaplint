@@ -273,6 +273,10 @@ export class CurrentScope {
     this.current?.addSQLConversion({fieldName, message, token});
   }
 
+  public addDynamicCallParameter(message: string, token: AbstractToken) {
+    this.current?.addDynamicCallParameter({message, token});
+  }
+
 ///////////////////////////
 
   public findFunctionModule(name: string | undefined) {

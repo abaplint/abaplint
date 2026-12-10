@@ -41,6 +41,8 @@ export interface IScopeData {
 
   references: IReference[];
   sqlConversion: {fieldName: string, message: string, token: AbstractToken}[];
+  /** actual parameters of a dynamic method call whose class and method names are literals, which do not fit the method */
+  dynamicCallParameter: {message: string, token: AbstractToken}[];
 }
 
 export interface ISpaghettiScopeNode {

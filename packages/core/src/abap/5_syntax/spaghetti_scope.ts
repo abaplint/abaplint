@@ -26,6 +26,7 @@ abstract class ScopeData {
       deferred: EMPTY_OBJECT as IScopeData["deferred"],
       references: EMPTY_ARRAY as IScopeData["references"],
       sqlConversion: EMPTY_ARRAY as IScopeData["sqlConversion"],
+      dynamicCallParameter: EMPTY_ARRAY as IScopeData["dynamicCallParameter"],
     };
   }
 
@@ -96,6 +97,13 @@ abstract class ScopeData {
       this.data.sqlConversion = [];
     }
     this.data.sqlConversion.push(conversion);
+  }
+
+  public addDynamicCallParameter(finding: IScopeData["dynamicCallParameter"][number]): void {
+    if (this.data.dynamicCallParameter === EMPTY_ARRAY) {
+      this.data.dynamicCallParameter = [];
+    }
+    this.data.dynamicCallParameter.push(finding);
   }
 }
 

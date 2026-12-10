@@ -1954,6 +1954,25 @@
       },
       "type": "object"
     },
+    "DynamicCallParameterTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -3908,6 +3927,17 @@
                 }
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
+            },
+            "dynamic_call_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicCallParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
             "dynamic_where_empty": {
               "anyOf": [
@@ -6691,6 +6721,17 @@
                 }
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
+            },
+            "dynamic_call_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicCallParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
             "dynamic_where_empty": {
               "anyOf": [
