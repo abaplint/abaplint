@@ -11,7 +11,7 @@ export class CommitEntities implements IStatement {
     const failed = seq("FAILED", Target);
     const reported = seq("REPORTED", Target);
 
-    const responses = seq("RESPONSES", failed, reported);
+    const responses = seq("RESPONSES", per(failed, reported));
 
     const s = seq("COMMIT ENTITIES",
                   optPrio("IN SIMULATION MODE"),

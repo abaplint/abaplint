@@ -10,7 +10,7 @@ import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
 import {characterLikeLength, characterStartLength} from "./_character_start";
-import {fragmentViewCovers} from "./_fragment_view";
+import {fragmentViewCovers, fragmentViewsMatch} from "./_fragment_view";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
@@ -1192,7 +1192,8 @@ export class TypeUtils {
           }
         }
 
-        return true;
+        // flat structures are converted fragment by fragment, undefined for a deep or a void one
+        return fragmentViewsMatch(source, target) !== false;
       } else if (target.containsVoid() === true) {
         return true;
       } else if (source instanceof StringType && this.structureContainsString(target)) {
