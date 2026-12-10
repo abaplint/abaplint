@@ -9497,6 +9497,102 @@ ENDFORM.`;
     testFixAll(abap, expected);
   });
 
+  it("READ TABLE WITH KEY, outline a 702 built-in in the key operand", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_list WITH KEY table_line = to_upper( lv_name ) TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  DATA temp1 TYPE string.
+  temp1 = to_upper( lv_name ).
+  READ TABLE lt_list WITH KEY table_line = temp1 TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH TABLE KEY INTO DATA( ), nested built-ins and CONV in the key operand", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA lv_name TYPE c LENGTH 30.
+  READ TABLE lt_rows INTO DATA(ls_row) WITH TABLE KEY name = to_upper( condense( CONV string( lv_name ) ) ).
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA lv_name TYPE c LENGTH 30.
+  DATA temp1 TYPE string.
+  DATA temp2 TYPE string.
+  temp2 = lv_name.
+  temp1 = to_upper( condense( temp2 ) ).
+  DATA ls_row TYPE ty_row.
+  READ TABLE lt_rows INTO ls_row WITH TABLE KEY name = temp1.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH KEY, the second key operand", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_rows WITH KEY name = lv_name value = to_lower( lv_name ) TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  DATA temp1 TYPE string.
+  temp1 = to_lower( lv_name ).
+  READ TABLE lt_rows WITH KEY name = lv_name value = temp1 TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH KEY, an older built-in and a field stay", async () => {
+    const issues = await findIssues(`FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_list WITH KEY table_line = strlen( lv_name ) TRANSPORTING NO FIELDS.
+  READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+ENDFORM.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("READ TABLE WITH TABLE KEY, a built-in in the key operand stays for open-abap", async () => {
+    const issues = await findIssues(`FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA ls_row TYPE ty_row.
+  DATA lv_name TYPE string.
+  READ TABLE lt_rows INTO ls_row WITH TABLE KEY name = to_upper( lv_name ).
+ENDFORM.`, Version.OpenABAP);
+    expect(issues.length).to.equal(0);
+  });
+
   it("chained call with CHANGING, outline the object", async () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
