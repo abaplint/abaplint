@@ -19,6 +19,8 @@ export type ITableKey = {
   type: TableAccessType,
   keyFields: string[],
   isUnique: boolean,
+  /** alias name of the primary key, "WITH KEY primary_key ALIAS name COMPONENTS ..." */
+  alias?: string,
 };
 
 export type ITableOptions = {
