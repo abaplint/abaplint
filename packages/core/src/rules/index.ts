@@ -226,6 +226,7 @@ export * from "./unhandled_classic_exception";
 export * from "./unit_test_assertions";
 export * from "./unknown_types";
 export * from "./unnecessary_chaining";
+export * from "./unnecessary_continue";
 export * from "./unnecessary_copy";
 export * from "./unnecessary_loop_guard";
 export * from "./unnecessary_pragma";
