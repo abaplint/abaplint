@@ -114,6 +114,7 @@ import {InlineDataOldVersionsConf} from "../src/rules/inline_data_old_versions";
 import {InlineGenericSourceConf} from "../src/rules/inline_generic_source";
 import {InlinePackedComputationConf} from "../src/rules/inline_packed_computation";
 import {IntfReferencingClasConf} from "../src/rules/intf_referencing_clas";
+import {InvalidDateLiteralConf} from "../src/rules/invalid_date_literal";
 import {InvalidTableIndexConf} from "../src/rules/invalid_table_index";
 import {IsAssignedInLoopConf} from "../src/rules/is_assigned_in_loop";
 import {KeepSingleParameterCallsOnOneLineConf} from "../src/rules/keep_single_parameter_on_one_line";
@@ -378,6 +379,7 @@ export interface IConfig {
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
+    "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,
     "is_assigned_in_loop"?: IsAssignedInLoopConf | boolean,
     "keep_single_parameter_on_one_line"?: KeepSingleParameterCallsOnOneLineConf | boolean,
@@ -631,6 +633,7 @@ export interface IConfig {
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
+    "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,
     "is_assigned_in_loop"?: IsAssignedInLoopConf | boolean,
     "keep_single_parameter_on_one_line"?: KeepSingleParameterCallsOnOneLineConf | boolean,

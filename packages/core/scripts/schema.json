@@ -4393,6 +4393,17 @@
               ],
               "description": "Interface contains references to class\nhttps://rules.abaplint.org/intf_referencing_clas"
             },
+            "invalid_date_literal": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/InvalidDateLiteralConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal of eight digits that is no valid date, where it becomes a value of type d\nTags: Syntax\nhttps://rules.abaplint.org/invalid_date_literal"
+            },
             "invalid_table_index": {
               "anyOf": [
                 {
@@ -7154,6 +7165,17 @@
               ],
               "description": "Interface contains references to class\nhttps://rules.abaplint.org/intf_referencing_clas"
             },
+            "invalid_date_literal": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/InvalidDateLiteralConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal of eight digits that is no valid date, where it becomes a value of type d\nTags: Syntax\nhttps://rules.abaplint.org/invalid_date_literal"
+            },
             "invalid_table_index": {
               "anyOf": [
                 {
@@ -9326,6 +9348,25 @@
       "required": [
         "allow"
       ],
+      "type": "object"
+    },
+    "InvalidDateLiteralConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "InvalidTableIndexConf": {
