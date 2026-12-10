@@ -5614,6 +5614,17 @@
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
             },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
+            },
             "uncaught_exception": {
               "anyOf": [
                 {
@@ -8396,6 +8407,17 @@
                 }
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
+            },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
             },
             "uncaught_exception": {
               "anyOf": [
@@ -12810,6 +12832,25 @@
       "required": [
         "pattern"
       ],
+      "type": "object"
+    },
+    "UncatchableDuplicateKeyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "UncaughtExceptionConf": {
