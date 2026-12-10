@@ -19,7 +19,7 @@ import {IClassDefinition} from "../abap/types/_class_definition";
 import {IMethodDefinition} from "../abap/types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {AnyType, DataReference, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
+import {AnyType, DataReference, GenericObjectReferenceType, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
 import {Config} from "../config";
 import {DDIC} from "../ddic";
 import {EditHelper, IEdit} from "../edit_helper";
@@ -3843,10 +3843,17 @@ ${indentation}    output = ${uniqueName}.\n`;
       if (r.referenceType === ReferenceType.InferredType
           && r.resolved
           && r.position.getStart().equals(firstToken.getStart())
-          && r.resolved instanceof TypedIdentifier
-          && r.extra?.foundQualified === true) {
-        inferred = r.resolved;
-        break;
+          && r.resolved instanceof TypedIdentifier) {
+        if (r.extra?.foundQualified === true) {
+          inferred = r.resolved;
+          break;
+        }
+        // REF TO object and REF TO data have no qualified name, the type is written as it is
+        const type = r.resolved.getType();
+        if (type instanceof GenericObjectReferenceType
+            || (type instanceof DataReference && type.toABAP().toUpperCase() === "REF TO DATA")) {
+          return type instanceof GenericObjectReferenceType ? "REF TO object" : "REF TO data";
+        }
       }
     }
     if (inferred === undefined) {

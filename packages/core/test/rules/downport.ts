@@ -1737,6 +1737,119 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("VALUE #( ) for a parameter typed REF TO object", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO object RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( app = VALUE #( ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO object RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO object.
+    CLEAR temp1.
+    lv_count = take( app = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("VALUE #( ) for a parameter typed REF TO data, next to a table", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    CLASS-METHODS take IMPORTING ref TYPE REF TO data names TYPE ty_names RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( ref = VALUE #( ) names = VALUE #( ( \`A\` ) ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    CLASS-METHODS take IMPORTING ref TYPE REF TO data names TYPE ty_names RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO data.
+    CLEAR temp1.
+    DATA temp2 TYPE lcl=>ty_names.
+    CLEAR temp2.
+    INSERT \`A\` INTO TABLE temp2.
+    lv_count = take( ref = temp1 names = temp2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("VALUE #( ) for a parameter typed REF TO a class, unchanged", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO lcl RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( app = VALUE #( ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO lcl RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO lcl.
+    CLEAR temp1.
+    lv_count = take( app = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
   it("VALUE appending to table", async () => {
     const abap = `
 TYPES: BEGIN OF ty_hash,
