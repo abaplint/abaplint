@@ -343,11 +343,9 @@ export class Lexer {
         } else {
           this.m = ModeNormal;
         }
-      } else if (ahead === CH_NL && this.m !== ModeTemplate) {
+      } else if (ahead === CH_NL) {
         this.add();
         this.m = ModeNormal;
-      } else if (this.m === ModeTemplate && current === CH_NL) {
-        this.add();
       }
 
       if (!stream.advance()) {
