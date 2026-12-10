@@ -284,8 +284,14 @@ export class Renamer {
         throw new Error("applyRenames, old not found");
       }
       const newFile = new MemoryFile(r.newUri, old.getRaw());
+      // a renamed file of a dependency stays a dependency
+      const dependency = this.reg.isFileDependency(r.oldUri);
       this.reg.removeFile(old);
-      this.reg.addFile(newFile);
+      if (dependency) {
+        this.reg.addDependency(newFile);
+      } else {
+        this.reg.addFile(newFile);
+      }
     }
   }
 }

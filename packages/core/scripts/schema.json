@@ -8839,6 +8839,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "dependencies": {
+          "description": "also rename the objects of the dependencies that match an entry in names or a pattern, so the references to them in the own files follow, the files of the dependencies are not written, disabled by default",
+          "type": "boolean"
+        },
         "literals": {
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
