@@ -40,6 +40,9 @@ export class CheckSubrc extends ABAPRule {
 
 If sy-dbcnt is checked after database statements, it is considered okay.
 
+INSERT dbtab FROM TABLE itab is not checked unless it has ACCEPTING DUPLICATE KEYS: without it a duplicate key raises
+CX_SY_OPEN_SQL_DB instead of setting sy-subrc, so a check of sy-subrc after it cannot fail.
+
 "SELECT SINGLE @abap_true FROM " is considered as an existence check, also "SELECT COUNT( * )" is considered okay
 
 If IS ASSIGNED is checked after assigning, it is considered okay.
@@ -100,7 +103,7 @@ after the statement`,
       relevant = config.deleteDatabase === true;
       dbcnt = true;
     } else if (get instanceof Statements.InsertDatabase) {
-      relevant = config.insertDatabase === true;
+      relevant = config.insertDatabase === true && this.isInsertFromTable(statement) === false;
       dbcnt = true;
     } else if (get instanceof Statements.ModifyDatabase) {
       relevant = config.modifyDatabase === true;
@@ -161,6 +164,13 @@ after the statement`,
   }
 
 ////////////////
+
+  /** INSERT dbtab FROM TABLE itab without ACCEPTING DUPLICATE KEYS raises CX_SY_OPEN_SQL_DB on a duplicate key
+   * instead of setting sy-subrc 4, so a check of sy-subrc after it cannot fail */
+  private isInsertFromTable(statement: StatementNode): boolean {
+    return statement.findDirectTokenByText("TABLE") !== undefined
+      && statement.findDirectTokenByText("ACCEPTING") === undefined;
+  }
 
   private isSimpleAssign(statement: StatementNode): boolean {
     if (statement.getChildren().length === 5) {
