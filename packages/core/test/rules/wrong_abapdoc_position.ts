@@ -504,6 +504,64 @@ ENDINTERFACE.`;
     expect(issues.length).to.equal(1);
   });
 
+  it("in front of CLASS DEFINITION DEFERRED and LOCAL FRIENDS in a test include", async () => {
+    const main = `CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const testclasses = `"! ==========================================
+"! the parts that need no system
+"! ==========================================
+CLASS ltcl_jobs DEFINITION DEFERRED.
+"! friends
+CLASS zcl_foobar DEFINITION LOCAL FRIENDS ltcl_jobs.
+
+"! the test class
+CLASS ltcl_jobs DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS run FOR TESTING.
+ENDCLASS.
+CLASS ltcl_jobs IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+    const reg = new Registry().addFiles([
+      new MemoryFile("zcl_foobar.clas.abap", main),
+      new MemoryFile("zcl_foobar.clas.testclasses.abap", testclasses),
+    ]);
+    await reg.parseAsync();
+    const issues = new WrongAbapdocPosition().initialize(reg).run(reg.getFirstObject()!);
+    expect(issues.map(i => i.getStart().getRow() + " " + i.getMessage())).to.deep.equal([
+      "1 No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment",
+      "5 No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment"]);
+  });
+
+  it("in front of INTERFACE DEFERRED", async () => {
+    const abap = `
+"! the interface
+INTERFACE lif_foo DEFERRED.
+CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment"]);
+  });
+
+  it("normal comment in front of CLASS DEFINITION DEFERRED, ok", async () => {
+    const abap = `
+" the test class
+CLASS ltcl_foo DEFINITION DEFERRED.
+"! the class
+CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("normal comment in front of INTERFACES, ok", async () => {
     const abap = `
 CLASS zcl_foobar DEFINITION PUBLIC.
