@@ -28,6 +28,7 @@ async function run(abap: string): Promise<readonly Issue[]> {
     "     <MSGNR>001</MSGNR>\n" +
     "     <TEXT>param &amp;</TEXT>\n" +
     "    </T100>\n" +
+    "    <T100><SPRSL>E</SPRSL><ARBGB>ZAG_UNIT_TEST</ARBGB><MSGNR>002</MSGNR><TEXT>&amp;1 &amp;2 &amp;1 &amp;1</TEXT></T100>\n" +
     "   </T100>\n" +
     "  </asx:values>\n" +
     " </asx:abap>\n" +
@@ -172,6 +173,11 @@ describe("Rule message_exists", () => {
     const abap = "MESSAGE ID 'ZAG_UNIT_TEST' TYPE 'E' NUMBER '001' WITH 1.";
     const issues = await run(abap);
     expect(issues.length).to.equals(0);
+  });
+
+  it("repeated numbered placeholders use two parameters", async () => {
+    expect((await run("MESSAGE e002(zag_unit_test) WITH 1 2.")).length).to.equal(0);
+    expect((await run("MESSAGE e002(zag_unit_test) WITH 1.")).length).to.equal(1);
   });
 
 });
