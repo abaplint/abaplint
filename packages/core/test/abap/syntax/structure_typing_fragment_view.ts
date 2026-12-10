@@ -210,6 +210,29 @@ FORM foo USING p STRUCTURE ty_formal.
 ENDFORM.`)).to.deep.equal([error]);
   });
 
+  it("USING a field and literal with a void component", () => {
+    expect(run(`REPORT ztest.
+DATA: BEGIN OF st, donem TYPE mcperiod, sira TYPE n LENGTH 4, defter TYPE c LENGTH 2, END OF st.
+DATA key TYPE c LENGTH 12.
+PERFORM foo USING key.
+PERFORM foo USING '*           '.
+FORM foo USING p STRUCTURE st.
+  WRITE p-donem.
+ENDFORM.`)).to.deep.equal([]);
+  });
+
+  it("TABLES with void components", () => {
+    expect(run(`REPORT ztest.
+DATA: BEGIN OF generic1, nkuli LIKE klpa-nkuli, reason TYPE c, argumt(12) TYPE c,
+      bukrs LIKE klpa-nbukr, END OF generic1.
+DATA: BEGIN OF ivend OCCURS 500, lifnr LIKE lfa1-lifnr, bukrs LIKE lfb1-bukrs,
+      name1 LIKE lfa1-name1, END OF ivend.
+PERFORM foo TABLES ivend.
+FORM foo TABLES sellall STRUCTURE generic1.
+  WRITE sellall-nkuli.
+ENDFORM.`)).to.deep.equal([]);
+  });
+
   it("void component, compared component by component as before", () => {
     expect(run(`
 REPORT ztest.

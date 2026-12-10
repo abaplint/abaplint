@@ -8,7 +8,12 @@ interface IRename {
   oldName: string;
   newName: string;
   maxLength: number;
+  /** what the log shows as the old name, the file name of a MIME object */
+  label?: string;
 }
+
+/** the file name of a MIME object is the last part of its URL, which is at most 255 characters */
+const MIME_FILE_NAME_MAX_LENGTH = 255;
 
 export class Rename {
   private readonly reg: abaplint.IRegistry;
@@ -135,7 +140,7 @@ export class Rename {
     const renamer = new abaplint.Rename(this.reg);
     for (const r of renames) {
       if (quiet !== true) {
-        console.log("Renaming " + r.type + " " + r.oldName.padEnd(30, " ") + " -> " + r.newName);
+        console.log("Renaming " + r.type + " " + (r.label ?? r.oldName).padEnd(30, " ") + " -> " + r.newName);
       }
 
       this.addStep(renamer.rename(r.type, r.oldName, r.newName));
@@ -171,6 +176,16 @@ export class Rename {
     const renames: IRename[] = [];
     for (const o of this.reg.getObjects()) {
       if (this.reg.isDependency(o) === true && rconfig.dependencies !== true) {
+        continue;
+      }
+      if (o instanceof abaplint.Objects.MIMEObject) {
+        // the name of a MIME object is a GUID, the patterns match its file name, the last part of its URL
+        const url = o.isFolder() ? undefined : o.getURL();
+        const fileName = url?.substring(url.lastIndexOf("/") + 1) || undefined;
+        const mime = fileName === undefined ? undefined : this.findRename(rconfig, "SMIM", fileName, MIME_FILE_NAME_MAX_LENGTH);
+        if (mime !== undefined) {
+          renames.push({...mime, oldName: o.getName(), label: fileName});
+        }
         continue;
       }
       const found = this.findRename(rconfig, o.getType(), o.getName(), o.getAllowedNaming().maxLength);

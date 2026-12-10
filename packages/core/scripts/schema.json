@@ -8889,7 +8889,7 @@
                 "type": "string"
               },
               "oldName": {
-                "description": "Matches object name, regex, case insensitive",
+                "description": "Matches object name, regex, case insensitive. For a MIME object (SMIM), whose name is a GUID, it matches the file name, the last part of its URL",
                 "type": "string"
               },
               "type": {

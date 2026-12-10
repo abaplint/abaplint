@@ -754,6 +754,44 @@ ENDCLASS.`;
       expect(kept).to.not.equal(undefined);
       expect(reg.isDependency(kept!)).to.equal(true);
     });
+  it("SMIM, the patterns match the file name of a MIME object, the GUID stays", async () => {
+    const guid = "027c66aaa6591edfa9bb6b42f39e45dd";
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_SMIM" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <URL>/SAP/PUBLIC/BC/ABAP/mime_demo/zdemo_sound.mp3</URL>
+   <CLASS>M_APP_L</CLASS>
+   <EXTRA>
+    <FILE_NAME>zdemo_sound.mp3</FILE_NAME>
+   </EXTRA>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const prog = `REPORT zdemo_prog.
+DATA(url) = \`/SAP/PUBLIC/BC/ABAP/mime_demo/zdemo_sound.mp3\`.`;
+    const files = [
+      new MemoryFile(guid + ".smim.xml", xml),
+      new MemoryFile(guid + ".smim.zdemo_sound.mp3", "data"),
+      new MemoryFile("zdemo_prog.prog.abap", prog),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [{"type": ".*", "oldName": "^zdemo_(.*)", "newName": "zcase_$1"}]};
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.existsSync(guid + ".smim.zdemo_sound.mp3")).to.equal(false);
+    expect(mockFS.readFileSync(guid + ".smim.zcase_sound.mp3").toString()).to.equal("data");
+    const newXML = mockFS.readFileSync(guid + ".smim.xml").toString();
+    expect(newXML).to.include("<URL>/SAP/PUBLIC/BC/ABAP/mime_demo/zcase_sound.mp3</URL>");
+    expect(newXML).to.include("<FILE_NAME>zcase_sound.mp3</FILE_NAME>");
+    expect(mockFS.readFileSync("zcase_prog.prog.abap").toString()).to.include("mime_demo/zcase_sound.mp3`");
   });
 
 });
