@@ -692,6 +692,11 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
+    found = this.downportSQLLiteral(low, high, lowFile);
+    if (found) {
+      return found;
+    }
+
     found = this.downportSelectInline(low, high, lowFile, highSyntax);
     if (found) {
       return found;
@@ -1222,6 +1227,28 @@ ${indentation}${uniqueName} = ${source?.concatTokens()}.\n${indentation}`);
       return found;
     }
 
+    return undefined;
+  }
+
+  private downportSQLLiteral(low: StatementNode, high: StatementNode, lowFile: ABAPFile): Issue | undefined {
+    if (!(low.get() instanceof Unknown)) {
+      return undefined;
+    }
+    if (!(high.get() instanceof Statements.Select) && !(high.get() instanceof Statements.SelectLoop)) {
+      return undefined;
+    }
+
+    const fieldList = high.findFirstExpression(Expressions.SQLFieldList) || high.findFirstExpression(Expressions.SQLFieldListLoop);
+    if (fieldList === undefined) {
+      return undefined;
+    }
+
+    for (const sqlField of fieldList.findAllExpressions(Expressions.SQLField)) {
+      const constant = sqlField.findFirstExpression(Expressions.Constant);
+      if (constant) {
+        return Issue.atToken(lowFile, constant.getFirstToken(), "SQL literals are not supported in downport", this.getMetadata().key, this.conf.severity);
+      }
+    }
     return undefined;
   }
 
