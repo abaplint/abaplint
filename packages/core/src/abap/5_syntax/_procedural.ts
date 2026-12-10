@@ -9,7 +9,7 @@ import {ScopeType} from "./_scope_type";
 import {FunctionGroup} from "../../objects";
 import {IRegistry} from "../../_iregistry";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
-import {TableType, UnknownType, AnyType, VoidType, StructureType, TableKeyType} from "../types/basic";
+import {TableType, UnknownType, AnyType, VoidType, StructureType, TableKeyType, CGenericType} from "../types/basic";
 import {DDIC} from "../../ddic";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {ABAPFile} from "../abap_file";
@@ -143,7 +143,9 @@ export class Procedural {
     const allNames = new Set<string>();
     for (const param of definition.getParameters()) {
       let found: AbstractType | undefined = undefined;
-      if (param.type === undefined || param.type === "") {
+      if (param.type?.toUpperCase() === "C") {
+        found = CGenericType.get();
+      } else if (param.type === undefined || param.type === "") {
         found = AnyType.get();
       } else if (param.type.includes("=>")) {
         // then its a type from global INTF or CLAS

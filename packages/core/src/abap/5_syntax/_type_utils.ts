@@ -1009,7 +1009,8 @@ export class TypeUtils {
                              characterLikeStructure = false): boolean {
     const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
     if (target instanceof CLikeType && structure instanceof StructureType) {
-      return characterLikeStructure && characterLikeLength(structure) !== undefined;
+      return characterLikeStructure && (characterLikeLength(structure) !== undefined
+        || (structure.containsVoid() && this.possiblyCharacterLikeStructure(structure)));
     }
     // an argument of type i, like off, len or occ of the string functions, is converted to i,
     // and minutes of utclong_add( ) is converted to int8
@@ -1017,6 +1018,12 @@ export class TypeUtils {
       return this.isConvertibleToNumber(source);
     }
     return this.isAssignableStrict(source, target, node, true);
+  }
+
+  private possiblyCharacterLikeStructure(structure: StructureType): boolean {
+    return structure.getComponents().every(({type}) => type instanceof VoidType
+      || (type instanceof StructureType ? this.possiblyCharacterLikeStructure(type)
+        : type instanceof CharacterType || type instanceof NumericType || type instanceof DateType || type instanceof TimeType));
   }
 
   private isConvertibleToNumber(source: AbstractType | undefined): boolean {
@@ -1036,6 +1043,9 @@ export class TypeUtils {
                                      target: AbstractType | undefined,
                                      node?: ExpressionNode): boolean {
     if (source instanceof StructureType && target instanceof StructureType) {
+      if (source.containsVoid() || target.containsVoid()) {
+        return true;
+      }
       const covers = fragmentViewCovers(source, target);
       if (covers !== undefined) {
         return covers;
@@ -1057,7 +1067,8 @@ export class TypeUtils {
     } else if (source instanceof CharacterType && target instanceof StructureType) {
       // an elementary actual must be character-like, the formal structure purely character-like
       const length = characterLikeLength(target);
-      return length !== undefined && source.getLength() >= length;
+      return target.containsVoid() ? this.possiblyCharacterLikeStructure(target)
+        : length !== undefined && source.getLength() >= length;
     } else if (source instanceof IntegerType && target instanceof StructureType) {
       // typing is not a conversion, an integer is never character-like
       return false;
