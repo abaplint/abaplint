@@ -10055,6 +10055,26 @@ ENDLOOP.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("loop USING KEY with WHERE, alias of the primary key", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key ALIAS by_a COMPONENTS a.
+LOOP AT tab INTO DATA(row) USING KEY by_a WHERE a = 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("loop USING KEY with WHERE, alias of the primary key, other name", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key ALIAS by_a COMPONENTS a.
+LOOP AT tab INTO DATA(row) USING KEY by_b WHERE a = 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("Key by_b not found in table type");
+  });
+
   it("loop USING KEY with WHERE, a key the table does not have", () => {
     const abap = `
 TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
