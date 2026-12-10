@@ -308,6 +308,67 @@ export class RenamerHelper {
     return changes;
   }
 
+  /** the classes a Gateway project (IWPR) generated, the model provider class of its model (IWMO)
+   *  and the data provider class of its service (IWSV) */
+  public renameGatewayClassReferences(oldName: string, newName: string): TextDocumentEdit[] {
+    const changes: TextDocumentEdit[] = [];
+    for (const project of this.reg.getObjectsByType("IWPR")) {
+      if (this.reg.isDependency(project)) {
+        continue;
+      }
+      changes.push(...this.buildXMLFileEdits(project as AbstractObject, "MPC", oldName, newName));
+      changes.push(...this.buildXMLFileEdits(project as AbstractObject, "DPC", oldName, newName));
+      changes.push(...this.buildGatewayArtifactEdits(project as AbstractObject, oldName, newName));
+    }
+    for (const type of ["IWMO", "IWSV"]) {
+      for (const obj of this.reg.getObjectsByType(type)) {
+        if (this.reg.isDependency(obj)) {
+          continue;
+        }
+        changes.push(...this.buildXMLFileEdits(obj as AbstractObject, "CLASS_NAME", oldName, newName));
+      }
+    }
+    return changes;
+  }
+
+  /** a generated artifact of a Gateway project names its class in NAME and TROBJ_NAME, only the
+   *  artifacts of type CLAS are changed, NAME is used for other things in the project too */
+  private buildGatewayArtifactEdits(project: AbstractObject, oldName: string, newName: string): TextDocumentEdit[] {
+    const changes: TextDocumentEdit[] = [];
+    const xml = project.getXMLFile();
+    if (xml === undefined) {
+      return [];
+    }
+    const rows = xml.getRawRows();
+    const tag = "<_-IWBEP_-I_SBD_GA>";
+    const endTag = "</_-IWBEP_-I_SBD_GA>";
+    for (let start = 0; start < rows.length; start++) {
+      if (rows[start].trim() !== tag) {
+        continue;
+      }
+      let end = start + 1;
+      while (end < rows.length && rows[end].trim() !== endTag && rows[end].trim() !== tag) {
+        end++;
+      }
+      const item = rows.slice(start, end);
+      if (item.some(r => r.trim() === "<TROBJ_TYPE>CLAS</TROBJ_TYPE>")) {
+        for (let i = start; i < end; i++) {
+          for (const t of ["NAME", "TROBJ_NAME"]) {
+            const search = "<" + t + ">" + oldName.toUpperCase() + "</" + t + ">";
+            const index = rows[i].indexOf(search);
+            if (index >= 0) {
+              const range = Range.create(i, index + t.length + 2, i, index + t.length + 2 + oldName.length);
+              changes.push(TextDocumentEdit.create({uri: xml.getFilename(), version: 1},
+                                                   [TextEdit.replace(range, newName.toUpperCase())]));
+            }
+          }
+        }
+      }
+      start = end - 1;
+    }
+    return changes;
+  }
+
   /** the handler class of a push channel application (SAPC), and the class pool of a class that
    *  is authorized for a channel of a messaging channel application (SAMC) */
   public renameChannelClassReferences(oldName: string, newName: string): TextDocumentEdit[] {
