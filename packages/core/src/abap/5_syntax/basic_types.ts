@@ -442,6 +442,11 @@ export class BasicTypes {
       secondary: secondaryKeys,
     };
 
+    const initialSize = node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("SIZE");
+    if (initialSize?.findDirectExpression(Expressions.Integer) !== undefined) {
+      options.initialSize = parseInt(initialSize.concatTokens(), 10);
+    }
+
     let found: AbstractType | undefined;
     if (text.startsWith("TYPE TABLE OF REF TO ")
         || text.startsWith("TYPE STANDARD TABLE OF REF TO ")
