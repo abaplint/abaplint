@@ -107,7 +107,8 @@ export interface IRenameSettings {
   patterns: {
     /** Object type, example "CLAS", regex, case insensitive. "FUNC" matches the function modules of the function groups */
     type: string,
-    /** Matches object name, regex, case insensitive */
+    /** Matches object name, regex, case insensitive. For a MIME object (SMIM), whose name is a GUID, it matches
+     * the file name, the last part of its URL */
     oldName: string,
     /** new name, match groups from oldName regex can be used */
     newName: string,

@@ -32,7 +32,15 @@ export class Message {
   }
 
   public getPlaceholderCount(): number {
-    const escaped = (this.getMessage().match(/&&/g) || []).length;
-    return (this.getMessage().match(/&/g) || []).length - escaped * 2;
+    let bare = 0;
+    let numbered = 0;
+    for (const match of this.getMessage().match(/&&|&[1-4]|&/g) || []) {
+      if (match === "&") {
+        bare++;
+      } else if (match !== "&&") {
+        numbered = Math.max(numbered, Number(match[1]));
+      }
+    }
+    return Math.max(bare, numbered);
   }
 }
