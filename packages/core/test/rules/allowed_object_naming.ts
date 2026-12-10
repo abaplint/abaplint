@@ -13,6 +13,13 @@ async function findIssues(filename: string): Promise<Issue[]> {
 
 describe("Rule: allowed_object_naming", () => {
 
+  for (const kind of ["wdcc", "wdca"]) {
+    it(`${kind}, padded configuration name`, async () => {
+      expect(await findIssues(`zwdcc_demo${" ".repeat(22)}00.${kind}.xml`)).to.have.length(0);
+      expect(await findIssues(`${"a".repeat(35)}.${kind}.xml`)).to.have.length(1);
+    });
+  }
+
   it("DTEL, exceeds length", async () => {
     const issues = await findIssues("very_long_data_element_name_moo_foobar_boo.dtel.xml");
     expect(issues.length).to.equal(1);
