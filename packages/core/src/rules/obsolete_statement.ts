@@ -11,11 +11,8 @@ import {EditHelper, IEdit} from "../edit_helper";
 import {IStatement} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {SourceFieldSymbol} from "../abap/2_statements/expressions";
+import {BuiltIn} from "../abap/5_syntax/_builtin";
 
-
-/** the built-in functions with a "regex =" parameter */
-const REGEX_BUILTINS = new Set(["count", "contains", "find", "find_end", "match", "matches", "replace",
-  "substring_after", "substring_before", "substring_from", "substring_to"]);
 
 export class ObsoleteStatementConf extends BasicRuleConfig {
   /** Check for REFRESH statement */
@@ -452,7 +449,7 @@ ENDIF.`,
     }
     for (const call of statementNode.findAllExpressionsRecursive(Expressions.MethodCall)) {
       const name = call.findDirectExpression(Expressions.MethodName)?.concatTokens().toLowerCase();
-      if (name === undefined || REGEX_BUILTINS.has(name) === false) {
+      if (BuiltIn.hasOptionalParameter(name, "regex") === false) {
         continue;
       }
       // a built-in function is called without an object or class in front of it
