@@ -2766,6 +2766,19 @@ START-OF-SELECTION.
     expect(issues.length).to.equals(0);
   });
 
+  it("IS INSTANCE OF object, ok", () => {
+    const abap = `
+INTERFACE lif.
+ENDINTERFACE.
+START-OF-SELECTION.
+  DATA ref TYPE REF TO object.
+  DATA intf TYPE REF TO lif.
+  ASSERT ref IS INSTANCE OF object.
+  ASSERT intf IS NOT INSTANCE OF OBJECT.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("attribute with interface prefix", () => {
     const abap = `
 INTERFACE lif_def.
@@ -21330,6 +21343,139 @@ ENDCLASS.`;
     MOVE-CORRESPONDING is_row TO <row_out>.`), [], Release.v750);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
+});
+
+describe("syntax.ts, TYPES visibility", () => {
+  const zcl = `CLASS zcl_types DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    TYPES ty_public TYPE i.
+    METHODS run.
+  PROTECTED SECTION.
+    TYPES ty_protected TYPE i.
+  PRIVATE SECTION.
+    TYPES ty_private TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+ENDCLASS.
+CLASS zcl_types IMPLEMENTATION.
+  METHOD run.
+    DATA lt_rows TYPE zcl_types=>ty_private.
+    DATA lv_value TYPE zcl_types=>ty_protected.
+    CLEAR: lt_rows, lv_value.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  function check(objects: {filename: string, contents: string}[]): string[] {
+    return runMulti([{filename: "zcl_types.clas.abap", contents: zcl}, ...objects]).map(i => i.getMessage());
+  }
+
+  it("a private and a protected type used from another class", () => {
+    const abap = `CLASS zcl_user DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_user IMPLEMENTATION.
+  METHOD run.
+    DATA lt_rows TYPE zcl_types=>ty_private.
+    DATA lv_value TYPE zcl_types=>ty_protected.
+    CLEAR: lt_rows, lv_value.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_user.clas.abap", contents: abap}])).to.deep.equal([
+      "Access to private type \"TY_PRIVATE\" is not allowed",
+      "Access to protected type \"TY_PROTECTED\" is not allowed",
+    ]);
+  });
+
+  it("a protected type used from another class", () => {
+    const abap = `CLASS zcl_user DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_user IMPLEMENTATION.
+  METHOD run.
+    DATA lv_value TYPE zcl_types=>ty_protected.
+    CLEAR lv_value.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_user.clas.abap", contents: abap}])).to.deep.equal([
+      "Access to protected type \"TY_PROTECTED\" is not allowed",
+    ]);
+  });
+
+  it("a private type in the signature of another class", () => {
+    const abap = `CLASS zcl_user DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run RETURNING VALUE(result) TYPE zcl_types=>ty_private.
+ENDCLASS.
+CLASS zcl_user IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_user.clas.abap", contents: abap}])).to.deep.equal([
+      "Access to private type \"TY_PRIVATE\" is not allowed",
+    ]);
+  });
+
+  it("the class itself, a public type, and a protected type in a subclass are fine", () => {
+    const abap = `CLASS zcl_sub DEFINITION PUBLIC INHERITING FROM zcl_types CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS sub.
+ENDCLASS.
+CLASS zcl_sub IMPLEMENTATION.
+  METHOD sub.
+    DATA lv_value TYPE zcl_types=>ty_protected.
+    DATA lv_public TYPE zcl_types=>ty_public.
+    CLEAR: lv_value, lv_public.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_sub.clas.abap", contents: abap}])).to.deep.equal([]);
+  });
+
+  it("a friend may use the private type", () => {
+    const friend = zcl.replace("CREATE PUBLIC.", "CREATE PUBLIC GLOBAL FRIENDS zcl_friend.");
+    const abap = `CLASS zcl_friend DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_friend IMPLEMENTATION.
+  METHOD run.
+    DATA lt_rows TYPE zcl_types=>ty_private.
+    CLEAR lt_rows.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runMulti([
+      {filename: "zcl_types.clas.abap", contents: friend},
+      {filename: "zcl_friend.clas.abap", contents: abap}]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("a local test class with LOCAL FRIENDS may use the private type", () => {
+    const tests = `CLASS ltcl_test DEFINITION DEFERRED.
+CLASS zcl_types DEFINITION LOCAL FRIENDS ltcl_test.
+CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS rows RETURNING VALUE(result) TYPE zcl_types=>ty_private.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD rows.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_types.clas.testclasses.abap", contents: tests}])).to.deep.equal([]);
+  });
+
+  it("a local test class without friendship may not", () => {
+    const tests = `CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS rows RETURNING VALUE(result) TYPE zcl_types=>ty_private.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD rows.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(check([{filename: "zcl_types.clas.testclasses.abap", contents: tests}])).to.deep.equal([
+      "Access to private type \"TY_PRIVATE\" is not allowed",
+    ]);
+  });
+
 });
 
 describe("syntax.ts, attribute visibility", () => {
