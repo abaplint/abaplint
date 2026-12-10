@@ -399,6 +399,10 @@ export class BasicTypes {
     };
     let start = 1;
     if (isNamed === false) {
+      const alias = firstKey?.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        primaryKey.alias = alias.concatTokens();
+      }
       for (const k of firstKey?.findDirectExpressions(FieldSub) || []) {
         primaryKey.keyFields.push(k.concatTokens().toUpperCase());
       }
@@ -441,6 +445,11 @@ export class BasicTypes {
       primaryKey: primaryKey,
       secondary: secondaryKeys,
     };
+
+    const initialSize = node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("SIZE");
+    if (initialSize?.findDirectExpression(Expressions.Integer) !== undefined) {
+      options.initialSize = parseInt(initialSize.concatTokens(), 10);
+    }
 
     let found: AbstractType | undefined;
     if (text.startsWith("TYPE TABLE OF REF TO ")

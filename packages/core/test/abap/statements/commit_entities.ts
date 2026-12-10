@@ -18,6 +18,9 @@ const tests = [
   REPORTED DATA(reported).`,
 
   `COMMIT ENTITIES RESPONSES FAILED DATA(commit_failed) REPORTED DATA(commit_reported).`,
+  `COMMIT ENTITIES RESPONSES FAILED DATA(commit_failed).`,
+  `COMMIT ENTITIES RESPONSES REPORTED DATA(commit_reported).`,
+  `COMMIT ENTITIES RESPONSES REPORTED DATA(commit_reported) FAILED DATA(commit_failed).`,
 
   `COMMIT ENTITIES RESPONSE OF zfoo
     REPORTED DATA(reported_late)

@@ -266,7 +266,8 @@ export class MethodParameters implements IMethodParameters {
     const resultName = node.findExpressionAfterToken("RESULT");
     const concat = node.concatTokens().toUpperCase();
     const isRap = node.findExpressionAfterToken("IMPORTING")
-      || (concat.includes(" IMPORTING REQUEST ") ? node.findExpressionAfterToken("REQUEST") : undefined);
+      || (concat.includes(" IMPORTING REQUEST ") ? node.findExpressionAfterToken("REQUEST") : undefined)
+      || (concat.includes(" FOR MODIFY ") ? node.findDirectExpressions(Expressions.MethodParamName)[0] : undefined);
     if (isRap) {
       // "FOR LOCK" handlers have a well defined signature, so the types can be derived
       const lockEntity = concat.includes(" FOR LOCK ")
