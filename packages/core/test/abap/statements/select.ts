@@ -2276,3 +2276,8 @@ statementExpectFail([
   `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->.`,
   `SELECT * FROM zsome_table WHERE project_id EQ @lif_profile~mh_data-> INTO TABLE @lt.`,
 ], "SELECT, interface attribute reference");
+
+statementVersion([
+  {abap: `SELECT SINGLE FROM ztab FIELDS @abap_true WHERE a = @b INTO @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+  {abap: `SELECT FROM ztab FIELDS * WHERE a = @b ORDER BY a INTO CORRESPONDING FIELDS OF TABLE @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+], "SELECT trailing privileged access", Statements.Select);

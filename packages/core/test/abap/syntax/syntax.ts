@@ -10055,6 +10055,26 @@ ENDLOOP.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("loop USING KEY with WHERE, alias of the primary key", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key ALIAS by_a COMPONENTS a.
+LOOP AT tab INTO DATA(row) USING KEY by_a WHERE a = 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("loop USING KEY with WHERE, alias of the primary key, other name", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key ALIAS by_a COMPONENTS a.
+LOOP AT tab INTO DATA(row) USING KEY by_b WHERE a = 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("Key by_b not found in table type");
+  });
+
   it("loop USING KEY with WHERE, a key the table does not have", () => {
     const abap = `
 TYPES: BEGIN OF ty, a TYPE i, b TYPE i, END OF ty.
@@ -16472,6 +16492,37 @@ ENDCLASS.`;
     ]);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.contain("mapped");
+  });
+
+  for (const [description, parameters, body] of [
+    ["with IMPORTING", "IMPORTING keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["without IMPORTING", "keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["multiple groups", "created FOR CREATE Demo updated FOR UPDATE Demo deleted FOR DELETE Demo",
+      "LOOP AT created INTO DATA(c). ENDLOOP. LOOP AT updated INTO DATA(u). ENDLOOP. LOOP AT deleted INTO DATA(d). ENDLOOP."],
+  ]) {
+    it("FOR MODIFY " + description, () => {
+      const abap = `
+CLASS lhc_demo DEFINITION.
+  PRIVATE SECTION.
+    METHODS do_something FOR MODIFY ${parameters}.
+ENDCLASS.
+CLASS lhc_demo IMPLEMENTATION.
+  METHOD do_something.
+    ${body}
+    CLEAR: failed, mapped, reported.
+  ENDMETHOD.
+ENDCLASS.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  it("COMMIT ENTITIES declares a single response inline", () => {
+    for (const response of ["FAILED", "REPORTED"]) {
+      const abap = `COMMIT ENTITIES RESPONSES ${response} DATA(ls_response).
+IF ls_response IS NOT INITIAL.
+ENDIF.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    }
   });
 
   // in a system this is a global class, it is not part of the registry here

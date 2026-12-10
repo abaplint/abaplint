@@ -12,6 +12,8 @@ import {IObject} from "../objects/_iobject";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
 import {IRegistry} from "../_iregistry";
+import {BuiltIn} from "../abap/5_syntax/_builtin";
+import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 
 const RANGE_COMPONENTS = ["SIGN", "OPTION", "LOW", "HIGH"];
 const SIGNS = ["I", "E"];
@@ -35,7 +37,7 @@ is missing, and when a literal is not a permitted value: SIGN must be I or E, OP
 EQ NE BT NB CP NP GT GE LT LE, in upper case.
 
 Components given in the VALUE header count for the rows that follow, eg. VALUE #( sign = 'I' option = 'EQ' ( low = 1 ) ).
-Only literals are checked, a value from a variable, constant or expression is not.`,
+Only literals and the built-in constant SPACE are checked, a value from a variable, another constant or an expression is not.`,
       tags: [RuleTag.Syntax],
       badExample: `TYPES ty_range TYPE RANGE OF string.
 DATA(range) = VALUE ty_range( ( sign = 'I' option = 'eq' low = \`a\` )
@@ -106,7 +108,7 @@ DATA(range) = VALUE ty_range( ( sign = 'I' option = 'EQ' low = \`a\` )
               for (const a of assignments) {
                 this.addAssignment(row, a);
               }
-              issues.push(...this.checkRow(file, child, row));
+              issues.push(...this.checkRow(file, child, row, syntax.spaghetti));
             }
           }
         } else if (this.isRangeRow(type) && body.findDirectExpression(Expressions.ValueBase) === undefined) {
@@ -118,7 +120,7 @@ DATA(range) = VALUE ty_range( ( sign = 'I' option = 'EQ' low = \`a\` )
           for (const a of assignments) {
             this.addAssignment(row, a);
           }
-          issues.push(...this.checkRow(file, body, row));
+          issues.push(...this.checkRow(file, body, row, syntax.spaghetti));
         }
       }
     }
@@ -144,7 +146,7 @@ DATA(range) = VALUE ty_range( ( sign = 'I' option = 'EQ' low = \`a\` )
     }
   }
 
-  private checkRow(file: ABAPFile, node: ExpressionNode, row: Map<string, ExpressionNode>): Issue[] {
+  private checkRow(file: ABAPFile, node: ExpressionNode, row: Map<string, ExpressionNode>, spaghetti: ISpaghettiScope): Issue[] {
     const issues: Issue[] = [];
     for (const [component, allowed] of [["SIGN", SIGNS], ["OPTION", OPTIONS]] as const) {
       const source = row.get(component);
@@ -153,13 +155,27 @@ DATA(range) = VALUE ty_range( ( sign = 'I' option = 'EQ' low = \`a\` )
         issues.push(Issue.atToken(file, node.getFirstToken(), message, this.getMetadata().key, this.conf.severity));
         continue;
       }
-      const value = this.literal(source);
+      const value = this.literal(source) ?? this.builtinSpace(file, source, spaghetti);
       if (value !== undefined && !(allowed as readonly string[]).includes(value)) {
         const message = `"${value}" is not a permitted value for ${component}, expected ${allowed.join(" ")}`;
         issues.push(Issue.atToken(file, source.getFirstToken(), message, this.getMetadata().key, this.conf.severity));
       }
     }
     return issues;
+  }
+
+  /** " " for the built-in constant SPACE as the whole source, undefined for anything else */
+  private builtinSpace(file: ABAPFile, source: ExpressionNode, spaghetti: ISpaghettiScope): string | undefined {
+    if (source.getChildren().length !== 1 || source.concatTokens().toUpperCase() !== "SPACE") {
+      return undefined;
+    }
+    const token = source.getFirstToken();
+    const scope = spaghetti.lookupPosition(token.getStart(), file.getFilename());
+    const builtin = scope?.getData().references.some(r =>
+      r.referenceType === ReferenceType.DataReadReference
+      && r.position.getStart().equals(token.getStart())
+      && r.resolved?.getFilename() === BuiltIn.filename);
+    return builtin === true ? " " : undefined;
   }
 
   /** The content of a character literal, undefined for anything else */
