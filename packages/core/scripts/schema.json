@@ -9410,18 +9410,22 @@
           "default": true
         },
         "ignoreFunctionModuleName": {
+          "description": "Ignore the function module name case in FUNCTION statements",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalClassBoundaries": {
+          "description": "Ignore keywords in CLASS/ENDCLASS statements of a global class (and only in them, the rest is checked)",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalClassDefinition": {
+          "description": "Ignore all statements inside global class definitions",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalInterface": {
+          "description": "Ignore all statements inside global interfaces",
           "type": "boolean",
           "default": false
         },
@@ -9434,10 +9438,12 @@
           "default": []
         },
         "ignoreLowerClassImplmentationStatement": {
+          "description": "Ignore the class name case in CLASS ... IMPLEMENTATION statements",
           "type": "boolean",
           "default": true
         },
         "maxIssuesPerFile": {
+          "description": "Maximum number of issues reported per file",
           "type": "number",
           "default": 10
         },
@@ -9448,6 +9454,7 @@
         },
         "style": {
           "$ref": "#/definitions/KeywordCaseStyle",
+          "description": "Case to enforce for keywords, identifiers are always checked as lower case",
           "default": "upper"
         }
       },
