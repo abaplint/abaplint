@@ -1090,6 +1090,11 @@ export class TypeUtils {
       return true;
     }
 
+    const fits = TypeUtils.structureFitsField(source, target) ?? TypeUtils.structureFitsField(target, source);
+    if (fits !== undefined) {
+      return fits;
+    }
+
     if (target instanceof TableType) {
       if (target.isWithHeader()) {
         return this.isAssignable(source, target.getRowType());
@@ -1227,6 +1232,48 @@ export class TypeUtils {
     }
 
     return true;
+  }
+
+  /** Conversion and comparison between a structure and an elementary field with a complete type, in a
+   * Unicode program. A deep structure does not fit an elementary field. A flat structure which is not
+   * purely character-like fits only a field of type c which is not longer than the character-like initial
+   * part of the structure. Returns undefined if the rule does not apply: for other types, for a purely
+   * character-like structure, which is handled like a field of type c, and for a structure with void or
+   * unknown components */
+  public static structureFitsField(structure: AbstractType | undefined, field: AbstractType | undefined): boolean | undefined {
+    if (!(structure instanceof StructureType)
+        || TypeUtils.isElementaryField(field) === false
+        || structure.containsVoid()
+        || structure.getComponents().some(c => c.type instanceof UnknownType)) {
+      return undefined;
+    } else if (TypeUtils.isDeep(structure)) {
+      return false;
+    } else if (characterLikeLength(structure) !== undefined) {
+      return undefined;
+    }
+    const start = characterStartLength(structure);
+    if (start === undefined) {
+      return undefined;
+    }
+    return field instanceof CharacterType && field.getLength() <= start;
+  }
+
+  // an elementary data type with a complete technical type, not generic
+  private static isElementaryField(type: AbstractType | undefined): boolean {
+    return type instanceof CharacterType
+      || type instanceof StringType
+      || type instanceof NumericType
+      || type instanceof DateType
+      || type instanceof TimeType
+      || type instanceof HexType
+      || type instanceof XStringType
+      || type instanceof IntegerType
+      || type instanceof Integer8Type
+      || type instanceof PackedType
+      || type instanceof FloatType
+      || type instanceof FloatingPointType
+      || type instanceof DecFloat16Type
+      || type instanceof DecFloat34Type;
   }
 
   // a field of type c can be assigned to and from a flat structure, if it is not longer than the
