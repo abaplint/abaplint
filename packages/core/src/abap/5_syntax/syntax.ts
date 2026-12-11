@@ -1,5 +1,6 @@
 import * as Statements from "../2_statements/statements";
 import * as Structures from "../3_structures/structures";
+import * as Expressions from "../2_statements/expressions";
 import {Issue} from "../../issue";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StatementNode, StructureNode} from "../nodes";
@@ -401,6 +402,8 @@ export class SyntaxLogic {
     }
     this.deferred = [];
 
+    this.checkDeferredWithoutDefinition();
+
     for (;;) {
       const spaghetti = this.scope.pop(new Position(MAX_POSITION_VALUE, MAX_POSITION_VALUE)); // pop built-in scopes
       if (spaghetti.getTop().getIdentifier().stype === ScopeType.BuiltIn) {
@@ -456,6 +459,75 @@ export class SyntaxLogic {
     }
 
     return this.scope;
+  }
+
+  /** a local CLASS DEFINITION DEFERRED needs a CLASS DEFINITION in some include of the program or class pool */
+  private checkDeferredWithoutDefinition(): void {
+    const type = this.object.getType();
+    if (type !== "CLAS" && type !== "PROG" && type !== "FUGR") {
+      return;
+    }
+
+    // all files of the object, plus the INCLUDEs reached from them
+    const files: ABAPFile[] = [];
+    const queue: ABAPFile[] = [...this.object.getSequencedFiles()];
+    if (type === "CLAS") {
+      queue.push(...this.object.getABAPFiles());
+    }
+    while (queue.length > 0) {
+      const file = queue.shift()!;
+      if (files.includes(file)) {
+        continue;
+      }
+      if (file.getStructure() === undefined) {
+        return; // parser errors, the definitions are not known
+      }
+      files.push(file);
+      for (const statement of file.getStatements()) {
+        if (statement.get() instanceof Statements.Include) {
+          const found = this.helpers.proc.findInclude(statement, this.object);
+          if (found === undefined) {
+            return; // an INCLUDE outside the repository might hold the definition
+          }
+          queue.push(found);
+        }
+      }
+    }
+
+    const defined = new Set<string>();
+    const deferred: {file: ABAPFile, token: AbstractToken}[] = [];
+    for (const file of files) {
+      for (const statement of file.getStatements()) {
+        const s = statement.get();
+        if (s instanceof Statements.ClassDefinition) {
+          const name = statement.findDirectExpression(Expressions.ClassName)?.getFirstToken().getStr();
+          if (name !== undefined) {
+            defined.add(name.toUpperCase());
+          }
+        } else if (s instanceof Statements.ClassDeferred && statement.findDirectTokenByText("PUBLIC") === undefined) {
+          const token = statement.findDirectExpression(Expressions.ClassName)?.getFirstToken();
+          if (token !== undefined) {
+            deferred.push({file, token});
+          }
+        }
+      }
+    }
+
+    const reported = new Set<string>();
+    for (const d of deferred) {
+      const name = d.token.getStr().toUpperCase();
+      if (defined.has(name)
+          || reported.has(name)
+          // a global class, or a void one outside the errorNamespace, the idiom for a forward reference
+          || this.reg.getObject("CLAS", name) !== undefined
+          || this.reg.getObject("INTF", name) !== undefined
+          || this.reg.inErrorNamespace(name) === false) {
+        continue;
+      }
+      reported.add(name);
+      const message = `CLASS ${name} DEFINITION DEFERRED does not have a CLASS ${name} DEFINITION statement`;
+      this.issues.push(Issue.atToken(d.file, d.token, message, CheckSyntaxKey, Severity.Error));
+    }
   }
 
   private newIssue(token: AbstractToken, message: string): void {
