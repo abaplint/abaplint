@@ -2833,7 +2833,8 @@ CONSTANTS: BEGIN OF ${structureName},\n`;
     } else if (high.get() instanceof Statements.Clear
         || high.get() instanceof Statements.Free
         || high.get() instanceof Statements.Append
-        || high.get() instanceof Statements.InsertInternal) {
+        || high.get() instanceof Statements.InsertInternal
+        || high.get() instanceof Statements.DeleteInternal) {
       // the writable operand, eg. "CLEAR tab[ 1 ]-comp" or "APPEND 1 TO tab[ 1 ]-sub", is a Target
       // just like the left-hand side of an assignment, so it is lowered the same way
       target = high.findDirectExpressions(Expressions.Target).find(
