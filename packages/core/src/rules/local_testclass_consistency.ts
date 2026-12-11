@@ -11,8 +11,9 @@ import {Release} from "../version";
 
 export class LocalTestclassConsistencyConf extends BasicRuleConfig {
   /** Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT,
-   * has a method FOR TESTING, own or inherited from a local superclass */
-  public checkTestMethods: boolean = true;
+   * has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or
+   * helper class that carries DURATION or RISK LEVEL is reported too */
+  public checkTestMethods: boolean = false;
 }
 
 export class LocalTestclassConsistency extends ABAPRule {
@@ -24,7 +25,7 @@ export class LocalTestclassConsistency extends ABAPRule {
       key: "local_testclass_consistency",
       title: "Local testclass consistency",
       shortDescription: `Checks that local test classes are placed in the test include, and class unit test flag is set`,
-      extendedInformation: `Option checkTestMethods: a local test class with DURATION or RISK LEVEL, which is not ABSTRACT,
+      extendedInformation: `Option checkTestMethods, off by default: a local test class with DURATION or RISK LEVEL, which is not ABSTRACT,
 must have a method FOR TESTING. Such a class, often left over when tests are copied or removed,
 shows up as an error in the ABAP Unit run.
 
@@ -54,7 +55,7 @@ ENDCLASS.`,
   public runParsed(file: ABAPFile, obj: IObject) {
     const issues: Issue[] = [];
 
-    if (this.conf.checkTestMethods !== false) {
+    if (this.conf.checkTestMethods === true) {
       issues.push(...this.checkTestMethods(file, obj));
     }
 

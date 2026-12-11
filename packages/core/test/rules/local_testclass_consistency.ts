@@ -25,7 +25,14 @@ CLASS zcl_cut IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.`;
 
-async function findTestclassIssues(testclasses: string, conf?: LocalTestclassConsistencyConf): Promise<readonly Issue[]> {
+function checkTestMethodsOn(): LocalTestclassConsistencyConf {
+  const conf = new LocalTestclassConsistencyConf();
+  conf.checkTestMethods = true;
+  return conf;
+}
+
+async function findTestclassIssues(testclasses: string,
+                                   conf: LocalTestclassConsistencyConf = checkTestMethodsOn()): Promise<readonly Issue[]> {
   return findIssues([
     new MemoryFile("zcl_cut.clas.abap", testMain),
     new MemoryFile("zcl_cut.clas.testclasses.abap", testclasses),
@@ -264,13 +271,12 @@ ENDCLASS.
 CLASS ltc_test IMPLEMENTATION.
   METHOD setup.
   ENDMETHOD.
-ENDCLASS.`)]);
+ENDCLASS.`)], checkTestMethodsOn());
       expect(issues.length).to.equal(1);
     });
 
-    it("option switched off, no issue", async () => {
+    it("option off by default, no issue", async () => {
       const conf = new LocalTestclassConsistencyConf();
-      conf.checkTestMethods = false;
       const issues = await findTestclassIssues(`
 CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
