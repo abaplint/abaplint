@@ -9832,6 +9832,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkTestMethods": {
+          "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -9846,6 +9851,9 @@
           "default": "Error"
         }
       },
+      "required": [
+        "checkTestMethods"
+      ],
       "type": "object"
     },
     "LocalVariableNamesConf": {
