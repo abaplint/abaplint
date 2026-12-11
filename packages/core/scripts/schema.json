@@ -1954,6 +1954,67 @@
       },
       "type": "object"
     },
+    "DownportUnavailableConf": {
+      "additionalProperties": false,
+      "properties": {
+        "classes": {
+          "description": "Regular expressions, case insensitive, for the names of classes and interfaces that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "^cl_abap_behavior_",
+            "^xco_",
+            "^cl_apc_",
+            "^if_apc_",
+            "^cl_web_http_client_manager$",
+            "^(cl|cx|if)_aic_"
+          ]
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "objectTypes": {
+          "description": "Object types that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "BDEF",
+            "DCLS",
+            "DDLS",
+            "DDLX",
+            "DRTY",
+            "G4BA",
+            "HTTP",
+            "SAMC",
+            "SAPC",
+            "SIA6",
+            "SRVB",
+            "SRVD"
+          ]
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "objectTypes",
+        "classes"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -3909,6 +3970,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -4491,6 +4563,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -6703,6 +6786,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -7285,6 +7379,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -9667,6 +9772,25 @@
       ],
       "type": "object"
     },
+    "LiteralExceedsTargetConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "LocalClassNamingConf": {
       "additionalProperties": false,
       "properties": {
@@ -9730,6 +9854,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkTestMethods": {
+          "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -9744,6 +9873,9 @@
           "default": "Error"
         }
       },
+      "required": [
+        "checkTestMethods"
+      ],
       "type": "object"
     },
     "LocalVariableNamesConf": {
