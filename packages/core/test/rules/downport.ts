@@ -2326,6 +2326,91 @@ rv_out = condense( |{ temp1 }| ).`;
     testFix(abap, expected);
   });
 
+  it("downport, ALPHA = IN with a literal WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 10.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 10 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, WIDTH before ALPHA = IN", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 18 ALPHA = IN }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 18.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 18 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = OUT with a variable WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = OUT WIDTH = lv_length }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+DATA temp1 TYPE string.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = lv_length }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = IN with a variable WIDTH is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA iv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = iv_length }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, ALPHA = IN with WIDTH and another option is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, WIDTH without ALPHA stays as it is", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 10 }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("COND #", async () => {
     const abap = `DATA field TYPE i.
 field = COND #( WHEN 'a' = 'b' THEN 2 ELSE 3 ).`;

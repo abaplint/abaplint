@@ -2939,11 +2939,12 @@ ${indentation}`;
     for (const child of high.findAllExpressionsRecursive(Expressions.StringTemplateSource)) {
       const formatting = child.findDirectExpression(Expressions.StringTemplateFormatting)?.concatTokens().toUpperCase();
       if (formatting === undefined
-          || formatting?.startsWith("ALPHA = ") === false) {
+          || formatting.match(/(^| )ALPHA = /) === null) {
         continue;
       }
 
       let functionName: string;
+      let width: string | undefined = undefined;
       switch (formatting) {
         case "ALPHA = IN":
           functionName = "CONVERSION_EXIT_ALPHA_INPUT";
@@ -2952,27 +2953,66 @@ ${indentation}`;
           functionName = "CONVERSION_EXIT_ALPHA_OUTPUT";
           break;
         default:
-          return undefined;
+        {
+          const alphaWidth = this.alphaWithWidth(child.findDirectExpression(Expressions.StringTemplateFormatting)!);
+          if (alphaWidth === undefined) {
+            const message = "Cannot downport, ALPHA only with WIDTH, and for ALPHA = IN an integer literal as WIDTH";
+            return Issue.atToken(lowFile, high.getFirstToken(), message, this.getMetadata().key, this.conf.severity);
+          }
+          functionName = alphaWidth.functionName;
+          width = alphaWidth.width;
+        }
       }
 
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const source = child.findDirectExpression(Expressions.Source)?.concatTokens();
       const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+      // ALPHA = IN pads to the length of the output field, so with WIDTH the field takes that length
+      const type = width !== undefined && functionName === "CONVERSION_EXIT_ALPHA_INPUT" ? `c LENGTH ${width}` : "string";
+      const replacement = width !== undefined ? `${uniqueName} WIDTH = ${width}` : uniqueName;
 
-      const code = `DATA ${uniqueName} TYPE string.
+      const code = `DATA ${uniqueName} TYPE ${type}.
 ${indentation}CALL FUNCTION '${functionName}'
 ${indentation}  EXPORTING
 ${indentation}    input  = ${source}
 ${indentation}  IMPORTING
 ${indentation}    output = ${uniqueName}.\n`;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), code);
-      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), uniqueName);
+      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), replacement);
       const fix = EditHelper.merge(fix2, fix1);
       return Issue.atToken(lowFile, high.getFirstToken(), "Downport ALPHA", this.getMetadata().key, this.conf.severity, fix);
     }
 
     return undefined;
 
+  }
+
+  /** ALPHA = IN or OUT together with WIDTH and nothing else; for IN the width must be a positive integer literal,
+   * the length of the field the conversion exit fills */
+  private alphaWithWidth(formatting: ExpressionNode): {functionName: string, width: string} | undefined {
+    let alpha: string | undefined = undefined;
+    let width: string | undefined = undefined;
+    const children = formatting.getChildren();
+    for (let i = 0; i < children.length; i++) {
+      const name = children[i].concatTokens().toUpperCase();
+      if (name === "ALPHA" && children[i + 1]?.concatTokens() === "=" && children[i + 2] !== undefined) {
+        alpha = children[i + 2].concatTokens().toUpperCase();
+        i += 2;
+      } else if (name === "WIDTH" && children[i + 1]?.concatTokens() === "=" && children[i + 2] instanceof ExpressionNode) {
+        width = children[i + 2].concatTokens();
+        i += 2;
+      } else {
+        return undefined;
+      }
+    }
+    if (width === undefined) {
+      return undefined;
+    } else if (alpha === "OUT") {
+      return {functionName: "CONVERSION_EXIT_ALPHA_OUTPUT", width};
+    } else if (alpha === "IN" && width.match(/^[1-9]\d*$/) !== null) {
+      return {functionName: "CONVERSION_EXIT_ALPHA_INPUT", width};
+    }
+    return undefined;
   }
 
   private outlineLoopInput(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
