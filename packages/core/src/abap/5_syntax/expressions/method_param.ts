@@ -5,21 +5,8 @@ import {BasicTypes} from "../basic_types";
 import * as Expressions from "../../2_statements/expressions";
 import {Default} from "./default";
 import {CGenericType} from "../../types/basic/cgeneric_type";
-import {AbstractType} from "../../types/basic/_abstract_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
-
-/** a void type written as "TYPE name": the name is still the type, keep it as the qualified name */
-export function namedVoid(found: AbstractType | undefined, type: ExpressionNode): AbstractType | undefined {
-  if (!(found instanceof VoidType) || found.getQualifiedName() !== undefined || type.getChildren().length !== 2) {
-    return found;
-  }
-  const typeName = type.getChildren()[1].concatTokens();
-  if (typeName.toUpperCase() !== found.getVoided()?.toUpperCase()) {
-    return found;
-  }
-  return VoidType.get(found.getVoided(), typeName);
-}
 
 export class MethodParam {
   /** "VALUE( name )", the name of a parameter can also be "value" */
@@ -68,7 +55,6 @@ export class MethodParam {
       input.issues.push(syntaxIssue(input, type.getFirstToken(), e instanceof Error ? e.message : String(e)));
       return new TypedIdentifier(name.getFirstToken(), input.filename, VoidType.get(CheckSyntaxKey), meta);
     }
-    found = namedVoid(found, type);
     if (found) {
       return new TypedIdentifier(name.getFirstToken(), input.filename, found, meta);
     } else {
