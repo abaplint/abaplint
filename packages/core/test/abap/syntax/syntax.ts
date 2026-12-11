@@ -26061,6 +26061,64 @@ START-OF-SELECTION.
   lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
   });
 
+  it("data object data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`DATA data TYPE c LENGTH 5.
+SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+WRITE x.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO TABLE @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT carrid FROM scarr INTO TABLE @DATA(tab).
+    WRITE lines( tab ).
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO a list of @DATA( ) are inline declarations", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid, carrname FROM scarr INTO (@DATA(a), @DATA(b)).
+    WRITE: a, b.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter final, SELECT INTO @FINAL( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING final TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @FINAL(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
   it("data object final, name in parentheses is not a data object, inline declaration", () => {
     expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
 final(newvar) = 'xy'.
