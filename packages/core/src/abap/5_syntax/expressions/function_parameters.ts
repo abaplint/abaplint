@@ -6,26 +6,32 @@ import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {TableAccessType, TableType} from "../../types/basic";
+import {StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {FunctionModuleDefinition, FunctionModuleParameterDirection} from "../../types";
+import {TypeUtils} from "../_type_utils";
 
 export class FunctionParameters {
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
+  /** module: the called function module, if known, its typed parameters are checked against the actual parameters */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, module?: FunctionModuleDefinition): void {
     this.checkDuplicates(node, input);
 
     // EXPORTING: process sources in each FunctionExportingParameter
     for (const param of node.findAllExpressions(Expressions.FunctionExportingParameter)) {
-      const s = param.findDirectExpression(Expressions.Source);
+      const s = param.findDirectExpression(Expressions.Source) || param.findDirectExpression(Expressions.SimpleSource3);
       if (s) {
-        Source.runSyntax(s, input);
-      }
-      const s3 = param.findDirectExpression(Expressions.SimpleSource3);
-      if (s3) {
-        Source.runSyntax(s3, input);
+        const type = Source.runSyntax(s, input);
+        const formal = this.formalType(param, FunctionModuleParameterDirection.importing, module, input);
+        // a reference actual is not checked: the definition does not tell TYPE REF TO apart from TYPE
+        if (formal && TypeUtils.isReference(type) === false
+            && new TypeUtils(input.scope).isAssignableStrict(type, formal, s) === false) {
+          this.reportNotCompatible(param, s, input);
+        }
       }
     }
 
     // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
     // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
+    const importingList = node.findExpressionAfterToken("IMPORTING");
     const changingList = node.findExpressionAfterToken("CHANGING");
     const tablesList = node.findExpressionAfterToken("TABLES");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
@@ -35,6 +41,16 @@ export class FunctionParameters {
           const type = Target.runSyntax(t, input, paramList !== changingList);
           if (paramList === tablesList) {
             this.checkStandardTable(t, type, input);
+            continue;
+          }
+          // IMPORTING receives an EXPORTING parameter of the function module, CHANGING a CHANGING one
+          const direction = paramList === importingList
+            ? FunctionModuleParameterDirection.exporting
+            : FunctionModuleParameterDirection.changing;
+          const formal = this.formalType(param, direction, module, input);
+          if (formal && TypeUtils.isReference(type) === false
+              && new TypeUtils(input.scope).isAssignableStrict(formal, type) === false) {
+            this.reportNotCompatible(param, t, input);
           }
         }
       }
@@ -50,6 +66,44 @@ export class FunctionParameters {
         Target.runSyntax(t, input);
       }
     }
+  }
+
+  /** the type of a formal parameter of the function module, if it is typed with a data element,
+   *  structure, table type or table field of the registry, or with a complete built-in type.
+   *  Anything else is not checked: a generic typing, a type from the function group, a type pool,
+   *  a class or a void object */
+  private static formalType(param: ExpressionNode, direction: FunctionModuleParameterDirection,
+                            module: FunctionModuleDefinition | undefined, input: SyntaxInput): AbstractType | undefined {
+    const name = param.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
+    const typeName = module?.getParameters().find(p => p.direction === direction && p.name.toUpperCase() === name)?.type?.toUpperCase();
+    if (typeName === undefined) {
+      return undefined;
+    }
+
+    const ddic = input.scope.getDDIC();
+    let found = ddic.lookupNoVoid(typeName)?.type;
+    if (found === undefined && typeName.includes("-")) {
+      const [table, field] = typeName.split("-");
+      const structure = ddic.lookupNoVoid(table)?.type;
+      if (structure instanceof StructureType) {
+        found = structure.getComponentByName(field);
+      }
+    } else if (found === undefined && ["C", "N", "X", "P"].includes(typeName) === false) {
+      // c, n, x and p without a length are generic in a function module signature
+      found = ddic.lookupBuiltinType(typeName);
+    }
+
+    if (found === undefined || found.isGeneric() || found.containsVoid()
+        || found instanceof UnknownType || found instanceof VoidType) {
+      return undefined;
+    }
+    return found;
+  }
+
+  private static reportNotCompatible(param: ExpressionNode, actual: ExpressionNode, input: SyntaxInput): void {
+    const name = param.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
+    const message = "Function module parameter type not compatible, " + name;
+    input.issues.push(syntaxIssue(input, actual.getFirstToken(), message));
   }
 
   /** a TABLES parameter takes a standard table only, also in a dynamic call: a sorted or hashed
