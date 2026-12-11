@@ -251,13 +251,14 @@ export class Table extends AbstractObject {
 
           // Note: "--AP" are .APPENDS
           if (field.FIELDNAME.startsWith(".INCLU-") === false || field.FIELDNAME === ".INCLU--AP") {
+            // copy all of the component, a group of the included structure stays a group
             for (const c of found.getComponents()) {
-              components.push({name: c.name, type: c.type});
+              components.push({...c});
             }
           } else if (field.FIELDNAME.startsWith(".INCLU-")) {
             const postfix = field.FIELDNAME.substring(".INCLU-".length);
             for (const c of found.getComponents()) {
-              components.push({name: c.name + postfix, type: c.type});
+              components.push({...c, name: c.name + postfix});
             }
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))
