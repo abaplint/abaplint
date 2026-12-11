@@ -1,4 +1,4 @@
-import {statementType} from "../_utils";
+import {statementExpectFail, statementType} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -14,9 +14,16 @@ const tests = [
   "CONSTANTS lc_price TYPE p DECIMALS 4 VALUE '0.01'.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b` & `c` & `d` & `e`.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b`.",
+  "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & 'second'(w01).",
+  "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first'(w01) & ' second'.",
   "CONSTANTS lcv_foo TYPE string VALUE 'a' & 'b' & 'c' & 'd' & 'e'.",
   "CONSTANTS foo-bar TYPE c VALUE '1'.",
   "CONSTANTS foo TYPE c LENGTH 1 VALUE '1' %_PREDEFINED.",
 ];
 
 statementType(tests, "CONSTANT", Statements.Constant);
+
+statementExpectFail([
+  "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & lv_text(w01).",
+  "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & 'second'(w01.",
+], "CONSTANT");

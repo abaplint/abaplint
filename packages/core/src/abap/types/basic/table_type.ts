@@ -19,6 +19,8 @@ export type ITableKey = {
   type: TableAccessType,
   keyFields: string[],
   isUnique: boolean,
+  /** alias name of the primary key, "WITH KEY primary_key ALIAS name COMPONENTS ..." */
+  alias?: string,
 };
 
 export type ITableOptions = {
@@ -26,6 +28,8 @@ export type ITableOptions = {
   keyType: TableKeyType,
   primaryKey?: ITableKey,
   secondary?: ITableKey[],
+  /** from "INITIAL SIZE n", undefined if not given */
+  initialSize?: number,
 };
 
 export class TableType extends AbstractType {

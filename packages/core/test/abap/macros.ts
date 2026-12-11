@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import {StatementParser} from "../../src/abap/2_statements/statement_parser";
 import * as Statements from "../../src/abap/2_statements/statements";
-import {MacroRecursion} from "../../src/abap/2_statements/statements/_statement";
+import {MacroCall, MacroRecursion, Unknown} from "../../src/abap/2_statements/statements/_statement";
 import {defaultRelease} from "../../src/version";
 import {Lexer} from "../../src/abap/1_lexer/lexer";
 import {MemoryFile} from "../../src/files/memory_file";
@@ -143,4 +143,85 @@ _set foo \`$\`.`;
     const moves = result.statements.filter(s => s.get() instanceof Statements.Move);
     expect(moves.map(m => m.getTokens()[2].getStr())).to.deep.equal(["\` - $\`", "' - $'", "\`$\`"]);
   });
+  it("macro name with dash, definition and call", () => {
+    const abap = `
+DEFINE ins-lg.
+  WRITE &1.
+  WRITE &2.
+END-OF-DEFINITION.
+ins-lg 'A' 'B'.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacrosdash.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(1);
+    const writes = result.statements.filter(s => s.get() instanceof Statements.Write);
+    expect(writes.map(w => w.getTokens()[1].getStr())).to.deep.equal(["'A'", "'B'"]);
+  });
+
+  it("macro name with dash, only the full name is a macro", () => {
+    const abap = `
+DEFINE ins.
+  WRITE &1.
+END-OF-DEFINITION.
+DEFINE upd-lg.
+  WRITE &1.
+END-OF-DEFINITION.
+ins-lg 'A'.
+upd 'A'.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacrosdash2.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(2);
+  });
+
+  it("chained macro call, expands one call per chain element", () => {
+    const abap = `
+DEFINE cr.
+  CLEAR &1.
+  REFRESH &1.
+END-OF-DEFINITION.
+cr: itab1, itab2, itab3.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschain.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    const calls = result.statements.filter(s => s.get() instanceof MacroCall);
+    expect(calls.map(c => c.concatTokens())).to.deep.equal(["cr itab1,", "cr itab2,", "cr itab3."]);
+    const clears = result.statements.filter(s => s.get() instanceof Statements.Clear);
+    expect(clears.map(c => c.getTokens()[1].getStr())).to.deep.equal(["itab1", "itab2", "itab3"]);
+    const refreshes = result.statements.filter(s => s.get() instanceof Statements.Refresh);
+    expect(refreshes.map(c => c.getTokens()[1].getStr())).to.deep.equal(["itab1", "itab2", "itab3"]);
+  });
+
+  it("chained macro call, colon ends the line, next line starts at the column where the name ends", () => {
+    // "a" starts in column 9, where "clear_it" ends, it must not be read as part of the macro name
+    const abap = `
+DEFINE clear_it.
+  CLEAR &1.
+END-OF-DEFINITION.
+clear_it:
+        a,
+        b.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschainnl.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(2);
+    const clears = result.statements.filter(s => s.get() instanceof Statements.Clear);
+    expect(clears.map(c => c.getTokens()[1].getStr())).to.deep.equal(["a", "b"]);
+  });
+
+  it("chained macro call inside FORM, colon ends the line", () => {
+    const abap = `
+FORM foo.
+  DEFINE clear_it.
+    CLEAR &1.
+  END-OF-DEFINITION.
+  clear_it:
+          a,
+          b.
+ENDFORM.`;
+    const lexerResult = new Lexer().run(new MemoryFile("zmacroschainform.prog.abap", abap));
+    const result = new StatementParser(defaultRelease).run([lexerResult], [])[0];
+    expect(result.statements.filter(s => s.get() instanceof Unknown).length).to.equal(0);
+    expect(result.statements.filter(s => s.get() instanceof MacroCall).length).to.equal(2);
+  });
+
 });

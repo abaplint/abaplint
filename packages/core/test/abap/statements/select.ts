@@ -604,6 +604,11 @@ WHERE  but000~partner IN ('1000' , '2000' , '3000' ).`,
   `SELECT col FROM ztab WHERE col = @class_name=>const_attr INTO TABLE @DATA(lt_r).`,
   `SELECT col FROM ztab WHERE NOT col LIKE '/prefix_pattern' INTO TABLE @DATA(lt_r).`,
   `SELECT COUNT(*) FROM (tab) CLIENT SPECIFIED CONNECTION (foo-bar) BYPASSING BUFFER WHERE (lt_where).`,
+  // missing spaces at host expressions and comma separated field lists, reported by parser_missing_space
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @('OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @( 'OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT a~f1,a~f2,( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
+  `SELECT a~f1,a~f2, ( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
 ];
 
 
@@ -773,6 +778,19 @@ statementType([
      WHERE ar_date IN @iv_rg_ar_date
      INTO TABLE @DATA(lt_rg_toa01_tknum).`,
 ], "SELECT CAST length and decimals as host constant", Statements.Select);
+
+statementType([
+  "SELECT CAST( amount AS CURR( 13, 2 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS CURR ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( amount AS CURR( 13, ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( lc_len ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity, invalid precision");
 
 statementExpectFail([
   "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
@@ -2207,3 +2225,72 @@ statementExpectFail([
   `SELECT FROM dbdtab AS t1 INNER JOIN db2 AS t2 ON t1~f1 = t2~f1 && 'X' FIELDS t1~f1 INTO TABLE @DATA(itab).`,
   `SELECT FROM dbdtab FIELDS f1 WHERE f1 = f2 && 'X' INTO TABLE @DATA(itab).`,
 ], "SELECT, && on the right side of a comparison");
+
+// IN list without whitespace, "@" host variables directly after the comma
+statementVersion([
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b,
+                                                         @c_c).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b, @c_c).`, rel: Release.v740sp05},
+], "SELECT IN list without whitespace", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b.`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,,@c_b).`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@ c_b).`,
+], "SELECT IN list without whitespace");
+
+// host expression in WHERE
+statementVersionOk([
+  {abap: `SELECT SINGLE objnr FROM jest
+  WHERE objnr = @( 'OR' && lv_aufnr ) AND stat = 'I0010'
+  INTO @DATA(ls).`, rel: Release.v750},
+], "SELECT host expression in WHERE", Statements.Select);
+
+// parenthesized CASE as right hand operand in WHERE, SQL expressions on the right side are 7.55
+statementVersion([
+  {abap: `SELECT value FROM tab
+  WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' WHEN 'B' THEN 'Y'
+                   ELSE @space END )
+  ORDER BY werks
+  INTO @lv.`, rel: Release.v755},
+], "SELECT parenthesized CASE on right side of WHERE", Statements.SelectLoop);
+
+// nested join without parentheses, ON conditions close inner to outer
+statementVersionOk([
+  {abap: `SELECT a~f1, c~f2 FROM a
+  INNER JOIN b ON b~id = a~id
+  INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k
+  WHERE a~f1 = @lv INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 FROM a INNER JOIN c LEFT OUTER JOIN d JOIN e ON d~k = e~k ON c~k = d~k ON c~k = a~k INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 INTO TABLE lt FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k.`, rel: Release.v702},
+], "SELECT nested join without parentheses", Statements.Select);
+
+statementExpectFail([
+  `SELECT value FROM tab WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' END INTO @lv.`,
+  `SELECT value FROM tab WHERE param EQ (CASE @lv_user WHEN 'A' THEN 'X' END ) INTO @lv.`,
+  `SELECT f1 f2( f3 + f4 ) FROM t INTO TABLE lt.`,
+  `SELECT f1, f2( f3 + f4 ) FROM t INTO TABLE @lt.`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k WHERE a~f1 = @lv INTO TABLE @DATA(lt).`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k ON a~k = d~k INTO TABLE @DATA(lt).`,
+], "SELECT SQL expressions");
+
+// old syntax host variable dereferenced via an interface attribute, "intf~attr->comp"
+statementType([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ /foo/if_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->ms_data-project_id AND ext~f = 'A'.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id IN lif_profile~mh_data->mt_range.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id BETWEEN lif_profile~mh_data->mv_low AND lif_profile~mh_data->mv_high.`,
+], "SELECT", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->.`,
+  `SELECT * FROM zsome_table WHERE project_id EQ @lif_profile~mh_data-> INTO TABLE @lt.`,
+], "SELECT, interface attribute reference");
+
+statementVersion([
+  {abap: `SELECT SINGLE FROM ztab FIELDS @abap_true WHERE a = @b INTO @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+  {abap: `SELECT FROM ztab FIELDS * WHERE a = @b ORDER BY a INTO CORRESPONDING FIELDS OF TABLE @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+], "SELECT trailing privileged access", Statements.Select);

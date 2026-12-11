@@ -84,6 +84,7 @@ export class ExpandMacros {
 
   public find(statements: StatementNode[], file: IFile, clear = true, includePath: Set<string> = new Set()) {
     let nameToken: AbstractToken | undefined = undefined;
+    let name = "";
     let start: Position | undefined = undefined;
     let contents: StatementNode[] = [];
 
@@ -99,6 +100,8 @@ export class ExpandMacros {
       if (type instanceof Statements.Define) {
         // todo, will this break if first token is a pragma?
         nameToken = statement.getTokens()[1];
+        // the name can contain dashes, "DEFINE ins-lg."
+        name = statement.findDirectExpression(Expressions.MacroName)?.concatTokens() ?? nameToken.getStr();
         start = statement.getFirstToken().getStart();
         contents = [];
       } else if (type instanceof Statements.Include) {
@@ -118,7 +121,7 @@ export class ExpandMacros {
         }
       } else if (nameToken) {
         if (type instanceof Statements.EndOfDefinition) {
-          this.macros.addMacro(nameToken.getStr(), contents, file.getFilename());
+          this.macros.addMacro(name, contents, file.getFilename());
           macroReferences?.addDefinition({filename: file.getFilename(), token: nameToken}, start!, statement.getLastToken().getEnd());
 
           nameToken = undefined;
@@ -219,7 +222,9 @@ export class ExpandMacros {
     const tokens = statement.getTokens();
 
     let build = "";
-    for (let i = 1; i < tokens.length - 1; i++) {
+    // skip the macro name, it can consist of several tokens, "ins-lg"
+    const first = Math.max(ExpandMacros.findNameLength(tokens), 1);
+    for (let i = first; i < tokens.length - 1; i++) {
       const now = tokens[i];
       let next: AbstractToken | undefined = tokens[i + 1];
       if (i + 2 === tokens.length) {
@@ -247,10 +252,23 @@ export class ExpandMacros {
   }
 
   public static findName(tokens: readonly AbstractToken[]): string | undefined {
+    return this.scanName(tokens).name;
+  }
+
+  /** number of leading tokens that make up the macro name, including pragmas before it */
+  private static findNameLength(tokens: readonly AbstractToken[]): number {
+    return this.scanName(tokens).length;
+  }
+
+  private static scanName(tokens: readonly AbstractToken[]): {name: string | undefined, length: number} {
     let macroName: string | undefined = undefined;
     let previous: AbstractToken | undefined = undefined;
+    let length = 0;
     for (const i of tokens) {
-      if (previous && previous?.getEnd().getCol() !== i.getStart().getCol()) {
+      // the name tokens must touch, a token on the next line is never part of the name,
+      // even if it starts at the column where the previous line ends, "clear_it:\n        a,"
+      if (previous && (previous.getEnd().getRow() !== i.getStart().getRow()
+          || previous.getEnd().getCol() !== i.getStart().getCol())) {
         break;
       } else if (i instanceof Tokens.Identifier || i.getStr() === "-") {
         if (macroName === undefined) {
@@ -259,13 +277,15 @@ export class ExpandMacros {
           macroName += i.getStr();
         }
       } else if (i instanceof Tokens.Pragma) {
+        length++;
         continue;
       } else {
         break;
       }
       previous = i;
+      length++;
     }
-    return macroName;
+    return {name: macroName, length};
   }
 
   private tokensToNodes(tokens: readonly AbstractToken[]): TokenNode[] {

@@ -232,6 +232,10 @@ export class DDIC {
     const upper = name.toUpperCase();
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
+      if (ddls.isExtension()) {
+        // an extension is named like the entity it extends, it does not define that entity
+        continue;
+      }
       if (ddls.getSQLViewName() === upper || ddls.getDefinitionName()?.toUpperCase() === upper) {
         return {type: ddls.parseType(this.reg), object: ddls};
       }
@@ -250,7 +254,8 @@ export class DDIC {
     if (this.reg.inErrorNamespace(name)) {
       return {type: new Types.UnknownType(name + " not found, lookup")};
     } else {
-      return {type: Types.VoidType.get(name)};
+      // the name of a DDIC type is still known when the object is not, like the qualified name of a found one
+      return {type: Types.VoidType.get(name, name)};
     }
   }
 
@@ -384,11 +389,7 @@ export class DDIC {
     switch (input.text) {
       case "DEC":      // 1 <= len <= 31
       case "D16F":     // 1 <= len <= 31
-      case "D16D":
-      case "D34D":
       case "D34F":     // 1 <= len <= 31
-      case "DF16_DEC": // 1 <= len <= 31
-      case "DF34_DEC": // 1 <= len <= 31
       case "CURR":     // 1 <= len <= 31
       case "QUAN": {   // 1 <= len <= 31
         if (input.length === undefined) {
@@ -399,7 +400,7 @@ export class DDIC {
         return new Types.PackedType(packedLength, decimals, extra);
       }
       case "ACCP":
-        return new Types.CharacterType(6, extra); // YYYYMM
+        return new Types.NumericType(6, extra); // YYYYMM
       case "LANG":
         return new Types.CharacterType(1, extra);
       case "CLNT":
@@ -435,16 +436,21 @@ export class DDIC {
       case "TIMS":
         return new Types.TimeType(extra); //HHMMSS
       case "DECFLOAT16": // len = 16
-      case "DECFLOAT34": // len = 34
+      case "D16N":       // len = 16
       case "D16R":       // len = 16
-      case "D34R":       // len = 34
       case "DF16_RAW":   // len = 16
+      case "D16D":       // 1 <= len <= 31
+      case "DF16_DEC":   // 1 <= len <= 31
+        return new Types.DecFloat16Type(extra);
+      case "DECFLOAT34": // len = 34
+      case "D34N":       // len = 34
+      case "D34R":       // len = 34
       case "DF34_RAW":   // len = 34
+      case "D34D":       // 1 <= len <= 31
+      case "DF34_DEC":   // 1 <= len <= 31
+        return new Types.DecFloat34Type(extra);
       case "FLTP":       // len = 16
-        if (input.length === undefined) {
-          return new Types.UnknownType(input.text + " unknown length", input.infoText);
-        }
-        return new Types.FloatingPointType(parseInt(input.length, 10), extra);
+        return new Types.FloatType(extra);
       case "DATN": // Native HANA
       case "DATS":
         return new Types.DateType(extra); //YYYYMMDD

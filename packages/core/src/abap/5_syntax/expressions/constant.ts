@@ -3,10 +3,10 @@ import {CharacterType, IntegerType, PackedType, StringType} from "../../types/ba
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Integer} from "../../2_statements/expressions";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {StringToken} from "../../1_lexer/tokens";
 
 export class Constant {
   public static runSyntax(node: ExpressionNode): AbstractType {
-    // todo: ConcatenatedConstant is not used?
     const integer = node.findDirectExpression(Integer);
     if (integer) {
       return this.numberType(integer.concatTokens());
@@ -14,10 +14,8 @@ export class Constant {
 
     const first = node.getFirstToken().getStr();
     if (first.startsWith("'")) {
-      let len = first.length - 2;
-      if (len <= 0) {
-        len = 1;
-      }
+      // the literal '' holds one blank
+      const len = Math.max(this.literalLength(node), 1);
       return new CharacterType(len, {derivedFromConstant: true});
     } else if (first.startsWith("`")) {
       return StringType.get({derivedFromConstant: true});
@@ -29,20 +27,27 @@ export class Constant {
   // literals joined with the literal operator "&" form one literal at compile time,
   // and a literal holds at most 255 characters, counted without the delimiters
   public static checkConcatenatedLength(node: ExpressionNode, input: SyntaxInput): void {
+    const length = this.literalLength(node);
+    if (length > 255) {
+      const message = "The text literal \"" + node.getFirstToken().getStr().substring(0, 25) + "...\" is longer than 255 characters";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    }
+  }
+
+  // the characters of a character literal, its parts joined with "&" keeping their trailing blanks
+  private static literalLength(node: ExpressionNode): number {
     let length = 0;
     for (const token of node.getAllTokens()) {
       const str = token.getStr();
-      if (str === "&") {
+      if (!(token instanceof StringToken)) {
+        // "&" and text symbols, "'abc'(001)"
         continue;
       }
       const delimiter = str.substring(0, 1);
       // a doubled delimiter inside the literal is one character
       length += str.substring(1, str.length - 1).split(delimiter + delimiter).join(delimiter).length;
     }
-    if (length > 255) {
-      const message = "The text literal \"" + node.getFirstToken().getStr().substring(0, 25) + "...\" is longer than 255 characters";
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-    }
+    return length;
   }
 
   // a number literal is of type i if its value is in the range of i, else of type p without decimals,

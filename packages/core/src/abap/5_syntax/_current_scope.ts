@@ -34,10 +34,14 @@ export class CurrentScope {
   protected readonly reg: IRegistry;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
+  /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
+  private readonly allowHeaderUseOuter: Map<SpaghettiScopeNode, string> = new Map();
   protected parentObj: IObject;
   private readonly localFriends: Map<string, string[]> = new Map();
   /** types of the FOR and LET names used in a procedure, key is the scope node of the procedure */
   private readonly localNameTypes: WeakMap<SpaghettiScopeNode, Map<string, AbstractType>> = new WeakMap();
+  /** the FOR and LET names used in a procedure, a later declaration of the same name in the procedure is an error */
+  private readonly localNamesUsed: WeakMap<SpaghettiScopeNode, Set<string>> = new WeakMap();
   /** row type of the members of a group, key is the identifier of the group variable,
    *  a LOOP AT ... GROUP BY binds the group until its ENDLOOP */
   private readonly groupMemberTypes: Map<string, AbstractType> = new Map();
@@ -59,7 +63,7 @@ export class CurrentScope {
   }
 
   private static addBuiltIn(s: CurrentScope, extras: string[]) {
-    const b = new BuiltIn();
+    const b = new BuiltIn(s.reg);
     const builtin = b.get(extras);
     s.addList(builtin);
     for (const t of b.getTypes()) {
@@ -193,6 +197,9 @@ export class CurrentScope {
       throw new Error(`Variable name "${name}" already defined`);
     } else if (this.isOO() && this.current.getData().types[upper] !== undefined) {
       throw new Error(`"${name}" already defined`);
+    } else if (this.localNamesUsed.get(this.current)?.has(upper) === true) {
+      // a FOR or LET name earlier in the procedure, the system reports it as already declared
+      throw new Error(`Variable name "${name}" already defined`);
     }
     this.current.setVariable(upper, identifier);
   }
@@ -565,6 +572,10 @@ export class CurrentScope {
       this.current = new SpaghettiScopeNode(identifier, parent);
       parent.addChild(this.current);
     }
+
+    if (this.allowHeaderUse !== undefined) {
+      this.allowHeaderUseOuter.set(this.current, this.allowHeaderUse);
+    }
   }
 
   public isOO(): boolean {
@@ -640,6 +651,15 @@ export class CurrentScope {
       procedure = procedure.getParent();
     }
 
+    if (procedure !== undefined && EXPRESSION_SCOPES.has(procedure.getIdentifier().stype) === false) {
+      let used = this.localNamesUsed.get(procedure);
+      if (used === undefined) {
+        used = new Set();
+        this.localNamesUsed.set(procedure, used);
+      }
+      used.add(upper);
+    }
+
     if (procedure === undefined || type === undefined || CurrentScope.isComparable(type) === false) {
       return undefined;
     }
@@ -682,6 +702,19 @@ export class CurrentScope {
     return group.getFilename() + ":" + group.getStart().getRow() + ":" + group.getStart().getCol();
   }
 
+  /** the class whose definition or implementation encloses the current code, undefined outside a class */
+  public getEnclosingClassOrDefinitionName(): string | undefined {
+    let curr = this.current;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassImplementation || stype === ScopeType.ClassDefinition) {
+        return curr.getIdentifier().sname;
+      }
+      curr = curr.getParent();
+    }
+    return undefined;
+  }
+
   public getEnclosingMethodName(): string | undefined {
     let curr = this.current;
     while (curr !== undefined) {
@@ -705,6 +738,30 @@ export class CurrentScope {
     return undefined;
   }
 
+  /** true in the code of a program, a function module or a form, outside any class or interface */
+  public isOutsideOO(): boolean {
+    let curr = this.current;
+    let program = false;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassDefinition
+          || stype === ScopeType.ClassImplementation
+          || stype === ScopeType.Interface
+          || stype === ScopeType.MethodDefinition
+          || stype === ScopeType.Dummy) {
+        return false;
+      } else if (stype === ScopeType.Program
+          || stype === ScopeType.FunctionGroup
+          || stype === ScopeType.FunctionModule
+          || stype === ScopeType.Form
+          || stype === ScopeType.SelectionEvent) {
+        program = true;
+      }
+      curr = curr.getParent();
+    }
+    return program;
+  }
+
   public isGlobalOO(): boolean {
     return this.parentObj.getType() === "INTF" || this.parentObj.getType() === "CLAS";
   }
@@ -724,10 +781,12 @@ export class CurrentScope {
 
   public pop(end: Position): SpaghettiScope {
 
-    this.allowHeaderUse = undefined;
     if (this.current === undefined) {
+      this.allowHeaderUse = undefined;
       throw new Error("something wrong, top scope popped");
     }
+    this.allowHeaderUse = this.allowHeaderUseOuter.get(this.current);
+    this.allowHeaderUseOuter.delete(this.current);
     this.current.setEnd(end);
 
     const current = this.current;

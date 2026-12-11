@@ -480,6 +480,174 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("in front of INTERFACES", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    "! the interface
+    INTERFACES zif_foobar.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "No ABAP Doc comments are possible for INTERFACES, use a normal comment"]);
+  });
+
+  it("in front of INTERFACES in an interface", async () => {
+    const abap = `
+INTERFACE zif_foobar PUBLIC.
+  "! the other interface
+  INTERFACES zif_other.
+ENDINTERFACE.`;
+    const issues = await findIssues(abap, "zif_foobar.intf.abap");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("in front of CLASS DEFINITION DEFERRED and LOCAL FRIENDS in a test include", async () => {
+    const main = `CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const testclasses = `"! ==========================================
+"! the parts that need no system
+"! ==========================================
+CLASS ltcl_jobs DEFINITION DEFERRED.
+"! friends
+CLASS zcl_foobar DEFINITION LOCAL FRIENDS ltcl_jobs.
+
+"! the test class
+CLASS ltcl_jobs DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS run FOR TESTING.
+ENDCLASS.
+CLASS ltcl_jobs IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+    const reg = new Registry().addFiles([
+      new MemoryFile("zcl_foobar.clas.abap", main),
+      new MemoryFile("zcl_foobar.clas.testclasses.abap", testclasses),
+    ]);
+    await reg.parseAsync();
+    const issues = new WrongAbapdocPosition().initialize(reg).run(reg.getFirstObject()!);
+    expect(issues.map(i => i.getStart().getRow() + " " + i.getMessage())).to.deep.equal([
+      "1 No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment",
+      "5 No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment"]);
+  });
+
+  it("in front of INTERFACE DEFERRED", async () => {
+    const abap = `
+"! the interface
+INTERFACE lif_foo DEFERRED.
+CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment"]);
+  });
+
+  it("normal comment in front of CLASS DEFINITION DEFERRED, ok", async () => {
+    const abap = `
+" the test class
+CLASS ltcl_foo DEFINITION DEFERRED.
+"! the class
+CLASS zcl_foobar DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("normal comment in front of INTERFACES, ok", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    " the interface
+    INTERFACES zif_foobar.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("chain, normal comment between ABAP Doc and the first declaration", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PROTECTED SECTION.
+    TYPES:
+      "! the row
+      " a plain comment
+      BEGIN OF ty_s_row,
+        a TYPE i,
+      END OF ty_s_row.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "ABAP Doc is separated from its declaration by a comment"]);
+    expect(issues[0].getStart().getRow()).to.equal(5);
+  });
+
+  it("chain, normal comment between ABAP Doc and a later declaration", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PROTECTED SECTION.
+    TYPES:
+      ty_a TYPE i,
+      "! b
+      " a plain comment
+      ty_b TYPE i.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "ABAP Doc is separated from its declaration by a comment"]);
+  });
+
+  it("chain, normal comment in front of the ABAP Doc, ok", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PROTECTED SECTION.
+    TYPES:
+      " a plain comment
+      "! the row
+      BEGIN OF ty_s_row,
+        a TYPE i,
+      END OF ty_s_row,
+      " another plain comment
+      "! b
+      ty_b TYPE i.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("chain, ABAP Doc directly in front of each declaration, ok", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    DATA:
+      "! first
+      mv_a TYPE i,
+      "! second
+      "! two lines
+      mv_b TYPE i.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
 });
 
 testRuleFix([{

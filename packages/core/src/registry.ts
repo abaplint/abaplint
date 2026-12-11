@@ -15,6 +15,7 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
+import {ProxyObject} from "./objects/proxy_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
 class ParsingPerformance {
@@ -233,6 +234,10 @@ export class Registry implements IRegistry {
       this.ddicReferences.clear(obj);
       this.msagReferences.clear(obj);
       this.removeObject(obj);
+      if (obj instanceof ProxyObject) {
+        // the objects generated from the proxy are dependencies, they go with it
+        obj.removeGeneratedObjects(this);
+      }
     }
     return this;
   }
@@ -297,6 +302,10 @@ export class Registry implements IRegistry {
   }
 
   public addDependency(file: IFile): IRegistry {
+    if (this.conf.getGlobal().skipDependencyTestclasses !== false
+        && file.getFilename().toLowerCase().endsWith(".clas.testclasses.abap")) {
+      return this;
+    }
     const type = file.getObjectType()?.toUpperCase();
     if (type === undefined) {
       return this;

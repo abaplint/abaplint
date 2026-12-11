@@ -15,6 +15,7 @@ import {Identifier as IdentifierToken} from "../1_lexer/tokens/identifier";
 import {ScopeType} from "../5_syntax/_scope_type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {checkReservedName} from "../5_syntax/_reserved_names";
+import {Release, releaseAtLeast} from "../../version";
 
 // the keywords that can follow a parameter in each section, a plain parameter name is read as them
 const KEYWORDS_AFTER: {[section: string]: string[]} = {
@@ -229,6 +230,16 @@ export class MethodParameters implements IMethodParameters {
       }
     }
 
+    // an object outside the error namespace is delivered, not activated, its definition may come from a later release
+    if (returning && (exporting || changing)
+        && input.scope.getOpenABAP() === false
+        && input.scope.getDDIC().inErrorNamespace(input.scope.getParentObj().getName()) === true
+        && releaseAtLeast(input.scope.getRelease(), Release.v740sp02) === false) {
+      const message = "RETURNING together with " + (exporting ? "EXPORTING" : "CHANGING")
+        + " parameters is only possible from 7.40 SP02";
+      input.issues.push(syntaxIssue(input, returning.getFirstToken(), message));
+    }
+
     this.workaroundRAP(node, input, parentName);
   }
 
@@ -255,7 +266,8 @@ export class MethodParameters implements IMethodParameters {
     const resultName = node.findExpressionAfterToken("RESULT");
     const concat = node.concatTokens().toUpperCase();
     const isRap = node.findExpressionAfterToken("IMPORTING")
-      || (concat.includes(" IMPORTING REQUEST ") ? node.findExpressionAfterToken("REQUEST") : undefined);
+      || (concat.includes(" IMPORTING REQUEST ") ? node.findExpressionAfterToken("REQUEST") : undefined)
+      || (concat.includes(" FOR MODIFY ") ? node.findDirectExpressions(Expressions.MethodParamName)[0] : undefined);
     if (isRap) {
       // "FOR LOCK" handlers have a well defined signature, so the types can be derived
       const lockEntity = concat.includes(" FOR LOCK ")

@@ -1,5 +1,5 @@
-import {statementType, statementVersionOk} from "../_utils";
-import {Version} from "../../../src/version";
+import {statementType, statementExpectFail, statementVersionFail, statementVersionOk} from "../_utils";
+import {Release, Version} from "../../../src/version";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -133,9 +133,27 @@ const tests = [
      RESULT lt_val_res
      FAILED ls_val_failed
      REPORTED ls_val_reported.`,
+
+  `READ ENTITIES OPERATIONS op_tab.`,
+
+  `READ ENTITIES PRIVILEGED OPERATIONS op_tab.`,
+
+  `READ ENTITIES FORWARDING PRIVILEGED OPERATIONS op_tab.`,
 ];
 
 statementType(tests, "READ ENTITIES", Statements.ReadEntities);
+
+statementExpectFail([
+  "READ ENTITIES FORWARDING OPERATIONS op_tab.",
+], "READ ENTITIES incomplete forwarding privilege");
+
+statementVersionOk([
+  {abap: "READ ENTITIES FORWARDING PRIVILEGED OPERATIONS op_tab.", rel: Release.v912},
+], "READ ENTITIES FORWARDING PRIVILEGED", Statements.ReadEntities);
+
+statementVersionFail([
+  {abap: "READ ENTITIES FORWARDING PRIVILEGED OPERATIONS op_tab.", rel: Release.v796},
+], "READ ENTITIES FORWARDING PRIVILEGED before v912");
 
 statementVersionOk([
   {abap: `READ ENTITIES OF zi_foo IN LOCAL MODE

@@ -8,7 +8,12 @@ interface IRename {
   oldName: string;
   newName: string;
   maxLength: number;
+  /** what the log shows as the old name, the file name of a MIME object */
+  label?: string;
 }
+
+/** the file name of a MIME object is the last part of its URL, which is at most 255 characters */
+const MIME_FILE_NAME_MAX_LENGTH = 255;
 
 export class Rename {
   private readonly reg: abaplint.IRegistry;
@@ -110,42 +115,87 @@ export class Rename {
     const renamer = new abaplint.Rename(this.reg);
     for (const r of renames) {
       if (quiet !== true) {
-        console.log("Renaming " + r.type + " " + r.oldName.padEnd(30, " ") + " -> " + r.newName);
+        console.log("Renaming " + r.type + " " + (r.label ?? r.oldName).padEnd(30, " ") + " -> " + r.newName);
       }
 
-      const result = renamer.rename(r.type, r.oldName, r.newName);
-      result.updatedFiles.forEach(f => { this.updatedFiles.add(f); });
-      result.deletedFiles.forEach(f => { this.deletedFiles.add(f); });
-      result.addedFiles.forEach(f => { this.addedFiles.add(f); });
+      this.addStep(renamer.rename(r.type, r.oldName, r.newName));
     }
     return renamer;
   }
 
-  /** the objects to rename, each with the first pattern that matches it */
+  /** a file can be renamed by two steps, eg. a function module file by its group and by its module:
+   *  the name in between is not on disk, it is neither deleted nor written */
+  private addStep(result: ReturnType<abaplint.Rename["rename"]>) {
+    result.deletedFiles.forEach(f => {
+      if (this.addedFiles.delete(f) === false) {
+        this.deletedFiles.add(f);
+      }
+      this.updatedFiles.delete(f);
+    });
+    result.addedFiles.forEach(f => {
+      if (this.deletedFiles.delete(f) === true) {
+        this.updatedFiles.add(f);
+      } else {
+        this.addedFiles.add(f);
+      }
+    });
+    result.updatedFiles.forEach(f => {
+      if (this.addedFiles.has(f) === false) {
+        this.updatedFiles.add(f);
+      }
+    });
+  }
+
+  /** the objects to rename, each with its entry in names, else with the first pattern that matches it */
   private findRenames(rconfig: abaplint.IRenameSettings): IRename[] {
     const renames: IRename[] = [];
     for (const o of this.reg.getObjects()) {
       if (this.reg.isDependency(o) === true) {
         continue;
       }
-      for (const p of rconfig.patterns || []) {
-        if (!o.getType().match(p.type)) {
-          continue;
+      if (o instanceof abaplint.Objects.MIMEObject) {
+        // the name of a MIME object is a GUID, the patterns match its file name, the last part of its URL
+        const url = o.isFolder() ? undefined : o.getURL();
+        const fileName = url?.substring(url.lastIndexOf("/") + 1) || undefined;
+        const mime = fileName === undefined ? undefined : this.findRename(rconfig, "SMIM", fileName, MIME_FILE_NAME_MAX_LENGTH);
+        if (mime !== undefined) {
+          renames.push({...mime, oldName: o.getName(), label: fileName});
         }
-        const regex = new RegExp(p.oldName, "i");
-        if (!regex.exec(o.getName())) {
-          continue;
+        continue;
+      }
+      const found = this.findRename(rconfig, o.getType(), o.getName(), o.getAllowedNaming().maxLength);
+      if (found !== undefined) {
+        renames.push(found);
+      }
+      // the function modules of a group are renamed as FUNC, they are not objects of their own
+      if (o instanceof abaplint.Objects.FunctionGroup) {
+        for (const module of o.getModules()) {
+          const func = this.findRename(rconfig, "FUNC", module.getName(), 30);
+          if (func !== undefined) {
+            renames.push(func);
+          }
         }
-        renames.push({
-          type: o.getType(),
-          oldName: o.getName(),
-          newName: o.getName().replace(regex, p.newName),
-          maxLength: o.getAllowedNaming().maxLength,
-        });
-        break;
       }
     }
-    return renames;
+    // a behavior definition is renamed with the data definition of the same name
+    const ddls = new Set(renames.filter(r => r.type === "DDLS").map(r => r.oldName.toUpperCase()));
+    return renames.filter(r => r.type !== "BDEF" || ddls.has(r.oldName.toUpperCase()) === false);
+  }
+
+  /** the entry in names, else the first pattern that matches */
+  private findRename(rconfig: abaplint.IRenameSettings, type: string, name: string, maxLength: number): IRename | undefined {
+    const named = (rconfig.names || []).find(n =>
+      n.type.toUpperCase() === type && n.oldName.toUpperCase() === name.toUpperCase());
+    if (named !== undefined) {
+      return {type, oldName: name, newName: named.newName, maxLength};
+    }
+    for (const p of rconfig.patterns || []) {
+      const regex = new RegExp(p.oldName, "i");
+      if (type.match(p.type) && regex.exec(name)) {
+        return {type, oldName: name, newName: name.replace(regex, p.newName), maxLength};
+      }
+    }
+    return undefined;
   }
 
   /** Nothing is renamed if a new name is too long, and the error lists all of them: a pattern
@@ -155,7 +205,8 @@ export class Rename {
     if (tooLong.length > 0) {
       throw new Error("Name not allowed, " + tooLong.length + " new name(s) too long:\n" + tooLong.map(r =>
         "  " + r.type + " " + r.oldName + " -> " + r.newName + ", " + r.newName.length +
-        " characters, at most " + r.maxLength).join("\n"));
+        " characters, at most " + r.maxLength).join("\n") +
+        "\nan entry in rename.names gives an object a name of its own");
     }
   }
 

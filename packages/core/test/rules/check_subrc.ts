@@ -179,6 +179,19 @@ lo_obj->subrc_to_exception( ).`, cnt: 0},
   {abap: `
 READ TABLE tab INDEX 1 INTO row.
 check( ).`, cnt: 1},
+// sy-tabix is 0 when READ TABLE does not find the row
+  {abap: `
+READ TABLE tab WITH KEY table_line = 'b' TRANSPORTING NO FIELDS.
+IF sy-tabix <> 0.
+  WRITE 'found'.
+ENDIF.`, cnt: 0},
+  {abap: `
+READ TABLE tab WITH KEY table_line = 'b' TRANSPORTING NO FIELDS.
+WRITE sy-tabix.`, cnt: 0},
+  {abap: `
+SELECT SINGLE * FROM tadir INTO rs_tadir WHERE obj_name = iv_name.
+IF sy-tabix <> 0.
+ENDIF.`, cnt: 1},
 ];
 
 testRule(tests, CheckSubrc);
@@ -359,3 +372,13 @@ lo_obj->read(
     not_found = 1
     OTHERS    = 2 ).`, cnt: 0},
 ], CheckSubrc, callOff, "check_subrc, callFunction and callMethod off");
+testRule([
+  {abap: `INSERT ztab FROM TABLE @lt_rows.`, cnt: 0},
+  {abap: `INSERT ztab FROM TABLE lt_rows.`, cnt: 0},
+  {abap: `INSERT ztab FROM TABLE @lt_rows ACCEPTING DUPLICATE KEYS.`, cnt: 1},
+  {abap: `INSERT ztab FROM @ls_row.`, cnt: 1},
+  {abap: `INSERT INTO ztab VALUES @ls_row.`, cnt: 1},
+  {abap: `UPDATE ztab FROM TABLE @lt_rows.`, cnt: 1},
+  {abap: `MODIFY ztab FROM TABLE @lt_rows.`, cnt: 1},
+  {abap: `DELETE ztab FROM TABLE @lt_rows.`, cnt: 1},
+], CheckSubrc, undefined, "check_subrc, INSERT FROM TABLE raises on a duplicate key");
