@@ -1,6 +1,9 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType, ObjectReferenceType, StringType, TableAccessType} from "../../types/basic";
+import {
+  VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType,
+  ObjectReferenceType, StringType, TableAccessType, TableKeyType, CharacterType, HexType,
+} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
 import {Target} from "../expressions/target";
@@ -14,6 +17,8 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {Release, releaseAtLeast} from "../../../version";
+import {FieldLength} from "../expressions/field_length";
+import {FieldOffset} from "../expressions/field_offset";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -47,6 +52,13 @@ export class ReadTable implements StatementSyntax {
       if (keyMessage !== undefined) {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), keyMessage));
         return;
+      }
+      if (concat.includes(" WITH TABLE KEY ")) {
+        const tableKeyMessage = this.checkTableKeyComplete(node, components, sourceType, firstSource.concatTokens(), input);
+        if (tableKeyMessage !== undefined) {
+          input.issues.push(syntaxIssue(input, components.getFirstToken(), tableKeyMessage));
+          return;
+        }
       }
     }
 
@@ -151,6 +163,81 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
+  // a part of it is WITH KEY; only a key with known components is checked, not a default key
+  private checkTableKeyComplete(node: StatementNode, components: ExpressionNode,
+                                sourceType: AbstractType, tableName: string, input: SyntaxInput): string | undefined {
+    if (!(sourceType instanceof TableType)) {
+      return undefined;
+    }
+    const options = sourceType.getOptions();
+    if (options.keyType === TableKeyType.default) {
+      return undefined;
+    }
+
+    let keyName = "PRIMARY_KEY";
+    if (node.findDirectTokenByText("COMPONENTS") !== undefined) {
+      const name = node.findExpressionAfterToken("KEY");
+      if (name === undefined || !(name.get() instanceof Expressions.Field)) {
+        return undefined;
+      }
+      keyName = name.concatTokens().toUpperCase();
+    }
+
+    const key = keyName === "PRIMARY_KEY"
+      ? options.primaryKey
+      : options.secondary?.find(k => k.name.toUpperCase() === keyName);
+    if (key === undefined || key.keyFields.length === 0) {
+      return undefined;
+    }
+
+    if (components.findDirectExpression(Expressions.Dynamic) !== undefined) {
+      return undefined;
+    }
+    const givenComponents = components.findDirectExpressions(Expressions.ComponentChainSimple);
+    const given = new Set(givenComponents.map(c => c.concatTokens().toUpperCase().replace(/\s+/g, "")));
+    const rowType = sourceType.getRowType();
+    const missing = key.keyFields.find(f => given.has(f.toUpperCase()) === false
+      && givenComponents.some(c => this.isCompleteSubstringKeyField(c, f, rowType, input)) === false);
+    if (missing === undefined) {
+      return undefined;
+    }
+    return `Component "${missing.toUpperCase()}" of key "${keyName}" of table "${tableName.toUpperCase()}"`
+      + " is not specified or is incomplete";
+  }
+
+  private isCompleteSubstringKeyField(component: ExpressionNode, keyField: string, rowType: AbstractType,
+                                      input: SyntaxInput): boolean {
+    const names = component.findDirectExpressions(Expressions.ComponentName);
+    if (names.length !== 1 || names[0].concatTokens().toUpperCase() !== keyField.toUpperCase()) {
+      return false;
+    }
+
+    const offsetNode = component.findDirectExpression(Expressions.FieldOffset);
+    const lengthNode = component.findDirectExpression(Expressions.FieldLength);
+    if (offsetNode === undefined && lengthNode === undefined) {
+      return false;
+    }
+    const offset = offsetNode === undefined ? 0 : FieldOffset.runSyntax(offsetNode, input);
+    if (offset !== 0) {
+      return false;
+    }
+
+    const fieldType = keyField.toUpperCase() === "TABLE_LINE"
+      ? rowType
+      : rowType instanceof StructureType ? rowType.getComponentByName(keyField) : undefined;
+    const fieldLength = fieldType instanceof CharacterType || fieldType instanceof HexType
+      ? fieldType.getLength()
+      : undefined;
+    if (fieldLength === undefined) {
+      return false;
+    }
+    if (lengthNode === undefined || FieldLength.isFull(lengthNode)) {
+      return true;
+    }
+    return FieldLength.value(lengthNode, input) === fieldLength;
   }
 
   // before 7.40 a WITH [TABLE] KEY operand is not an expression position, a built-in function from 7.02 on

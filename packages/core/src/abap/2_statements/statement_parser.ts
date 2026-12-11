@@ -22,6 +22,11 @@ export const STATEMENT_MAX_TOKENS = 20000;
 // call stack of node at about 950 operators on a first parse, the longest found in real code is about 450
 export const STATEMENT_MAX_OPERATORS = 700;
 
+// a 7.40 system refuses a statement longer than 28 kilobytes, "The length of the current statement is greater
+// than the allowed maximum length of 28 kilobytes", measured here on the condensed statement. The statement is
+// still parsed, eg. so the downport can split it, parser_error reports the length up to 7.40
+export const STATEMENT_MAX_LENGTH = 28000;
+
 const OPERATORS = new Set(["&&", "&", "*", "/", "**", "DIV", "MOD"]);
 
 /** counts the operators of arithmetic and string expressions in the tokens of a statement */
@@ -40,10 +45,6 @@ export function countOperators(tokens: readonly AbstractToken[]): number {
   }
   return count;
 }
-
-// a system refuses a statement longer than 28 kilobytes, "The length of the current statement is greater
-// than the allowed maximum length of 28 kilobytes", measured here on the condensed statement
-export const STATEMENT_MAX_LENGTH = 28000;
 
 /** the length of the condensed statement: the tokens joined with one blank where the source has whitespace,
  * pragmas left out, as StatementNode.concatTokens( ) - stops counting at STATEMENT_MAX_LENGTH + 1 */
@@ -377,9 +378,6 @@ export class StatementParser {
         statement = input;
       } else if (length > STATEMENT_MAX_OPERATORS && countOperators(input.getTokens()) > STATEMENT_MAX_OPERATORS) {
         // matching would exceed the call stack, give up, parser_error reports it
-        statement = input;
-      } else if (statementLength(input.getTokens()) > STATEMENT_MAX_LENGTH) {
-        // longer than a system accepts, parser_error reports it
         statement = input;
       } else if (isPunctuation) {
         statement = this.match(statement);

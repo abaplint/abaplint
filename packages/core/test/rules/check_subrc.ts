@@ -372,3 +372,13 @@ lo_obj->read(
     not_found = 1
     OTHERS    = 2 ).`, cnt: 0},
 ], CheckSubrc, callOff, "check_subrc, callFunction and callMethod off");
+testRule([
+  {abap: `INSERT ztab FROM TABLE @lt_rows.`, cnt: 0},
+  {abap: `INSERT ztab FROM TABLE lt_rows.`, cnt: 0},
+  {abap: `INSERT ztab FROM TABLE @lt_rows ACCEPTING DUPLICATE KEYS.`, cnt: 1},
+  {abap: `INSERT ztab FROM @ls_row.`, cnt: 1},
+  {abap: `INSERT INTO ztab VALUES @ls_row.`, cnt: 1},
+  {abap: `UPDATE ztab FROM TABLE @lt_rows.`, cnt: 1},
+  {abap: `MODIFY ztab FROM TABLE @lt_rows.`, cnt: 1},
+  {abap: `DELETE ztab FROM TABLE @lt_rows.`, cnt: 1},
+], CheckSubrc, undefined, "check_subrc, INSERT FROM TABLE raises on a duplicate key");
