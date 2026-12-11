@@ -3,11 +3,16 @@ import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {Class} from "../objects";
 import {IObject} from "../objects/_iobject";
+import {ABAPObject} from "../objects/_abap_object";
+import {InfoClassDefinition} from "../abap/4_file_information/_abap_file_information";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {Release} from "../version";
 
 export class LocalTestclassConsistencyConf extends BasicRuleConfig {
+  /** Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT,
+   * has a method FOR TESTING, own or inherited from a local superclass */
+  public checkTestMethods: boolean = true;
 }
 
 export class LocalTestclassConsistency extends ABAPRule {
@@ -19,7 +24,22 @@ export class LocalTestclassConsistency extends ABAPRule {
       key: "local_testclass_consistency",
       title: "Local testclass consistency",
       shortDescription: `Checks that local test classes are placed in the test include, and class unit test flag is set`,
+      extendedInformation: `Option checkTestMethods: a local test class with DURATION or RISK LEVEL, which is not ABSTRACT,
+must have a method FOR TESTING. Such a class, often left over when tests are copied or removed,
+shows up as an error in the ABAP Unit run.
+
+Not reported: classes FOR TESTING without DURATION and RISK LEVEL (test doubles and helpers), ABSTRACT classes,
+and classes that inherit a method FOR TESTING from a local superclass. If the superclass cannot be resolved, nothing is reported.`,
       tags: [RuleTag.Syntax],
+      badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.`,
+      goodExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+    METHODS test FOR TESTING.
+ENDCLASS.`,
     };
   }
 
@@ -34,13 +54,17 @@ export class LocalTestclassConsistency extends ABAPRule {
   public runParsed(file: ABAPFile, obj: IObject) {
     const issues: Issue[] = [];
 
+    if (this.conf.checkTestMethods !== false) {
+      issues.push(...this.checkTestMethods(file, obj));
+    }
+
     if (this.reg.getConfig().getRelease() === Release.v700) {
       // 700 does not have testclass includes
-      return [];
+      return issues;
     }
 
     if (!(obj instanceof Class)) {
-      return [];
+      return issues;
     }
 
     for (const c of file.getInfo().listClassDefinitions()) {
@@ -74,6 +98,63 @@ export class LocalTestclassConsistency extends ABAPRule {
     }
 
     return issues;
+  }
+
+  private checkTestMethods(file: ABAPFile, obj: IObject): Issue[] {
+    const issues: Issue[] = [];
+
+    for (const c of file.getInfo().listClassDefinitions()) {
+      if (c.isLocal === false
+          || c.isForTesting === false
+          || c.isAbstract === true
+          || (c.duration === undefined && c.riskLevel === undefined)) {
+        continue;
+      }
+
+      if (this.hasTestMethods(c, obj) === false) {
+        const message = "Local test class \"" + c.name + "\" has no method FOR TESTING";
+        issues.push(Issue.atIdentifier(c.identifier, message, this.getMetadata().key, this.conf.severity));
+      }
+    }
+
+    return issues;
+  }
+
+  /** true if the class or a superclass has a method FOR TESTING, or if a superclass cannot be resolved */
+  private hasTestMethods(c: InfoClassDefinition, obj: IObject): boolean {
+    const visited = new Set<string>();
+    let current: InfoClassDefinition | undefined = c;
+
+    while (current !== undefined) {
+      if (current.methods.some(m => m.isForTesting)) {
+        return true;
+      }
+      const superName = current.superClassName?.toUpperCase();
+      if (superName === undefined) {
+        return false;
+      }
+      if (visited.has(superName)) {
+        return true;
+      }
+      visited.add(superName);
+      current = this.findLocalClass(superName, obj);
+    }
+
+    // superclass not resolved, eg. a global class
+    return true;
+  }
+
+  private findLocalClass(name: string, obj: IObject): InfoClassDefinition | undefined {
+    if (!(obj instanceof ABAPObject)) {
+      return undefined;
+    }
+    for (const f of obj.getABAPFiles()) {
+      const found = f.getInfo().getClassDefinitionByName(name);
+      if (found !== undefined && found.isLocal === true) {
+        return found;
+      }
+    }
+    return undefined;
   }
 
 }
