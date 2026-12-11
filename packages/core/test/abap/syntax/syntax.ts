@@ -7936,6 +7936,36 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("READ TABLE, table_line substring key, ok", () => {
+    const abap = `
+CLASS lcl_keys DEFINITION.
+  PUBLIC SECTION.
+    METHODS check.
+  PRIVATE SECTION.
+    TYPES ty_key TYPE c LENGTH 26.
+    DATA t_keys TYPE SORTED TABLE OF ty_key WITH UNIQUE KEY table_line.
+ENDCLASS.
+
+CLASS lcl_keys IMPLEMENTATION.
+  METHOD check.
+    TYPES ty_line TYPE c LENGTH 40.
+    DATA lt_lines TYPE STANDARD TABLE OF ty_line WITH DEFAULT KEY.
+    FIELD-SYMBOLS <line> TYPE ty_line.
+
+    LOOP AT lt_lines ASSIGNING <line>.
+      READ TABLE me->t_keys TRANSPORTING NO FIELDS
+                            WITH TABLE KEY
+                            table_line(26) = <line>(26).
+      IF sy-subrc = 0.
+        WRITE / 'found'.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("field BLAH is not part of structure", () => {
     const abap = `
 TYPES: BEGIN OF ty_bar,
