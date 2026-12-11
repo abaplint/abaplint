@@ -1,6 +1,5 @@
 import * as Statements from "../2_statements/statements";
 import * as Structures from "../3_structures/structures";
-import * as Expressions from "../2_statements/expressions";
 import {Issue} from "../../issue";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StatementNode, StructureNode} from "../nodes";
@@ -338,6 +337,8 @@ export class SyntaxLogic {
   private currentFile: ABAPFile;
   // files the traversal walked into through INCLUDEs, outermost first
   private readonly includeStack: string[] = [];
+  /** a file has parser errors, an INCLUDE is not found or the traversal stopped, not all definitions are known */
+  private incomplete: boolean = false;
   private issues: Issue[];
   private deferred: (() => void)[];
 
@@ -385,6 +386,7 @@ export class SyntaxLogic {
     this.loopDepth = 0;
     this.anyLoopDepth = 0;
     this.inCatch = false;
+    this.incomplete = false;
     this.sortedLines = new SortedKeyWrite();
     this.reg.getDDICReferences().clear(this.object);
     this.reg.getMSAGReferences().clear(this.object);
@@ -452,6 +454,7 @@ export class SyntaxLogic {
       this.currentFile = file;
       const structure = this.currentFile.getStructure();
       if (structure === undefined) {
+        this.incomplete = true;
         return this.scope;
       } else {
         this.traverse(structure);
@@ -464,69 +467,23 @@ export class SyntaxLogic {
   /** a local CLASS DEFINITION DEFERRED needs a CLASS DEFINITION in some include of the program or class pool */
   private checkDeferredWithoutDefinition(): void {
     const type = this.object.getType();
-    if (type !== "CLAS" && type !== "PROG" && type !== "FUGR") {
+    if ((type !== "CLAS" && type !== "PROG" && type !== "FUGR") || this.incomplete === true) {
       return;
     }
 
-    // all files of the object, plus the INCLUDEs reached from them
-    const files: ABAPFile[] = [];
-    const queue: ABAPFile[] = [...this.object.getSequencedFiles()];
-    if (type === "CLAS") {
-      queue.push(...this.object.getABAPFiles());
-    }
-    while (queue.length > 0) {
-      const file = queue.shift()!;
-      if (files.includes(file)) {
+    for (const d of this.scope.listDeferred()) {
+      if (d.ooType !== "CLAS" || d.isPublic === true || d.filename === undefined) {
         continue;
       }
-      if (file.getStructure() === undefined) {
-        return; // parser errors, the definitions are not known
-      }
-      files.push(file);
-      for (const statement of file.getStatements()) {
-        if (statement.get() instanceof Statements.Include) {
-          const found = this.helpers.proc.findInclude(statement, this.object);
-          if (found === undefined) {
-            return; // an INCLUDE outside the repository might hold the definition
-          }
-          queue.push(found);
-        }
-      }
-    }
-
-    const defined = new Set<string>();
-    const deferred: {file: ABAPFile, token: AbstractToken}[] = [];
-    for (const file of files) {
-      for (const statement of file.getStatements()) {
-        const s = statement.get();
-        if (s instanceof Statements.ClassDefinition) {
-          const name = statement.findDirectExpression(Expressions.ClassName)?.getFirstToken().getStr();
-          if (name !== undefined) {
-            defined.add(name.toUpperCase());
-          }
-        } else if (s instanceof Statements.ClassDeferred && statement.findDirectTokenByText("PUBLIC") === undefined) {
-          const token = statement.findDirectExpression(Expressions.ClassName)?.getFirstToken();
-          if (token !== undefined) {
-            deferred.push({file, token});
-          }
-        }
-      }
-    }
-
-    const reported = new Set<string>();
-    for (const d of deferred) {
       const name = d.token.getStr().toUpperCase();
-      if (defined.has(name)
-          || reported.has(name)
+      if (this.scope.findClassDefinition(name) !== undefined
           // a global class, or a void one outside the errorNamespace, the idiom for a forward reference
-          || this.reg.getObject("CLAS", name) !== undefined
           || this.reg.getObject("INTF", name) !== undefined
           || this.reg.inErrorNamespace(name) === false) {
         continue;
       }
-      reported.add(name);
       const message = `CLASS ${name} DEFINITION DEFERRED does not have a CLASS ${name} DEFINITION statement`;
-      this.issues.push(Issue.atToken(d.file, d.token, message, CheckSyntaxKey, Severity.Error));
+      this.issues.push(Issue.atTokenFilename(d.filename, d.token, message, CheckSyntaxKey, Severity.Error));
     }
   }
 
@@ -576,12 +533,16 @@ export class SyntaxLogic {
         }
       } catch (e) {
         this.newIssue(child.getFirstToken(), e.message);
+        this.incomplete = true; // the rest of the structure is not traversed
         break;
       }
 
       // walk into INCLUDEs
       if (isStatement && child.get() instanceof Statements.Include) {
         const file = this.helpers.proc.findInclude(child as StatementNode, this.object);
+        if (file === undefined || file.getStructure() === undefined) {
+          this.incomplete = true;
+        }
         // an INCLUDE that leads back to a file already being walked is not followed again
         const cyclic = file !== undefined && (file.getFilename() === this.currentFile.getFilename()
           || this.includeStack.includes(file.getFilename()));
