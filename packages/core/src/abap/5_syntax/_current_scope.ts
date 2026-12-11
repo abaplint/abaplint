@@ -11,7 +11,7 @@ import {IRegistry} from "../../_iregistry";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
 import {IFormDefinition} from "../types/_form_definition";
-import {IScopeIdentifier} from "./_spaghetti_scope";
+import {DeferredInformation, IScopeIdentifier} from "./_spaghetti_scope";
 import {ReferenceType, IReferenceExtras} from "./_reference";
 
 import {IObject} from "../../objects/_iobject";
@@ -229,11 +229,20 @@ export class CurrentScope {
     this.addNamedIdentifier(identifier.getName(), identifier);
   }
 
-  public addDeferred(token: AbstractToken | undefined, type: "CLAS" | "INTF") {
+  public addDeferred(token: AbstractToken | undefined, type: "CLAS" | "INTF", filename?: string, isPublic?: boolean) {
     if (token === undefined) {
       return;
     }
-    this.current!.setDeferred(token.getStr().toUpperCase(), {token, ooType: type});
+    this.current!.setDeferred(token.getStr().toUpperCase(), {token, ooType: type, filename, isPublic});
+  }
+
+  /** the DEFINITION DEFERRED statements of the current scope and the scopes around it */
+  public listDeferred(): DeferredInformation[] {
+    const ret: DeferredInformation[] = [];
+    for (let node = this.current; node !== undefined; node = node.getParent()) {
+      ret.push(...Object.values(node.getData().deferred));
+    }
+    return ret;
   }
 
   public addListPrefix(identifiers: readonly TypedIdentifier[], prefix: string) {

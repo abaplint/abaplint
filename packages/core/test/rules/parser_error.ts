@@ -162,12 +162,35 @@ describe("Rule: parser_error", () => {
     return "DATA lv_text TYPE string.\nlv_text = " + rows.join(" &&\n").trimStart() + ".";
   }
 
-  it("statement longer than a system accepts", async () => {
+  it("statement longer than a 7.40 system accepts", async () => {
     // condensed: "lv_text = " + 300 operands of 100 characters + 299 times " && " + ".", 31207 characters
-    const issues = await findIssues(concatenation(300, "  "));
+    const issues = await findIssues(concatenation(300, "  "), Version.v740sp08);
     expect(issues.length).to.equal(1);
     expect(issues[0].getStart().getRow()).to.equal(2);
     expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("statement longer than a 7.40 system accepts, reported at v702", async () => {
+    const issues = await findIssues(concatenation(300, "  "), Version.v702);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Statement too long, refactor statement");
+  });
+
+  it("statement longer than a 7.40 system accepts, parsed", async () => {
+    const abap = concatenation(300, "  ");
+    const reg = new Registry(Config.getDefault(Version.v740sp08)).addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    expect((reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1].get()).to.be.instanceof(Move);
+  });
+
+  it("statement longer than 28000 characters, not reported at v750", async () => {
+    const abap = concatenation(300, "  ");
+    const reg = new Registry(Config.getDefault(Version.v750)).addFile(new MemoryFile("zparser_error.prog.abap", abap)).parse();
+    expect((reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[1].get()).to.be.instanceof(Move);
+    expect(await findIssues(abap, Version.v750)).to.have.length(0);
+  });
+
+  it("statement longer than 28000 characters, not reported at Cloud", async () => {
+    expect(await findIssues(concatenation(300, "  "), Version.Cloud)).to.have.length(0);
   });
 
   it("statement below the length limit, parses", async () => {
