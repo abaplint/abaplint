@@ -121,6 +121,7 @@ export * from "./line_break_multiple_parameters";
 export * from "./line_break_style";
 export * from "./line_length";
 export * from "./line_only_punc";
+export * from "./literal_exceeds_target";
 export * from "./local_class_naming";
 export * from "./local_testclass_consistency";
 export * from "./local_variable_names";

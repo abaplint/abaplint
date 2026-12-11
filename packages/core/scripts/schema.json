@@ -4492,6 +4492,17 @@
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
             },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
+            },
             "local_class_naming": {
               "anyOf": [
                 {
@@ -7275,6 +7286,17 @@
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
             },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
+            },
             "local_class_naming": {
               "anyOf": [
                 {
@@ -9643,6 +9665,25 @@
       "required": [
         "ignoreExceptions"
       ],
+      "type": "object"
+    },
+    "LiteralExceedsTargetConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "LocalClassNamingConf": {
