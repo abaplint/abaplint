@@ -5,7 +5,7 @@ import {LanguageVersion, Release} from "../../../src/version";
 const message = (type: string) => `Field type "${type}" does not permit substrings to be accessed`;
 
 describe("syntax.ts, offset or length on a numeric field", () => {
-  const program = (code: string): string => `
+  const program = (code: string, includeSubroutine = true): string => `
 TYPES: BEGIN OF ty_struc,
          num  TYPE i,
          text TYPE c LENGTH 10,
@@ -36,10 +36,10 @@ FIELD-SYMBOLS <lv_any> TYPE any.
 FIELD-SYMBOLS <lv_int> TYPE i.
 FIELD-SYMBOLS <ls_struc> TYPE ty_struc.
 ${code}
-FORM generic USING iv_any TYPE any iv_simple TYPE simple.
+${includeSubroutine ? `FORM generic USING iv_any TYPE any iv_simple TYPE simple.
   iv_any+1(2) = '01'.
   lv_result = iv_simple+1(2).
-ENDFORM.
+ENDFORM.` : ""}
 `;
 
   const errors: {abap: string, type: string}[] = [
@@ -72,7 +72,7 @@ ENDFORM.
   }
 
   it("error, Cloud", () => {
-    const issues = runProgram(program(`lv_int+1(2) = '01'.`), [], Release.Newest, undefined, LanguageVersion.Cloud);
+    const issues = runProgram(program(`lv_int+1(2) = '01'.`, false), [], Release.Newest, undefined, LanguageVersion.Cloud);
     expect(issues.map(i => i.getMessage())).to.include(message("I"));
   });
 
