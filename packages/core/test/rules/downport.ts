@@ -40,6 +40,25 @@ describe("Rule: downport", () => {
     expect(issues.length).to.equal(0);
   });
 
+  it("VALUE #( ) longer than 28000 characters is downported", async () => {
+    const rows: string[] = [];
+    for (let i = 0; i < 400; i++) {
+      rows.push("  ( name = `" + "n".repeat(40) + i + "` intro = `" + "t".repeat(40) + i + "` )");
+    }
+    const abap = `TYPES: BEGIN OF ty_row,
+         name  TYPE string,
+         intro TYPE string,
+       END OF ty_row.
+DATA result TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+result = VALUE #(
+` + rows.join("\n") + " ).";
+    expect(abap.length).to.be.greaterThan(28000);
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Downport VALUE");
+    expect(issues[0].getDefaultFix()).to.not.equal(undefined);
+  });
+
   it("all okay, pass along", async () => {
     const issues = await findIssues("WRITE bar.");
     expect(issues.length).to.equal(0);
