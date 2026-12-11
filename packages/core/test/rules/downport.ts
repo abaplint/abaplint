@@ -11703,7 +11703,7 @@ ENDFORM.`;
     expect(issues[0].getDefaultFix()).to.equal(undefined);
   });
 
-  it("VALUE # of a voided type, issue without fix", async () => {
+  it("VALUE # passed to a parameter of a voided type name, typed with the name", () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
@@ -11716,11 +11716,165 @@ CLASS lcl IMPLEMENTATION.
     foo( t_arg = VALUE #( ( \`A\` ) ) ).
   ENDMETHOD.
 ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+  ENDMETHOD.
+  METHOD run.
+    DATA temp1 TYPE string_table.
+    CLEAR temp1.
+    INSERT \`A\` INTO TABLE temp1.
+    foo( t_arg = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE # of a voided type, issue without fix", async () => {
+    const abap = `FORM bar.
+  cl_voided=>foo( t_arg = VALUE #( ( \`A\` ) ) ).
+ENDFORM.`;
 
     const issues = await findIssues(abap);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.equal("Cannot downport, inferred type is void");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("inline DATA from a method returning a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(ls_item) = lcl=>item( ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA ls_item TYPE bapi2017_gm_item_create.
+  ls_item = lcl=>item( ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA as EXPORTING actual of a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  lcl=>get( IMPORTING ev = DATA(lv_lgort) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_lgort TYPE lgort_d.
+  lcl=>get( IMPORTING ev = lv_lgort ).`;
+    testFix(abap, expected);
+  });
+
+  it("COND # passed to a parameter of a voided type name, typed with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  lcl=>take( COND #( WHEN lv_a IS INITIAL THEN 'A' ELSE lv_a ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  DATA temp1 TYPE lgort_d.
+  IF lv_a IS INITIAL.
+    temp1 = 'A'.
+  ELSE.
+    temp1 = lv_a.
+  ENDIF.
+  lcl=>take( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA from a method of a voided class, still issue without fix", async () => {
+    const abap = `FORM bar.
+  DATA(lv) = cl_voided=>meth( ).
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Cannot downport, type of lv is void");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("READ TABLE INTO inline DATA, table of a voided type name, row stays LIKE LINE OF", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    READ TABLE it INDEX 1 INTO DATA(ls_row).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA ls_row LIKE LINE OF it.
+    READ TABLE it INDEX 1 INTO ls_row.
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # of a row of a table of a voided type name, still issue without fix", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    LOOP AT it INTO DATA(ls_row).
+      ls_row = CONV #( ls_row ).
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.be.greaterThan(0);
+    expect(issues.some(i => i.getMessage().includes("TYPE voided_tt"))).to.equal(false);
   });
 
   it("issue without fix only when nothing else can be downported", async () => {
