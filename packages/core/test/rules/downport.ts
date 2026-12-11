@@ -2326,6 +2326,91 @@ rv_out = condense( |{ temp1 }| ).`;
     testFix(abap, expected);
   });
 
+  it("downport, ALPHA = IN with a literal WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 10.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 10 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, WIDTH before ALPHA = IN", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 18 ALPHA = IN }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 18.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 18 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = OUT with a variable WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = OUT WIDTH = lv_length }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+DATA temp1 TYPE string.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = lv_length }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = IN with a variable WIDTH is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA iv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = iv_length }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, ALPHA = IN with WIDTH and another option is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, WIDTH without ALPHA stays as it is", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 10 }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("COND #", async () => {
     const abap = `DATA field TYPE i.
 field = COND #( WHEN 'a' = 'b' THEN 2 ELSE 3 ).`;
@@ -3585,6 +3670,131 @@ ENDFORM.`;
   APPEND 1 TO <temp1>-t_range.
 ENDFORM.`;
     testFix(abap, expected);
+  });
+
+  it("DELETE WHERE, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ 1 ]-t_items WHERE done = abap_true.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items WHERE done = abap_true.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE INDEX, table expression target with key", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ name = \`a\` ]-t_items INDEX 1.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows WITH KEY name = \`a\` ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items INDEX 1.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE ADJACENT DUPLICATES, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE ADJACENT DUPLICATES FROM mt_rows[ 1 ]-t_items COMPARING done.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE ADJACENT DUPLICATES FROM <temp1>-t_items COMPARING done.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE WHERE without table expression, no change", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows WHERE name = \`a\`.
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("INSERT INTO TABLE, table expression target", async () => {
