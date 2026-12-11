@@ -2326,6 +2326,91 @@ rv_out = condense( |{ temp1 }| ).`;
     testFix(abap, expected);
   });
 
+  it("downport, ALPHA = IN with a literal WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 10.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 10 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, WIDTH before ALPHA = IN", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 18 ALPHA = IN }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 18.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 18 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = OUT with a variable WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = OUT WIDTH = lv_length }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+DATA temp1 TYPE string.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = lv_length }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = IN with a variable WIDTH is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA iv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = iv_length }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, ALPHA = IN with WIDTH and another option is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, WIDTH without ALPHA stays as it is", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 10 }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("COND #", async () => {
     const abap = `DATA field TYPE i.
 field = COND #( WHEN 'a' = 'b' THEN 2 ELSE 3 ).`;
@@ -3585,6 +3670,131 @@ ENDFORM.`;
   APPEND 1 TO <temp1>-t_range.
 ENDFORM.`;
     testFix(abap, expected);
+  });
+
+  it("DELETE WHERE, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ 1 ]-t_items WHERE done = abap_true.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items WHERE done = abap_true.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE INDEX, table expression target with key", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ name = \`a\` ]-t_items INDEX 1.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows WITH KEY name = \`a\` ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items INDEX 1.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE ADJACENT DUPLICATES, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE ADJACENT DUPLICATES FROM mt_rows[ 1 ]-t_items COMPARING done.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE ADJACENT DUPLICATES FROM <temp1>-t_items COMPARING done.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE WHERE without table expression, no change", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows WHERE name = \`a\`.
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("INSERT INTO TABLE, table expression target", async () => {
@@ -11493,7 +11703,7 @@ ENDFORM.`;
     expect(issues[0].getDefaultFix()).to.equal(undefined);
   });
 
-  it("VALUE # of a voided type, issue without fix", async () => {
+  it("VALUE # passed to a parameter of a voided type name, typed with the name", () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
@@ -11506,11 +11716,165 @@ CLASS lcl IMPLEMENTATION.
     foo( t_arg = VALUE #( ( \`A\` ) ) ).
   ENDMETHOD.
 ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+  ENDMETHOD.
+  METHOD run.
+    DATA temp1 TYPE string_table.
+    CLEAR temp1.
+    INSERT \`A\` INTO TABLE temp1.
+    foo( t_arg = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE # of a voided type, issue without fix", async () => {
+    const abap = `FORM bar.
+  cl_voided=>foo( t_arg = VALUE #( ( \`A\` ) ) ).
+ENDFORM.`;
 
     const issues = await findIssues(abap);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.equal("Cannot downport, inferred type is void");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("inline DATA from a method returning a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(ls_item) = lcl=>item( ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA ls_item TYPE bapi2017_gm_item_create.
+  ls_item = lcl=>item( ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA as EXPORTING actual of a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  lcl=>get( IMPORTING ev = DATA(lv_lgort) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_lgort TYPE lgort_d.
+  lcl=>get( IMPORTING ev = lv_lgort ).`;
+    testFix(abap, expected);
+  });
+
+  it("COND # passed to a parameter of a voided type name, typed with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  lcl=>take( COND #( WHEN lv_a IS INITIAL THEN 'A' ELSE lv_a ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  DATA temp1 TYPE lgort_d.
+  IF lv_a IS INITIAL.
+    temp1 = 'A'.
+  ELSE.
+    temp1 = lv_a.
+  ENDIF.
+  lcl=>take( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA from a method of a voided class, still issue without fix", async () => {
+    const abap = `FORM bar.
+  DATA(lv) = cl_voided=>meth( ).
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Cannot downport, type of lv is void");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("READ TABLE INTO inline DATA, table of a voided type name, row stays LIKE LINE OF", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    READ TABLE it INDEX 1 INTO DATA(ls_row).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA ls_row LIKE LINE OF it.
+    READ TABLE it INDEX 1 INTO ls_row.
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # of a row of a table of a voided type name, still issue without fix", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    LOOP AT it INTO DATA(ls_row).
+      ls_row = CONV #( ls_row ).
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.be.greaterThan(0);
+    expect(issues.some(i => i.getMessage().includes("TYPE voided_tt"))).to.equal(false);
   });
 
   it("issue without fix only when nothing else can be downported", async () => {
