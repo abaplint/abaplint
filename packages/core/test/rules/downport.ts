@@ -12319,4 +12319,193 @@ ENDIF.
 WRITE <temp1>-foo.`;
     testFixNotFound(abap, expected, undefined);
   });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+    WRITE lv_text.
+  CATCH cx_sy_itab_line_not_found.
+    lv_text = 'none'.
+ENDTRY.`;
+    const expected = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+IF line_exists( lt_tab[ key = 1 ] ).
+    lv_text = lt_tab[ key = 1 ]-text.
+    WRITE lv_text.
+  ELSE.
+    lv_text = 'none'.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( ), inline declaration of the row", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    DATA(ls_row) = lt_tab[ key = 1 ].
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const expected = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+IF line_exists( lt_tab[ key = 1 ] ).
+    DATA(ls_row) = lt_tab[ key = 1 ].
+  ELSE.
+    CLEAR lv_text.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, INTO, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found INTO DATA(lx_error).
+    lv_text = lx_error->get_text( ).
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two classes, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found cx_sy_conversion_no_number.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two CATCH blocks, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+  CATCH cx_sy_conversion_no_number.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, CLEANUP, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+  CLEANUP.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, a superclass, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_error.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two table expressions, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+    lv_text = lt_tab[ key = 2 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, not the first statement, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    CLEAR lv_text.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, OPTIONAL, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = VALUE #( lt_tab[ key = 1 ]-text OPTIONAL ).
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
 });
