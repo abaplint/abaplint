@@ -662,6 +662,11 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
+    found = this.tryLineNotFoundToIf(low, high, lowFile, highFile);
+    if (found) {
+      return found;
+    }
+
     found = this.downportEnum(low, high, lowFile, highSyntax, highFile);
     if (found) {
       return found;
@@ -4892,6 +4897,84 @@ ${indentation}`;
     const fix = EditHelper.merge(fix1, fix2);
 
     return Issue.atToken(lowFile, high.getFirstToken(), "Downport, WHILE condition to DO", this.getMetadata().key, this.conf.severity, fix);
+  }
+
+  /** TRY. <statement with itab[ ... ]> ... CATCH cx_sy_itab_line_not_found. <handler> ENDTRY.
+   * becomes IF line_exists( itab[ ... ] ). ... ELSE. <handler> ENDIF., the class does not exist before 7.40,
+   * and a lowered table expression does not raise it unless tableExpressionNotFound is left at the default */
+  private tryLineNotFoundToIf(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highFile: ABAPFile): Issue | undefined {
+    if (!(low.get() instanceof Unknown)
+        || high.get() instanceof Statements.Assign
+        || high.findFirstExpression(Expressions.TableExpression) === undefined) {
+      return undefined;
+    }
+
+    const tryStructure = highFile.getStructure()?.findAllStructuresRecursive(Structures.Try)
+      .find(t => t.findDirectStructure(Structures.Body)?.getFirstStatement() === high);
+    const body = tryStructure?.findDirectStructure(Structures.Body);
+    const catches = tryStructure?.findDirectStructures(Structures.Catch) ?? [];
+    const catchStatement = catches[0]?.getFirstStatement();
+    const endTry = tryStructure?.findDirectStatement(Statements.EndTry);
+    if (tryStructure === undefined || body === undefined || endTry === undefined
+        || catches.length !== 1
+        || catchStatement === undefined
+        || tryStructure.findDirectStructure(Structures.Cleanup) !== undefined) {
+      return undefined;
+    }
+
+    // a single class, no INTO, no BEFORE UNWIND
+    const classNames = catchStatement.findDirectExpressions(Expressions.ClassName);
+    if (classNames.length !== 1
+        || classNames[0].concatTokens().toUpperCase() !== "CX_SY_ITAB_LINE_NOT_FOUND"
+        || catchStatement.findDirectExpression(Expressions.Target) !== undefined
+        || catchStatement.findDirectTokenByText("UNWIND") !== undefined) {
+      return undefined;
+    }
+
+    // the only table expression of the TRY, else the CATCH also stops another one
+    const tableExpressions = body.findAllExpressionsRecursive(Expressions.TableExpression);
+    if (tableExpressions.length !== 1) {
+      return undefined;
+    }
+    // a table expression with OPTIONAL or DEFAULT, or inside line_exists( ) or line_index( ), raises nothing
+    const concat = " " + high.concatTokens().toUpperCase() + " ";
+    if (concat.includes(" OPTIONAL ") || concat.includes(" DEFAULT ")
+        || concat.includes(" LINE_EXISTS( ") || concat.includes(" LINE_INDEX( ")) {
+      return undefined;
+    }
+
+    // the table and the table expression, eg. "lt_tab[ key = 1 ]" of "lt_tab[ key = 1 ]-comp"
+    const tableExpression = tableExpressions[0];
+    const chains = [...high.findAllExpressionsRecursive(Expressions.FieldChain),
+      ...high.findAllExpressionsRecursive(Expressions.Target)];
+    const parent = chains.find(e => e.getChildren().includes(tableExpression));
+    if (parent === undefined) {
+      return undefined;
+    }
+    const children = parent.getChildren();
+    const row = children.slice(0, children.indexOf(tableExpression) + 1);
+    if (row.length < 2) {
+      return undefined;
+    }
+    const start = row[0].getFirstToken().getStart();
+    const end = tableExpression.getLastToken().getEnd();
+    const rowCode = lowFile.getRaw().split("\n").slice(start.getRow() - 1, end.getRow()).map((line, i, all) => {
+      const from = i === 0 ? start.getCol() - 1 : 0;
+      const to = i === all.length - 1 ? end.getCol() - 1 : line.length;
+      return line.substring(from, to);
+    }).join("\n");
+
+    const tryStatement = tryStructure.getFirstStatement()!;
+    const fix1 = EditHelper.replaceRange(lowFile, tryStatement.getFirstToken().getStart(), tryStatement.getLastToken().getEnd(),
+                                         `IF line_exists( ${rowCode} ).`);
+    const fix2 = EditHelper.replaceRange(lowFile, catchStatement.getFirstToken().getStart(), catchStatement.getLastToken().getEnd(),
+                                         "ELSE.");
+    const fix3 = EditHelper.replaceRange(lowFile, endTry.getFirstToken().getStart(), endTry.getLastToken().getEnd(), "ENDIF.");
+    const fix = EditHelper.merge(fix1, EditHelper.merge(fix2, fix3));
+
+    return Issue.atToken(lowFile, tryStatement.getFirstToken(),
+                         "Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )",
+                         this.getMetadata().key, this.conf.severity, fix);
   }
 
   private findStartOfIf(node: StatementNode, highFile: ABAPFile): Position | undefined {
