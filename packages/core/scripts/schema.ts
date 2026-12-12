@@ -229,6 +229,7 @@ import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
 import {TypeFormParametersConf} from "../src/rules/type_form_parameters";
 import {TypesNamingConf} from "../src/rules/types_naming";
+import {UncatchableDuplicateKeyConf} from "../src/rules/uncatchable_duplicate_key";
 import {UncaughtExceptionConf} from "../src/rules/uncaught_exception";
 import {UnhandledClassicExceptionConf} from "../src/rules/unhandled_classic_exception";
 import {UnitTestAssertionsConf} from "../src/rules/unit_test_assertions";
@@ -499,6 +500,7 @@ export interface IConfig {
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
@@ -758,6 +760,7 @@ export interface IConfig {
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,

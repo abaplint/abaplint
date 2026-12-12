@@ -226,6 +226,7 @@ export * from "./try_cast_empty_catch";
 export * from "./try_without_catch";
 export * from "./type_form_parameters";
 export * from "./types_naming";
+export * from "./uncatchable_duplicate_key";
 export * from "./uncaught_exception";
 export * from "./unhandled_classic_exception";
 export * from "./unit_test_assertions";
