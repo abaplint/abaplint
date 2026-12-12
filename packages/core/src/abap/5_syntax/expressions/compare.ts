@@ -67,7 +67,8 @@ export class Compare {
     const typeUtils = new TypeUtils(input.scope);
     const compareOperator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
 
-    if (this.lacksComparisonType(node, sourceTypes, typeUtils)) {
+    if (this.lacksComparisonType(node, sourceTypes, typeUtils)
+        || this.isStructureFieldMismatch(compareOperator, sourceTypes)) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     } else if (compareOperator === "CS"
         && sourceTypes.length === 2
@@ -80,6 +81,15 @@ export class Compare {
         && sourceTypes.length === 2) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     }
+  }
+
+  // a structure compared with an elementary field follows the conversion rule, see TypeUtils.structureFitsField
+  private static isStructureFieldMismatch(operator: string | undefined, types: readonly (AbstractType | undefined)[]): boolean {
+    if (operator === undefined || COMPARISON_OPERATORS.includes(operator) === false || types.length !== 2) {
+      return false;
+    }
+    const fits = TypeUtils.structureFitsField(types[0], types[1]) ?? TypeUtils.structureFitsField(types[1], types[0]);
+    return fits === false;
   }
 
   // the operand of IS [NOT] INITIAL, see InitialOperand

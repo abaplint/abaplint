@@ -7732,6 +7732,21 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal("Method parameter type not compatible, IV_REPOSITORY_ID");
   });
 
+  it("checks the 30-character limit on local type declarations", () => {
+    const limit = "t".repeat(30);
+    const long = limit + "x";
+    for (const name of [limit, long]) {
+      for (const declaration of [
+        `TYPES ${name} TYPE i.`,
+        `TYPES ${name} TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`,
+        `TYPES: BEGIN OF ${name}, col TYPE i, END OF ${name}.`,
+      ]) {
+        const issues = runProgram(declaration);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(name === limit ? [] : ["Type name longer than 30 characters"]);
+      }
+    }
+  });
+
   it("structure field name longer than 30 characters", () => {
     const abap = `
 TYPES: BEGIN OF ty_bar,
@@ -7919,6 +7934,36 @@ START-OF-SELECTION.
   READ TABLE lt_body WITH KEY table_line = 'foobar' TRANSPORTING NO FIELDS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE, table_line substring key, ok", () => {
+    const abap = `
+CLASS lcl_keys DEFINITION.
+  PUBLIC SECTION.
+    METHODS check.
+  PRIVATE SECTION.
+    TYPES ty_key TYPE c LENGTH 26.
+    DATA t_keys TYPE SORTED TABLE OF ty_key WITH UNIQUE KEY table_line.
+ENDCLASS.
+
+CLASS lcl_keys IMPLEMENTATION.
+  METHOD check.
+    TYPES ty_line TYPE c LENGTH 40.
+    DATA lt_lines TYPE STANDARD TABLE OF ty_line WITH DEFAULT KEY.
+    FIELD-SYMBOLS <line> TYPE ty_line.
+
+    LOOP AT lt_lines ASSIGNING <line>.
+      READ TABLE me->t_keys TRANSPORTING NO FIELDS
+                            WITH TABLE KEY
+                            table_line(26) = <line>(26).
+      IF sy-subrc = 0.
+        WRITE / 'found'.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("field BLAH is not part of structure", () => {
@@ -16494,6 +16539,37 @@ ENDCLASS.`;
     expect(issues[0].getMessage()).to.contain("mapped");
   });
 
+  for (const [description, parameters, body] of [
+    ["with IMPORTING", "IMPORTING keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["without IMPORTING", "keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["multiple groups", "created FOR CREATE Demo updated FOR UPDATE Demo deleted FOR DELETE Demo",
+      "LOOP AT created INTO DATA(c). ENDLOOP. LOOP AT updated INTO DATA(u). ENDLOOP. LOOP AT deleted INTO DATA(d). ENDLOOP."],
+  ]) {
+    it("FOR MODIFY " + description, () => {
+      const abap = `
+CLASS lhc_demo DEFINITION.
+  PRIVATE SECTION.
+    METHODS do_something FOR MODIFY ${parameters}.
+ENDCLASS.
+CLASS lhc_demo IMPLEMENTATION.
+  METHOD do_something.
+    ${body}
+    CLEAR: failed, mapped, reported.
+  ENDMETHOD.
+ENDCLASS.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  it("COMMIT ENTITIES declares a single response inline", () => {
+    for (const response of ["FAILED", "REPORTED"]) {
+      const abap = `COMMIT ENTITIES RESPONSES ${response} DATA(ls_response).
+IF ls_response IS NOT INITIAL.
+ENDIF.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    }
+  });
+
   // in a system this is a global class, it is not part of the registry here
   const entityEventHandlerStub = `
 CLASS cl_abap_behavior_event_handler DEFINITION ABSTRACT.
@@ -21790,6 +21866,147 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, member visibility outside a class", () => {
+  const clas = `
+CLASS zcl_vis DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS pub RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_pub TYPE string.
+    DATA mv_pub TYPE string.
+  PROTECTED SECTION.
+    CLASS-METHODS main RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_attr TYPE string.
+  PRIVATE SECTION.
+    CLASS-METHODS priv RETURNING VALUE(result) TYPE string.
+    CONSTANTS gc_priv TYPE string VALUE 'x'.
+    DATA mv_priv TYPE string.
+ENDCLASS.
+CLASS zcl_vis IMPLEMENTATION.
+  METHOD pub.
+    result = priv( ).
+  ENDMETHOD.
+  METHOD main.
+    result = gc_priv.
+  ENDMETHOD.
+  METHOD priv.
+    result = gv_attr.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const fugrXml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>test</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZVISTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZVIS</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_VIS</FUNCNAME>
+     <SHORT_TEXT>test</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const prog = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis_report.prog.abap", contents: `REPORT zvis_report.
+DATA lv TYPE string.
+DATA lo TYPE REF TO zcl_vis.
+${body}`}]).map(i => i.getMessage());
+
+  const fm = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis.fugr.xml", contents: fugrXml},
+    {filename: "zvis.fugr.saplzvis.abap", contents: `INCLUDE lzvistop.`},
+    {filename: "zvis.fugr.lzvistop.abap", contents: `FUNCTION-POOL zvis.`},
+    {filename: "zvis.fugr.z_vis.abap", contents: `FUNCTION z_vis.
+  DATA lv TYPE string.
+${body}
+ENDFUNCTION.`}]).map(i => i.getMessage());
+
+  it("error, protected static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>main( ).`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>priv( ).`)).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static attribute from a report", () => {
+    expect(prog(`lv = zcl_vis=>gv_attr.`)).to.deep.equal([`Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private constant from a report", () => {
+    expect(prog(`lv = zcl_vis=>gc_priv.`)).to.deep.equal([`Attribute "gc_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private instance attribute written from a report", () => {
+    expect(prog(`CREATE OBJECT lo.
+lo->mv_priv = lv.`)).to.deep.equal([`Attribute "mv_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static method from a form", () => {
+    expect(prog(`PERFORM run.
+FORM run.
+  lv = zcl_vis=>main( ).
+ENDFORM.`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, protected static method and attribute from a function module", () => {
+    expect(fm(`  lv = zcl_vis=>main( ).
+  lv = zcl_vis=>gv_attr.`)).to.deep.equal([
+      `Method "main" is protected and cannot be accessed`,
+      `Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private method of a local class from the program", () => {
+    const issues = runProgram(`
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+  PRIVATE SECTION.
+    CLASS-METHODS priv.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD priv.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  lcl=>priv( ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("ok, public members from a report, a form and a function module", () => {
+    expect(prog(`lv = zcl_vis=>pub( ).
+lv = zcl_vis=>gv_pub.
+CREATE OBJECT lo.
+lv = lo->mv_pub.
+PERFORM run.
+FORM run.
+  lv = zcl_vis=>pub( ).
+ENDFORM.`)).to.deep.equal([]);
+    expect(fm(`  lv = zcl_vis=>pub( ).
+  lv = zcl_vis=>gv_pub.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method from a local subclass in a report", () => {
+    expect(prog(`CLASS lcl_sub DEFINITION INHERITING FROM zcl_vis.
+  PUBLIC SECTION.
+    CLASS-METHODS run RETURNING VALUE(result) TYPE string.
+ENDCLASS.
+CLASS lcl_sub IMPLEMENTATION.
+  METHOD run.
+    result = main( ) && zcl_vis=>gv_attr.
+  ENDMETHOD.
+ENDCLASS.`)).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, SUPER-> calling another method", () => {
   const superClass = `
 CLASS lcl_super DEFINITION.
@@ -25842,6 +26059,64 @@ START-OF-SELECTION.
   DATA data TYPE c LENGTH 5.
   DATA len TYPE i VALUE 2.
   lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
+  });
+
+  it("data object data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`DATA data TYPE c LENGTH 5.
+SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+WRITE x.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO TABLE @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT carrid FROM scarr INTO TABLE @DATA(tab).
+    WRITE lines( tab ).
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO a list of @DATA( ) are inline declarations", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid, carrname FROM scarr INTO (@DATA(a), @DATA(b)).
+    WRITE: a, b.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter final, SELECT INTO @FINAL( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING final TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @FINAL(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
   });
 
   it("data object final, name in parentheses is not a data object, inline declaration", () => {
