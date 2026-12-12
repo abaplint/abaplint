@@ -15,6 +15,10 @@ import {ReferenceType} from "../abap/5_syntax/_reference";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {EditHelper, IEdit} from "../edit_helper";
 import {StatementNode} from "../abap/nodes";
+import * as Expressions from "../abap/2_statements/expressions";
+import {Constant} from "../abap/5_syntax/expressions/constant";
+import {StringType} from "../abap/types/basic";
+import {identicalTypes} from "./_procedure_analysis";
 
 interface IVariableReference {
   position: Identifier,
@@ -147,6 +151,18 @@ DATA(percentage) = CONV decfloat34( comment_number / abs_statement_number ) * 10
           || writeStatement?.concatTokens()?.includes("?=")
           || writeStatement?.concatTokens()?.includes(" #(")) {
         continue;
+      }
+
+      if (statementType instanceof Statements.Move) {
+        const source = writeStatement.findDirectExpression(Expressions.Source);
+        if (source?.getChildren().length === 1) {
+          const constant = source.findDirectExpression(Expressions.Constant);
+          if (constant && !identicalTypes(Constant.runSyntax(constant), identifier.getType())) {
+            continue;
+          } else if (source.findDirectExpression(Expressions.StringTemplate) && !(identifier.getType() instanceof StringType)) {
+            continue;
+          }
+        }
       }
 
       const statement = EditHelper.findStatement(identifier.getToken(), file);
