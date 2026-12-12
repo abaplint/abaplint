@@ -2709,6 +2709,11 @@
           "type": "array",
           "default": []
         },
+        "ignoreLocalVariables": {
+          "description": "Ignore DATA declarations in methods, forms and function modules",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
