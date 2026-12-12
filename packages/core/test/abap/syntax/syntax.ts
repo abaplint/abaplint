@@ -15026,6 +15026,20 @@ INSERT ${source} INTO TABLE int_tab.`;
     }
   });
 
+  it("ok, character-like data object converted into a numeric table by index", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE c LENGTH 3 VALUE '7'.
+DATA str TYPE string VALUE '8'.
+INSERT wa INTO itab INDEX 1.
+INSERT str INTO itab INDEX 1.
+LOOP AT itab INTO DATA(row).
+  INSERT wa INTO itab.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, numeric data object into a numeric table, #2455", () => {
     const abap = `
 DATA int TYPE i.
