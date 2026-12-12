@@ -1,7 +1,7 @@
 import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
 import {DataReference, GenericObjectReferenceType, ITableOptions, TableAccessType} from "../abap/types/basic";
@@ -116,7 +116,7 @@ export class TableType extends AbstractObject {
     return tableOptions;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parseXML();
 
     const ddic = new DDIC(reg);

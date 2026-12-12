@@ -12,7 +12,7 @@ import {
 } from "../cds/expressions";
 import {readParameterDeclarations, readRelation, readSources} from "../cds/_cds_nodes";
 import {findNamed} from "../cds/_names";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IParseResult} from "./_iobject";
 
@@ -79,7 +79,7 @@ export class DataDefinition extends AbstractObject {
     return this.parsedData?.sourceType;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parse();
     if (this.typeCache === undefined || this.typeCacheData !== this.parsedData) {
       this.typeCacheData = this.parsedData;
