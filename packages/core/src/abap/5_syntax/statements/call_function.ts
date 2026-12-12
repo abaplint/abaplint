@@ -8,7 +8,6 @@ import {LanguageVersion} from "../../../version";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {FunctionParameters} from "../expressions/function_parameters";
 import {MethodCallBody} from "../expressions/method_call_body";
-import {FunctionModuleDefinition} from "../../types";
 
 export class CallFunction implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -44,21 +43,7 @@ export class CallFunction implements StatementSyntax {
 
     const fp = node.findDirectExpression(Expressions.FunctionParameters);
     if (fp) {
-      FunctionParameters.runSyntax(fp, input, this.findLocalCall(node, input));
+      FunctionParameters.runSyntax(fp, input);
     }
-  }
-
-  /** the function module of a plain call by a literal name, if it is in the registry. A call by a
-   *  variable is not checked, nor an RFC, update or background call, which pass the parameters differently */
-  private findLocalCall(node: StatementNode, input: SyntaxInput): FunctionModuleDefinition | undefined {
-    const name = node.findDirectExpression(Expressions.FunctionName);
-    if (name === undefined
-        || name.findFirstExpression(Expressions.FieldChain) !== undefined
-        || node.findDirectExpression(Expressions.Destination) !== undefined
-        || node.findDirectTokenByText("IN") !== undefined
-        || node.findDirectTokenByText("STARTING") !== undefined) {
-      return undefined;
-    }
-    return input.scope.findFunctionModule(name.concatTokens().replace(/'/g, ""));
   }
 }
