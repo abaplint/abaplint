@@ -8,6 +8,7 @@ import {IClassDefinition} from "../../../src/abap/types/_class_definition";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {IRegistry} from "../../../src/_iregistry";
 import {MemoryFile} from "../../../src/files/memory_file";
+import {IdentifierMeta} from "../../../src/abap/types/_typed_identifier";
 
 function run(reg: IRegistry): IClassDefinition | undefined {
   const clas = getABAPObjects(reg)[0] as Class;
@@ -224,6 +225,46 @@ ENDCLASS.`;
     const value = found?.getValue();
     expect(value).to.not.equal(undefined);
     expect(typeof value).to.equal("object");
+  });
+
+  it("attributes, READ-ONLY gives the meta AttributeReadOnly", () => {
+    const abap = `
+CLASS zcl_moo DEFINITION.
+  PUBLIC SECTION.
+    DATA mv_ro TYPE i READ-ONLY.
+    DATA mv_ro_first READ-ONLY TYPE string.
+    DATA mt_ro TYPE STANDARD TABLE OF i WITH DEFAULT KEY READ-ONLY.
+    CLASS-DATA gv_ro TYPE i READ-ONLY.
+    DATA: BEGIN OF ms_ro READ-ONLY,
+            field TYPE i,
+          END OF ms_ro.
+    CLASS-DATA: BEGIN OF gs_ro READ-ONLY,
+                  field TYPE i,
+                END OF gs_ro.
+    DATA mv_rw TYPE i.
+    DATA mv_text TYPE string VALUE 'READ-ONLY'.
+    CLASS-DATA gv_rw TYPE i.
+    DATA: BEGIN OF ms_rw,
+            field TYPE i,
+          END OF ms_rw.
+ENDCLASS.
+CLASS zcl_moo IMPLEMENTATION.
+ENDCLASS.`;
+    const reg = new Registry().addFile(new MemoryFile("zcl_moo.clas.abap", abap)).parse();
+    const def = run(reg);
+    expect(def).to.not.equal(undefined);
+    const attributes = def!.getAttributes();
+    for (const name of ["mv_ro", "mv_ro_first", "mt_ro", "gv_ro", "ms_ro", "gs_ro"]) {
+      const found = attributes.findByName(name);
+      expect(found, name).to.not.equal(undefined);
+      expect(found!.getMeta(), name).to.include(IdentifierMeta.AttributeReadOnly);
+      expect(found!.getMeta(), name).to.not.include(IdentifierMeta.ReadOnly);
+    }
+    for (const name of ["mv_rw", "mv_text", "gv_rw", "ms_rw"]) {
+      const found = attributes.findByName(name);
+      expect(found, name).to.not.equal(undefined);
+      expect(found!.getMeta(), name).to.not.include(IdentifierMeta.AttributeReadOnly);
+    }
   });
 
   it("method, exceptions", () => {
