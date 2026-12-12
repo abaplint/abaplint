@@ -7,7 +7,7 @@ import {FormDefinition, FunctionModuleDefinition, FunctionModuleParameterDirecti
 import {CurrentScope} from "./_current_scope";
 import {ScopeType} from "./_scope_type";
 import {FunctionGroup} from "../../objects";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {TableType, UnknownType, AnyType, VoidType, StructureType, TableKeyType, CGenericType} from "../types/basic";
 import {DDIC} from "../../ddic";
@@ -21,9 +21,9 @@ import {IObject} from "../../objects/_iobject";
 
 export class Procedural {
   private readonly scope: CurrentScope;
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
-  public constructor(reg: IRegistry, scope: CurrentScope) {
+  public constructor(reg: IRegistryLookup, scope: CurrentScope) {
     this.scope = scope;
     this.reg = reg;
   }

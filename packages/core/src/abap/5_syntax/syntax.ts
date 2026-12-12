@@ -3,7 +3,7 @@ import * as Structures from "../3_structures/structures";
 import {Issue} from "../../issue";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StatementNode, StructureNode} from "../nodes";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {ABAPObject} from "../../objects/_abap_object";
 import {CurrentScope} from "./_current_scope";
 import {ScopeType} from "./_scope_type";
@@ -343,7 +343,7 @@ export class SyntaxLogic {
   private deferred: (() => void)[];
 
   private readonly object: ABAPObject;
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
   private scope: CurrentScope;
   private loopTables: LoopTableChange;
@@ -360,7 +360,7 @@ export class SyntaxLogic {
     proc: Procedural,
   };
 
-  public constructor(reg: IRegistry, object: ABAPObject) {
+  public constructor(reg: IRegistryLookup, object: ABAPObject) {
     this.reg = reg;
     this.issues = [];
     this.deferred = [];
