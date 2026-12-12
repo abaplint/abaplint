@@ -1,5 +1,10 @@
 import {Release, LanguageVersion} from "../../../src/version";
+import {expect} from "chai";
 import * as Statements from "../../../src/abap/2_statements/statements";
+import * as Expressions from "../../../src/abap/2_statements/expressions";
+import {Registry} from "../../../src/registry";
+import {MemoryFile} from "../../../src/files/memory_file";
+import {ABAPObject} from "../../../src/objects/_abap_object";
 import {statementExpectFail, statementType, statementVersion, statementVersionFail, statementVersionOk} from "../_utils";
 
 
@@ -53,9 +58,21 @@ const tests = [
   `READ TABLE sdf WITH TABLE KEY division = fields-material/foo/bar INTO ls_res.`,
 
   `READ TABLE tab INDEX int COMPARING (var1) (var2) (var3).`,
+  "READ TABLE itab INDEX 1 INTO wa COMPARING k+1(1).",
+  "READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.",
 ];
 
 statementType(tests, "READ TABLE", Statements.ReadTable);
+
+describe("READ TABLE, COMPARING followed by TRANSPORTING", () => {
+  it("TRANSPORTING is not a COMPARING field", () => {
+    const file = new MemoryFile("zfoo.prog.abap", "READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.");
+    const statement = (new Registry().addFile(file).parse().getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[0];
+    expect(statement.get()).to.be.instanceof(Statements.ReadTable);
+    expect(statement.findDirectExpression(Expressions.TransportingFields)?.concatTokens()).to.equal("m");
+  });
+});
 
 
 const versions = [
