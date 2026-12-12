@@ -93,6 +93,10 @@ export class TableType extends AbstractType {
     return this.rowType.containsVoid();
   }
 
+  public containsUnknown() {
+    return this.rowType.containsUnknown();
+  }
+
   public toCDS() {
     return "abap.TODO_TABLE";
   }
