@@ -106,7 +106,7 @@ export class Rename {
     const refs = new References(this.reg).references(params);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(r.range, params.newName)]);
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.methodNameRange(r), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
 
@@ -118,6 +118,20 @@ export class Rename {
     }
 
     return workspace;
+  }
+
+  /** for interface method references, eg. "lif~foo", only the method name part is renamed */
+  private methodNameRange(loc: LServer.Location): LServer.Range {
+    const row = this.reg.getFileByName(loc.uri)?.getRawRows()[loc.range.start.line];
+    const tildeIndex = row?.substring(loc.range.start.character, loc.range.end.character).indexOf("~") ?? -1;
+    if (tildeIndex < 0) {
+      return loc.range;
+    }
+    return LServer.Range.create(
+      loc.range.start.line,
+      loc.range.start.character + tildeIndex + 1,
+      loc.range.end.line,
+      loc.range.end.character);
   }
 
 }
