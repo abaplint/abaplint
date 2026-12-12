@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
-import {MethodParameters} from "./method_parameters";
+import {ISuppliedParameter, MethodParameters} from "./method_parameters";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {VoidType} from "../../types/basic/void_type";
 import {Source} from "./source";
@@ -9,10 +9,13 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class MethodCallBody {
 
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType): void {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType,
+                          supplied?: ISuppliedParameter[]): void {
     const parameters = node.findDirectExpression(Expressions.MethodParameters);
     if (parameters) {
-      new MethodParameters().runSyntax(parameters, input, method);
+      const helper = new MethodParameters();
+      helper.supplied = supplied;
+      helper.runSyntax(parameters, input, method);
     }
 
     const param = node.findDirectExpression(Expressions.MethodCallParam);
