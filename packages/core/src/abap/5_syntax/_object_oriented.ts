@@ -207,6 +207,10 @@ export class ObjectOriented {
     const name = foundDef.getName().toUpperCase();
     enclosing = enclosing?.toUpperCase();
     if (enclosing === undefined) {
+      // a program, a function module or a form is not a friend nor a subclass, only public members are visible
+      if (this.scope.isOutsideOO()) {
+        return visibility === Visibility.Protected ? "protected" : "private";
+      }
       return undefined;
     } else if (enclosing === name) {
       // in the declaring class, a protected member cannot be reached via a reference typed with a subclass

@@ -14,6 +14,8 @@ import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
 import {ClassDefinition, InterfaceDefinition} from "../types";
+import {IClassDefinition} from "../types/_class_definition";
+import {IInterfaceDefinition} from "../types/_interface_definition";
 import {Field, FieldSub, TypeTableKey} from "../2_statements/expressions";
 import {BuiltIn} from "./_builtin";
 import {Position} from "../../position";
@@ -397,6 +399,10 @@ export class BasicTypes {
     };
     let start = 1;
     if (isNamed === false) {
+      const alias = firstKey?.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        primaryKey.alias = alias.concatTokens();
+      }
       for (const k of firstKey?.findDirectExpressions(FieldSub) || []) {
         primaryKey.keyFields.push(k.concatTokens().toUpperCase());
       }
@@ -439,6 +445,11 @@ export class BasicTypes {
       primaryKey: primaryKey,
       secondary: secondaryKeys,
     };
+
+    const initialSize = node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("SIZE");
+    if (initialSize?.findDirectExpression(Expressions.Integer) !== undefined) {
+      options.initialSize = parseInt(initialSize.concatTokens(), 10);
+    }
 
     let found: AbstractType | undefined;
     if (text.startsWith("TYPE TABLE OF REF TO ")
@@ -760,6 +771,22 @@ export class BasicTypes {
   }
 
   // todo, rewrite this method
+  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code */
+  private typeNotVisible(def: IClassDefinition | IInterfaceDefinition, found: TypedIdentifier): string | undefined {
+    const helper = new ObjectOriented(this.input.scope);
+    let declaring: IClassDefinition | IInterfaceDefinition | undefined = def;
+    while (declaring !== undefined) {
+      const entry = declaring.getTypeDefinitions().getAll().find(e => e.type === found);
+      if (entry !== undefined) {
+        return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
+      }
+      const sup: string | undefined = declaring instanceof ClassDefinition ? declaring.getSuperClass() : undefined;
+      declaring = sup === undefined ? undefined : this.input.scope.findClassDefinition(sup);
+    }
+    // an alias or an interface type, interface types are public
+    return undefined;
+  }
+
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
     const chainText = expr.concatTokens().toUpperCase();
@@ -829,6 +856,12 @@ export class BasicTypes {
         foundType = byName?.getType();
         if (byName === undefined || foundType === undefined) {
           return new Types.UnknownType(subs[0] + " not found in class or interface");
+        }
+        const notVisible = this.typeNotVisible(obj, byName);
+        if (notVisible !== undefined) {
+          const message = `Access to ${notVisible} type "${subs[0]}" is not allowed`;
+          this.input.issues.push(syntaxIssue(this.input, expr.getFirstToken(), message));
+          return Types.VoidType.get(CheckSyntaxKey);
         }
 
         const token = expr.getChildren()[2]?.getFirstToken();

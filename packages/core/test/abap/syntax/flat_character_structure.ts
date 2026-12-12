@@ -35,6 +35,18 @@ TYPES: BEGIN OF ty_string,
        END OF ty_string.
 DATA len TYPE i.`;
 
+  it("STRLEN accepts a possibly character-like void component", () => {
+    expect(run(`DATA: BEGIN OF ls, low LIKE bapi2045d1-lw_tol_lmt, s TYPE c, END OF ls.
+DATA w TYPE i.
+w = strlen( ls ) + 1.`)).to.deep.equal([]);
+  });
+
+  it("STRLEN rejects a known integer alongside a void component", () => {
+    expect(run(`DATA: BEGIN OF ls, low LIKE bapi2045d1-lw_tol_lmt, n TYPE i, END OF ls.
+DATA w TYPE i.
+w = strlen( ls ).`)).to.have.length(1);
+  });
+
   it("STRLEN of a structure declared with DATA BEGIN OF, c fields of different lengths", () => {
     expect(run(`
 DATA: BEGIN OF st, a TYPE c LENGTH 10, b TYPE c LENGTH 5, END OF st.

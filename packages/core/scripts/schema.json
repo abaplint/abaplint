@@ -1069,6 +1069,11 @@
     "CheckSubrcConf": {
       "additionalProperties": false,
       "properties": {
+        "allowSelectAtMethodEnd": {
+          "description": "Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD",
+          "type": "boolean",
+          "default": false
+        },
         "assign": {
           "type": "boolean",
           "default": true
@@ -1142,6 +1147,7 @@
         "authorityCheck",
         "selectSingle",
         "selectTable",
+        "allowSelectAtMethodEnd",
         "updateDatabase",
         "insertDatabase",
         "modifyDatabase",
@@ -1954,6 +1960,67 @@
       },
       "type": "object"
     },
+    "DownportUnavailableConf": {
+      "additionalProperties": false,
+      "properties": {
+        "classes": {
+          "description": "Regular expressions, case insensitive, for the names of classes and interfaces that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "^cl_abap_behavior_",
+            "^xco_",
+            "^cl_apc_",
+            "^if_apc_",
+            "^cl_web_http_client_manager$",
+            "^(cl|cx|if)_aic_"
+          ]
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "objectTypes": {
+          "description": "Object types that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "BDEF",
+            "DCLS",
+            "DDLS",
+            "DDLX",
+            "DRTY",
+            "G4BA",
+            "HTTP",
+            "SAMC",
+            "SAPC",
+            "SIA6",
+            "SRVB",
+            "SRVD"
+          ]
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "objectTypes",
+        "classes"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -2651,6 +2718,11 @@
           },
           "type": "array",
           "default": []
+        },
+        "ignoreLocalVariables": {
+          "description": "Ignore DATA declarations in methods, forms and function modules",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -3913,6 +3985,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -4397,6 +4480,17 @@
               ],
               "description": "Interface contains references to class\nhttps://rules.abaplint.org/intf_referencing_clas"
             },
+            "invalid_date_literal": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/InvalidDateLiteralConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal of eight digits that is no valid date, where it becomes a value of type d\nTags: Syntax\nhttps://rules.abaplint.org/invalid_date_literal"
+            },
             "invalid_table_index": {
               "anyOf": [
                 {
@@ -4484,6 +4578,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -5541,6 +5646,17 @@
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
             },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -5661,6 +5777,17 @@
                 }
               ],
               "description": "Find unnecessary chaining, all statements are checked\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_chaining"
+            },
+            "unnecessary_continue": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnnecessaryContinueConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds a CONTINUE that is the last statement of a loop body\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_continue"
             },
             "unnecessary_copy": {
               "anyOf": [
@@ -6674,6 +6801,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -7158,6 +7296,17 @@
               ],
               "description": "Interface contains references to class\nhttps://rules.abaplint.org/intf_referencing_clas"
             },
+            "invalid_date_literal": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/InvalidDateLiteralConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal of eight digits that is no valid date, where it becomes a value of type d\nTags: Syntax\nhttps://rules.abaplint.org/invalid_date_literal"
+            },
             "invalid_table_index": {
               "anyOf": [
                 {
@@ -7245,6 +7394,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -8302,6 +8462,17 @@
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
             },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -8422,6 +8593,17 @@
                 }
               ],
               "description": "Find unnecessary chaining, all statements are checked\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_chaining"
+            },
+            "unnecessary_continue": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnnecessaryContinueConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds a CONTINUE that is the last statement of a loop body\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/unnecessary_continue"
             },
             "unnecessary_copy": {
               "anyOf": [
@@ -8889,7 +9071,7 @@
                 "type": "string"
               },
               "oldName": {
-                "description": "Matches object name, regex, case insensitive",
+                "description": "Matches object name, regex, case insensitive. For a MIME object (SMIM), whose name is a GUID, it matches the file name, the last part of its URL",
                 "type": "string"
               },
               "type": {
@@ -9332,6 +9514,25 @@
       ],
       "type": "object"
     },
+    "InvalidDateLiteralConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "InvalidTableIndexConf": {
       "additionalProperties": false,
       "properties": {
@@ -9586,6 +9787,25 @@
       ],
       "type": "object"
     },
+    "LiteralExceedsTargetConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "LocalClassNamingConf": {
       "additionalProperties": false,
       "properties": {
@@ -9649,6 +9869,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkTestMethods": {
+          "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -9663,6 +9888,9 @@
           "default": "Error"
         }
       },
+      "required": [
+        "checkTestMethods"
+      ],
       "type": "object"
     },
     "LocalVariableNamesConf": {
@@ -9746,6 +9974,11 @@
           "type": "boolean",
           "default": true
         },
+        "reassignedInLoop": {
+          "description": "Report ASSIGN ... TO <fs>, UNASSIGN <fs> and the ASSIGNING <fs> addition of INSERT, APPEND, COLLECT, MODIFY and READ TABLE inside LOOP AT ... ASSIGNING <fs>, where <fs> is the field symbol of the loop",
+          "type": "boolean",
+          "default": true
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -9760,7 +9993,8 @@
       "required": [
         "nestedLoop",
         "intoFieldSymbol",
-        "usedAfterLoop"
+        "usedAfterLoop",
+        "reassignedInLoop"
       ],
       "type": "object"
     },
@@ -10978,7 +11212,7 @@
           "default": true
         },
         "regex": {
-          "description": "Check for POSIX REGEX usage",
+          "description": "Check for POSIX REGEX usage: FIND/REPLACE REGEX, the posix methods of cl_abap_regex and cl_abap_matcher, and regex = of the built-in string functions",
           "type": "boolean",
           "default": true
         },
@@ -12625,6 +12859,25 @@
       },
       "type": "object"
     },
+    "SyTabixAfterReadConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "TABLEnhancementCategoryConf": {
       "additionalProperties": false,
       "properties": {
@@ -12904,6 +13157,25 @@
       "required": [
         "ignoreExceptions"
       ],
+      "type": "object"
+    },
+    "UnnecessaryContinueConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "UnnecessaryCopyConf": {

@@ -40,6 +40,25 @@ describe("Rule: downport", () => {
     expect(issues.length).to.equal(0);
   });
 
+  it("VALUE #( ) longer than 28000 characters is downported", async () => {
+    const rows: string[] = [];
+    for (let i = 0; i < 400; i++) {
+      rows.push("  ( name = `" + "n".repeat(40) + i + "` intro = `" + "t".repeat(40) + i + "` )");
+    }
+    const abap = `TYPES: BEGIN OF ty_row,
+         name  TYPE string,
+         intro TYPE string,
+       END OF ty_row.
+DATA result TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+result = VALUE #(
+` + rows.join("\n") + " ).";
+    expect(abap.length).to.be.greaterThan(28000);
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Downport VALUE");
+    expect(issues[0].getDefaultFix()).to.not.equal(undefined);
+  });
+
   it("all okay, pass along", async () => {
     const issues = await findIssues("WRITE bar.");
     expect(issues.length).to.equal(0);
@@ -1737,6 +1756,119 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("VALUE #( ) for a parameter typed REF TO object", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO object RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( app = VALUE #( ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO object RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO object.
+    CLEAR temp1.
+    lv_count = take( app = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("VALUE #( ) for a parameter typed REF TO data, next to a table", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    CLASS-METHODS take IMPORTING ref TYPE REF TO data names TYPE ty_names RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( ref = VALUE #( ) names = VALUE #( ( \`A\` ) ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    CLASS-METHODS take IMPORTING ref TYPE REF TO data names TYPE ty_names RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO data.
+    CLEAR temp1.
+    DATA temp2 TYPE lcl=>ty_names.
+    CLEAR temp2.
+    INSERT \`A\` INTO TABLE temp2.
+    lv_count = take( ref = temp1 names = temp2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("VALUE #( ) for a parameter typed REF TO a class, unchanged", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO lcl RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    lv_count = take( app = VALUE #( ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING app TYPE REF TO lcl RETURNING VALUE(result) TYPE i.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD run.
+    DATA lv_count TYPE i.
+    DATA temp1 TYPE REF TO lcl.
+    CLEAR temp1.
+    lv_count = take( app = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    testFixAll(abap, expected);
+  });
+
   it("VALUE appending to table", async () => {
     const abap = `
 TYPES: BEGIN OF ty_hash,
@@ -2211,6 +2343,91 @@ CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
 rv_out = condense( |{ temp1 }| ).`;
 
     testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = IN with a literal WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 10.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 10 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, WIDTH before ALPHA = IN", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 18 ALPHA = IN }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+DATA temp1 TYPE c LENGTH 18.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = 18 }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = OUT with a variable WIDTH", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = OUT WIDTH = lv_length }|.`;
+
+    const expected = `DATA lv_value TYPE string.
+DATA lv_length TYPE i.
+DATA rv_result TYPE string.
+DATA temp1 TYPE string.
+CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+  EXPORTING
+    input  = lv_value
+  IMPORTING
+    output = temp1.
+rv_result = |{ temp1 WIDTH = lv_length }|.`;
+
+    testFix(abap, expected);
+  });
+
+  it("downport, ALPHA = IN with a variable WIDTH is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA iv_length TYPE i.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = iv_length }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, ALPHA = IN with WIDTH and another option is not lowered", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("downport, WIDTH without ALPHA stays as it is", async () => {
+    const abap = `DATA lv_value TYPE string.
+DATA rv_result TYPE string.
+rv_result = |{ lv_value WIDTH = 10 }|.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("COND #", async () => {
@@ -3472,6 +3689,131 @@ ENDFORM.`;
   APPEND 1 TO <temp1>-t_range.
 ENDFORM.`;
     testFix(abap, expected);
+  });
+
+  it("DELETE WHERE, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ 1 ]-t_items WHERE done = abap_true.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items WHERE done = abap_true.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE INDEX, table expression target with key", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows[ name = \`a\` ]-t_items INDEX 1.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows WITH KEY name = \`a\` ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE <temp1>-t_items INDEX 1.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE ADJACENT DUPLICATES, table expression target", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE ADJACENT DUPLICATES FROM mt_rows[ 1 ]-t_items COMPARING done.
+ENDFORM.`;
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  FIELD-SYMBOLS <temp1> LIKE LINE OF mt_rows.
+  DATA temp2 LIKE sy-tabix.
+  temp2 = sy-tabix.
+  READ TABLE mt_rows INDEX 1 ASSIGNING <temp1>.
+  sy-tabix = temp2.
+  IF sy-subrc <> 0.
+    RAISE EXCEPTION TYPE cx_sy_itab_line_not_found.
+  ENDIF.
+  DELETE ADJACENT DUPLICATES FROM <temp1>-t_items COMPARING done.
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("DELETE WHERE without table expression, no change", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_item,
+           done TYPE abap_bool,
+         END OF ty_item.
+  TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+  TYPES: BEGIN OF ty_row,
+           name    TYPE string,
+           t_items TYPE ty_items,
+         END OF ty_row.
+  DATA mt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DELETE mt_rows WHERE name = \`a\`.
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("INSERT INTO TABLE, table expression target", async () => {
@@ -9497,6 +9839,102 @@ ENDFORM.`;
     testFixAll(abap, expected);
   });
 
+  it("READ TABLE WITH KEY, outline a 702 built-in in the key operand", async () => {
+    const abap = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_list WITH KEY table_line = to_upper( lv_name ) TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  DATA temp1 TYPE string.
+  temp1 = to_upper( lv_name ).
+  READ TABLE lt_list WITH KEY table_line = temp1 TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH TABLE KEY INTO DATA( ), nested built-ins and CONV in the key operand", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA lv_name TYPE c LENGTH 30.
+  READ TABLE lt_rows INTO DATA(ls_row) WITH TABLE KEY name = to_upper( condense( CONV string( lv_name ) ) ).
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA lv_name TYPE c LENGTH 30.
+  DATA temp1 TYPE string.
+  DATA temp2 TYPE string.
+  temp2 = lv_name.
+  temp1 = to_upper( condense( temp2 ) ).
+  DATA ls_row TYPE ty_row.
+  READ TABLE lt_rows INTO ls_row WITH TABLE KEY name = temp1.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH KEY, the second key operand", async () => {
+    const abap = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_rows WITH KEY name = lv_name value = to_lower( lv_name ) TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    const expected = `FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name  TYPE string,
+           value TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  DATA temp1 TYPE string.
+  temp1 = to_lower( lv_name ).
+  READ TABLE lt_rows WITH KEY name = lv_name value = temp1 TRANSPORTING NO FIELDS.
+ENDFORM.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("READ TABLE WITH KEY, an older built-in and a field stay", async () => {
+    const issues = await findIssues(`FORM bar.
+  DATA lt_list TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  DATA lv_name TYPE string.
+  READ TABLE lt_list WITH KEY table_line = strlen( lv_name ) TRANSPORTING NO FIELDS.
+  READ TABLE lt_list WITH KEY table_line = 1 TRANSPORTING NO FIELDS.
+ENDFORM.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("READ TABLE WITH TABLE KEY, a built-in in the key operand stays for open-abap", async () => {
+    const issues = await findIssues(`FORM bar.
+  TYPES: BEGIN OF ty_row,
+           name TYPE string,
+         END OF ty_row.
+  DATA lt_rows TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY name.
+  DATA ls_row TYPE ty_row.
+  DATA lv_name TYPE string.
+  READ TABLE lt_rows INTO ls_row WITH TABLE KEY name = to_upper( lv_name ).
+ENDFORM.`, Version.OpenABAP);
+    expect(issues.length).to.equal(0);
+  });
+
   it("chained call with CHANGING, outline the object", async () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
@@ -11284,7 +11722,7 @@ ENDFORM.`;
     expect(issues[0].getDefaultFix()).to.equal(undefined);
   });
 
-  it("VALUE # of a voided type, issue without fix", async () => {
+  it("VALUE # passed to a parameter of a voided type name, typed with the name", () => {
     const abap = `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
@@ -11297,11 +11735,165 @@ CLASS lcl IMPLEMENTATION.
     foo( t_arg = VALUE #( ( \`A\` ) ) ).
   ENDMETHOD.
 ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo IMPORTING t_arg TYPE string_table.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+  ENDMETHOD.
+  METHOD run.
+    DATA temp1 TYPE string_table.
+    CLEAR temp1.
+    INSERT \`A\` INTO TABLE temp1.
+    foo( t_arg = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE # of a voided type, issue without fix", async () => {
+    const abap = `FORM bar.
+  cl_voided=>foo( t_arg = VALUE #( ( \`A\` ) ) ).
+ENDFORM.`;
 
     const issues = await findIssues(abap);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.equal("Cannot downport, inferred type is void");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("inline DATA from a method returning a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA(ls_item) = lcl=>item( ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS item RETURNING VALUE(rs) TYPE bapi2017_gm_item_create.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD item.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA ls_item TYPE bapi2017_gm_item_create.
+  ls_item = lcl=>item( ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA as EXPORTING actual of a voided type name, outlined with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  lcl=>get( IMPORTING ev = DATA(lv_lgort) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS get EXPORTING ev TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_lgort TYPE lgort_d.
+  lcl=>get( IMPORTING ev = lv_lgort ).`;
+    testFix(abap, expected);
+  });
+
+  it("COND # passed to a parameter of a voided type name, typed with the name", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  lcl=>take( COND #( WHEN lv_a IS INITIAL THEN 'A' ELSE lv_a ) ).`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING iv TYPE lgort_d.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA lv_a TYPE c LENGTH 4.
+  DATA temp1 TYPE lgort_d.
+  IF lv_a IS INITIAL.
+    temp1 = 'A'.
+  ELSE.
+    temp1 = lv_a.
+  ENDIF.
+  lcl=>take( temp1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("inline DATA from a method of a voided class, still issue without fix", async () => {
+    const abap = `FORM bar.
+  DATA(lv) = cl_voided=>meth( ).
+ENDFORM.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Cannot downport, type of lv is void");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("READ TABLE INTO inline DATA, table of a voided type name, row stays LIKE LINE OF", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    READ TABLE it INDEX 1 INTO DATA(ls_row).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    DATA ls_row LIKE LINE OF it.
+    READ TABLE it INDEX 1 INTO ls_row.
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # of a row of a table of a voided type name, still issue without fix", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING it TYPE voided_tt.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    LOOP AT it INTO DATA(ls_row).
+      ls_row = CONV #( ls_row ).
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.be.greaterThan(0);
+    expect(issues.some(i => i.getMessage().includes("TYPE voided_tt"))).to.equal(false);
   });
 
   it("issue without fix only when nothing else can be downported", async () => {
@@ -11727,4 +12319,193 @@ ENDIF.
 WRITE <temp1>-foo.`;
     testFixNotFound(abap, expected, undefined);
   });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+    WRITE lv_text.
+  CATCH cx_sy_itab_line_not_found.
+    lv_text = 'none'.
+ENDTRY.`;
+    const expected = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+IF line_exists( lt_tab[ key = 1 ] ).
+    lv_text = lt_tab[ key = 1 ]-text.
+    WRITE lv_text.
+  ELSE.
+    lv_text = 'none'.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( ), inline declaration of the row", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    DATA(ls_row) = lt_tab[ key = 1 ].
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const expected = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+IF line_exists( lt_tab[ key = 1 ] ).
+    DATA(ls_row) = lt_tab[ key = 1 ].
+  ELSE.
+    CLEAR lv_text.
+ENDIF.`;
+    testFix(abap, expected);
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, INTO, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found INTO DATA(lx_error).
+    lv_text = lx_error->get_text( ).
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two classes, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found cx_sy_conversion_no_number.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two CATCH blocks, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+  CATCH cx_sy_conversion_no_number.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, CLEANUP, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+  CLEANUP.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, a superclass, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_error.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, two table expressions, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = lt_tab[ key = 1 ]-text.
+    lv_text = lt_tab[ key = 2 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, not the first statement, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    CLEAR lv_text.
+    lv_text = lt_tab[ key = 1 ]-text.
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
+  it("TRY with CATCH cx_sy_itab_line_not_found, OPTIONAL, not to IF", async () => {
+    const abap = `TYPES: BEGIN OF ty_row,
+         key  TYPE i,
+         text TYPE string,
+       END OF ty_row.
+DATA lt_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lv_text TYPE string.
+TRY.
+    lv_text = VALUE #( lt_tab[ key = 1 ]-text OPTIONAL ).
+  CATCH cx_sy_itab_line_not_found.
+    CLEAR lv_text.
+ENDTRY.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.not.include("Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )");
+  });
+
 });
