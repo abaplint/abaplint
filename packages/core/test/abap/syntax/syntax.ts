@@ -12462,6 +12462,36 @@ READ TABLE tab INDEX 1 INTO row TRANSPORTING noooo.`;
     expect(issues[0]?.getMessage()).to.contain("not found");
   });
 
+  it("READ TABLE TRANSPORTING table_line, elementary row type", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING table_line, structured row type", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         field1 TYPE i,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA row TYPE ty.
+READ TABLE tab INDEX 1 INTO row TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING component, elementary row type, error", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING foo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("READ TABLE, source not structured");
+  });
+
   it("Generic class data, error expected", () => {
     const abap = `
 CLASS lcl DEFINITION.
