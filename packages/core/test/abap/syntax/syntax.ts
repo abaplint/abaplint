@@ -16504,6 +16504,65 @@ DATA(lt_findings) = VALUE ty_findings( ( ) ).`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("TYPE TABLE FOR MAPPED EARLY, predefined secondary key pid in LOOP", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+TYPES tt_mapped TYPE TABLE FOR MAPPED EARLY zr_entity\\\\child.
+DATA lt TYPE tt_mapped.
+DATA ls_other LIKE LINE OF lt.
+LOOP AT lt ASSIGNING FIELD-SYMBOL(<ls>) USING KEY pid WHERE %pid = ls_other-%pid.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE TABLE FOR CREATE, predefined secondary keys entity, cid, draft and alias id", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+DATA lt TYPE TABLE FOR CREATE zr_entity.
+READ TABLE lt WITH KEY cid COMPONENTS %cid = 'A' TRANSPORTING NO FIELDS.
+READ TABLE lt INTO DATA(ls) WITH KEY entity COMPONENTS field1 = 'A'.
+READ TABLE lt INTO ls WITH TABLE KEY entity COMPONENTS field1 = 'A'.
+LOOP AT lt INTO ls USING KEY entity WHERE field1 = 'A'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY cid WHERE %cid_ref = 'A'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY draft WHERE %is_draft = '01'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY id WHERE field1 = 'A'.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE TABLE FOR CREATE, unknown secondary key", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+DATA lt TYPE TABLE FOR CREATE zr_entity.
+LOOP AT lt INTO DATA(ls) USING KEY bar WHERE field1 = 'A'.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal("Key bar not found in table type");
+  });
+
   it("FOR LOCK, keys is a table, failed and reported are voided", () => {
     const ddls = `
 define root view entity zi_lockentity as select from zfoo {

@@ -221,6 +221,13 @@ export class Normal implements IStructure {
                sta(Statements.Module), // todo, should be dynpro specific
                sta(Statements.Field), // todo, should be dynpro specific
 
+               // declarations of selection screens are global, wherever they are in the control structures,
+               // inside procedures they are reported by StructureParser
+               sta(Statements.Parameter),
+               sta(Statements.SelectOption),
+               sta(Statements.SelectionScreen),
+               sta(Statements.CheckSelectOptions),
+
                sub(Structures.Chain), // todo, should be dynpro specific
                sub(Structures.Define),
                sub(Structures.TestInjection),
