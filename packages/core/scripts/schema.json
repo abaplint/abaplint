@@ -3102,6 +3102,25 @@
       ],
       "type": "object"
     },
+    "FunctionParameterTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "FunctionalWritingConf": {
       "additionalProperties": false,
       "properties": {
@@ -4281,6 +4300,17 @@
                 }
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
+            },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
             },
             "functional_writing": {
               "anyOf": [
@@ -7097,6 +7127,17 @@
                 }
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
+            },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
             },
             "functional_writing": {
               "anyOf": [
