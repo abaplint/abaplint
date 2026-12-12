@@ -12462,6 +12462,23 @@ READ TABLE tab INDEX 1 INTO row TRANSPORTING noooo.`;
     expect(issues[0]?.getMessage()).to.contain("not found");
   });
 
+  it("READ TABLE, COMPARING and TRANSPORTING with offset and length", () => {
+    const abap = `
+TYPES BEGIN OF ty_row.
+TYPES k TYPE c LENGTH 3.
+TYPES n TYPE i.
+TYPES m TYPE i.
+TYPES END OF ty_row.
+DATA itab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA wa TYPE ty_row.
+READ TABLE itab INDEX 1 INTO wa COMPARING k+1(1).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k(2) n.
+READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("Generic class data, error expected", () => {
     const abap = `
 CLASS lcl DEFINITION.
