@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
 import {seq, alt, per, ver, opt, AlsoIn, verNotLang} from "../combi";
-import {Target, Source, NamespaceSimpleName} from "../expressions";
+import {Target, Source} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release, LanguageVersion} from "../../../version";
 
@@ -35,12 +35,7 @@ export class Convert implements IStatement {
     const intoUtclong = seq("INTO", per(intoTimeFractional, intoDate));
     const utclong = ver(Release.v754, seq("UTCLONG", Source, per(zone, intoUtclong, daylightTarget)), {also: AlsoIn.OpenABAP});
 
-    // EML, converts a preliminary key to the final key, in COMMIT ENTITIES BEGIN ... END
-    const key = verNotLang(LanguageVersion.KeyUser, ver(Release.v754,
-                                                        seq("KEY OF", NamespaceSimpleName, "FROM", Source, "TO", Target),
-                                                        {also: AlsoIn.OpenABAP}));
-
-    return seq("CONVERT", alt(time, date, inv, utclong, key));
+    return seq("CONVERT", alt(time, date, inv, utclong));
   }
 
 }

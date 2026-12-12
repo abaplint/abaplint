@@ -1,7 +1,7 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
 import {InlineData} from "../expressions/inline_data";
-import {TimeType, DateType, PackedType, CharacterType, UTCLongType, DecFloat34Type, VoidType} from "../../types/basic";
+import {TimeType, DateType, PackedType, CharacterType, UTCLongType, DecFloat34Type} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
@@ -70,17 +70,6 @@ export class Convert implements StatementSyntax {
         InlineData.runSyntax(inline, input, new UTCLongType());
       } else {
         Target.runSyntax(utclongTarget, input);
-      }
-    }
-
-    // CONVERT KEY OF, the key structure is derived from the behavior definition, which is not resolved here
-    const keyTarget = node.findExpressionAfterToken("TO");
-    if (keyTarget?.get() instanceof Expressions.Target) {
-      const inline = keyTarget?.findDirectExpression(Expressions.InlineData);
-      if (inline) {
-        InlineData.runSyntax(inline, input, VoidType.get("ConvertKey"));
-      } else {
-        Target.runSyntax(keyTarget, input);
       }
     }
 

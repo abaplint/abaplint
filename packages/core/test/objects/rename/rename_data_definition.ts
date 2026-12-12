@@ -186,6 +186,7 @@ READ ENTITIES OF zi_ticket
 MODIFY ENTITIES OF ZI_TICKET
   ENTITY Ticket CREATE FIELDS ( title ) WITH created.
 COMMIT ENTITIES RESPONSE OF zi_ticket FAILED DATA(failed) REPORTED DATA(reported).
+CONVERT KEY OF zi_ticket FROM created TO DATA(key).
 WRITE 'zi_ticket'.`;
     const result = rename([
       new MemoryFile("zi_ticket.bdef.xml", bdefXML),
@@ -203,6 +204,7 @@ READ ENTITIES OF zi_case
 MODIFY ENTITIES OF zi_case
   ENTITY Ticket CREATE FIELDS ( title ) WITH created.
 COMMIT ENTITIES RESPONSE OF zi_case FAILED DATA(failed) REPORTED DATA(reported).
+CONVERT KEY OF zi_case FROM created TO DATA(key).
 WRITE 'zi_ticket'.`);
   });
 
