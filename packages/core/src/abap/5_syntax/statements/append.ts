@@ -138,6 +138,10 @@ export class Append implements StatementSyntax {
     if (to && to.get() instanceof Expressions.Source) {
       Source.runSyntax(to, input);
     }
+    const step = node.findExpressionAfterToken("STEP");
+    if (step && step.get() instanceof Expressions.Source) {
+      Source.runSyntax(step, input);
+    }
 
   }
 
