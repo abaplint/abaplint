@@ -31,6 +31,11 @@ const tests = [
   "INSERT tab INDEX 1 ASSIGNING <fs>.",
   "INSERT tab ASSIGNING <fs> INDEX 1.",
   "INSERT LINES OF tab TO 2 FROM 1 INTO TABLE tab.", // yea, this is valid, TO FROM
+  "INSERT LINES OF jtab FROM 2 STEP 2 INTO itab INDEX 1.",
+  "INSERT LINES OF jtab STEP 2 INTO TABLE itab.",
+  "INSERT LINES OF jtab FROM 1 TO 5 STEP 2 INTO TABLE itab.",
+  "INSERT LINES OF jtab USING KEY sec INTO TABLE itab.",
+  "INSERT LINES OF jtab STEP 2 USING KEY (name) INTO itab INDEX 1.",
 ];
 
 statementType(tests, "INSERT", Statements.InsertInternal);
@@ -60,6 +65,7 @@ statementVersionOk(ok, "INSERT internal", Statements.InsertInternal);
 
 const versionsFail = [
   {abap: "insert |field_more| into table ls_result-struc_data-field_more.", rel: Release.v702},
+  {abap: "INSERT LINES OF jtab STEP 2 INTO TABLE itab.", rel: Release.v756},
 ];
 
 statementVersionFail(versionsFail, "INSERT internal");

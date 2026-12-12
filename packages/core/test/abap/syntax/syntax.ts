@@ -26291,3 +26291,33 @@ lv_text = |{ lv_void NUMBER = USER }|.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 });
+
+describe("syntax.ts, LINES OF with STEP and USING KEY in APPEND and INSERT", () => {
+  const prefix = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA jtab TYPE STANDARD TABLE OF i WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY sec COMPONENTS table_line.
+DATA n TYPE i VALUE 2.
+START-OF-SELECTION.`;
+
+  it("STEP and USING KEY, ok", () => {
+    const issues = runProgram(prefix + `
+  APPEND LINES OF jtab STEP 2 TO itab.
+  APPEND LINES OF jtab FROM 1 TO 5 STEP n TO itab.
+  APPEND LINES OF jtab STEP 1 - 2 USING KEY sec TO itab.
+  INSERT LINES OF jtab FROM 2 STEP 2 INTO itab INDEX 1.
+  INSERT LINES OF jtab STEP n USING KEY sec INTO TABLE itab.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("APPEND, unknown variable in STEP", () => {
+    const issues = runProgram(prefix + `
+  APPEND LINES OF jtab STEP unknown TO itab.`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+
+  it("INSERT, unknown variable in STEP", () => {
+    const issues = runProgram(prefix + `
+  INSERT LINES OF jtab STEP unknown INTO TABLE itab.`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+});
