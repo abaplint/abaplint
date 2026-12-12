@@ -70,6 +70,7 @@ import {DeleteIndexInLoopConf} from "../src/rules/delete_index_in_loop";
 import {DescriptionEmptyConf} from "../src/rules/description_empty";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
+import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
 import {DynamicWhereEmptyConf} from "../src/rules/dynamic_where_empty";
 import {DynproChecksConf} from "../src/rules/dynpro_checks";
 import {EasyToFindMessagesConf} from "../src/rules/easy_to_find_messages";
@@ -96,6 +97,7 @@ import {FullyTypeConsantsConf} from "../src/rules/fully_type_constants";
 import {FullyTypeITabsConf} from "../src/rules/fully_type_itabs";
 import {FunctionModuleParameterNamesConf} from "../src/rules/function_module_parameter_names";
 import {FunctionModuleRecommendationsConf} from "../src/rules/function_module_recommendations";
+import {FunctionParameterTypeConf} from "../src/rules/function_parameter_type";
 import {FunctionalWritingConf} from "../src/rules/functional_writing";
 import {GenericRegexConf} from "../src/rules/generic_regex";
 import {GlobalClassConf} from "../src/rules/global_class";
@@ -123,6 +125,7 @@ import {LineBreakMultipleParametersConf} from "../src/rules/line_break_multiple_
 import {LineBreakStyleConf} from "../src/rules/line_break_style";
 import {LineLengthConf} from "../src/rules/line_length";
 import {LineOnlyPuncConf} from "../src/rules/line_only_punc";
+import {LiteralExceedsTargetConf} from "../src/rules/literal_exceeds_target";
 import {LocalClassNamingConf} from "../src/rules/local_class_naming";
 import {LocalTestclassConsistencyConf} from "../src/rules/local_testclass_consistency";
 import {LocalVariableNamesConf} from "../src/rules/local_variable_names";
@@ -219,6 +222,7 @@ import {SuperfluousValueConf} from "../src/rules/superfluous_value";
 import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
 import {SyModificationConf} from "../src/rules/sy_modification";
 import {SyReadRestrictionConf} from "../src/rules/sy_read_restriction";
+import {SyTabixAfterReadConf} from "../src/rules/sy_tabix_after_read";
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
@@ -337,6 +341,7 @@ export interface IConfig {
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "downport_unavailable"?: DownportUnavailableConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -363,6 +368,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -390,6 +396,7 @@ export interface IConfig {
     "line_break_style"?: LineBreakStyleConf | boolean,
     "line_length"?: LineLengthConf | boolean,
     "line_only_punc"?: LineOnlyPuncConf | boolean,
+    "literal_exceeds_target"?: LiteralExceedsTargetConf | boolean,
     "local_class_naming"?: LocalClassNamingConf | boolean,
     "local_testclass_consistency"?: LocalTestclassConsistencyConf | boolean,
     "local_variable_names"?: LocalVariableNamesConf | boolean,
@@ -486,6 +493,7 @@ export interface IConfig {
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
+    "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
@@ -593,6 +601,7 @@ export interface IConfig {
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "downport_unavailable"?: DownportUnavailableConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -619,6 +628,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -646,6 +656,7 @@ export interface IConfig {
     "line_break_style"?: LineBreakStyleConf | boolean,
     "line_length"?: LineLengthConf | boolean,
     "line_only_punc"?: LineOnlyPuncConf | boolean,
+    "literal_exceeds_target"?: LiteralExceedsTargetConf | boolean,
     "local_class_naming"?: LocalClassNamingConf | boolean,
     "local_testclass_consistency"?: LocalTestclassConsistencyConf | boolean,
     "local_variable_names"?: LocalVariableNamesConf | boolean,
@@ -742,6 +753,7 @@ export interface IConfig {
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
+    "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,

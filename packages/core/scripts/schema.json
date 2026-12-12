@@ -1069,6 +1069,11 @@
     "CheckSubrcConf": {
       "additionalProperties": false,
       "properties": {
+        "allowSelectAtMethodEnd": {
+          "description": "Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD",
+          "type": "boolean",
+          "default": false
+        },
         "assign": {
           "type": "boolean",
           "default": true
@@ -1142,6 +1147,7 @@
         "authorityCheck",
         "selectSingle",
         "selectTable",
+        "allowSelectAtMethodEnd",
         "updateDatabase",
         "insertDatabase",
         "modifyDatabase",
@@ -1954,6 +1960,67 @@
       },
       "type": "object"
     },
+    "DownportUnavailableConf": {
+      "additionalProperties": false,
+      "properties": {
+        "classes": {
+          "description": "Regular expressions, case insensitive, for the names of classes and interfaces that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "^cl_abap_behavior_",
+            "^xco_",
+            "^cl_apc_",
+            "^if_apc_",
+            "^cl_web_http_client_manager$",
+            "^(cl|cx|if)_aic_"
+          ]
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "objectTypes": {
+          "description": "Object types that do not exist before 7.40",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "BDEF",
+            "DCLS",
+            "DDLS",
+            "DDLX",
+            "DRTY",
+            "G4BA",
+            "HTTP",
+            "SAMC",
+            "SAPC",
+            "SIA6",
+            "SRVB",
+            "SRVD"
+          ]
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "objectTypes",
+        "classes"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -2618,6 +2685,10 @@
           "type": "boolean",
           "default": true
         },
+        "checkTypes": {
+          "description": "Add check for implicit type definition, require full typing.",
+          "type": "boolean"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -2647,6 +2718,11 @@
           },
           "type": "array",
           "default": []
+        },
+        "ignoreLocalVariables": {
+          "description": "Ignore DATA declarations in methods, forms and function modules",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -3024,6 +3100,25 @@
       "required": [
         "recommendations"
       ],
+      "type": "object"
+    },
+    "FunctionParameterTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "FunctionalWritingConf": {
@@ -3909,6 +4004,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -4194,6 +4300,17 @@
                 }
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
+            },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
             },
             "functional_writing": {
               "anyOf": [
@@ -4491,6 +4608,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -5547,6 +5675,17 @@
                 }
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
+            },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
             "tabl_enhancement_category": {
               "anyOf": [
@@ -6703,6 +6842,17 @@
               ],
               "description": "Downport functionality\nTags: Downport, Quickfix\nhttps://rules.abaplint.org/downport"
             },
+            "downport_unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DownportUnavailableConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -6988,6 +7138,17 @@
                 }
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
+            },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
             },
             "functional_writing": {
               "anyOf": [
@@ -7285,6 +7446,17 @@
                 }
               ],
               "description": "Detects lines containing only punctuation.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/line_only_punc"
+            },
+            "literal_exceeds_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LiteralExceedsTargetConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal that does not fit the type of the data object it is assigned to\nTags: Syntax\nhttps://rules.abaplint.org/literal_exceeds_target"
             },
             "local_class_naming": {
               "anyOf": [
@@ -8341,6 +8513,17 @@
                 }
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
+            },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
             "tabl_enhancement_category": {
               "anyOf": [
@@ -9667,6 +9850,25 @@
       ],
       "type": "object"
     },
+    "LiteralExceedsTargetConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "LocalClassNamingConf": {
       "additionalProperties": false,
       "properties": {
@@ -9730,6 +9932,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkTestMethods": {
+          "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -9744,6 +9951,9 @@
           "default": "Error"
         }
       },
+      "required": [
+        "checkTestMethods"
+      ],
       "type": "object"
     },
     "LocalVariableNamesConf": {
@@ -12694,6 +12904,25 @@
       "type": "object"
     },
     "SyReadRestrictionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "SyTabixAfterReadConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

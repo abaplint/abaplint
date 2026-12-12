@@ -228,6 +228,7 @@ CLASS zcl_local_types IMPLEMENTATION.
 ENDCLASS.`;
     const issues = runMulti([
       {filename: "zcl_local_types.clas.locals_def.abap", contents: localsDef},
+      {filename: "zcl_local_types.clas.locals_imp.abap", contents: localsImp},
       {filename: "zcl_local_types.clas.abap", contents: main},
     ]);
     expect(issues.length).to.equal(1);

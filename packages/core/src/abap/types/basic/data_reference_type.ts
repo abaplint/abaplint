@@ -41,6 +41,10 @@ export class DataReference extends AbstractType {
     return this.type.containsVoid();
   }
 
+  public containsUnknown() {
+    return this.type.containsUnknown();
+  }
+
   public toCDS() {
     return "abap.TODO_REFERENCE";
   }
