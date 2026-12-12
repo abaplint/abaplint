@@ -2,7 +2,7 @@ import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
 import {IRegistry} from "../_iregistry";
-import {DDIC, ILookupResult} from "../ddic";
+import {DDIC, ILookupResult, lookupReferences} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
 import {DataReference, GenericObjectReferenceType, ITableOptions, TableAccessType} from "../abap/types/basic";
 import {xmlToArray} from "../xml_utils";
@@ -125,31 +125,29 @@ export class TableType extends AbstractObject {
     let type: AbstractType;
     const tableOptions = this.buildTableOptions();
     const tableOf = (row: AbstractType) => new Types.TableType(row, tableOptions, this.getName(), this.getDescription(), this.getName());
-    const fromLookup = (lookup: ILookupResult) => {
-      if (lookup.object) {
-        references.push({object: lookup.object});
-      }
+    const fromLookup = (lookup: ILookupResult, types: readonly string[]) => {
+      references.push(...lookupReferences(lookup, types, this.parsedXML?.rowtype));
       return tableOf(lookup.type);
     };
 
     if (this.parsedXML === undefined) {
       type = new Types.UnknownType("Table Type, parser error", this.getName());
     } else if (this.parsedXML.rowkind === "S") {
-      type = fromLookup(ddic.lookupTableOrView(this.parsedXML.rowtype));
+      type = fromLookup(ddic.lookupTableOrView(this.parsedXML.rowtype), ["TABL", "VIEW"]);
     } else if (this.parsedXML.rowkind === "E") {
-      type = fromLookup(ddic.lookupDataElement(this.parsedXML.rowtype));
+      type = fromLookup(ddic.lookupDataElement(this.parsedXML.rowtype), ["DTEL"]);
     } else if (this.parsedXML.rowkind === "L") {
-      type = fromLookup(ddic.lookupTableType(this.parsedXML.rowtype));
+      type = fromLookup(ddic.lookupTableType(this.parsedXML.rowtype), ["TTYP"]);
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype === "OBJECT") {
       type = tableOf(new GenericObjectReferenceType());
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype === "DATA") {
       const row = new DataReference(new Types.DataType());
       type = tableOf(row);
     } else if (this.parsedXML.rowkind === "R" && this.parsedXML.rowtype !== undefined) {
-      type = fromLookup(ddic.lookupObject(this.parsedXML.rowtype));
+      type = fromLookup(ddic.lookupObject(this.parsedXML.rowtype), ["CLAS", "INTF"]);
     } else if (this.parsedXML.rowkind === "" && this.parsedXML.rowtype !== undefined && this.parsedXML.rowtype !== "") {
       // ROWTYPE given without ROWKIND, it must refer to a DDIC object, predefined ABAP types like "I" are not allowed
-      type = fromLookup(ddic.lookup(this.parsedXML.rowtype));
+      type = fromLookup(ddic.lookup(this.parsedXML.rowtype), ["TABL", "VIEW", "TTYP", "DTEL"]);
     } else if (this.parsedXML.rowkind === "") {
       if (this.parsedXML.datatype === undefined) {
         type = new Types.UnknownType("Table Type, empty DATATYPE" + this.getName(), this.getName());
