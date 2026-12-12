@@ -33,6 +33,7 @@ const EML = [
   Statements.ModifyEntities,
   Statements.ReadEntities,
   Statements.CommitEntities,
+  Statements.ConvertKey,
   Statements.RollbackEntities,
   Statements.GetPermissions,
   Statements.SetLocks,
@@ -52,7 +53,7 @@ export class DownportUnavailable implements IRule {
 
 One finding per object, with the first reason found:
 * the object type does not exist before 7.40, see "objectTypes", eg. CDS views and RAP behavior definitions
-* the code contains an EML statement, MODIFY/READ/COMMIT/ROLLBACK ENTITIES, GET PERMISSIONS, SET LOCKS or
+* the code contains an EML statement, MODIFY/READ/COMMIT/ROLLBACK ENTITIES, CONVERT KEY OF, GET PERMISSIONS, SET LOCKS or
 RAISE ENTITY EVENT, which no 7.02 statement can replace
 * the code names a class or interface that does not exist before 7.40, see "classes", eg. a behavior pool
 inheriting from CL_ABAP_BEHAVIOR_HANDLER
