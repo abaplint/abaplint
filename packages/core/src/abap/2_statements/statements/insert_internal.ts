@@ -1,7 +1,7 @@
 import {IStatement} from "./_statement";
 import {str, seq, opt, per, ver, altPrio, alt, AlsoIn} from "../combi";
 import {Release} from "../../../version";
-import {FSTarget, Target, Source, Dynamic, SimpleSource4} from "../expressions";
+import {FSTarget, Target, Source, Dynamic, SimpleSource4, SimpleName} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 
 export class InsertInternal implements IStatement {
@@ -18,6 +18,8 @@ export class InsertInternal implements IStatement {
     const to = seq("TO", Source);
     const from = seq("FROM", Source);
     const fromTo = opt(per(from, to));
+    const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
+    const usingKey = seq("USING KEY", altPrio(SimpleName, Dynamic));
 
     const foo = alt(intoTable,
                     seq(into, opt(per(index, alt(ref, assigning)))),
@@ -25,7 +27,9 @@ export class InsertInternal implements IStatement {
 
     const lines = seq("LINES OF",
                       target,
-                      opt(fromTo));
+                      opt(fromTo),
+                      opt(step),
+                      opt(usingKey));
 
     const src = alt(SimpleSource4, ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}));
 
