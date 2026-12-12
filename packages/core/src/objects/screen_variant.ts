@@ -10,6 +10,8 @@ export class ScreenVariant extends AbstractObject {
     return { // todo, verify
       maxLength: 30,
       allowNamespace: true,
+      // names can contain "#" and spaces
+      customRegex: /^(\/[A-Z_\d]{3,8}\/)?[A-Z_\d<> #]+$/i,
     };
   }
 }

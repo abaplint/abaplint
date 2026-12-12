@@ -526,12 +526,12 @@ export class BasicTypes {
   public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      // derived types are complete standard tables, never generic
+      // derived types are complete standard tables, never generic, with an empty primary key
       return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
         keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
-        secondary: [],
+        secondary: this.rapSecondaryKeys(),
       });
     } else if (this.isRAPDerivedEntityName(entityName)) {
       return Types.VoidType.get(entityName);
@@ -754,6 +754,18 @@ export class BasicTypes {
   /** inside a behavior pool the entities are referenced via the aliases defined in the BDEF */
   private resolveRAPAlias(name: string): string {
     return this.input.scope.findBehaviorDefinition()?.findEntityNameByAlias(name) ?? name;
+  }
+
+  /** predefined secondary table keys of BDEF derived types, all sorted keys. Which keys exist, and their
+   * components, depends on the derived type and the BDEF, eg. "draft" only in draft scenarios and "pid" only
+   * with late numbering, so all are added without components. "id" is an alias for "entity", "draft" or "pid" */
+  private rapSecondaryKeys(): ITableKey[] {
+    return ["entity", "cid", "pid", "draft", "id"].map(name => ({
+      name,
+      type: TableAccessType.sorted,
+      isUnique: false,
+      keyFields: [],
+    }));
   }
 
   private isRAPDerivedEntityName(name: string): boolean {

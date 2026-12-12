@@ -170,4 +170,32 @@ describe("Rule: allowed_object_naming", () => {
     expect(issues.length).to.equal(0);
   });
 
+  it("SHI5, with dashes", async () => {
+    expect(await findIssues("zab-cd-efg1.shi5.xml")).to.have.length(0);
+  });
+
+  it("SHI3, with dashes", async () => {
+    expect(await findIssues("zfi-cr.shi3.xml")).to.have.length(0);
+  });
+
+  it("SCVI, with spaces and #, abapGit escapes # as %2523", async () => {
+    expect(await findIssues("zvariant a%2523b c.scvi.xml")).to.have.length(0);
+  });
+
+  it("TRAN, with plus", async () => {
+    expect(await findIssues("ztr+0.tran.xml")).to.have.length(0);
+  });
+
+  it("TRAN, with dash, fail", async () => {
+    expect(await findIssues("ztr-0.tran.xml")).to.have.length(1);
+  });
+
+  it("PROG, escaped = counts as one character", async () => {
+    expect(await findIssues("zmy_program%3d%3d%3d%3d%3d%3d%3d%3d%3d%3d%3dvc.prog.xml")).to.have.length(0);
+  });
+
+  it("PROG, escaped =, too long", async () => {
+    expect(await findIssues("zmy_program" + "%3d".repeat(30) + "vc.prog.xml")).to.have.length(1);
+  });
+
 });

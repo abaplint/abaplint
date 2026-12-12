@@ -10,6 +10,8 @@ export class GeneralStorageStructure extends AbstractObject {
     return {
       maxLength: 32,
       allowNamespace: true,
+      // names can contain "-"
+      customRegex: /^(\/[A-Z_\d]{3,8}\/)?[A-Z_\d<> -]+$/i,
     };
   }
 }

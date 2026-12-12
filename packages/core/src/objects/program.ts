@@ -33,6 +33,8 @@ export class Program extends ABAPObject {
     return {
       maxLength: 40,
       allowNamespace: true,
+      // names can contain "=", eg. generated programs like "ZMY_PROGRAM===========VC"
+      customRegex: /^(\/[A-Z_\d]{3,8}\/)?[A-Z_\d<> =]+$/i,
     };
   }
 
