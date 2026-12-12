@@ -3016,6 +3016,76 @@ DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key COMPONENTS a INITIA
     expect(tt.getOptions().initialSize).to.equal(undefined);
   });
 
+  it("table OCCURS n, initial size", () => {
+    const abap = `DATA tab TYPE i OCCURS 10.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(10);
+  });
+
+  it("table OCCURS n, implicit type, initial size", () => {
+    const abap = `DATA tab OCCURS 3.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(3);
+  });
+
+  it("table OCCURS n, LIKE, initial size", () => {
+    const abap = `
+DATA foo TYPE i.
+DATA tab LIKE foo OCCURS 7.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(7);
+  });
+
+  it("table OCCURS n, LIKE LINE OF, initial size", () => {
+    const abap = `
+DATA foo TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA tab LIKE LINE OF foo OCCURS 0 WITH HEADER LINE.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(0);
+  });
+
+  it("table OCCURS n, TYPES, initial size", () => {
+    const abap = `
+TYPES ty TYPE i OCCURS 5.
+DATA tab TYPE ty.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(5);
+  });
+
+  it("table OCCURS n, DATA BEGIN OF, initial size", () => {
+    const abap = `DATA: BEGIN OF itab OCCURS 20, a TYPE i, END OF itab.`;
+    const tt = resolveVariable(abap, "itab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(20);
+  });
+
+  it("table OCCURS n, STATICS BEGIN OF, initial size", () => {
+    const abap = `
+    FORM foo.
+      STATICS: BEGIN OF st_rows OCCURS 4, a TYPE i, END OF st_rows.
+    ENDFORM.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(3, 7), "zfoobar.prog.abap");
+    const tt = scope?.findVariable("st_rows")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(4);
+  });
+
+  it("table OCCURS with a field, initial size not known statically", () => {
+    const abap = `
+CONSTANTS lc_size TYPE i VALUE 10.
+DATA: BEGIN OF itab OCCURS lc_size, a TYPE i, END OF itab.`;
+    const tt = resolveVariable(abap, "itab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(undefined);
+  });
+
   it("table DEFAULT KEY", () => {
     const abap = `
     TYPES: BEGIN OF ts_field,
