@@ -95,8 +95,10 @@ export class InsertInternal implements StatementSyntax {
       } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
           && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
           && source?.findDirectExpression(Expressions.Constant) === undefined
-          && TypeUtils.isNumeric(targetType)) {
-        // a character-like data object into a table with a numeric row type, no conversion
+          && TypeUtils.isNumeric(targetType)
+          && node.findDirectTokenByText("TABLE") !== undefined) {
+        // a character-like data object into a table with a numeric row type, no conversion,
+        // inserting by key only, INTO itab [INDEX idx] converts the work area to the row type
         error = true;
       } else if (sourceType instanceof CharacterType
           && targetType instanceof CharacterType
