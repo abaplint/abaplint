@@ -327,6 +327,15 @@ DATA update_rapbo_line TYPE STRUCTURE FOR UPDATE ZDMO_R_RAPG_ProjectTP\\\\Projec
     expect(type!.getType()).to.be.instanceof(Basic.UnknownType);
   });
 
+  it("table of unknown row type, containsUnknown", () => {
+    const abap = `DATA gt_set TYPE STANDARD TABLE OF zunknown_set WITH DEFAULT KEY.`;
+    const type = resolveVariable(abap, "gt_set")?.getType();
+    expect(type).to.be.instanceof(Basic.TableType);
+    expect(type!.containsUnknown()).to.equal(true);
+    expect(type!.containsVoid()).to.equal(false);
+    expect(() => type!.toABAP()).to.throw("ZUNKNOWN_SET");
+  });
+
   it("ref to interface", () => {
     const abap = `
     INTERFACE lif_foo.
