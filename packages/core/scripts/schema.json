@@ -2715,6 +2715,11 @@
           "type": "array",
           "default": []
         },
+        "ignoreLocalVariables": {
+          "description": "Ignore DATA declarations in methods, forms and function modules",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -5637,6 +5642,17 @@
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
             },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -8441,6 +8457,17 @@
                 }
               ],
               "description": "Finds reads of SY fields not allowed in the current language version\nTags: SingleFile\nhttps://rules.abaplint.org/sy_read_restriction"
+            },
+            "sy_tabix_after_read": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixAfterReadConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
             "tabl_enhancement_category": {
               "anyOf": [
@@ -12810,6 +12837,25 @@
       "type": "object"
     },
     "SyReadRestrictionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "SyTabixAfterReadConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

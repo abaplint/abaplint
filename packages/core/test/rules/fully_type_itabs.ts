@@ -2,6 +2,7 @@ import {expect} from "chai";
 import {Registry} from "../../src/registry";
 import {MemoryFile} from "../../src/files/memory_file";
 import {FullyTypeITabs} from "../../src/rules/fully_type_itabs";
+import {testRule} from "./_utils";
 
 async function run(file: MemoryFile, file2?: MemoryFile){
   const reg = new Registry().addFile(file);
@@ -101,3 +102,24 @@ DATA: lt_stream_line TYPE i,
   });
 
 });
+
+const localTables = `METHOD run.
+  DATA: lt_foo TYPE TABLE OF i,
+        lt_bar TYPE STANDARD TABLE OF i.
+ENDMETHOD.`;
+
+testRule([{abap: localTables, cnt: 2}], FullyTypeITabs);
+
+testRule([
+  {abap: localTables, cnt: 0},
+  {abap: "FORM foo. DATA lt_tab TYPE TABLE OF i. ENDFORM.", cnt: 0},
+  {abap: "FUNCTION foo. DATA lt_tab TYPE TABLE OF i. ENDFUNCTION.", cnt: 0},
+  {abap: "FORM foo. TYPES ty_tab TYPE TABLE OF i. ENDFORM.", cnt: 1},
+  {abap: "FORM foo. ENDFORM. DATA gt_tab TYPE TABLE OF i.", cnt: 1},
+  {abap: "MODULE foo OUTPUT. DATA gt_tab TYPE TABLE OF i. ENDMODULE.", cnt: 1},
+  {abap: `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    DATA mt_tab TYPE TABLE OF i.
+    TYPES ty_tab TYPE STANDARD TABLE OF i.
+ENDCLASS.`, cnt: 2},
+], FullyTypeITabs, {ignoreLocalVariables: true}, "fully_type_itabs: ignoreLocalVariables");
