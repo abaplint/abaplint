@@ -13,6 +13,7 @@ export class Statics {
   public runSyntax(node: StructureNode, input: SyntaxInput): TypedIdentifier | undefined {
     const name = node.findFirstExpression(Expressions.DefinitionName)!.getFirstToken();
     let table: boolean = false;
+    let initialSize: number | undefined = undefined;
 
     const components: IStructureComponent[] = [];
     for (const c of node.getChildren()) {
@@ -30,6 +31,10 @@ export class Statics {
       } else if (c instanceof StatementNode && ctyp instanceof Statements.StaticBegin) {
         if (c.findDirectTokenByText("OCCURS")) {
           table = true;
+          const size = c.findExpressionAfterToken("OCCURS");
+          if (size?.get() instanceof Expressions.Integer) {
+            initialSize = parseInt(size.concatTokens(), 10);
+          }
         }
       } else if (c instanceof StatementNode && ctyp instanceof Statements.IncludeType) {
         // INCLUDES
@@ -45,7 +50,7 @@ export class Statics {
         }
         if (found instanceof Basic.VoidType) {
           if (table === true) {
-            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default});
+            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default, initialSize});
             return new TypedIdentifier(name, input.filename, ttyp);
           } else {
             return new TypedIdentifier(name, input.filename, found);
@@ -66,7 +71,8 @@ export class Statics {
     }
 
     if (table === true) {
-      const ttyp = new Basic.TableType(new Basic.StructureType(components), {withHeader: true, keyType: Basic.TableKeyType.default});
+      const ttyp = new Basic.TableType(new Basic.StructureType(components),
+                                       {withHeader: true, keyType: Basic.TableKeyType.default, initialSize});
       return new TypedIdentifier(name, input.filename, ttyp);
     } else {
       return new TypedIdentifier(name, input.filename, new Basic.StructureType(components));
