@@ -1069,6 +1069,11 @@
     "CheckSubrcConf": {
       "additionalProperties": false,
       "properties": {
+        "allowSelectAtMethodEnd": {
+          "description": "Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD",
+          "type": "boolean",
+          "default": false
+        },
         "assign": {
           "type": "boolean",
           "default": true
@@ -1142,6 +1147,7 @@
         "authorityCheck",
         "selectSingle",
         "selectTable",
+        "allowSelectAtMethodEnd",
         "updateDatabase",
         "insertDatabase",
         "modifyDatabase",
