@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, ver, tok, plus, alt, optPrio, opt, per, AlsoIn} from "../combi";
+import {seq, ver, tok, plus, alt, altPrio, optPrio, opt, per, AlsoIn} from "../combi";
 import {EMLEntityPath, EntityAssociation, NamespaceSimpleName, SimpleName, Source, Target} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release} from "../../../version";
@@ -15,6 +15,9 @@ export class ReadEntities implements IStatement {
     const failed = seq("FAILED", Target);
     const reported = seq("REPORTED", Target);
 
+    const privileged = seq(opt(ver(Release.v912, "FORWARDING")), "PRIVILEGED");
+    const mode = altPrio("IN LOCAL MODE", privileged);
+
     const execute = seq("EXECUTE", SimpleName, from);
 
     const foo = seq(opt(seq("BY", EMLEntityPath)),
@@ -25,16 +28,19 @@ export class ReadEntities implements IStatement {
                        plus(foo));
 
     const s = seq("ENTITIES OF", NamespaceSimpleName,
-                  opt("IN LOCAL MODE"),
+                  optPrio(mode),
                   plus(entity),
                   optPrio(seq("LINK", Target)),
                   optPrio(per(failed, reported)));
 
+    const dynamic = seq("ENTITIES", optPrio(mode), "OPERATIONS", Source,
+                        optPrio(per(failed, reported)));
+
     const byall = seq("BY", EMLEntityPath, all);
     const by = seq("BY", EMLEntityPath, fields);
     const sub = seq(alt(all, fields, from, by, byall), result);
-    const single = seq("ENTITY", opt("IN LOCAL MODE"), alt(NamespaceSimpleName, EntityAssociation), plus(sub), optPrio(failed), optPrio(reported));
-    return ver(Release.v754, seq("READ", alt(s, single)), {also: AlsoIn.OpenABAP});
+    const single = seq("ENTITY", optPrio(mode), alt(NamespaceSimpleName, EntityAssociation), plus(sub), optPrio(failed), optPrio(reported));
+    return ver(Release.v754, seq("READ", alt(s, dynamic, single)), {also: AlsoIn.OpenABAP});
   }
 
 }

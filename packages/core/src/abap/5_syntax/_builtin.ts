@@ -1174,6 +1174,14 @@ export class BuiltIn {
     return BuiltIn.unnamedArgument.has(name.toUpperCase());
   }
 
+  /** true if the built-in function has an optional parameter of this name, eg. "regex" */
+  public static hasOptionalParameter(name: string | undefined, parameter: string): boolean {
+    if (name === undefined) {
+      return false;
+    }
+    return BuiltIn.methods[name.toUpperCase()]?.optional?.[parameter.toLowerCase()] !== undefined;
+  }
+
   /** the parameters which give the result type of a function, undefined if the result type is fixed */
   public static getCalculationArguments(name: string | undefined): readonly string[] | undefined {
     if (name === undefined) {
