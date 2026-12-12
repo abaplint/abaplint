@@ -199,6 +199,9 @@ export class ReadTable implements StatementSyntax {
     const givenComponents = components.findDirectExpressions(Expressions.ComponentChainSimple);
     const given = new Set(givenComponents.map(c => c.concatTokens().toUpperCase().replace(/\s+/g, "")));
     const rowType = sourceType.getRowType();
+    if (givenComponents.some(c => this.isCompleteTableLineSubstring(c, key.keyFields, rowType, input))) {
+      return undefined;
+    }
     const missing = key.keyFields.find(f => given.has(f.toUpperCase()) === false
       && givenComponents.some(c => this.isCompleteSubstringKeyField(c, f, rowType, input)) === false);
     if (missing === undefined) {
@@ -238,6 +241,48 @@ export class ReadTable implements StatementSyntax {
       return true;
     }
     return FieldLength.value(lengthNode, input) === fieldLength;
+  }
+
+  private isCompleteTableLineSubstring(component: ExpressionNode, keyFields: string[],
+                                       rowType: AbstractType, input: SyntaxInput): boolean {
+    if (!(rowType instanceof StructureType)) {
+      return false;
+    }
+    const names = component.findDirectExpressions(Expressions.ComponentName);
+    if (names.length !== 1 || names[0].concatTokens().toUpperCase() !== "TABLE_LINE") {
+      return false;
+    }
+    const lengthNode = component.findDirectExpression(Expressions.FieldLength);
+    if (lengthNode === undefined) {
+      return false;
+    }
+    const offsetNode = component.findDirectExpression(Expressions.FieldOffset);
+    const offset = offsetNode === undefined ? 0 : FieldOffset.runSyntax(offsetNode, input);
+    if (offset !== 0) {
+      return false;
+    }
+
+    const keyFieldSet = new Set(keyFields.map(f => f.toUpperCase()));
+    const leadingComponents = rowType.getComponents().slice(0, keyFields.length);
+    if (leadingComponents.length !== keyFields.length
+        || leadingComponents.some(c => keyFieldSet.has(c.name.toUpperCase()) === false)
+        || keyFields.some(f => leadingComponents.some(c => c.name.toUpperCase() === f.toUpperCase()) === false)) {
+      return false;
+    }
+
+    let keyLength = 0;
+    for (const c of leadingComponents) {
+      if (c.type instanceof CharacterType || c.type instanceof HexType) {
+        keyLength += c.type.getLength();
+      } else {
+        return false;
+      }
+    }
+    if (FieldLength.isFull(lengthNode)) {
+      return true;
+    }
+    const length = FieldLength.value(lengthNode, input);
+    return length !== undefined && length >= keyLength;
   }
 
   // before 7.40 a WITH [TABLE] KEY operand is not an expression position, a built-in function from 7.02 on
