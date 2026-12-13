@@ -11883,6 +11883,11 @@
           "type": "array",
           "default": []
         },
+        "keepStaticCallsInInstanceMethods": {
+          "description": "Allow the current class prefix on static method calls inside instance methods",
+          "type": "boolean",
+          "default": false
+        },
         "omitMeInstanceCalls": {
           "description": "Checks usages of self references with 'me' when calling instance methods",
           "type": "boolean",
@@ -11895,7 +11900,8 @@
         }
       },
       "required": [
-        "omitMeInstanceCalls"
+        "omitMeInstanceCalls",
+        "keepStaticCallsInInstanceMethods"
       ],
       "type": "object"
     },
