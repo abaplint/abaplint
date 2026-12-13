@@ -41,6 +41,11 @@
           "type": "array",
           "default": []
         },
+        "ignoreConstructors": {
+          "description": "Do not require ABAP Doc for instance and static constructors.",
+          "type": "boolean",
+          "default": false
+        },
         "ignoreTestClasses": {
           "description": "Ignores classes flagged as FOR TESTING",
           "type": "boolean",
@@ -60,7 +65,8 @@
         "checkLocal",
         "classDefinition",
         "interfaceDefinition",
-        "ignoreTestClasses"
+        "ignoreTestClasses",
+        "ignoreConstructors"
       ],
       "type": "object"
     },
