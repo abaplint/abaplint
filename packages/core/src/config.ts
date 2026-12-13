@@ -83,7 +83,7 @@ export class Config implements IConfiguration {
         } else if (ruleConfig === true) { // "rule": true
           rules.push(rule);
         } else if (typeof ruleConfig === "object") { // "rule": { ...config }
-          rule.setConfig(ruleConfig);
+          rule.setConfig(Object.assign({}, rule.getConfig(), ruleConfig));
           rules.push(rule);
         }
       }

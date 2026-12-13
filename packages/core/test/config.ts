@@ -103,4 +103,20 @@ describe("Config", () => {
     expect(conf.getVersion()).to.equal(Version.v816);
   });
 
+  it("should preserve default rule options when object config omits them", () => {
+    const config = getConfig({
+      "check_subrc": {
+        "exclude": ["/src/legacy/"],
+      },
+    });
+
+    const conf = new Config(JSON.stringify(config));
+    const rules = conf.getEnabledRules();
+    expect(rules.length).to.equal(1);
+    const ruleConf = rules[0].getConfig() as any;
+    expect(ruleConf.exclude).to.deep.equal(["/src/legacy/"]);
+    expect(ruleConf.readTable).to.equal(true);
+    expect(ruleConf.openDataset).to.equal(true);
+  });
+
 });
