@@ -78,9 +78,10 @@ export class Source {
     // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
     let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
-    if (this.isBitNotOfBuiltinCall(first, children)) {
+    const bitNots = this.bitNotsOfBuiltinCall(first, children);
+    if (bitNots > 0) {
       // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
-      children.splice(0, 2);
+      children.splice(0, bitNots * 3 - 1);
       first = children.shift();
     }
 
@@ -448,14 +449,24 @@ export class Source {
 
 ////////////////////////////////
 
-  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", true if a bit-set( ) or boolx( ) call follows it
-  private static isBitNotOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
-                                       children: (ExpressionNode | TokenNode)[]): boolean {
-    const text = (n: ExpressionNode | TokenNode | undefined) => n?.concatTokens().toUpperCase();
-    if (!(first instanceof TokenNode) || text(first) !== "BIT" || text(children[1]) !== "NOT") {
-      return false;
+  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of
+  // BIT-NOT in front of a bit-set( ) or boolx( ) call, 0 if there is none or no such call follows
+  private static bitNotsOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
+                                      children: (ExpressionNode | TokenNode)[]): number {
+    if (!(first instanceof TokenNode)) {
+      return 0;
     }
-    return text(children[2]) === "BOOLX" || (text(children[2]) === "BIT" && text(children[4]) === "SET");
+    const nodes = [first, ...children];
+    const text = (index: number) => nodes[index]?.concatTokens().toUpperCase();
+    let count = 0;
+    while (text(count * 3) === "BIT" && text(count * 3 + 2) === "NOT") {
+      count++;
+    }
+    const call = count * 3;
+    if (count > 0 && (text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+      return count;
+    }
+    return 0;
   }
 
   // checks the arguments of a built-in function call parsed as part of the source, bit-set( ) or boolx( ),
