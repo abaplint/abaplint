@@ -4433,6 +4433,17 @@
               ],
               "description": "Add explicit selection screen event handling\nTags: SingleFile\nhttps://rules.abaplint.org/implicit_start_of_selection"
             },
+            "importing_reference_escapes": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImportingReferenceEscapesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for a data reference to an IMPORTING parameter passed by reference that is handed out of the method\nhttps://rules.abaplint.org/importing_reference_escapes"
+            },
             "in_statement_indentation": {
               "anyOf": [
                 {
@@ -7271,6 +7282,17 @@
               ],
               "description": "Add explicit selection screen event handling\nTags: SingleFile\nhttps://rules.abaplint.org/implicit_start_of_selection"
             },
+            "importing_reference_escapes": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImportingReferenceEscapesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for a data reference to an IMPORTING parameter passed by reference that is handed out of the method\nhttps://rules.abaplint.org/importing_reference_escapes"
+            },
             "in_statement_indentation": {
               "anyOf": [
                 {
@@ -9361,6 +9383,25 @@
       "type": "object"
     },
     "ImplicitStartOfSelectionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "ImportingReferenceEscapesConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

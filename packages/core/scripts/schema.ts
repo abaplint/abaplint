@@ -109,6 +109,7 @@ import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
+import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
 import {IndentationConf} from "../src/rules/indentation";
 import {IndexCompletelyContainedConf} from "../src/rules/index_completely_contained";
@@ -380,6 +381,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
@@ -640,6 +642,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,

@@ -106,6 +106,7 @@ export * from "./identical_form_names";
 export * from "./identical_move";
 export * from "./if_in_if";
 export * from "./implement_methods";
+export * from "./importing_reference_escapes";
 export * from "./implicit_start_of_selection";
 export * from "./in_statement_indentation";
 export * from "./indentation";
