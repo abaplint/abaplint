@@ -53,6 +53,8 @@ statementExpectFail(toFail, "INSERT");
 const versions = [
   {abap: "INSERT NEW zcl_foobar( ) INTO TABLE lt_tab ASSIGNING FIELD-SYMBOL(<fs>).", rel: Release.v740sp02},
   {abap: "insert |field_more| into table ls_result-struc_data-field_more.", rel: Release.v740sp02},
+  {abap: "INSERT wa INTO TABLE itab ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "INSERT 1 INTO itab INDEX 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
 ];
 
 statementVersion(versions, "INSERT internal", Statements.InsertInternal);

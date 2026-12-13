@@ -1,0 +1,68 @@
+import {expect} from "chai";
+import * as Basic from "../../../src/abap/types/basic";
+import {Registry} from "../../../src/registry";
+import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
+import {ABAPObject} from "../../../src/objects/_abap_object";
+import {Position} from "../../../src/position";
+import {MemoryFile} from "../../../src/files/memory_file";
+import {AbstractType} from "../../../src/abap/types/basic/_abstract_type";
+
+const header = `
+TYPES: BEGIN OF ty,
+         k TYPE c LENGTH 3,
+         v TYPE i,
+       END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY k.
+DATA wa TYPE ty.
+`;
+
+function resolveType(abap: string, name: string): AbstractType | undefined {
+  const filename = "zfoobar.prog.abap";
+  const reg = new Registry().addFile(new MemoryFile(filename, header + abap));
+  reg.parse();
+  const result = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run();
+  expect(result.issues.map(i => i.getMessage())).to.deep.equal([]);
+  return result.spaghetti.lookupPosition(new Position(1, 1), filename)?.findVariable(name)?.getType();
+}
+
+function expectRowReference(type: AbstractType | undefined) {
+  expect(type).to.be.instanceof(Basic.DataReference);
+  const row = (type as Basic.DataReference).getType();
+  expect(row).to.be.instanceof(Basic.StructureType);
+  expect((row as Basic.StructureType).getComponents().map(c => c.name)).to.deep.equal(["k", "v"]);
+}
+
+describe("syntax.ts, REFERENCE INTO in COLLECT and MODIFY", () => {
+
+  it("COLLECT INTO itab REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(`COLLECT wa INTO tab REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("COLLECT INTO itab REFERENCE INTO a declared reference", () => {
+    expectRowReference(resolveType(`DATA ref TYPE REF TO ty.
+COLLECT wa INTO tab REFERENCE INTO ref.`, "ref"));
+  });
+
+  it("MODIFY TABLE REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(`MODIFY TABLE tab FROM wa REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("MODIFY INDEX REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(`MODIFY tab FROM wa INDEX 1 REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("MODIFY TABLE ASSIGNING ELSE UNASSIGN", () => {
+    expect(resolveType(`FIELD-SYMBOLS <fs> TYPE ty.
+MODIFY TABLE tab FROM wa ASSIGNING <fs> ELSE UNASSIGN.`, "<fs>")).to.be.instanceof(Basic.StructureType);
+  });
+
+  it("READ TABLE ASSIGNING ELSE UNASSIGN, inline", () => {
+    expect(resolveType(`READ TABLE tab INDEX 1 ASSIGNING FIELD-SYMBOL(<fs>) ELSE UNASSIGN.`, "<fs>"))
+      .to.be.instanceof(Basic.StructureType);
+  });
+
+  it("LOOP ASSIGNING ELSE UNASSIGN, inline", () => {
+    expect(resolveType(`LOOP AT tab ASSIGNING FIELD-SYMBOL(<fs>) ELSE UNASSIGN WHERE v = 1.
+ENDLOOP.`, "<fs>")).to.be.instanceof(Basic.StructureType);
+  });
+});
