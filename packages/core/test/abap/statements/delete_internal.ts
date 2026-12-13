@@ -31,6 +31,11 @@ const tests = [
 //  `DELETE TABLE <lt_data> WITH TABLE KEY (dynamic) COMPONENTS (dynamic) = lr_key->key.`,
   `DELETE ADJACENT DUPLICATES FROM tab COMPARING table_line->mv_string.`,
   `DELETE TABLE tab FROM io->mv_id USING KEY id.`,
+  "DELETE itab STEP 2.",
+  "DELETE itab FROM 2 TO 4 STEP n.",
+  "DELETE itab STEP 2 FROM 1 TO 3.",
+  "DELETE itab FROM 1 STEP 1 + 1 TO 3.",
+  "DELETE itab TO 3 FROM 1.",
 ];
 
 statementType(tests, "DELETE", Statements.DeleteInternal);
@@ -46,3 +51,9 @@ const keyUserFail = [
 ];
 
 statementVersionFail(keyUserFail, "DELETE itab WHERE (dynamic) KeyUser restrictions");
+
+const versionsFail = [
+  {abap: "DELETE itab STEP 2.", rel: Release.v756},
+];
+
+statementVersionFail(versionsFail, "DELETE");

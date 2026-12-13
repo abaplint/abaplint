@@ -77,6 +77,10 @@ describe("READ TABLE, COMPARING followed by TRANSPORTING", () => {
 
 const versions = [
   {abap: "READ TABLE mo_repo->get_files_local( ) INTO ls_local_file WITH KEY file = is_file.", rel: Release.v740sp02},
+  {abap: "READ TABLE itab INDEX 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "READ TABLE itab ASSIGNING <fs> ELSE UNASSIGN INDEX 1.", rel: Release.v757},
+  {abap: "READ TABLE itab WITH KEY k = 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "READ TABLE itab ASSIGNING <fs> CASTING ELSE UNASSIGN INDEX 1.", rel: Release.v757},
 ];
 
 statementVersion(versions, "READ TABLE", Statements.ReadTable);
@@ -96,6 +100,8 @@ statementVersionFail(versionsFail, "READ TABLE");
 
 const fail = [
   "READ TABLE lt_objects INTO ls_object USING KEY sha WITH KEY sha1 = ls_remote-remote_sha1.",
+  "READ TABLE itab ASSIGNING <fs> INDEX 1 ELSE UNASSIGN.",
+  "READ TABLE itab INTO wa ELSE UNASSIGN.",
 ];
 
 statementExpectFail(fail, "READ TABLE");
