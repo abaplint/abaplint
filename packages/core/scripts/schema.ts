@@ -256,6 +256,7 @@ import {WhitespaceEndConf} from "../src/rules/whitespace_end";
 import {WrongAbapdocPositionConf} from "../src/rules/wrong_abapdoc_position";
 import {XMLBOMConf} from "../src/rules/xml_bom";
 import {XMLConsistencyConf} from "../src/rules/xml_consistency";
+import {XMLIndentationConf} from "../src/rules/xml_indentation";
 
 export interface IConfig {
   /** Global settings */
@@ -526,6 +527,7 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
   /** see https://abaplint.app */
   targetRules?: {
@@ -785,5 +787,6 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
 }

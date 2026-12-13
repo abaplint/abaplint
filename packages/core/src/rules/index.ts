@@ -253,4 +253,5 @@ export * from "./whitespace_end";
 export * from "./wrong_abapdoc_position";
 export * from "./xml_consistency";export * from "./no_exclamation_escape";
 export * from "./xml_bom";
+export * from "./xml_indentation";
 export * from "./no_exclamation_escape";

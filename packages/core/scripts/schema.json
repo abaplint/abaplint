@@ -6049,6 +6049,17 @@
                 }
               ],
               "description": "Checks the consistency of main XML files\nTags: Naming, Syntax\nhttps://rules.abaplint.org/xml_consistency"
+            },
+            "xml_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/XMLIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that each line of an abapGit XML file is indented by one blank per level\nTags: Whitespace, Quickfix, SingleFile\nhttps://rules.abaplint.org/xml_indentation"
             }
           },
           "type": "object"
@@ -8876,6 +8887,17 @@
                 }
               ],
               "description": "Checks the consistency of main XML files\nTags: Naming, Syntax\nhttps://rules.abaplint.org/xml_consistency"
+            },
+            "xml_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/XMLIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that each line of an abapGit XML file is indented by one blank per level\nTags: Whitespace, Quickfix, SingleFile\nhttps://rules.abaplint.org/xml_indentation"
             }
           },
           "type": "object"
@@ -13733,6 +13755,25 @@
         "transparentTableSeverity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity for transparent table checks",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "XMLIndentationConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
           "default": "Error"
         }
       },
