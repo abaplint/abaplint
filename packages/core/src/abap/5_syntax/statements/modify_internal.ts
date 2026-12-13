@@ -5,14 +5,18 @@ import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCond} from "../expressions/component_cond";
-import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, DataReference, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {InlineData} from "../expressions/inline_data";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 
-    // there is only one
-    const target = node.findFirstExpression(Expressions.Target);
+    // the target behind REFERENCE INTO, the only INTO of the statement
+    const reference = node.findExpressionAfterToken("INTO");
+    // the table, unless it is dynamic
+    const first = node.findFirstExpression(Expressions.Target);
+    const target = first === reference ? undefined : first;
     // it might be a dynamic target
     const targetType = target ? Target.runSyntax(target, input) : undefined;
 
@@ -66,6 +70,15 @@ export class ModifyInternal implements StatementSyntax {
         const message = "Not an internal table";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
+      }
+    }
+
+    if (reference) {
+      if (reference.findDirectExpression(Expressions.InlineData)) {
+        const refRow = targetType instanceof TableType ? targetType.getRowType() : targetType;
+        InlineData.runSyntax(reference, input, refRow ? new DataReference(refRow) : undefined);
+      } else {
+        Target.runSyntax(reference, input);
       }
     }
 
