@@ -85,6 +85,7 @@ export * from "./set_locale";
 export * from "./commit";
 export * from "./modify_screen";
 export * from "./commit_entities";
+export * from "./convert_key";
 export * from "./modify_entities";
 export * from "./read_entities";
 export * from "./rollback_entities";
