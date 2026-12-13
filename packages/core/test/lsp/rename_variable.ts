@@ -115,4 +115,46 @@ ENDCLASS.`);
     expect(result?.placeholder).to.equal("val");
   });
 
+  it("rename method parameter, named parameter in call is renamed", async () => {
+    const abap = `CLASS lcl_lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo IMPORTING iv_bar TYPE i.
+ENDCLASS.
+
+CLASS lcl_lcl IMPLEMENTATION.
+  METHOD foo.
+    WRITE iv_bar.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  lcl_lcl=>foo( iv_bar = 2 ).`;
+    const file = new MemoryFile("foobar.prog.abap", abap);
+    const reg = new Registry().addFile(file);
+    await reg.parseAsync();
+
+    const result = new Rename(reg).rename({
+      textDocument: {uri: file.getFilename()},
+      position: LServer.Position.create(7, 10),
+      newName: "renamed"});
+    expect(result).to.not.equal(undefined);
+    new ApplyWorkSpaceEdit(reg).apply(result!);
+    await reg.parseAsync();
+
+    const expected = `CLASS lcl_lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS foo IMPORTING renamed TYPE i.
+ENDCLASS.
+
+CLASS lcl_lcl IMPLEMENTATION.
+  METHOD foo.
+    WRITE renamed.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  lcl_lcl=>foo( renamed = 2 ).`;
+    expect(reg.getFirstObject()?.getFiles()[0]?.getRaw()).to.equal(expected);
+  });
+
 });

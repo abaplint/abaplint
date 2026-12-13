@@ -273,6 +273,8 @@ export class MethodParameters {
         input.issues.push(syntaxIssue(input, item.nameToken, message));
         continue;
       }
+      // reference the parameter name in the call, so renaming the parameter also renames it here
+      input.scope.addReference(item.nameToken, parameter, ReferenceType.MethodParameterReference, input.filename);
       // the parameter is supplied, even if its type is wrong
       this.requiredParameters.delete(item.name);
       if (checkTextSymbol(item.source, parameter.getType(), input)) {
