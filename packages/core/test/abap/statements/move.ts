@@ -412,6 +412,8 @@ const versions = [
   {abap: "foo = CORRESPONDING #( <ls_data> MAPPING country = coun currency = curr EXCEPT * ).", rel: Release.v740sp05},
   {abap: "ct_usage[ id = c_excel ]-enabled = abap_false.", rel: Release.v740sp02},
   {abap: "ct_usage[ KEY name id = c_excel ]-enabled = abap_false.", rel: Release.v740sp02},
+  {abap: "ct_usage[ TABLE KEY name id = c_excel ]-enabled = abap_false.", rel: Release.v740sp02},
+  {abap: "foo = bar[ TABLE KEY primary_key COMPONENTS id = 2 ].", rel: Release.v740sp02},
   {abap: "e_object->mt_toolbar[ function = <tb>-function ]-disabled = abap_true.", rel: Release.v740sp02},
   {abap: "ro_elem = VALUE #( char_table[ char = lv_char ]-elem DEFAULT NEW lcl_lisp_char( lv_char ) ).", rel: Release.v740sp08},
   {abap: "color = VALUE #( ( color-col = color_on ) ).", rel: Release.v740sp02},
