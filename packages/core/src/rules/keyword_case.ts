@@ -22,18 +22,24 @@ export enum KeywordCaseStyle {
 }
 
 export class KeywordCaseConf extends BasicRuleConfig {
+  /** Target casing for ABAP keywords ("upper" or "lower") */
   public style: KeywordCaseStyle = KeywordCaseStyle.Upper;
   /** Ignore global exception classes */
   public ignoreExceptions: boolean = true;
+  /** Ignore non-keyword tokens in CLASS ... IMPLEMENTATION statements */
   public ignoreLowerClassImplmentationStatement: boolean = true;
+  /** Ignore all statements inside global CLASS ... DEFINITION blocks */
   public ignoreGlobalClassDefinition: boolean = false;
+  /** Ignore all statements inside global INTERFACE ... ENDINTERFACE blocks */
   public ignoreGlobalInterface: boolean = false;
+  /** Ignore function module names in FUNCTION statements */
   public ignoreFunctionModuleName: boolean = false;
-  // this ignores keywords in CLASS/ENDCLASS statements of a global class (and only in them, the rest is checked)
+  /** Ignore keywords in CLASS/INTERFACE and ENDCLASS/ENDINTERFACE boundary statements of global types */
   public ignoreGlobalClassBoundaries: boolean = false;
 
   /** A list of keywords to be ignored */
   public ignoreKeywords?: string[] = [];
+  /** Maximum number of issues reported per file */
   public maxIssuesPerFile: number | undefined = 10;
 }
 
