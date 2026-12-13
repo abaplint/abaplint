@@ -13,8 +13,6 @@ export enum ReferenceType {
   BuiltinMethodReference = "Builtin Method",
   ConstructorReference = "Constructor Reference",
   MethodImplementationReference = "Method Implementation",
-  /** parameter name in a method call, eg. "iv_bar" in "foo( iv_bar = 2 )" */
-  MethodParameterReference = "Method Parameter",
 
   TypeReference = "Type",
   BuiltinTypeReference = "Builtin Type",
