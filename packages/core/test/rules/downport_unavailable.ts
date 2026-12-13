@@ -66,6 +66,12 @@ define behavior for ZI_TRAVEL { create; }`)]);
     expect(issues[0].getMessage()).to.include("EML statement COMMIT ENTITIES");
   });
 
+  it("CONVERT KEY OF", async () => {
+    const issues = await run([new MemoryFile("zfoo.prog.abap", `CONVERT KEY OF zi_root FROM pid TO key.`)]);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("EML statement CONVERT KEY");
+  });
+
   it("ROLLBACK ENTITIES", async () => {
     const issues = await run([new MemoryFile("zfoo.prog.abap", `ROLLBACK ENTITIES.`)]);
     expect(issues.length).to.equal(1);

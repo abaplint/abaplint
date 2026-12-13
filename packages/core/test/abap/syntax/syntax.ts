@@ -3767,6 +3767,30 @@ ENDDO.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("ok, BIT-NOT repeated before an operand", () => {
+    const abap = `
+    DATA a TYPE x LENGTH 2 VALUE 'F0F0'.
+    DATA b TYPE x LENGTH 1 VALUE '3C'.
+    DATA s TYPE xstring.
+    s = BIT-NOT BIT-NOT a.
+    s = BIT-NOT BIT-NOT BIT-NOT a.
+    s = a BIT-AND BIT-NOT BIT-NOT b.
+    s = BIT-NOT BIT-NOT bit-set( 4 ) BIT-AND a.
+    s = a BIT-OR BIT-NOT BIT-NOT boolx( bool = 1 = 1 bit = 3 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("BIT-NOT BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
+    const abap = `
+    DATA s TYPE string.
+    DATA x TYPE xstring.
+    x = BIT-NOT BIT-NOT bit-set( 1 ) BIT-AND s.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("Operator only valid for XSTRING or HEX");
+  });
+
   it("BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
     const abap = `
     DATA s TYPE string.
@@ -7964,6 +7988,36 @@ CLASS lcl_keys IMPLEMENTATION.
 ENDCLASS.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
+  });
+
+  it("READ TABLE TRANSPORTING table_line, elementary row type", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING table_line, structured row type", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         field1 TYPE i,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA row TYPE ty.
+READ TABLE tab INDEX 1 INTO row TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING component, elementary row type, error", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING foo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("READ TABLE, source not structured");
   });
 
   it("field BLAH is not part of structure", () => {
@@ -12474,6 +12528,23 @@ READ TABLE tab INDEX 1 INTO row TRANSPORTING noooo.`;
     expect(issues[0]?.getMessage()).to.contain("not found");
   });
 
+  it("READ TABLE, COMPARING and TRANSPORTING with offset and length", () => {
+    const abap = `
+TYPES BEGIN OF ty_row.
+TYPES k TYPE c LENGTH 3.
+TYPES n TYPE i.
+TYPES m TYPE i.
+TYPES END OF ty_row.
+DATA itab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA wa TYPE ty_row.
+READ TABLE itab INDEX 1 INTO wa COMPARING k+1(1).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k(2) n.
+READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("Generic class data, error expected", () => {
     const abap = `
 CLASS lcl DEFINITION.
@@ -16594,6 +16665,22 @@ IF ls_response IS NOT INITIAL.
 ENDIF.`;
       expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
     }
+  });
+
+  it("COMMIT ENTITIES BEGIN / END with CONVERT KEY OF, inline declarations", () => {
+    const abap = `
+DATA pid TYPE c LENGTH 10.
+COMMIT ENTITIES BEGIN RESPONSE OF zi_root FAILED DATA(failed2) REPORTED DATA(reported2).
+CONVERT KEY OF zi_root FROM pid TO DATA(key).
+COMMIT ENTITIES END.
+IF failed2 IS NOT INITIAL OR reported2 IS NOT INITIAL OR key IS NOT INITIAL.
+ENDIF.`;
+    expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CONVERT KEY OF, unknown source", () => {
+    const abap = `CONVERT KEY OF zi_root FROM pid TO DATA(key).`;
+    expect(runProgram(abap)[0]?.getMessage()).to.contain("pid");
   });
 
   // in a system this is a global class, it is not part of the registry here

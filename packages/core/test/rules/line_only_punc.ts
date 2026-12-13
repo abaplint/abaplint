@@ -18,6 +18,9 @@ const tests = [
   {abap: `WRITE 2
 " comment
 .\n`, cnt: 1, fix: false},
+  {abap: `WRITE 2
+  * comment
+.\n`, cnt: 1, fix: false},
 ];
 
 testRule(tests, LineOnlyPunc);

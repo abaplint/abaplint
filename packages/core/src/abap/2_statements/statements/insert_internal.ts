@@ -8,7 +8,8 @@ export class InsertInternal implements IStatement {
 
   public getMatcher(): IStatementRunnable {
     const target = altPrio(Source, Dynamic);
-    const assigning = seq("ASSIGNING", FSTarget);
+    const elseUnassign = ver(Release.v757, "ELSE UNASSIGN", {also: AlsoIn.OpenABAP});
+    const assigning = seq("ASSIGNING", FSTarget, opt(elseUnassign));
     const ref = seq("REFERENCE INTO", Target);
     const index = seq("INDEX", Source);
     const initial = str("INITIAL LINE");

@@ -6,7 +6,7 @@ import {IObject} from "../_iobject";
 import {RenamerHelper} from "./renamer_helper";
 import {ABAPObject} from "../_abap_object";
 import {IStatement} from "../../abap/2_statements/statements/_statement";
-import {ClassDefinition, CommitEntities, GetPermissions, ModifyEntities, RaiseEntityEvent, ReadEntities, SetLocks} from "../../abap/2_statements/statements";
+import {ClassDefinition, CommitEntities, ConvertKey, GetPermissions, ModifyEntities, RaiseEntityEvent, ReadEntities, SetLocks} from "../../abap/2_statements/statements";
 import {StringToken, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringTemplateMiddle} from "../../abap/1_lexer/tokens";
 
 /** the CDS objects whose source can name a CDS entity, and so the renamed one */
@@ -183,7 +183,7 @@ export class RenameDataDefinition implements ObjectRenamer {
   }
 
   private static isEML(s: IStatement): boolean {
-    return s instanceof ReadEntities || s instanceof ModifyEntities || s instanceof CommitEntities
+    return s instanceof ReadEntities || s instanceof ModifyEntities || s instanceof CommitEntities || s instanceof ConvertKey
       || s instanceof GetPermissions || s instanceof SetLocks || s instanceof RaiseEntityEvent
       || s instanceof ClassDefinition;
   }
