@@ -144,18 +144,21 @@ export class ReadTable implements StatementSyntax {
         && !(rowType instanceof VoidType)
         && !(rowType instanceof UnknownType)
         && !(rowType instanceof AnyType)) {
-      if (!(rowType instanceof StructureType)) {
+      const fields = transporting.findDirectExpressions(Expressions.FieldSub)
+        .map(f => f.concatTokens())
+        // the pseudo component table_line is the whole row, for any row type
+        .filter(f => f.toUpperCase() !== "TABLE_LINE");
+      if (fields.length > 0 && !(rowType instanceof StructureType)) {
         const message = "READ TABLE, source not structured";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      for (const t of transporting?.findDirectExpressions(Expressions.FieldSub) || []) {
-        const field = t.concatTokens();
+      for (const field of fields) {
         if (field.includes("-")) {
           // todo
           continue;
         }
-        if (rowType.getComponentByName(field) === undefined) {
+        if (rowType instanceof StructureType && rowType.getComponentByName(field) === undefined) {
           const message = "READ TABLE, field " + field + " not found in source";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
