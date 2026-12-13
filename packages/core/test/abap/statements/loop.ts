@@ -1,5 +1,5 @@
 import {Release, LanguageVersion} from "../../../src/version";
-import {statementType, statementVersion, statementVersionOk, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersion, statementVersionOk, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 
@@ -53,6 +53,9 @@ const versions = [
   {abap: "LOOP AT lt_packages ASSIGNING FIELD-SYMBOL(<package>).", rel: Release.v740sp02},
   {abap: "LOOP AT hierarchy ASSIGNING <h> GROUP BY ( parent = <h>-parent ).", rel: Release.v740sp08},
   {abap: "LOOP AT lo_dot->get_data( )-ignore INTO lv_ignore.", rel: Release.v740sp02},
+  {abap: "LOOP AT itab ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "LOOP AT itab ASSIGNING <fs> ELSE UNASSIGN WHERE k = 1.", rel: Release.v757},
+  {abap: "LOOP AT itab ASSIGNING <fs> CASTING ELSE UNASSIGN.", rel: Release.v757},
 ];
 
 statementVersion(versions, "LOOP", Statements.Loop);
@@ -66,3 +69,8 @@ statementVersionOk(versionsOk, "LOOP, 702", Statements.Loop);
 statementVersionFail([
   {abap: "LOOP AT lt_tab ASSIGNING <fs> WHERE (lv_where).", rel: Release.Newest, langVer: LanguageVersion.KeyUser},
 ], "LOOP dynamic WHERE not allowed in KeyUser");
+
+statementExpectFail([
+  "LOOP AT itab ASSIGNING <fs> WHERE k = 1 ELSE UNASSIGN.",
+  "LOOP AT itab INTO wa ELSE UNASSIGN.",
+], "LOOP");
