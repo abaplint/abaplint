@@ -17,7 +17,7 @@ export class GetBit implements StatementSyntax {
       lastType = Source.runSyntax(s, input);
     }
 
-    if (lastType && new TypeUtils(input.scope).isHexLike(lastType) === false) {
+    if (lastType && new TypeUtils(input.scope).isCharOrByteLike(lastType, true) === false) {
       const message = "Input must be byte-like";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;

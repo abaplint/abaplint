@@ -11801,6 +11801,42 @@ SET BIT 1 OF lv_int.`;
     expect(issues[0]?.getMessage()).to.contain("byte-like");
   });
 
+  it("SET BIT and GET BIT, generic data and simple parameters", () => {
+    const abap = `
+DATA i TYPE i.
+
+FORM f1 USING v TYPE data.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.
+
+FORM f2 USING v TYPE simple.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SET BIT, error clike parameter", () => {
+    const abap = `
+FORM f1 USING v TYPE clike.
+  SET BIT 1 OF v.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
+  it("GET BIT, error clike parameter", () => {
+    const abap = `
+DATA i TYPE i.
+FORM f1 USING v TYPE clike.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
   it("hex to clike not possible", () => {
     const abap = `
 DATA hex TYPE xstring.
@@ -16681,6 +16717,23 @@ ENDIF.`;
   it("CONVERT KEY OF, unknown source", () => {
     const abap = `CONVERT KEY OF zi_root FROM pid TO DATA(key).`;
     expect(runProgram(abap)[0]?.getMessage()).to.contain("pid");
+  });
+
+  it("CONVERT KEY OF, dynamic entity name", () => {
+    const abap = `
+DATA entity_name TYPE string VALUE 'ZI_ROOT'.
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).
+IF key IS NOT INITIAL.
+ENDIF.`;
+    expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CONVERT KEY OF, dynamic entity name, unknown variable", () => {
+    const abap = `
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).`;
+    expect(runProgram(abap)[0]?.getMessage()).to.contain("entity_name");
   });
 
   // in a system this is a global class, it is not part of the registry here
@@ -26415,6 +26468,27 @@ START-OF-SELECTION.`;
   it("INSERT, unknown variable in STEP", () => {
     const issues = runProgram(prefix + `
   INSERT LINES OF jtab STEP unknown INTO TABLE itab.`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+});
+
+describe("syntax.ts, REF with DEFAULT", () => {
+  const prefix = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA x TYPE i.
+START-OF-SELECTION.
+  DATA(e) = REF #( x ).`;
+
+  it("REF DEFAULT, ok", () => {
+    const issues = runProgram(prefix + `
+  DATA(d) = REF #( itab[ 4 ] DEFAULT e ).
+  d->* = 2.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REF DEFAULT, unknown variable", () => {
+    const issues = runProgram(prefix + `
+  DATA(d) = REF #( itab[ 4 ] DEFAULT unknown ).`);
     expect(issues[0]?.getMessage()).to.contain("unknown");
   });
 });
