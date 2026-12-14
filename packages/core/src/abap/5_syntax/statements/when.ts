@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
 import {Source} from "../expressions/source";
 import {Compare} from "../expressions/compare";
 import {StatementSyntax} from "../_statement_syntax";
@@ -41,7 +41,8 @@ export class When implements StatementSyntax {
   }
 
   // a value after WHEN cannot be calculated, unlike the operand of CASE: no arithmetic expression, no string
-  // template, and of the numeric built-in functions only those with one unnamed argument, which is a data object
+  // template, no parentheses, and of the numeric built-in functions only those with one unnamed argument, which is
+  // a data object
   private checkCalculation(source: ExpressionNode, input: SyntaxInput): string | undefined {
     // a string template is a string calculation even without an embedded expression, |\n| included
     if (source.getChildren().length === 1 && source.findDirectExpression(Expressions.StringTemplate) !== undefined) {
@@ -49,6 +50,10 @@ export class When implements StatementSyntax {
     }
     if (Compare.isArithmetic(source, input)) {
       return "Arithmetic expression not allowed after WHEN";
+    }
+    const first = source.getChildren()[0];
+    if (first instanceof TokenNode && first.getFirstToken().getStr() === "(") {
+      return "Parentheses not allowed after WHEN";
     }
 
     const call = BuiltInCall.fromSource(source, input);
