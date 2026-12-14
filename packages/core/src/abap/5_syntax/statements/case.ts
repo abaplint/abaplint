@@ -6,12 +6,15 @@ import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
+import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class Case implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       const type = Source.runSyntax(s, input);
+      // "CASE ( a )" is not possible, "CASE ( a + 1 )" is
+      checkParenthesizedOperand(s, input);
       checkCaseOperand(s, input);
       // an arithmetic expression is calculated on its own, the values after WHEN are compared with its result
       if (input.caseOperand && Compare.isArithmetic(s, input) === false) {

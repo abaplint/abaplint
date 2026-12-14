@@ -41,8 +41,8 @@ export class When implements StatementSyntax {
   }
 
   // a value after WHEN cannot be calculated, unlike the operand of CASE: no arithmetic, string or bit expression, no
-  // string template, no table expression, and of the built-in functions only numeric ones with one unnamed argument,
-  // which is a data object. A literal joined with "&" is a single literal, "'a' & 'b'"
+  // string template, no table expression, no parentheses, and of the built-in functions only numeric ones with one
+  // unnamed argument, which is a data object. A literal joined with "&" is a single literal, "'a' & 'b'"
   private checkCalculation(source: ExpressionNode, input: SyntaxInput): string | undefined {
     // a string template is a string calculation even without an embedded expression, |\n| included
     if (source.getChildren().length === 1 && source.findDirectExpression(Expressions.StringTemplate) !== undefined) {
@@ -53,7 +53,9 @@ export class When implements StatementSyntax {
     }
     const children = source.getChildren();
     const first = children[0];
-    if (children.some(c => c instanceof TokenNode && c.getFirstToken().getStr() === "&&")) {
+    if (first instanceof TokenNode && first.getFirstToken().getStr() === "(") {
+      return "Parentheses not allowed after WHEN";
+    } else if (children.some(c => c instanceof TokenNode && c.getFirstToken().getStr() === "&&")) {
       return "String expression not allowed after WHEN";
     } else if (/^BIT-NOT /i.test(source.concatTokens())
         || children.some(c => c.get() instanceof Expressions.ArithOperator)) {
