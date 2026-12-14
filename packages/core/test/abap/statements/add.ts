@@ -17,6 +17,8 @@ const tests = [
   `ADD ls_cosp-wkg001 FROM lv_from
     TO lv_to
     GIVING lv_sum.`,
+  `ADD row-a THEN row-b UNTIL row-c TO i RANGE row.`,
+  `ADD row-a THEN row-b UNTIL row-c GIVING i RANGE row.`,
 ];
 
 statementType(tests, "ADD", Statements.Add);
