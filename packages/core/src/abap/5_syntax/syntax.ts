@@ -181,6 +181,7 @@ import {LoopTableChange} from "./_loop_table_change";
 import {SortedKeyWrite} from "./_sorted_key_write";
 import {SuperConstructorCall} from "./_super_constructor_call";
 import {SpaghettiScope} from "./spaghetti_scope";
+import {checkMathFunctions} from "./expressions/_check_math_functions";
 
 // -----------------------------------
 
@@ -669,6 +670,8 @@ export class SyntaxLogic {
       inAnyLoop: this.anyLoopDepth > 0,
       inCatch: this.inCatch,
     };
+
+    checkMathFunctions(node, input);
 
     // todo, refactor
     if (s instanceof Statements.Type) {

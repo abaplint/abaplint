@@ -22,7 +22,6 @@ import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand} from "../_parenthesized_operand";
-import {checkMathFunctions} from "./_check_math_functions";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -67,7 +66,6 @@ export class Source {
     }
 
     checkConcatenationParentheses(node, input);
-    checkMathFunctions(node, input);
 
     const children = node.getChildren().slice();
     let first = children.shift();
