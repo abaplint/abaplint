@@ -5064,7 +5064,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/omit_receiving"
+              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile, Quickfix\nhttps://rules.abaplint.org/omit_receiving"
             },
             "parser_702_chaining": {
               "anyOf": [
@@ -7913,7 +7913,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/omit_receiving"
+              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile, Quickfix\nhttps://rules.abaplint.org/omit_receiving"
             },
             "parser_702_chaining": {
               "anyOf": [
