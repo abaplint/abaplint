@@ -5,6 +5,9 @@ import {LanguageVersion, Release, Version} from "../../../src/version";
 const tests = [
   "CONVERT KEY OF zi_root FROM pid TO DATA(key).",
   "CONVERT KEY OF /foo/bar FROM ls_mapped-pid TO ls_key.",
+  "CONVERT KEY OF (entity_name) FROM pid TO key.",
+  "CONVERT KEY OF (ls_entity-name) FROM <pid> TO DATA(key).",
+  "CONVERT KEY OF ('ZI_ROOT') FROM pid TO key.",
 ];
 
 statementType(tests, "CONVERT KEY", Statements.ConvertKey);
@@ -15,6 +18,7 @@ statementVersionOk([
 
 statementVersion([
   {abap: "CONVERT KEY OF zi_root FROM pid TO DATA(key).", rel: Version.v754},
+  {abap: "CONVERT KEY OF (entity_name) FROM pid TO key.", rel: Version.v754},
 ], "CONVERT KEY", Statements.ConvertKey);
 
 statementVersionFail([

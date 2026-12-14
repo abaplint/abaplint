@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
-import {seq, ver, AlsoIn, verNotLang} from "../combi";
-import {Target, Source, NamespaceSimpleName} from "../expressions";
+import {seq, ver, AlsoIn, verNotLang, altPrio} from "../combi";
+import {Target, Source, NamespaceSimpleName, Dynamic} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release, LanguageVersion} from "../../../version";
 
@@ -8,7 +8,7 @@ import {Release, LanguageVersion} from "../../../version";
 export class ConvertKey implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const s = seq("CONVERT KEY OF", NamespaceSimpleName, "FROM", Source, "TO", Target);
+    const s = seq("CONVERT KEY OF", altPrio(NamespaceSimpleName, Dynamic), "FROM", Source, "TO", Target);
     return verNotLang(LanguageVersion.KeyUser, ver(Release.v754, s, {also: AlsoIn.OpenABAP}));
   }
 

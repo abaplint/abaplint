@@ -4,6 +4,7 @@ import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {InlineData} from "../expressions/inline_data";
+import {Dynamic} from "../expressions/dynamic";
 import {VoidType} from "../../types/basic";
 import {SyntaxInput} from "../_syntax_input";
 
@@ -12,6 +13,11 @@ export class ConvertKey implements StatementSyntax {
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       Source.runSyntax(s, input);
+    }
+
+    const dynamic = node.findDirectExpression(Expressions.Dynamic);
+    if (dynamic) {
+      Dynamic.runSyntax(dynamic, input);
     }
 
     // the key structure is derived from the behavior definition, which is not resolved here
