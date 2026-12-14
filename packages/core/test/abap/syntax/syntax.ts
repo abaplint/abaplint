@@ -26007,6 +26007,26 @@ lv_dec = sqrt( round( val = lv_x dec = 1 ) ).`);
 lv_x = lv_cx + round( val = lv_dx dec = 0 ).`);
   });
 
+  it("reported again when the syntax of the unchanged object runs again", () => {
+    const abap = head + "\nlv_x = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).";
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap));
+    reg.parse();
+    const obj = getABAPObjects(reg)[0];
+    const message = "Illegal combination of mathematical functions";
+    expect(new SyntaxLogic(reg, obj).run().issues[0]?.getMessage()).to.contain(message);
+    obj.syntaxResult = undefined;
+    expect(new SyntaxLogic(reg, obj).run().issues[0]?.getMessage()).to.contain(message);
+  });
+
+  it("reported once, the expression is part of a nested source", () => {
+    const issues = runProgram(head + "\nlv_x = lv_cx + ( 1 + round( val = lc_radius * sin( lv_angle ) dec = 0 ) ).");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("an arithmetic expression inside a method call argument of its own, error", () => {
+    expectError(`lv_s = condense( round( val = lc_radius * sin( lv_angle ) dec = 0 ) ).`);
+  });
+
   it("one family alone, ok", () => {
     expectOk(`lv_dec = round( val = lv_dec dec = 2 ).
 lv_dx = sqrt( lv_dx ) * sin( lv_angle ).

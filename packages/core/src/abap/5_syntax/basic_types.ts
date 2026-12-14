@@ -802,23 +802,20 @@ export class BasicTypes {
       || text.startsWith("TYPE REQUEST FOR ");
   }
 
-  // todo, rewrite this method
-  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code */
+  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code,
+   * the TYPES of an interface, also reached via an alias, are public */
   private typeNotVisible(def: IClassDefinition | IInterfaceDefinition, found: TypedIdentifier): string | undefined {
     const helper = new ObjectOriented(this.input.scope);
-    let declaring: IClassDefinition | IInterfaceDefinition | undefined = def;
-    while (declaring !== undefined) {
-      const entry = declaring.getTypeDefinitions().getAll().find(e => e.type === found);
-      if (entry !== undefined) {
-        return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
-      }
-      const sup: string | undefined = declaring instanceof ClassDefinition ? declaring.getSuperClass() : undefined;
-      declaring = sup === undefined ? undefined : this.input.scope.findClassDefinition(sup);
+    const entryOf = (c: IClassDefinition) => c.getTypeDefinitions().getAll().find(e => e.type === found);
+    const declaring = helper.findDeclaringClass(def, c => entryOf(c) !== undefined);
+    const entry = declaring === undefined ? undefined : entryOf(declaring);
+    if (entry === undefined) {
+      return undefined;
     }
-    // an alias or an interface type, interface types are public
-    return undefined;
+    return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
   }
 
+  // todo, rewrite this method
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
     const chainText = expr.concatTokens().toUpperCase();

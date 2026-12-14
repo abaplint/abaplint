@@ -66,3 +66,47 @@ MODIFY TABLE tab FROM wa ASSIGNING <fs> ELSE UNASSIGN.`, "<fs>")).to.be.instance
 ENDLOOP.`, "<fs>")).to.be.instanceof(Basic.StructureType);
   });
 });
+
+function issues(abap: string): string[] {
+  const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", header + abap));
+  reg.parse();
+  return new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().issues.map(i => i.getMessage());
+}
+
+describe("syntax.ts, REFERENCE INTO in APPEND and INSERT", () => {
+  const stab = `DATA stab TYPE STANDARD TABLE OF ty WITH EMPTY KEY.\n`;
+
+  it("APPEND REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(stab + `APPEND wa TO stab REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("APPEND REFERENCE INTO an unknown variable, error", () => {
+    expect(issues(stab + `APPEND wa TO stab REFERENCE INTO lr_unknown.`).join()).to.contain("lr_unknown");
+  });
+
+  it("APPEND REFERENCE INTO a declared reference", () => {
+    expect(issues(stab + `DATA ref TYPE REF TO ty.
+APPEND wa TO stab REFERENCE INTO ref.`)).to.deep.equal([]);
+  });
+
+  it("INSERT INTO TABLE REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(`INSERT wa INTO TABLE tab REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("INSERT INTO itab INDEX REFERENCE INTO DATA", () => {
+    expectRowReference(resolveType(stab + `INSERT wa INTO stab INDEX 1 REFERENCE INTO DATA(ref).`, "ref"));
+  });
+
+  it("INSERT INTO itab INDEX REFERENCE INTO an unknown variable, error", () => {
+    expect(issues(stab + `INSERT wa INTO stab INDEX 1 REFERENCE INTO lr_unknown.`).join()).to.contain("lr_unknown");
+  });
+
+  it("INSERT INTO TABLE REFERENCE INTO an unknown variable, error", () => {
+    expect(issues(`INSERT wa INTO TABLE tab REFERENCE INTO lr_unknown.`).join()).to.contain("lr_unknown");
+  });
+
+  it("INSERT INTO a hashed table, index operation, error", () => {
+    expect(issues(`DATA htab TYPE HASHED TABLE OF ty WITH UNIQUE KEY k.
+INSERT wa INTO htab INDEX 1.`).join()).to.contain("hashed table");
+  });
+});
