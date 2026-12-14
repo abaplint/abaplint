@@ -16683,6 +16683,23 @@ ENDIF.`;
     expect(runProgram(abap)[0]?.getMessage()).to.contain("pid");
   });
 
+  it("CONVERT KEY OF, dynamic entity name", () => {
+    const abap = `
+DATA entity_name TYPE string VALUE 'ZI_ROOT'.
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).
+IF key IS NOT INITIAL.
+ENDIF.`;
+    expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CONVERT KEY OF, dynamic entity name, unknown variable", () => {
+    const abap = `
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).`;
+    expect(runProgram(abap)[0]?.getMessage()).to.contain("entity_name");
+  });
+
   // in a system this is a global class, it is not part of the registry here
   const entityEventHandlerStub = `
 CLASS cl_abap_behavior_event_handler DEFINITION ABSTRACT.
