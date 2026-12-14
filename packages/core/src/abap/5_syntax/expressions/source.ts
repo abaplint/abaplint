@@ -183,7 +183,12 @@ export class Source {
         {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
-          const s = Source.runSyntax(node.findDirectExpression(Expressions.Source), input);
+          const sources = node.findDirectExpressions(Expressions.Source);
+          const s = Source.runSyntax(sources[0], input);
+          if (sources[1]) {
+            // DEFAULT value
+            Source.runSyntax(sources[1], input);
+          }
 
           if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
