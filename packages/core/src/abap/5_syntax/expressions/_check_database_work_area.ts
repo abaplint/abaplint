@@ -7,6 +7,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {DatabaseTableSource} from "./database_table";
 import {columns} from "../_character_start";
 
+
 type Bounds = {min: number, max: number, align: number};
 
 // byte length of a flat type in a unicode system, as a lower and an upper bound:
