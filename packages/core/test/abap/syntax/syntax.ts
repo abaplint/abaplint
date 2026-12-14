@@ -11801,6 +11801,42 @@ SET BIT 1 OF lv_int.`;
     expect(issues[0]?.getMessage()).to.contain("byte-like");
   });
 
+  it("SET BIT and GET BIT, generic data and simple parameters", () => {
+    const abap = `
+DATA i TYPE i.
+
+FORM f1 USING v TYPE data.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.
+
+FORM f2 USING v TYPE simple.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SET BIT, error clike parameter", () => {
+    const abap = `
+FORM f1 USING v TYPE clike.
+  SET BIT 1 OF v.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
+  it("GET BIT, error clike parameter", () => {
+    const abap = `
+DATA i TYPE i.
+FORM f1 USING v TYPE clike.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
   it("hex to clike not possible", () => {
     const abap = `
 DATA hex TYPE xstring.
