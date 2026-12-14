@@ -10,6 +10,10 @@ const tests = [
   `WHILE sy-index <= 10
       VARY foo FROM moo NEXT boo
       VARY bar FROM baa NEXT caa.`,
+  "WHILE i < 3 VARY j FROM row-a NEXT row-b RANGE row.",
+  `WHILE sy-index <= 10
+      VARY foo FROM moo NEXT boo RANGE rng
+      VARY bar FROM baa NEXT caa RANGE rng.`,
 ];
 
 statementType(tests, "WHILE", Statements.While);
