@@ -6,13 +6,16 @@ import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCond} from "../expressions/component_cond";
 import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 
-    // there is only one
-    const target = node.findFirstExpression(Expressions.Target);
+    const reference = referenceIntoTarget(node);
+    // the table, unless it is dynamic
+    const first = node.findFirstExpression(Expressions.Target);
+    const target = first === reference ? undefined : first;
     // it might be a dynamic target
     const targetType = target ? Target.runSyntax(target, input) : undefined;
 
@@ -67,6 +70,10 @@ export class ModifyInternal implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
+    }
+
+    if (reference) {
+      referenceInto(reference, rowType ?? targetType, input);
     }
 
     const fstarget = node.findDirectExpression(Expressions.FSTarget);

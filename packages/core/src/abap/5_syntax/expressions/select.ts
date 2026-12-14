@@ -25,6 +25,7 @@ import {WAt} from "../../1_lexer/tokens";
 import {Table} from "../../../objects/table";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {TypeUtils} from "../_type_utils";
+import {columns} from "../_character_start";
 
 type FieldList = {code: string, as: string, expression: ExpressionNode}[];
 type DatabaseSourceInfo = {source: DatabaseTableSource, name: string, alias: string};
@@ -211,9 +212,7 @@ export class Select {
       return;
     }
 
-    // a group name, "INCLUDE TYPE ... AS name", is no column of its own
-    const count = (s: StructureType) => s.getComponents().filter(c => c.asInclude !== true).length;
-    if (count(type) !== count(dbType)) {
+    if (columns(type).length !== columns(dbType).length) {
       const message = "The types for the database table and work area (or internal table) \""
         + target.concatTokens() + "\" are not compatible";
       input.issues.push(syntaxIssue(input, target.getFirstToken(), message));

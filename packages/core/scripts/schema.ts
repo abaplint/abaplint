@@ -109,6 +109,7 @@ import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
+import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
 import {IndentationConf} from "../src/rules/indentation";
 import {IndexCompletelyContainedConf} from "../src/rules/index_completely_contained";
@@ -257,6 +258,7 @@ import {WhitespaceEndConf} from "../src/rules/whitespace_end";
 import {WrongAbapdocPositionConf} from "../src/rules/wrong_abapdoc_position";
 import {XMLBOMConf} from "../src/rules/xml_bom";
 import {XMLConsistencyConf} from "../src/rules/xml_consistency";
+import {XMLIndentationConf} from "../src/rules/xml_indentation";
 
 export interface IConfig {
   /** Global settings */
@@ -380,6 +382,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
@@ -528,6 +531,7 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
   /** see https://abaplint.app */
   targetRules?: {
@@ -640,6 +644,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
@@ -788,5 +793,6 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
 }

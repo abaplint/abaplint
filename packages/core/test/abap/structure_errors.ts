@@ -69,3 +69,97 @@ describe("Structure, test empty class", () => {
     expect(found).to.equal(true);
   });
 });
+describe("Structure, declarations of selection screens are global", () => {
+  const valid = [
+    {name: "SELECT-OPTIONS inside IF", abap: `REPORT zt1.
+TABLES mara.
+DATA x TYPE c.
+IF x = abap_true.
+  SELECT-OPTIONS s_matnr FOR mara-matnr.
+ENDIF.`},
+    {name: "PARAMETERS inside IF", abap: `REPORT zt1.
+DATA x TYPE c.
+IF x = abap_true.
+  PARAMETERS p_foo TYPE c.
+ENDIF.`},
+    {name: "CHECK SELECT-OPTIONS inside IF in GET", abap: `REPORT zt2.
+NODES anlav.
+DATA flag TYPE c.
+GET anlav.
+  IF flag IS INITIAL.
+    CHECK SELECT-OPTIONS.
+  ENDIF.`},
+    {name: "CHECK SELECT-OPTIONS inside FORM", abap: `REPORT zt2.
+FORM foo.
+  CHECK SELECT-OPTIONS.
+ENDFORM.`},
+    {name: "SELECTION-SCREEN inside TRY", abap: `REPORT zt3.
+START-OF-SELECTION.
+  TRY.
+      SELECTION-SCREEN BEGIN OF SCREEN 1001.
+      SELECTION-SCREEN END OF SCREEN 1001.
+      CALL SELECTION-SCREEN 1001.
+    CATCH cx_root.
+  ENDTRY.`},
+  ];
+
+  for (const c of valid) {
+    it(c.name, () => {
+      const issues = findIssues(c.abap).filter(i => i.getKey() === "structure");
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  const invalid = [
+    {name: "PARAMETERS inside FORM", error: "Unexpected PARAMETER inside FORM", abap: `REPORT zt4.
+FORM foo.
+  PARAMETERS p_foo TYPE c.
+ENDFORM.`},
+    {name: "SELECT-OPTIONS inside IF inside FORM", error: "Unexpected SELECTOPTION inside FORM", abap: `REPORT zt4.
+TABLES mara.
+FORM foo.
+  IF 1 = 2.
+    SELECT-OPTIONS s_matnr FOR mara-matnr.
+  ENDIF.
+ENDFORM.`},
+    {name: "SELECTION-SCREEN inside METHOD", error: "Unexpected SELECTIONSCREEN inside METHOD", abap: `REPORT zt4.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    TRY.
+        SELECTION-SCREEN BEGIN OF SCREEN 1001.
+        SELECTION-SCREEN END OF SCREEN 1001.
+      CATCH cx_root.
+    ENDTRY.
+  ENDMETHOD.
+ENDCLASS.`},
+    {name: "CHECK SELECT-OPTIONS inside METHOD", error: "Unexpected CHECKSELECTOPTIONS inside METHOD", abap: `REPORT zt4.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+    CHECK SELECT-OPTIONS.
+  ENDMETHOD.
+ENDCLASS.`},
+    {name: "stray END-ENHANCEMENT-SECTION", error: "Unexpected ENDENHANCEMENTSECTION", abap: `REPORT zt5.
+WRITE 'a'.
+END-ENHANCEMENT-SECTION.`},
+    {name: "nested FORM", error: "Expected ENDFORM", abap: `REPORT zt6.
+FORM outer.
+  FORM inner.
+  ENDFORM.
+ENDFORM.`},
+  ];
+
+  for (const c of invalid) {
+    it(c.name, () => {
+      const issues = findIssues(c.abap).filter(i => i.getKey() === "structure");
+      expect(issues.map(i => i.getMessage())).to.deep.equal([c.error]);
+    });
+  }
+});

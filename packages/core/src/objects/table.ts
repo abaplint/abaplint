@@ -1,7 +1,7 @@
 import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
@@ -112,7 +112,7 @@ export class Table extends AbstractObject {
     super.setDirty();
   }
 
-  public listKeys(reg: IRegistry): string[] {
+  public listKeys(reg: IRegistryLookup): string[] {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -143,7 +143,7 @@ export class Table extends AbstractObject {
   }
 
   /** returns the name of the client field, if the first key field is a client field */
-  public getClientField(reg: IRegistry): string | undefined {
+  public getClientField(reg: IRegistryLookup): string | undefined {
     const first = this.listKeys(reg)[0];
     if (first === undefined) {
       return undefined;
@@ -159,7 +159,7 @@ export class Table extends AbstractObject {
 
   /** true if client dependent: CLIDEP set or the first key field has type CLNT, false if the type of the first key
    * field is known and not CLNT, undefined if not known */
-  public isClientDependent(reg: IRegistry): boolean | undefined {
+  public isClientDependent(reg: IRegistryLookup): boolean | undefined {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -179,7 +179,7 @@ export class Table extends AbstractObject {
     return undefined;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     if (this.parsedData === undefined) {
       this.parseXML();
       if (this.parsedData === undefined) {
@@ -216,7 +216,7 @@ export class Table extends AbstractObject {
     return type;
   }
 
-  private buildType(reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
+  private buildType(reg: IRegistryLookup, fields: TableField[], references: IObjectAndToken[]): AbstractType {
     const components: Types.IStructureComponent[] = [];
     const ddic = new DDIC(reg);
     // an .INCLUDE that cannot be resolved makes the full structure unknown or void,

@@ -10,7 +10,7 @@ import {Identifier} from "../4_file_information/_identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {IMethodParameters} from "../types/_method_parameters";
 import {ABAPRelease, Release, releaseAtLeast} from "../../version";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 
 interface IBuiltinMethod {
   counter: number,
@@ -1129,11 +1129,11 @@ export class BuiltIn {
   };
 
   private row = 1;
-  private readonly reg: IRegistry;
-  private static readonly syCache = new WeakMap<IRegistry, TypedIdentifier[]>();
+  private readonly reg: IRegistryLookup;
+  private static readonly syCache = new WeakMap<IRegistryLookup, TypedIdentifier[]>();
 
   /** reg: the components of sy are named with the data elements of SYST that the registry has */
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
