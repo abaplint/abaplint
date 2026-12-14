@@ -9,7 +9,7 @@ import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
-import {characterLikeLength, characterStartLength} from "./_character_start";
+import {characterLikeLength, characterStartLength, columns} from "./_character_start";
 import {fragmentViewCovers, fragmentViewsMatch} from "./_fragment_view";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
@@ -112,9 +112,8 @@ export class TypeUtils {
       }
 
       if (type instanceof StructureType) {
-        for (const c of type.getComponents()) {
-          // the name of a group, "INCLUDE TYPE ... AS name", is no component of its own
-          if (c.asInclude !== true && add(c.type) === false) {
+        for (const c of columns(type)) {
+          if (add(c.type) === false) {
             return false;
           }
         }

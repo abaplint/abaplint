@@ -5,6 +5,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {Table} from "../../../objects";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {DatabaseTableSource} from "./database_table";
+import {columns} from "../_character_start";
 
 type Bounds = {min: number, max: number, align: number};
 
@@ -31,7 +32,7 @@ function bounds(type: AbstractType): Bounds | undefined {
     let min = 0;
     let max = 0;
     let align = 1;
-    for (const component of type.getComponents()) {
+    for (const component of columns(type)) {
       const sub = bounds(component.type);
       if (sub === undefined) {
         return undefined;
