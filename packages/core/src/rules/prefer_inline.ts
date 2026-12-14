@@ -1,3 +1,4 @@
+import * as Expressions from "../abap/2_statements/expressions";
 import * as Statements from "../abap/2_statements/statements";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {Issue} from "../issue";
@@ -9,12 +10,15 @@ import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
+import {GenericObjectReferenceType, ObjectReferenceType} from "../abap/types/basic";
+import {AbstractType} from "../abap/types/basic/_abstract_type";
+import {IMethodDefinition} from "../abap/types/_method_definition";
 import {ScopeType} from "../abap/5_syntax/_scope_type";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {EditHelper, IEdit} from "../edit_helper";
-import {StatementNode} from "../abap/nodes";
+import {ExpressionNode, StatementNode} from "../abap/nodes";
 
 interface IVariableReference {
   position: Identifier,
@@ -148,6 +152,10 @@ DATA(percentage) = CONV decfloat34( comment_number / abs_statement_number ) * 10
           || writeStatement?.concatTokens()?.includes(" #(")) {
         continue;
       }
+      if (statementType instanceof Statements.Move
+          && this.moveChangesReferenceType(node, writeStatement, identifier)) {
+        continue;
+      }
 
       const statement = EditHelper.findStatement(identifier.getToken(), file);
       const concat = statement?.concatTokens().toUpperCase();
@@ -233,6 +241,97 @@ DATA(percentage) = CONV decfloat34( comment_number / abs_statement_number ) * 10
       return firstWrite;
     }
     return undefined;
+  }
+
+  private moveChangesReferenceType(
+    node: ISpaghettiScopeNode,
+    writeStatement: StatementNode,
+    identifier: TypedIdentifier): boolean {
+
+    const targetType = identifier.getType();
+    if (!(targetType instanceof ObjectReferenceType) && !(targetType instanceof GenericObjectReferenceType)) {
+      return false;
+    }
+
+    const source = writeStatement.findDirectExpression(Expressions.Source);
+    const children = source?.getChildren();
+    if (!children || children.length !== 1) {
+      return false;
+    }
+    const child = children[0];
+    if (!(child instanceof ExpressionNode)) {
+      return false;
+    }
+
+    const differsFromTargetName = (rhsName: string | undefined): boolean => {
+      if (!rhsName) {
+        return false;
+      }
+      const upper = rhsName.toUpperCase();
+      if (targetType instanceof GenericObjectReferenceType) {
+        return upper !== "OBJECT";
+      }
+      return upper !== targetType.getIdentifierName().toUpperCase();
+    };
+
+    const differsFromTargetType = (rhsType: AbstractType | undefined): boolean => {
+      if (!rhsType) {
+        return false;
+      }
+      if (targetType instanceof GenericObjectReferenceType) {
+        return !(rhsType instanceof GenericObjectReferenceType);
+      }
+      return !(rhsType instanceof ObjectReferenceType)
+        || rhsType.getIdentifierName().toUpperCase() !== targetType.getIdentifierName().toUpperCase();
+    };
+
+    const checkNewOrCast = (expr: ExpressionNode): boolean => {
+      const typeName = expr.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
+      if (typeName === "#") {
+        return true;
+      }
+      return differsFromTargetName(typeName);
+    };
+
+    const exprType = child.get();
+    if (exprType instanceof Expressions.NewObject || exprType instanceof Expressions.Cast) {
+      return checkNewOrCast(child);
+    }
+
+    if (exprType instanceof Expressions.FieldChain) {
+      const lastPos = child.getLastToken().getStart();
+      for (const r of node.getData().references) {
+        if (r.referenceType === ReferenceType.DataReadReference
+            && r.resolved instanceof TypedIdentifier
+            && r.position.getStart().equals(lastPos)) {
+          return differsFromTargetType(r.resolved.getType());
+        }
+      }
+      return false;
+    }
+
+    if (exprType instanceof Expressions.MethodCallChain) {
+      const chainChildren = child.getChildren();
+      const firstChild = chainChildren[0];
+      if (chainChildren.length === 1 && firstChild instanceof ExpressionNode
+          && (firstChild.get() instanceof Expressions.NewObject || firstChild.get() instanceof Expressions.Cast)) {
+        return checkNewOrCast(firstChild);
+      }
+      const start = child.getFirstToken().getStart();
+      const end = child.getLastToken().getEnd();
+      let lastMethod: IMethodDefinition | undefined = undefined;
+      for (const r of node.getData().references) {
+        if (r.referenceType === ReferenceType.MethodReference
+            && !r.position.getStart().isBefore(start)
+            && !r.position.getStart().isAfter(end)) {
+          lastMethod = r.resolved as IMethodDefinition;
+        }
+      }
+      const retType = lastMethod?.getParameters?.()?.getReturning?.()?.getType();
+      return differsFromTargetType(retType);
+    }
+
+    return false;
   }
 
   private statementHasGenericRead(node: ISpaghettiScopeNode, statement: StatementNode): boolean {

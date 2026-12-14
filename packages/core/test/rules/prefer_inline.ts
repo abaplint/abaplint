@@ -276,6 +276,58 @@ ENDCLASS.`);
     expect(issues.length).to.equal(0);
   });
 
+  it("Dont inline when assigned NEW concrete class to interface reference (#2250)", async () => {
+    const issues = await findIssues(`
+INTERFACE lif_cut.
+ENDINTERFACE.
+CLASS zcl_abapgit_log DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_cut.
+ENDCLASS.
+CLASS zcl_abapgit_log IMPLEMENTATION.
+ENDCLASS.
+CLASS lcl_test DEFINITION.
+  PRIVATE SECTION.
+    DATA mi_cut TYPE REF TO lif_cut.
+    METHODS m.
+ENDCLASS.
+CLASS lcl_test IMPLEMENTATION.
+  METHOD m.
+    DATA li_secondary_log LIKE mi_cut.
+    li_secondary_log = NEW zcl_abapgit_log( ).
+  ENDMETHOD.
+ENDCLASS.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("Dont inline when assigned subtype reference variable to interface/superclass reference", async () => {
+    const issues = await findIssues(`
+INTERFACE lif_log.
+ENDINTERFACE.
+CLASS lcl_log DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_log.
+    CLASS-METHODS factory RETURNING VALUE(ro_log) TYPE REF TO lcl_log.
+ENDCLASS.
+CLASS lcl_log IMPLEMENTATION.
+  METHOD factory.
+    ro_log = NEW lcl_log( ).
+  ENDMETHOD.
+ENDCLASS.
+FORM bar.
+  DATA li_log TYPE REF TO lif_log.
+  DATA lo_log TYPE REF TO lcl_log.
+  lo_log = NEW lcl_log( ).
+  li_log = lo_log.
+
+  DATA li_from_call TYPE REF TO lif_log.
+  li_from_call = lcl_log=>factory( ).
+ENDFORM.`);
+    // Only lo_log (exact same type REF TO lcl_log) should be suggested; li_log and li_from_call change types.
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("LO_LOG");
+  });
+
 ////////////////////
 
   it.skip("Dont inline, type P, this will change the type?", async () => {
