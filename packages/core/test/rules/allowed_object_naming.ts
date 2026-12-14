@@ -198,4 +198,20 @@ describe("Rule: allowed_object_naming", () => {
     expect(await findIssues("zmy_program" + "%3d".repeat(30) + "vc.prog.xml")).to.have.length(1);
   });
 
+  it("SCVI, slash in the name", async () => {
+    const reg = new Registry().addFile(new MemoryFile("ztest g#l us.scvi.xml", ""));
+    await reg.parseAsync();
+    const obj = reg.getFirstObject()!;
+    expect(obj.getName()).to.equal("ZTEST G/L US");
+    expect(new AllowedObjectNaming().run(obj)).to.have.length(0);
+  });
+
+  it("SCVI, namespaced", async () => {
+    expect(await findIssues("#abc#variant.scvi.xml")).to.have.length(0);
+  });
+
+  it("SCVI, bad characters", async () => {
+    expect(await findIssues("ztest@us.scvi.xml")).to.have.length(1);
+  });
+
 });

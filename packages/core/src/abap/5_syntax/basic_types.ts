@@ -610,7 +610,8 @@ export class BasicTypes {
       if (this.isOccurs(node)) {
         return new Types.TableType(row, {
           withHeader: text.includes(" WITH HEADER LINE"),
-          keyType: Types.TableKeyType.default}, qualifiedName);
+          keyType: Types.TableKeyType.default,
+          initialSize: this.occursSize(node)}, qualifiedName);
       }
       return row;
     } else if (text.startsWith("LIKE REF TO ")) {
@@ -653,7 +654,10 @@ export class BasicTypes {
       found = this.resolveLikeName(sub);
 
       if (found && this.isOccurs(node)) {
-        found = new Types.TableType(found, {withHeader: text.includes("WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+        found = new Types.TableType(found, {
+          withHeader: text.includes("WITH HEADER LINE"),
+          keyType: Types.TableKeyType.default,
+          initialSize: this.occursSize(node)}, qualifiedName);
       } else if (text.endsWith(" WITH HEADER LINE") && found instanceof Types.TableType) {
         found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default}, qualifiedName);
       }
@@ -679,7 +683,10 @@ export class BasicTypes {
 
       const concat = node.concatTokens().toUpperCase();
       if (found && this.isOccurs(node)) {
-        found = new Types.TableType(found, {withHeader: concat.includes(" WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+        found = new Types.TableType(found, {
+          withHeader: concat.includes(" WITH HEADER LINE"),
+          keyType: Types.TableKeyType.default,
+          initialSize: this.occursSize(node)}, qualifiedName);
       } else if (found && concat.includes(" WITH HEADER LINE")) {
         if (found instanceof Types.VoidType) {
           found = new Types.TableType(found, {withHeader: true, keyType: Types.TableKeyType.default});
@@ -705,7 +712,10 @@ export class BasicTypes {
 
         found = new Types.CharacterType(length, {qualifiedName: qualifiedName}); // fallback
         if (this.isOccurs(node)) {
-          found = new Types.TableType(found, {withHeader: concat.includes(" WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+          found = new Types.TableType(found, {
+            withHeader: concat.includes(" WITH HEADER LINE"),
+            keyType: Types.TableKeyType.default,
+            initialSize: this.occursSize(node)}, qualifiedName);
         }
       }
     }
@@ -736,6 +746,16 @@ export class BasicTypes {
       return true;
     }
     return false;
+  }
+
+  /** n of "OCCURS n", undefined when OCCURS is followed by a field, then the value is not known statically */
+  private occursSize(node: ExpressionNode | StatementNode): number | undefined {
+    const after = node.findExpressionAfterToken("OCCURS")
+      ?? node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("OCCURS");
+    if (after?.get() instanceof Expressions.Integer) {
+      return parseInt(after.concatTokens(), 10);
+    }
+    return undefined;
   }
 
   private getRAPBaseEntityName(name: string): string {

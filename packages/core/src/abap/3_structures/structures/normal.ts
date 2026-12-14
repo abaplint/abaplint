@@ -213,6 +213,7 @@ export class Normal implements IStructure {
                sta(Statements.Window),
                sta(Statements.Write),
                sta(Statements.CommitEntities),
+               sta(Statements.ConvertKey),
                sta(Statements.GetPermissions),
                sta(Statements.SetLocks),
                sta(Statements.ModifyEntities),
