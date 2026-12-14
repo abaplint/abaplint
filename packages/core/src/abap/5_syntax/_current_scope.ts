@@ -7,7 +7,7 @@ import {SpaghettiScope, SpaghettiScopeNode} from "./spaghetti_scope";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {Identifier} from "../4_file_information/_identifier";
 import {ScopeType} from "./_scope_type";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
 import {IFormDefinition} from "../types/_form_definition";
@@ -31,7 +31,7 @@ import {UnknownType, VoidType} from "../types/basic";
 const EXPRESSION_SCOPES = new Set<string>([ScopeType.For, ScopeType.Let, ScopeType.OpenSQL]);
 
 export class CurrentScope {
-  protected readonly reg: IRegistry;
+  protected readonly reg: IRegistryLookup;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
   /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
@@ -46,7 +46,7 @@ export class CurrentScope {
    *  a LOOP AT ... GROUP BY binds the group until its ENDLOOP */
   private readonly groupMemberTypes: Map<string, AbstractType> = new Map();
 
-  public static buildDefault(reg: IRegistry, obj: IObject): CurrentScope {
+  public static buildDefault(reg: IRegistryLookup, obj: IObject): CurrentScope {
     const s = new CurrentScope(reg, obj);
 
     s.push(ScopeType.BuiltIn, ScopeType.BuiltIn, new Position(1, 1), BuiltIn.filename);
@@ -71,7 +71,7 @@ export class CurrentScope {
     }
   }
 
-  private constructor(reg: IRegistry, obj: IObject) {
+  private constructor(reg: IRegistryLookup, obj: IObject) {
     this.current = undefined;
     this.parentObj = obj;
     this.reg = reg;
@@ -95,7 +95,7 @@ export class CurrentScope {
     return this.reg.getConfig().isOpenABAP();
   }
 
-  public getRegistry(): IRegistry {
+  public getRegistry(): IRegistryLookup {
     return this.reg;
   }
 
