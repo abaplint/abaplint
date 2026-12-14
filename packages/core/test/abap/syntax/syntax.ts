@@ -26571,3 +26571,124 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.contain("unknown");
   });
 });
+
+describe("syntax.ts, visibility of aliases", () => {
+  const intf = `INTERFACE zif_alias PUBLIC.
+  METHODS run_pub.
+  METHODS run_prot.
+  METHODS run_priv.
+  CLASS-METHODS stat_priv.
+  DATA mv_priv TYPE i.
+ENDINTERFACE.`;
+
+  const clas = `CLASS zcl_alias DEFINITION PUBLIC CREATE PUBLIC GLOBAL FRIENDS zcl_alias_friend.
+  PUBLIC SECTION.
+    INTERFACES zif_alias.
+    ALIASES run_pub FOR zif_alias~run_pub.
+    METHODS own.
+  PROTECTED SECTION.
+    ALIASES run_prot FOR zif_alias~run_prot.
+  PRIVATE SECTION.
+    ALIASES run_priv FOR zif_alias~run_priv.
+    ALIASES stat_priv FOR zif_alias~stat_priv.
+    ALIASES mv_priv FOR zif_alias~mv_priv.
+ENDCLASS.
+
+CLASS zcl_alias IMPLEMENTATION.
+  METHOD own.
+    DATA lv TYPE i.
+    DATA lo TYPE REF TO zcl_alias.
+    run_priv( ).
+    me->run_prot( ).
+    stat_priv( ).
+    lv = mv_priv.
+    CREATE OBJECT lo.
+    lo->run_priv( ).
+    lv = lo->mv_priv.
+  ENDMETHOD.
+  METHOD zif_alias~run_pub.
+  ENDMETHOD.
+  METHOD zif_alias~run_prot.
+  ENDMETHOD.
+  METHOD zif_alias~run_priv.
+  ENDMETHOD.
+  METHOD zif_alias~stat_priv.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const other = (name: string, body: string, inheriting = "") => `CLASS ${name} DEFINITION PUBLIC ${inheriting}CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.
+    DATA lv TYPE i.
+    DATA lo TYPE REF TO zcl_alias.
+    CREATE OBJECT lo.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const friend = other("zcl_alias_friend", ``);
+
+  const check = (name: string, body: string, inheriting = "") => {
+    const files = [
+      {filename: "zif_alias.intf.abap", contents: intf},
+      {filename: "zcl_alias.clas.abap", contents: clas},
+      {filename: "zcl_alias_friend.clas.abap", contents: friend}];
+    if (name === "zcl_alias_friend") {
+      files[2].contents = other(name, body);
+    } else {
+      files.push({filename: name + ".clas.abap", contents: other(name, body, inheriting)});
+    }
+    return runMulti(files).map(i => i.getMessage());
+  };
+
+  it("error, private method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_priv( ).`)).to.deep.equal([`Method "run_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_prot( ).`)).to.deep.equal([`Method "run_prot" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    zcl_alias=>stat_priv( ).`)).to.deep.equal([`Method "stat_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private attribute alias read from another class", () => {
+    expect(check("zcl_alias_user", `    lv = lo->mv_priv.`)).to.deep.equal([`Attribute "mv_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private method alias called from a report", () => {
+    const issues = runMulti([
+      {filename: "zif_alias.intf.abap", contents: intf},
+      {filename: "zcl_alias.clas.abap", contents: clas},
+      {filename: "zcl_alias_friend.clas.abap", contents: friend},
+      {filename: "zalias_report.prog.abap", contents: `REPORT zalias_report.
+DATA lo TYPE REF TO zcl_alias.
+CREATE OBJECT lo.
+lo->run_priv( ).`}]).map(i => i.getMessage());
+    expect(issues).to.deep.equal([`Method "run_priv" is private and cannot be accessed`]);
+  });
+
+  it("ok, public alias and interface component name from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_pub( ).
+    lo->zif_alias~run_priv( ).
+    zcl_alias=>zif_alias~stat_priv( ).
+    lv = lo->zif_alias~mv_priv.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method alias called from a subclass", () => {
+    expect(check("zcl_alias_sub", `    run_prot( ).
+    me->run_prot( ).`, "INHERITING FROM zcl_alias ")).to.deep.equal([]);
+  });
+
+  it("ok, private aliases used by a friend", () => {
+    expect(check("zcl_alias_friend", `    lo->run_priv( ).
+    lo->run_prot( ).
+    zcl_alias=>stat_priv( ).
+    lv = lo->mv_priv.`)).to.deep.equal([]);
+  });
+});
