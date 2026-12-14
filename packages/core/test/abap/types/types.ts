@@ -5,7 +5,7 @@ import {getABAPObjects} from "../../get_abap";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {IRegistry} from "../../../src/_iregistry";
 import {MemoryFile} from "../../../src/files/memory_file";
-import {StructureType} from "../../../src/abap/types/basic";
+import {CharacterType, DataReference, IntegerType, StringType, StructureType, TableKeyType, TableType, UnknownType, VoidType} from "../../../src/abap/types/basic";
 
 function run(reg: IRegistry) {
   const clas = getABAPObjects(reg)[0] as Class;
@@ -35,5 +35,48 @@ DATA ls_data TYPE t_data.`;
 
     expect(type?.getComponentByName("FIELD1")?.getQualifiedName()?.toUpperCase()).to.contain("BOOL");
     expect(type?.getComponentByName("FIELD2")?.getQualifiedName()?.toUpperCase()).to.contain("T_DATA-FIELD2");
+  });
+});
+describe("Types, containsUnknown", () => {
+  const tableOptions = {withHeader: false, keyType: TableKeyType.default};
+
+  it("UnknownType", () => {
+    expect(new UnknownType("ZUNKNOWN_SET not found").containsUnknown()).to.equal(true);
+  });
+
+  it("table of unknown row type", () => {
+    const type = new TableType(new UnknownType("ZUNKNOWN_SET not found"), tableOptions);
+    expect(type.containsUnknown()).to.equal(true);
+  });
+
+  it("structure with unknown component", () => {
+    const type = new StructureType([
+      {name: "FIELD1", type: IntegerType.get()},
+      {name: "FIELD2", type: new UnknownType("ZUNKNOWN_SET not found")}]);
+    expect(type.containsUnknown()).to.equal(true);
+  });
+
+  it("table of structure with unknown component", () => {
+    const row = new StructureType([{name: "FIELD", type: new UnknownType("ZUNKNOWN_SET not found")}]);
+    expect(new TableType(row, tableOptions).containsUnknown()).to.equal(true);
+  });
+
+  it("data reference to unknown type", () => {
+    expect(new DataReference(new UnknownType("ZUNKNOWN_SET not found")).containsUnknown()).to.equal(true);
+  });
+
+  it("known types", () => {
+    expect(StringType.get().containsUnknown()).to.equal(false);
+    expect(new CharacterType(10).containsUnknown()).to.equal(false);
+    const structure = new StructureType([
+      {name: "FIELD1", type: IntegerType.get()},
+      {name: "FIELD2", type: StringType.get()}]);
+    expect(structure.containsUnknown()).to.equal(false);
+    expect(new TableType(structure, tableOptions).containsUnknown()).to.equal(false);
+  });
+
+  it("VoidType is not unknown", () => {
+    expect(VoidType.get("ZVOIDED").containsUnknown()).to.equal(false);
+    expect(new TableType(VoidType.get("ZVOIDED"), tableOptions).containsUnknown()).to.equal(false);
   });
 });
