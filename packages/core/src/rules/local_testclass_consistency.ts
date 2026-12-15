@@ -14,6 +14,8 @@ export class LocalTestclassConsistencyConf extends BasicRuleConfig {
    * has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or
    * helper class that carries DURATION or RISK LEVEL is reported too */
   public checkTestMethods: boolean = false;
+  /** Reports ABAP Unit fixture methods declared FOR TESTING */
+  public checkFixtureMethods: boolean = false;
 }
 
 export class LocalTestclassConsistency extends ABAPRule {
@@ -30,7 +32,10 @@ must have a method FOR TESTING. Such a class, often left over when tests are cop
 shows up as an error in the ABAP Unit run.
 
 Not reported: classes FOR TESTING without DURATION and RISK LEVEL (test doubles and helpers), ABSTRACT classes,
-and classes that inherit a method FOR TESTING from a local superclass. If the superclass cannot be resolved, nothing is reported.`,
+and classes that inherit a method FOR TESTING from a local superclass. If the superclass cannot be resolved, nothing is reported.
+
+Option checkFixtureMethods, off by default: SETUP, TEARDOWN, CLASS_SETUP and CLASS_TEARDOWN are called by ABAP Unit
+before or after tests. Declare them without FOR TESTING.`,
       tags: [RuleTag.Syntax],
       badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
@@ -57,6 +62,20 @@ ENDCLASS.`,
 
     if (this.conf.checkTestMethods === true) {
       issues.push(...this.checkTestMethods(file, obj));
+    }
+
+    if (this.conf.checkFixtureMethods === true) {
+      for (const c of file.getInfo().listClassDefinitions()) {
+        if (c.isLocal === false || c.isForTesting === false) {
+          continue;
+        }
+        for (const method of c.methods) {
+          if (method.isForTesting && ["SETUP", "TEARDOWN", "CLASS_SETUP", "CLASS_TEARDOWN"].includes(method.name.toUpperCase())) {
+            const message = "Fixture method \"" + method.name + "\" should not be declared FOR TESTING";
+            issues.push(Issue.atIdentifier(method.identifier, message, this.getMetadata().key, this.conf.severity));
+          }
+        }
+      }
     }
 
     if (this.reg.getConfig().getRelease() === Release.v700) {
