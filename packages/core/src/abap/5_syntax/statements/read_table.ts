@@ -69,7 +69,9 @@ export class ReadTable implements StatementSyntax {
         const message = "READ TABLE, INDEX must be simple, got " + indexType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (sourceType instanceof TableType && sourceType.getAccessType() === TableAccessType.hashed) {
+      } else if (sourceType instanceof TableType
+          && sourceType.getAccessType() === TableAccessType.hashed
+          && this.usesSecondaryIndex(node, sourceType) === false) {
         const message = "INDEX on hashed table not possible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
@@ -166,6 +168,21 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // with USING KEY and a sorted secondary key, INDEX is a row number in the index of that key, which a
+  // hashed table has too; nothing is known about a dynamic key name
+  private usesSecondaryIndex(node: StatementNode, tableType: TableType): boolean {
+    if (node.findDirectTokenByText("USING") === undefined) {
+      return false;
+    }
+    const keyName = node.findExpressionAfterToken("KEY");
+    if (keyName?.get() instanceof Expressions.Dynamic) {
+      return true;
+    }
+    const name = keyName?.concatTokens().toUpperCase();
+    return tableType.getOptions().secondary?.some(k => k.name.toUpperCase() === name
+      && k.type === TableAccessType.sorted) === true;
   }
 
   // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
