@@ -151,6 +151,42 @@ describe("test obsolete_statements rule - versions", () => {
   });
 });
 
+describe("test obsolete_statements rule - regex = of the built-in functions", () => {
+  const regexIssues = async (abap: string, version: Version) =>
+    (await findIssues(abap, version)).filter(i => i.getMessage().includes("pcre ="));
+
+  it("replace( ) and matches( ) with regex =, v756", async () => {
+    const issues = await regexIssues(`DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ).
+IF matches( val = lv_val regex = \`^[a-z]+$\` ).
+ENDIF.`, Version.v756);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "regex = of replace( ) is POSIX, obsolete, use pcre =",
+      "regex = of matches( ) is POSIX, obsolete, use pcre ="]);
+  });
+
+  it("nested in another call, count( ) and substring_after( )", async () => {
+    const abap = `DATA(lv_n) = strlen( substring_after( val = lv_val regex = \`a+\` ) )
+  + count( val = lv_val regex = \`b\` ).`;
+    const issues = await regexIssues(abap, Version.v756);
+    expect(issues.length).to.equal(2);
+  });
+
+  it("pcre =, sub =, below v756 and ##REGEX_POSIX, no issue", async () => {
+    const pcre = `DATA(lv_digits) = replace( val = lv_val pcre = \`[^0-9]\` with = \`\` occ = 0 ).`;
+    expect((await regexIssues(pcre, Version.v756)).length).to.equal(0);
+    expect((await regexIssues(`DATA(lv_x) = replace( val = lv_val sub = \`a\` with = \`b\` ).`, Version.v756)).length).to.equal(0);
+    const posix = `DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ).`;
+    expect((await regexIssues(posix, Version.v755)).length).to.equal(0);
+    const pragma = `DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ) ##REGEX_POSIX.`;
+    expect((await regexIssues(pragma, Version.v756)).length).to.equal(0);
+  });
+
+  it("a method of an object with the name of a built-in function, no issue", async () => {
+    expect((await regexIssues(`DATA(lv_x) = lo_obj->replace( val = lv_val regex = \`a\` ).`, Version.v756)).length).to.equal(0);
+    expect((await regexIssues(`DATA(lv_x) = zcl_util=>matches( val = lv_val regex = \`a\` ).`, Version.v756)).length).to.equal(0);
+  });
+});
+
 describe("test obsolete_statements rule - GET REFERENCE", () => {
   it("Cloud, issue", async () => {
     const issues = await findIssues("GET REFERENCE OF foo INTO bar.", Version.Cloud);

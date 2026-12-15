@@ -1,6 +1,7 @@
 import {IStatement} from "./_statement";
-import {seq, opt} from "../combi";
+import {seq, opt, verNotLang} from "../combi";
 import {FormName, FormTables, FormUsing, FormChanging, FormRaising} from "../expressions";
+import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 
 export class FormDefinition implements IStatement {
@@ -14,7 +15,7 @@ export class FormDefinition implements IStatement {
                     opt(FormChanging),
                     opt(FormRaising));
 
-    return ret;
+    return verNotLang(LanguageVersion.Cloud, ret);
   }
 
 }

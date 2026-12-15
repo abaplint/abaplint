@@ -276,9 +276,24 @@ ENDCLASS.`);
     expect(issues.length).to.equal(0);
   });
 
-////////////////////
+  for (const [type, literal, expected] of [
+    ["string", "'1 2 3'", 0],
+    ["string", "`1 2 3`", 1],
+    ["c LENGTH 3", "'ab'", 0],
+    ["c LENGTH 3", "'a''b'", 1],
+    ["string", "'one' && 'two'", 1],
+  ] as const) {
+    it("inline " + type + " assigned " + literal, async () => {
+      const issues = await findIssues(`FORM example.
+  DATA val TYPE ${type}.
+  val = ${literal}.
+ENDFORM.`);
+      expect(issues.length).to.equal(expected);
+    });
+  }
 
-  it.skip("Dont inline, type P, this will change the type?", async () => {
+
+  it("Dont inline, type P, this will change the type?", async () => {
     const issues = await findIssues(`
 FORM asdf.
   DATA lv_moo TYPE p DECIMALS 3.
@@ -288,10 +303,12 @@ ENDFORM.`);
     expect(issues.length).to.equal(0);
   });
 
-  it.skip("Types should not change when inlining", async () => {
+  it("do not infer string for a character field assigned a string template", async () => {
     const issues = await findIssues(`
-DATA foo TYPE c.
-foo = |abc|.`);
+FORM foo.
+  DATA val TYPE c.
+  val = |abc|.
+ENDFORM.`);
     expect(issues.length).to.equal(0);
   });
 

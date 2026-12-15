@@ -12,6 +12,19 @@ async function run(file: MemoryFile): Promise<Issue[]> {
 }
 
 describe("Message rule", () => {
+  it("accepts repeated numbered placeholders", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit><asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values>
+<T100A><ARBGB>ZMSAG</ARBGB><MASTERLANG>E</MASTERLANG><STEXT>test</STEXT></T100A>
+<T100><T100><SPRSL>E</SPRSL><ARBGB>ZMSAG</ARBGB><MSGNR>001</MSGNR>
+<TEXT>&amp;1 &amp;2 &amp;1 &amp;1 &amp;2</TEXT></T100></T100>
+</asx:values></asx:abap></abapGit>`;
+    expect((await run(new MemoryFile("zmsag.msag.xml", xml))).length).to.equal(0);
+    const missing = xml.replace("&amp;1 &amp;2 &amp;1 &amp;1 &amp;2", "&amp;1 &amp;3");
+    const issues = await run(new MemoryFile("zmsag.msag.xml", missing));
+    expect(issues[0]?.getMessage()).to.include("Expected placeholder &2");
+  });
+
   it("Empty Message class", async () => {
     const xml =
 `<?xml version="1.0" encoding="utf-8"?>

@@ -3,7 +3,7 @@ import * as Structures from "../3_structures/structures";
 import {Issue} from "../../issue";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StatementNode, StructureNode} from "../nodes";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {ABAPObject} from "../../objects/_abap_object";
 import {CurrentScope} from "./_current_scope";
 import {ScopeType} from "./_scope_type";
@@ -168,6 +168,7 @@ import {InsertFieldGroup} from "./statements/insert_field_group";
 import {ReadEntities} from "./statements/read_entities";
 import {ModifyEntities} from "./statements/modify_entities";
 import {CommitEntities} from "./statements/commit_entities";
+import {ConvertKey} from "./statements/convert_key";
 import {GetPermissions} from "./statements/get_permissions";
 import {ReadDataset} from "./statements/read_dataset";
 import {CheckSyntaxKey, SyntaxInput} from "./_syntax_input";
@@ -180,6 +181,7 @@ import {LoopTableChange} from "./_loop_table_change";
 import {SortedKeyWrite} from "./_sorted_key_write";
 import {SuperConstructorCall} from "./_super_constructor_call";
 import {SpaghettiScope} from "./spaghetti_scope";
+import {checkMathFunctions} from "./expressions/_check_math_functions";
 
 // -----------------------------------
 
@@ -316,6 +318,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new ReadDataset());
   addToMap(new ModifyEntities());
   addToMap(new CommitEntities());
+  addToMap(new ConvertKey());
   addToMap(new CallKernel());
   addToMap(new OpenCursor());
   addToMap(new FetchNextCursor());
@@ -337,11 +340,13 @@ export class SyntaxLogic {
   private currentFile: ABAPFile;
   // files the traversal walked into through INCLUDEs, outermost first
   private readonly includeStack: string[] = [];
+  /** a file has parser errors, an INCLUDE is not found or the traversal stopped, not all definitions are known */
+  private incomplete: boolean = false;
   private issues: Issue[];
   private deferred: (() => void)[];
 
   private readonly object: ABAPObject;
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
   private scope: CurrentScope;
   private loopTables: LoopTableChange;
@@ -358,7 +363,7 @@ export class SyntaxLogic {
     proc: Procedural,
   };
 
-  public constructor(reg: IRegistry, object: ABAPObject) {
+  public constructor(reg: IRegistryLookup, object: ABAPObject) {
     this.reg = reg;
     this.issues = [];
     this.deferred = [];
@@ -384,6 +389,7 @@ export class SyntaxLogic {
     this.loopDepth = 0;
     this.anyLoopDepth = 0;
     this.inCatch = false;
+    this.incomplete = false;
     this.sortedLines = new SortedKeyWrite();
     this.reg.getDDICReferences().clear(this.object);
     this.reg.getMSAGReferences().clear(this.object);
@@ -400,6 +406,8 @@ export class SyntaxLogic {
       d();
     }
     this.deferred = [];
+
+    this.checkDeferredWithoutDefinition();
 
     for (;;) {
       const spaghetti = this.scope.pop(new Position(MAX_POSITION_VALUE, MAX_POSITION_VALUE)); // pop built-in scopes
@@ -449,6 +457,7 @@ export class SyntaxLogic {
       this.currentFile = file;
       const structure = this.currentFile.getStructure();
       if (structure === undefined) {
+        this.incomplete = true;
         return this.scope;
       } else {
         this.traverse(structure);
@@ -456,6 +465,29 @@ export class SyntaxLogic {
     }
 
     return this.scope;
+  }
+
+  /** a local CLASS DEFINITION DEFERRED needs a CLASS DEFINITION in some include of the program or class pool */
+  private checkDeferredWithoutDefinition(): void {
+    const type = this.object.getType();
+    if ((type !== "CLAS" && type !== "PROG" && type !== "FUGR") || this.incomplete === true) {
+      return;
+    }
+
+    for (const d of this.scope.listDeferred()) {
+      if (d.ooType !== "CLAS" || d.isPublic === true || d.filename === undefined) {
+        continue;
+      }
+      const name = d.token.getStr().toUpperCase();
+      if (this.scope.findClassDefinition(name) !== undefined
+          // a global class, or a void one outside the errorNamespace, the idiom for a forward reference
+          || this.reg.getObject("INTF", name) !== undefined
+          || this.reg.inErrorNamespace(name) === false) {
+        continue;
+      }
+      const message = `CLASS ${name} DEFINITION DEFERRED does not have a CLASS ${name} DEFINITION statement`;
+      this.issues.push(Issue.atTokenFilename(d.filename, d.token, message, CheckSyntaxKey, Severity.Error));
+    }
   }
 
   private newIssue(token: AbstractToken, message: string): void {
@@ -504,12 +536,16 @@ export class SyntaxLogic {
         }
       } catch (e) {
         this.newIssue(child.getFirstToken(), e.message);
+        this.incomplete = true; // the rest of the structure is not traversed
         break;
       }
 
       // walk into INCLUDEs
       if (isStatement && child.get() instanceof Statements.Include) {
         const file = this.helpers.proc.findInclude(child as StatementNode, this.object);
+        if (file === undefined || file.getStructure() === undefined) {
+          this.incomplete = true;
+        }
         // an INCLUDE that leads back to a file already being walked is not followed again
         const cyclic = file !== undefined && (file.getFilename() === this.currentFile.getFilename()
           || this.includeStack.includes(file.getFilename()));
@@ -634,6 +670,8 @@ export class SyntaxLogic {
       inAnyLoop: this.anyLoopDepth > 0,
       inCatch: this.inCatch,
     };
+
+    checkMathFunctions(node, input);
 
     // todo, refactor
     if (s instanceof Statements.Type) {

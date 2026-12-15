@@ -7,12 +7,17 @@ import {IObject} from "../objects/_iobject";
 import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
+import {ISpaghettiScope, ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {MethodDefinition} from "../abap/types/method_definition";
 import {EditHelper} from "../edit_helper";
 import {BuiltInMethod} from "../abap/5_syntax/_builtin";
 import {IMethodParameters} from "../abap/types/_method_parameters";
+import {IMethodDefinition} from "../abap/types/_method_definition";
+import {ClassDefinition} from "../abap/types/class_definition";
+import {IClassDefinition} from "../abap/types/_class_definition";
+import {ExpressionNode} from "../abap/nodes";
+import {ABAPFile} from "../abap/abap_file";
 
 export class OmitParameterNameConf extends BasicRuleConfig {
 }
@@ -63,6 +68,27 @@ EXPORTING must already be omitted for this rule to take effect, https://rules.ab
         continue;
       }
 
+      for (const c of stru.findAllExpressions(Expressions.NewObject)) {
+        const parameters = c.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || [];
+        if (parameters.length !== 1) {
+          continue;
+        }
+        const name = c.findDirectExpression(Expressions.TypeNameOrInfer);
+        if (name === undefined) {
+          continue;
+        }
+
+        const ref = this.findConstructorReference(name.getFirstToken(), spaghetti, file.getFilename());
+        if (ref === undefined) {
+          continue;
+        }
+
+        const issue = this.check(parameters[0], ref, name.getFirstToken(), file);
+        if (issue) {
+          issues.push(issue);
+        }
+      }
+
       for (const c of stru.findAllExpressions(Expressions.MethodCall)) {
         if (c.findFirstExpression(Expressions.MethodParameters)) {
           continue;
@@ -86,21 +112,9 @@ EXPORTING must already be omitted for this rule to take effect, https://rules.ab
           continue;
         }
 
-        const i = ref.getDefaultImporting();
-        if (i === undefined) {
-          continue;
-        }
-        const p = parameters[0].findDirectExpression(Expressions.ParameterName)?.getFirstToken();
-
-        if (p?.getStr().toUpperCase() === i.toUpperCase()) {
-          const message = "Omit default parameter name \"" + i + "\"";
-          const end = parameters[0].findDirectExpression(Expressions.Source)?.getFirstToken().getStart();
-          if (end) {
-            const fix = EditHelper.deleteRange(file, p.getStart(), end);
-            issues.push(Issue.atRange(file, p.getStart(), end, message, this.getMetadata().key, this.getConfig().severity, fix));
-          } else {
-            issues.push(Issue.atToken(file, name.getFirstToken(), message, this.getMetadata().key, this.getConfig().severity));
-          }
+        const issue = this.check(parameters[0], ref, name.getFirstToken(), file);
+        if (issue) {
+          issues.push(issue);
         }
       }
     }
@@ -109,6 +123,58 @@ EXPORTING must already be omitted for this rule to take effect, https://rules.ab
   }
 
 ///////////////////
+
+  private check(parameter: ExpressionNode, ref: IMethodParameters, nameToken: AbstractToken, file: ABAPFile): Issue | undefined {
+    const i = ref.getDefaultImporting();
+    if (i === undefined) {
+      return undefined;
+    }
+    const p = parameter.findDirectExpression(Expressions.ParameterName)?.getFirstToken();
+
+    if (p?.getStr().toUpperCase() !== i.toUpperCase()) {
+      return undefined;
+    }
+
+    const message = "Omit default parameter name \"" + i + "\"";
+    const end = parameter.findDirectExpression(Expressions.Source)?.getFirstToken().getStart();
+    if (end) {
+      const fix = EditHelper.deleteRange(file, p.getStart(), end);
+      return Issue.atRange(file, p.getStart(), end, message, this.getMetadata().key, this.getConfig().severity, fix);
+    } else {
+      return Issue.atToken(file, nameToken, message, this.getMetadata().key, this.getConfig().severity);
+    }
+  }
+
+  private findConstructorReference(token: AbstractToken, spaghetti: ISpaghettiScope, filename: string): undefined | IMethodParameters {
+    const scope = spaghetti.lookupPosition(token.getStart(), filename);
+    if (scope === undefined) {
+      return undefined;
+    }
+
+    for (const r of scope.getData().references) {
+      if (r.referenceType === ReferenceType.ConstructorReference
+          && r.position.getStart().equals(token.getStart())
+          && r.resolved instanceof ClassDefinition) {
+        return this.findConstructor(r.resolved, scope)?.getParameters();
+      }
+    }
+
+    return undefined;
+  }
+
+  private findConstructor(def: IClassDefinition, scope: ISpaghettiScopeNode): IMethodDefinition | undefined {
+    const method = def.getMethodDefinitions().getByName("CONSTRUCTOR");
+    if (method) {
+      return method;
+    }
+
+    const sup = def.getSuperClass();
+    if (sup === undefined) {
+      return undefined;
+    }
+    const superDefinition = scope.findClassDefinition(sup);
+    return superDefinition ? this.findConstructor(superDefinition, scope) : undefined;
+  }
 
   private findMethodReference(token: AbstractToken, spaghetti: ISpaghettiScope, filename: string): undefined | IMethodParameters {
     const scope = spaghetti.lookupPosition(token.getStart(), filename);

@@ -1,4 +1,5 @@
 import {IFile} from "./_ifile";
+import {unescapeObjectName} from "./_object_name_escaping";
 
 export abstract class AbstractFile implements IFile {
   private readonly filename: string;
@@ -34,16 +35,15 @@ export abstract class AbstractFile implements IFile {
 
   public getObjectName(): string {
     const split = this.baseName().split(".");
-// handle url escaped namespace
+// handle url escaped namespace, note that "%2523" is not matched
     split[0] = split[0].replace(/%23/g, "#");
-// handle additional escaping
-    split[0] = split[0].replace(/%3e/g, ">");
-    split[0] = split[0].replace(/%3c/g, "<");
 // handle abapGit namespace
     split[0] = split[0].toUpperCase().replace(/#/g, "/");
 // handle AFF namespace
     split[0] = split[0].replace("(", "/");
     split[0] = split[0].replace(")", "/");
+// handle abapGit escaping of special characters, eg. "%3d" for "=", after the namespace handling as it can give "#"
+    split[0] = unescapeObjectName(split[0]);
     return split[0];
   }
 

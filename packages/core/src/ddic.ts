@@ -1,5 +1,5 @@
 /* eslint-disable default-case */
-import {IRegistry} from "./_iregistry";
+import {IRegistryLookup} from "./_iregistry";
 import {AbstractType} from "./abap/types/basic/_abstract_type";
 import {Domain} from "./objects/domain";
 import {DataElement} from "./objects/data_element";
@@ -20,9 +20,9 @@ export interface ILookupResult {
 }
 
 export class DDIC {
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
@@ -254,7 +254,8 @@ export class DDIC {
     if (this.reg.inErrorNamespace(name)) {
       return {type: new Types.UnknownType(name + " not found, lookup")};
     } else {
-      return {type: Types.VoidType.get(name)};
+      // the name of a DDIC type is still known when the object is not, like the qualified name of a found one
+      return {type: Types.VoidType.get(name, name)};
     }
   }
 

@@ -358,7 +358,8 @@ export class SQLFunction extends Expression {
     const castLength = altPrio(Integer, seq(tok(WAt), SimpleSource3));
     const castTypes = altPrio(
       seq("CHAR", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
-      seq("DEC", tok(ParenLeftW), castLength, ",", castLength, tok(WParenRightW)),
+      seq(altPrio("DEC", "CURR", "QUAN"),
+          optPrio(seq(tok(ParenLeftW), castLength, optPrio(seq(",", castLength)), tok(WParenRightW)))),
       seq("NUMC", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
       "DATS",
       "FLTP",

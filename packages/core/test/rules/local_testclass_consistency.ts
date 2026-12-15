@@ -4,12 +4,39 @@ import {Registry} from "../../src/registry";
 import {LocalTestclassConsistency} from "../../src/rules";
 import {Issue} from "../../src/issue";
 import {IFile} from "../../src/files/_ifile";
+import {LocalTestclassConsistencyConf} from "../../src/rules/local_testclass_consistency";
 
-async function findIssues(files: IFile[]): Promise<readonly Issue[]> {
+async function findIssues(files: IFile[], conf?: LocalTestclassConsistencyConf): Promise<readonly Issue[]> {
   const reg = new Registry().addFiles(files);
   await reg.parseAsync();
   const rule = new LocalTestclassConsistency();
+  if (conf) {
+    rule.setConfig(conf);
+  }
   return rule.initialize(reg).run(reg.getFirstObject()!);
+}
+
+const testMain = `CLASS zcl_cut DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_cut IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+
+function checkTestMethodsOn(): LocalTestclassConsistencyConf {
+  const conf = new LocalTestclassConsistencyConf();
+  conf.checkTestMethods = true;
+  return conf;
+}
+
+async function findTestclassIssues(testclasses: string,
+                                   conf: LocalTestclassConsistencyConf = checkTestMethodsOn()): Promise<readonly Issue[]> {
+  return findIssues([
+    new MemoryFile("zcl_cut.clas.abap", testMain),
+    new MemoryFile("zcl_cut.clas.testclasses.abap", testclasses),
+  ], conf);
 }
 
 describe("Rule: local_testclass_consistency", () => {
@@ -89,6 +116,179 @@ describe("Rule: local_testclass_consistency", () => {
   ENDCLASS.`);
     const issues = await findIssues([xml, main]);
     expect(issues.length).to.equal(1);
+  });
+
+  describe("test class without test methods", () => {
+
+    it("DURATION and RISK LEVEL, no method FOR TESTING", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_create_where_clause DEFINITION FINAL FOR TESTING
+  DURATION SHORT
+  RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA cut TYPE REF TO zcl_cut.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_create_where_clause IMPLEMENTATION.
+  METHOD setup.
+    cut = NEW #( ).
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("ltc_create_where_clause");
+    });
+
+    it("RISK LEVEL only, no method FOR TESTING", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_test DEFINITION FINAL FOR TESTING RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_test IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(1);
+    });
+
+    it("DURATION only, no method FOR TESTING", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_test IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(1);
+    });
+
+    it("has a method FOR TESTING, no issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+    METHODS run FOR TESTING.
+ENDCLASS.
+CLASS ltc_test IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("FOR TESTING without DURATION and RISK LEVEL, a test double, no issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltd_double DEFINITION FINAL FOR TESTING.
+  PUBLIC SECTION.
+    METHODS get RETURNING VALUE(rv) TYPE i.
+ENDCLASS.
+CLASS ltd_double IMPLEMENTATION.
+  METHOD get.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("ABSTRACT, no issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_base DEFINITION ABSTRACT FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PROTECTED SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_base IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("inherits FOR TESTING method from local abstract test class, no issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_base DEFINITION ABSTRACT FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PROTECTED SECTION.
+    METHODS run FOR TESTING.
+ENDCLASS.
+CLASS ltc_base IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+CLASS ltc_sub DEFINITION FINAL INHERITING FROM ltc_base FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_sub IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("inherits from local class without FOR TESTING methods, issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_base DEFINITION ABSTRACT FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PROTECTED SECTION.
+    METHODS helper.
+ENDCLASS.
+CLASS ltc_base IMPLEMENTATION.
+  METHOD helper.
+  ENDMETHOD.
+ENDCLASS.
+CLASS ltc_sub DEFINITION FINAL INHERITING FROM ltc_base FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_sub IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("ltc_sub");
+    });
+
+    it("superclass cannot be resolved, no issue", async () => {
+      const issues = await findTestclassIssues(`
+CLASS ltc_sub DEFINITION FINAL INHERITING FROM zcl_some_global_base FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_sub IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("local test class in a program, issue", async () => {
+      const issues = await findIssues([new MemoryFile("zprog.prog.abap", `REPORT zprog.
+CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_test IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`)], checkTestMethodsOn());
+      expect(issues.length).to.equal(1);
+    });
+
+    it("option off by default, no issue", async () => {
+      const conf = new LocalTestclassConsistencyConf();
+      const issues = await findTestclassIssues(`
+CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup.
+ENDCLASS.
+CLASS ltc_test IMPLEMENTATION.
+  METHOD setup.
+  ENDMETHOD.
+ENDCLASS.`, conf);
+      expect(issues.length).to.equal(0);
+    });
+
   });
 
 });

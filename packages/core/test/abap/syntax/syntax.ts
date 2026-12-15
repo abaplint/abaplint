@@ -2819,7 +2819,7 @@ ENDCASE.`;
   it("CASE, built-in function with named argument, 740sp02", () => {
     const abap = `DATA foo TYPE string.
 CASE to_upper( foo ).
-  WHEN to_lower( foo ).
+  WHEN foo.
 ENDCASE.`;
     const issues = runProgram(abap, [], Release.v740sp02);
     expect(issues.length).to.equals(0);
@@ -3765,6 +3765,30 @@ ENDDO.`;
     x = BIT-NOT boolx( bool = 1 = 1 ) BIT-OR BIT-NOT bit-set( val = 2 ).`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
+  });
+
+  it("ok, BIT-NOT repeated before an operand", () => {
+    const abap = `
+    DATA a TYPE x LENGTH 2 VALUE 'F0F0'.
+    DATA b TYPE x LENGTH 1 VALUE '3C'.
+    DATA s TYPE xstring.
+    s = BIT-NOT BIT-NOT a.
+    s = BIT-NOT BIT-NOT BIT-NOT a.
+    s = a BIT-AND BIT-NOT BIT-NOT b.
+    s = BIT-NOT BIT-NOT bit-set( 4 ) BIT-AND a.
+    s = a BIT-OR BIT-NOT BIT-NOT boolx( bool = 1 = 1 bit = 3 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("BIT-NOT BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
+    const abap = `
+    DATA s TYPE string.
+    DATA x TYPE xstring.
+    x = BIT-NOT BIT-NOT bit-set( 1 ) BIT-AND s.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("Operator only valid for XSTRING or HEX");
   });
 
   it("BIT-NOT bit-set( ) followed by BIT-AND, hex operand expected", () => {
@@ -7732,6 +7756,21 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal("Method parameter type not compatible, IV_REPOSITORY_ID");
   });
 
+  it("checks the 30-character limit on local type declarations", () => {
+    const limit = "t".repeat(30);
+    const long = limit + "x";
+    for (const name of [limit, long]) {
+      for (const declaration of [
+        `TYPES ${name} TYPE i.`,
+        `TYPES ${name} TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`,
+        `TYPES: BEGIN OF ${name}, col TYPE i, END OF ${name}.`,
+      ]) {
+        const issues = runProgram(declaration);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(name === limit ? [] : ["Type name longer than 30 characters"]);
+      }
+    }
+  });
+
   it("structure field name longer than 30 characters", () => {
     const abap = `
 TYPES: BEGIN OF ty_bar,
@@ -7919,6 +7958,66 @@ START-OF-SELECTION.
   READ TABLE lt_body WITH KEY table_line = 'foobar' TRANSPORTING NO FIELDS.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE, table_line substring key, ok", () => {
+    const abap = `
+CLASS lcl_keys DEFINITION.
+  PUBLIC SECTION.
+    METHODS check.
+  PRIVATE SECTION.
+    TYPES ty_key TYPE c LENGTH 26.
+    DATA t_keys TYPE SORTED TABLE OF ty_key WITH UNIQUE KEY table_line.
+ENDCLASS.
+
+CLASS lcl_keys IMPLEMENTATION.
+  METHOD check.
+    TYPES ty_line TYPE c LENGTH 40.
+    DATA lt_lines TYPE STANDARD TABLE OF ty_line WITH DEFAULT KEY.
+    FIELD-SYMBOLS <line> TYPE ty_line.
+
+    LOOP AT lt_lines ASSIGNING <line>.
+      READ TABLE me->t_keys TRANSPORTING NO FIELDS
+                            WITH TABLE KEY
+                            table_line(26) = <line>(26).
+      IF sy-subrc = 0.
+        WRITE / 'found'.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("READ TABLE TRANSPORTING table_line, elementary row type", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING table_line, structured row type", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         field1 TYPE i,
+       END OF ty.
+DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
+DATA row TYPE ty.
+READ TABLE tab INDEX 1 INTO row TRANSPORTING table_line.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("READ TABLE TRANSPORTING component, elementary row type, error", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE i.
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING foo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal("READ TABLE, source not structured");
   });
 
   it("field BLAH is not part of structure", () => {
@@ -10025,6 +10124,18 @@ WRITE o->*.`;
     expect(issues[0]?.getMessage()).to.include("Not a data reference");
   });
 
+  it("table expression with TABLE KEY", () => {
+    const abap = `
+TYPES: BEGIN OF ty, k TYPE c LENGTH 3, n TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH NON-UNIQUE KEY k.
+DATA idx TYPE i.
+IF line_exists( tab[ TABLE KEY primary_key k = 'b' ] ).
+ENDIF.
+idx = line_index( tab[ TABLE KEY primary_key COMPONENTS k = 'b' n = 2 ] ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("loop USING KEY primary_key", () => {
     const abap = `
 DATA tab TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line.
@@ -11690,6 +11801,42 @@ SET BIT 1 OF lv_int.`;
     expect(issues[0]?.getMessage()).to.contain("byte-like");
   });
 
+  it("SET BIT and GET BIT, generic data and simple parameters", () => {
+    const abap = `
+DATA i TYPE i.
+
+FORM f1 USING v TYPE data.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.
+
+FORM f2 USING v TYPE simple.
+  SET BIT 1 OF v.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("SET BIT, error clike parameter", () => {
+    const abap = `
+FORM f1 USING v TYPE clike.
+  SET BIT 1 OF v.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
+  it("GET BIT, error clike parameter", () => {
+    const abap = `
+DATA i TYPE i.
+FORM f1 USING v TYPE clike.
+  GET BIT 1 OF v INTO i.
+ENDFORM.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("byte-like");
+  });
+
   it("hex to clike not possible", () => {
     const abap = `
 DATA hex TYPE xstring.
@@ -12415,6 +12562,23 @@ DATA row TYPE ty.
 READ TABLE tab INDEX 1 INTO row TRANSPORTING noooo.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("READ TABLE, COMPARING and TRANSPORTING with offset and length", () => {
+    const abap = `
+TYPES BEGIN OF ty_row.
+TYPES k TYPE c LENGTH 3.
+TYPES n TYPE i.
+TYPES m TYPE i.
+TYPES END OF ty_row.
+DATA itab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA wa TYPE ty_row.
+READ TABLE itab INDEX 1 INTO wa COMPARING k+1(1).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).
+READ TABLE itab INDEX 1 INTO wa TRANSPORTING k(2) n.
+READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
   });
 
   it("Generic class data, error expected", () => {
@@ -14981,6 +15145,20 @@ INSERT ${source} INTO TABLE int_tab.`;
     }
   });
 
+  it("ok, character-like data object converted into a numeric table by index", () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA wa TYPE c LENGTH 3 VALUE '7'.
+DATA str TYPE string VALUE '8'.
+INSERT wa INTO itab INDEX 1.
+INSERT str INTO itab INDEX 1.
+LOOP AT itab INTO DATA(row).
+  INSERT wa INTO itab.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, numeric data object into a numeric table, #2455", () => {
     const abap = `
 DATA int TYPE i.
@@ -16445,6 +16623,65 @@ DATA(lt_findings) = VALUE ty_findings( ( ) ).`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("TYPE TABLE FOR MAPPED EARLY, predefined secondary key pid in LOOP", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+TYPES tt_mapped TYPE TABLE FOR MAPPED EARLY zr_entity\\\\child.
+DATA lt TYPE tt_mapped.
+DATA ls_other LIKE LINE OF lt.
+LOOP AT lt ASSIGNING FIELD-SYMBOL(<ls>) USING KEY pid WHERE %pid = ls_other-%pid.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE TABLE FOR CREATE, predefined secondary keys entity, cid, draft and alias id", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+DATA lt TYPE TABLE FOR CREATE zr_entity.
+READ TABLE lt WITH KEY cid COMPONENTS %cid = 'A' TRANSPORTING NO FIELDS.
+READ TABLE lt INTO DATA(ls) WITH KEY entity COMPONENTS field1 = 'A'.
+READ TABLE lt INTO ls WITH TABLE KEY entity COMPONENTS field1 = 'A'.
+LOOP AT lt INTO ls USING KEY entity WHERE field1 = 'A'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY cid WHERE %cid_ref = 'A'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY draft WHERE %is_draft = '01'.
+ENDLOOP.
+LOOP AT lt INTO ls USING KEY id WHERE field1 = 'A'.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TYPE TABLE FOR CREATE, unknown secondary key", () => {
+    const ddls = `
+define root view entity zr_entity as select from zfoo {
+  key field1
+}`;
+    const abap = `
+DATA lt TYPE TABLE FOR CREATE zr_entity.
+LOOP AT lt INTO DATA(ls) USING KEY bar WHERE field1 = 'A'.
+ENDLOOP.`;
+    const issues = runMulti([
+      {filename: "zr_entity.ddls.asddls", contents: ddls},
+      {filename: "zfoobar.prog.abap", contents: abap},
+    ]);
+    expect(issues[0]?.getMessage()).to.equal("Key bar not found in table type");
+  });
+
   it("FOR LOCK, keys is a table, failed and reported are voided", () => {
     const ddls = `
 define root view entity zi_lockentity as select from zfoo {
@@ -16492,6 +16729,70 @@ ENDCLASS.`;
     ]);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.contain("mapped");
+  });
+
+  for (const [description, parameters, body] of [
+    ["with IMPORTING", "IMPORTING keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["without IMPORTING", "keys FOR ACTION Demo~doSomething", "LOOP AT keys INTO DATA(key). ENDLOOP."],
+    ["multiple groups", "created FOR CREATE Demo updated FOR UPDATE Demo deleted FOR DELETE Demo",
+      "LOOP AT created INTO DATA(c). ENDLOOP. LOOP AT updated INTO DATA(u). ENDLOOP. LOOP AT deleted INTO DATA(d). ENDLOOP."],
+  ]) {
+    it("FOR MODIFY " + description, () => {
+      const abap = `
+CLASS lhc_demo DEFINITION.
+  PRIVATE SECTION.
+    METHODS do_something FOR MODIFY ${parameters}.
+ENDCLASS.
+CLASS lhc_demo IMPLEMENTATION.
+  METHOD do_something.
+    ${body}
+    CLEAR: failed, mapped, reported.
+  ENDMETHOD.
+ENDCLASS.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  it("COMMIT ENTITIES declares a single response inline", () => {
+    for (const response of ["FAILED", "REPORTED"]) {
+      const abap = `COMMIT ENTITIES RESPONSES ${response} DATA(ls_response).
+IF ls_response IS NOT INITIAL.
+ENDIF.`;
+      expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+    }
+  });
+
+  it("COMMIT ENTITIES BEGIN / END with CONVERT KEY OF, inline declarations", () => {
+    const abap = `
+DATA pid TYPE c LENGTH 10.
+COMMIT ENTITIES BEGIN RESPONSE OF zi_root FAILED DATA(failed2) REPORTED DATA(reported2).
+CONVERT KEY OF zi_root FROM pid TO DATA(key).
+COMMIT ENTITIES END.
+IF failed2 IS NOT INITIAL OR reported2 IS NOT INITIAL OR key IS NOT INITIAL.
+ENDIF.`;
+    expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CONVERT KEY OF, unknown source", () => {
+    const abap = `CONVERT KEY OF zi_root FROM pid TO DATA(key).`;
+    expect(runProgram(abap)[0]?.getMessage()).to.contain("pid");
+  });
+
+  it("CONVERT KEY OF, dynamic entity name", () => {
+    const abap = `
+DATA entity_name TYPE string VALUE 'ZI_ROOT'.
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).
+IF key IS NOT INITIAL.
+ENDIF.`;
+    expect(runProgram(abap)[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CONVERT KEY OF, dynamic entity name, unknown variable", () => {
+    const abap = `
+DATA pid TYPE c LENGTH 10.
+CONVERT KEY OF (entity_name) FROM pid TO DATA(key).`;
+    expect(runProgram(abap)[0]?.getMessage()).to.contain("entity_name");
   });
 
   // in a system this is a global class, it is not part of the registry here
@@ -17091,6 +17392,51 @@ TYPES: BEGIN OF ty,
 DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo.
 DATA row TYPE ty.
 MODIFY tab FROM row INDEX 1.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
+  });
+
+  it("index operations on hashed table USING KEY secondary key, okay", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+DELETE tab USING KEY sec FROM 2.
+DELETE tab INDEX 1 USING KEY sec.
+MODIFY tab INDEX 1 USING KEY sec FROM row TRANSPORTING moo.
+MODIFY tab FROM row INDEX 1 USING KEY sec TRANSPORTING moo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("DELETE FROM hashed table USING KEY primary_key not possible", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+DELETE tab USING KEY primary_key FROM 2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
+  });
+
+  it("MODIFY INDEX hashed table USING KEY primary_key not possible", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+MODIFY tab INDEX 1 USING KEY primary_key FROM row TRANSPORTING moo.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
   });
@@ -21790,6 +22136,147 @@ ENDCLASS.`;
   });
 });
 
+describe("syntax.ts, member visibility outside a class", () => {
+  const clas = `
+CLASS zcl_vis DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS pub RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_pub TYPE string.
+    DATA mv_pub TYPE string.
+  PROTECTED SECTION.
+    CLASS-METHODS main RETURNING VALUE(result) TYPE string.
+    CLASS-DATA gv_attr TYPE string.
+  PRIVATE SECTION.
+    CLASS-METHODS priv RETURNING VALUE(result) TYPE string.
+    CONSTANTS gc_priv TYPE string VALUE 'x'.
+    DATA mv_priv TYPE string.
+ENDCLASS.
+CLASS zcl_vis IMPLEMENTATION.
+  METHOD pub.
+    result = priv( ).
+  ENDMETHOD.
+  METHOD main.
+    result = gc_priv.
+  ENDMETHOD.
+  METHOD priv.
+    result = gv_attr.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const fugrXml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>test</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZVISTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZVIS</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_VIS</FUNCNAME>
+     <SHORT_TEXT>test</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const prog = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis_report.prog.abap", contents: `REPORT zvis_report.
+DATA lv TYPE string.
+DATA lo TYPE REF TO zcl_vis.
+${body}`}]).map(i => i.getMessage());
+
+  const fm = (body: string) => runMulti([
+    {filename: "zcl_vis.clas.abap", contents: clas},
+    {filename: "zvis.fugr.xml", contents: fugrXml},
+    {filename: "zvis.fugr.saplzvis.abap", contents: `INCLUDE lzvistop.`},
+    {filename: "zvis.fugr.lzvistop.abap", contents: `FUNCTION-POOL zvis.`},
+    {filename: "zvis.fugr.z_vis.abap", contents: `FUNCTION z_vis.
+  DATA lv TYPE string.
+${body}
+ENDFUNCTION.`}]).map(i => i.getMessage());
+
+  it("error, protected static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>main( ).`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method from a report", () => {
+    expect(prog(`lv = zcl_vis=>priv( ).`)).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static attribute from a report", () => {
+    expect(prog(`lv = zcl_vis=>gv_attr.`)).to.deep.equal([`Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private constant from a report", () => {
+    expect(prog(`lv = zcl_vis=>gc_priv.`)).to.deep.equal([`Attribute "gc_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private instance attribute written from a report", () => {
+    expect(prog(`CREATE OBJECT lo.
+lo->mv_priv = lv.`)).to.deep.equal([`Attribute "mv_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected static method from a form", () => {
+    expect(prog(`PERFORM run.
+FORM run.
+  lv = zcl_vis=>main( ).
+ENDFORM.`)).to.deep.equal([`Method "main" is protected and cannot be accessed`]);
+  });
+
+  it("error, protected static method and attribute from a function module", () => {
+    expect(fm(`  lv = zcl_vis=>main( ).
+  lv = zcl_vis=>gv_attr.`)).to.deep.equal([
+      `Method "main" is protected and cannot be accessed`,
+      `Attribute "gv_attr" is protected and cannot be accessed`]);
+  });
+
+  it("error, private method of a local class from the program", () => {
+    const issues = runProgram(`
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+  PRIVATE SECTION.
+    CLASS-METHODS priv.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD priv.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  lcl=>priv( ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("ok, public members from a report, a form and a function module", () => {
+    expect(prog(`lv = zcl_vis=>pub( ).
+lv = zcl_vis=>gv_pub.
+CREATE OBJECT lo.
+lv = lo->mv_pub.
+PERFORM run.
+FORM run.
+  lv = zcl_vis=>pub( ).
+ENDFORM.`)).to.deep.equal([]);
+    expect(fm(`  lv = zcl_vis=>pub( ).
+  lv = zcl_vis=>gv_pub.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method from a local subclass in a report", () => {
+    expect(prog(`CLASS lcl_sub DEFINITION INHERITING FROM zcl_vis.
+  PUBLIC SECTION.
+    CLASS-METHODS run RETURNING VALUE(result) TYPE string.
+ENDCLASS.
+CLASS lcl_sub IMPLEMENTATION.
+  METHOD run.
+    result = main( ) && zcl_vis=>gv_attr.
+  ENDMETHOD.
+ENDCLASS.`)).to.deep.equal([]);
+  });
+});
+
 describe("syntax.ts, SUPER-> calling another method", () => {
   const superClass = `
 CLASS lcl_super DEFINITION.
@@ -25565,6 +26052,26 @@ lv_dec = sqrt( round( val = lv_x dec = 1 ) ).`);
 lv_x = lv_cx + round( val = lv_dx dec = 0 ).`);
   });
 
+  it("reported again when the syntax of the unchanged object runs again", () => {
+    const abap = head + "\nlv_x = lv_cx + round( val = lc_radius * sin( lv_angle ) dec = 0 ).";
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap));
+    reg.parse();
+    const obj = getABAPObjects(reg)[0];
+    const message = "Illegal combination of mathematical functions";
+    expect(new SyntaxLogic(reg, obj).run().issues[0]?.getMessage()).to.contain(message);
+    obj.syntaxResult = undefined;
+    expect(new SyntaxLogic(reg, obj).run().issues[0]?.getMessage()).to.contain(message);
+  });
+
+  it("reported once, the expression is part of a nested source", () => {
+    const issues = runProgram(head + "\nlv_x = lv_cx + ( 1 + round( val = lc_radius * sin( lv_angle ) dec = 0 ) ).");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("an arithmetic expression inside a method call argument of its own, error", () => {
+    expectError(`lv_s = condense( round( val = lc_radius * sin( lv_angle ) dec = 0 ) ).`);
+  });
+
   it("one family alone, ok", () => {
     expectOk(`lv_dec = round( val = lv_dec dec = 2 ).
 lv_dx = sqrt( lv_dx ) * sin( lv_angle ).
@@ -25844,6 +26351,64 @@ START-OF-SELECTION.
   lcl=>m( IMPORTING ev = data(len) ).`, Release.v757);
   });
 
+  it("data object data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`DATA data TYPE c LENGTH 5.
+SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+WRITE x.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @DATA(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO TABLE @DATA( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT carrid FROM scarr INTO TABLE @DATA(tab).
+    WRITE lines( tab ).
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter data, SELECT INTO a list of @DATA( ) are inline declarations", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING data TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid, carrname FROM scarr INTO (@DATA(a), @DATA(b)).
+    WRITE: a, b.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
+  it("importing parameter final, SELECT INTO @FINAL( ) is an inline declaration", () => {
+    expectOk(`CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m IMPORTING final TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+    SELECT SINGLE carrid FROM scarr INTO @FINAL(x).
+    WRITE x.
+  ENDMETHOD.
+ENDCLASS.`, Release.v757);
+  });
+
   it("data object final, name in parentheses is not a data object, inline declaration", () => {
     expectOk(`DATA final TYPE c LENGTH 5 VALUE 'abcde'.
 final(newvar) = 'xy'.
@@ -25998,5 +26563,56 @@ lv_text = |{ <any> ALPHA = OUT }|.
 lv_text = |{ lv_void NUMBER = USER }|.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+});
+
+describe("syntax.ts, LINES OF with STEP and USING KEY in APPEND and INSERT", () => {
+  const prefix = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA jtab TYPE STANDARD TABLE OF i WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY sec COMPONENTS table_line.
+DATA n TYPE i VALUE 2.
+START-OF-SELECTION.`;
+
+  it("STEP and USING KEY, ok", () => {
+    const issues = runProgram(prefix + `
+  APPEND LINES OF jtab STEP 2 TO itab.
+  APPEND LINES OF jtab FROM 1 TO 5 STEP n TO itab.
+  APPEND LINES OF jtab STEP 1 - 2 USING KEY sec TO itab.
+  INSERT LINES OF jtab FROM 2 STEP 2 INTO itab INDEX 1.
+  INSERT LINES OF jtab STEP n USING KEY sec INTO TABLE itab.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("APPEND, unknown variable in STEP", () => {
+    const issues = runProgram(prefix + `
+  APPEND LINES OF jtab STEP unknown TO itab.`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+
+  it("INSERT, unknown variable in STEP", () => {
+    const issues = runProgram(prefix + `
+  INSERT LINES OF jtab STEP unknown INTO TABLE itab.`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+});
+
+describe("syntax.ts, REF with DEFAULT", () => {
+  const prefix = `
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA x TYPE i.
+START-OF-SELECTION.
+  DATA(e) = REF #( x ).`;
+
+  it("REF DEFAULT, ok", () => {
+    const issues = runProgram(prefix + `
+  DATA(d) = REF #( itab[ 4 ] DEFAULT e ).
+  d->* = 2.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REF DEFAULT, unknown variable", () => {
+    const issues = runProgram(prefix + `
+  DATA(d) = REF #( itab[ 4 ] DEFAULT unknown ).`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
   });
 });

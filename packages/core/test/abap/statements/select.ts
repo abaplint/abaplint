@@ -779,6 +779,19 @@ statementType([
      INTO TABLE @DATA(lt_rg_toa01_tknum).`,
 ], "SELECT CAST length and decimals as host constant", Statements.Select);
 
+statementType([
+  "SELECT CAST( amount AS CURR( 13, 2 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS CURR ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( amount AS CURR( 13, ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( lc_len ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity, invalid precision");
+
 statementExpectFail([
   "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
 ], "SELECT CAST length, host constant requires @");
@@ -2276,3 +2289,8 @@ statementExpectFail([
   `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->.`,
   `SELECT * FROM zsome_table WHERE project_id EQ @lif_profile~mh_data-> INTO TABLE @lt.`,
 ], "SELECT, interface attribute reference");
+
+statementVersion([
+  {abap: `SELECT SINGLE FROM ztab FIELDS @abap_true WHERE a = @b INTO @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+  {abap: `SELECT FROM ztab FIELDS * WHERE a = @b ORDER BY a INTO CORRESPONDING FIELDS OF TABLE @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+], "SELECT trailing privileged access", Statements.Select);

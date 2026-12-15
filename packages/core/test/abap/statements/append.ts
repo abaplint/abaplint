@@ -40,6 +40,12 @@ const tests = [
   `APPEND VALUE #( %tky = travel-%tky ) TO reported-travel.`,
   `APPEND VALUE #( hello = ls_item->%tky ) TO rt_result.`,
   `APPEND VALUE #( field_name = 'STATUS') TO gt_list.`,
+  "APPEND LINES OF jtab STEP 2 TO itab.",
+  "APPEND LINES OF jtab FROM 1 TO 5 STEP 2 TO itab.",
+  "APPEND LINES OF jtab STEP 1 - 2 TO itab.",
+  "APPEND LINES OF jtab TO 5 STEP 2 TO itab.",
+  "APPEND LINES OF jtab USING KEY sec TO itab.",
+  "APPEND LINES OF jtab FROM 2 STEP 2 USING KEY (name) TO itab.",
 ];
 
 statementType(tests, "APPEND", Statements.Append);
@@ -66,11 +72,13 @@ statementVersionOk(versionsOk, "APPEND", Statements.Append);
 const versionsFail = [
   {abap: "APPEND |foo| && |bar| TO mt_code.", rel: Release.v702},
   {abap: "APPEND |MANDT = '{ sy-mandt }'| TO ls_config-where.", rel: Release.v702},
+  {abap: "APPEND LINES OF jtab STEP 2 TO itab.", rel: Release.v756},
 ];
 
 statementVersionFail(versionsFail, "APPEND");
 
 const fails = [
   "APPEND LINES OF tab1 FROM 1 TO 2.", // '2' is not a possible table target
+  "APPEND LINES OF jtab STEP 2.",
 ];
 statementExpectFail(fails, "APPEND");

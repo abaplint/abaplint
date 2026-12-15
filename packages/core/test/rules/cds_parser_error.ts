@@ -45,6 +45,24 @@ define view zhvamfoocust as select from zhvam_cust {
     expect(issues.length).to.equal(1);
   });
 
+  it("metadata extension, ANNOTATE VIEW with empty element list", async () => {
+    const cds = `@Metadata.layer: #CUSTOMER
+@EnterpriseSearch.enabled: true
+annotate view SOME_VIEW with
+{
+}`;
+    const issues = await findIssues(cds, "zsome_view.ddlx.asddlxs");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("metadata extension, ANNOTATE ENTITY with empty element list", async () => {
+    const cds = `@Metadata.layer: #CUSTOMER
+annotate entity SOME_ENTITY with {
+};`;
+    const issues = await findIssues(cds, "zsome_entity.ddlx.asddlxs");
+    expect(issues.length).to.equal(0);
+  });
+
   it("CDS type, error", async () => {
     const issues = await findIssues(`define type zsimple`, "zsimple.drty.acds");
     expect(issues.length).to.equal(1);
