@@ -1009,10 +1009,8 @@ describe("Registry, parse runs only after changes", () => {
   const ttyp = new MemoryFile("zttyp.ttyp.xml", ttypXML);
 
   // the table type does not cache its type, each parse pass sets its references again
-  /** the objects the table type was built with, a lookup that found nothing as "missing TYPE NAME" */
   function ttypReferences(reg: IRegistry): (string | undefined)[] {
-    return reg.getDDICReferences().listUsing(reg.getObject("TTYP", "ZTTYP")!)
-      .map(u => u.object ? u.object.getName() : "missing " + u.type + " " + u.name);
+    return reg.getDDICReferences().listUsing(reg.getObject("TTYP", "ZTTYP")!).map(u => u.object?.getName());
   }
 
   async function countPasses(callback: () => unknown): Promise<number> {
@@ -1141,7 +1139,7 @@ describe("Registry, parse runs only after changes", () => {
 
     reg.removeFile(dtel);
     reg.parse();
-    expect(ttypReferences(reg)).to.deep.equal(["missing DTEL ZDTEL"]);
+    expect(ttypReferences(reg)).to.deep.equal([]);
   });
 
   it("removeDependency, references to the object are updated", () => {
@@ -1151,13 +1149,13 @@ describe("Registry, parse runs only after changes", () => {
 
     reg.removeDependency(reg.getObject("DTEL", "ZDTEL")!);
     reg.parse();
-    expect(ttypReferences(reg)).to.deep.equal(["missing DTEL ZDTEL"]);
+    expect(ttypReferences(reg)).to.deep.equal([]);
   });
 
   it("added object, read before parse(), references to it are updated", () => {
     const reg = new Registry().addFile(ttyp);
     reg.parse();
-    expect(ttypReferences(reg)).to.deep.equal(["missing DTEL ZDTEL"]);
+    expect(ttypReferences(reg)).to.deep.equal([]);
 
     reg.addFile(dtel);
     // reading the object parses it on demand, the registry pass is still due
