@@ -9,7 +9,7 @@ import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
-import {characterLikeLength, characterStartLength} from "./_character_start";
+import {characterLikeLength, characterStartLength, columns} from "./_character_start";
 import {fragmentViewCovers, fragmentViewsMatch} from "./_fragment_view";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
@@ -112,9 +112,8 @@ export class TypeUtils {
       }
 
       if (type instanceof StructureType) {
-        for (const c of type.getComponents()) {
-          // the name of a group, "INCLUDE TYPE ... AS name", is no component of its own
-          if (c.asInclude !== true && add(c.type) === false) {
+        for (const c of columns(type)) {
+          if (add(c.type) === false) {
             return false;
           }
         }
@@ -230,7 +229,13 @@ export class TypeUtils {
       || type instanceof VoidType;
   }
 
+  /** can the type be an operand of CO, CS, CP and the other comparison operators for character-like operands */
   public isCharLikeForCompare(type: AbstractType | undefined): boolean {
+    if (type instanceof TableType && type.isWithHeader()) {
+      return this.isCharLikeForCompare(type.getRowType());
+    } else if (type instanceof StructureType) {
+      return this.isFlatCharLike(type);
+    }
     return type === undefined
       || type instanceof StringType
       || type instanceof SimpleType
@@ -238,6 +243,32 @@ export class TypeUtils {
       || type instanceof CSequenceType
       || type instanceof DataType
       || this.isCharLikeField(type);
+  }
+
+  // a structure is character-like only when all its components are, down to the last substructure, a string
+  // component makes it deep
+  private isFlatCharLike(type: AbstractType): boolean {
+    if (type instanceof StructureType) {
+      return type.getComponents().every(c => this.isFlatCharLike(c.type));
+    }
+    return !(type instanceof StringType) && this.isCharLikeStrict(type);
+  }
+
+  /** can the type be an operand of BYTE-CO, O and the other comparison operators for byte-like operands, a structure
+   * cannot, also not with byte-like components only */
+  public isByteLikeForCompare(type: AbstractType | undefined): boolean {
+    if (type instanceof TableType && type.isWithHeader()) {
+      return this.isByteLikeForCompare(type.getRowType());
+    }
+    return type === undefined
+      || type instanceof HexType
+      || type instanceof XStringType
+      || type instanceof XGenericType
+      || type instanceof XSequenceType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type instanceof VoidType
+      || type instanceof UnknownType;
   }
 
   public isCharLike(type: AbstractType | undefined): boolean {

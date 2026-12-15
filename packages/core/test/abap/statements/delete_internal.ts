@@ -36,6 +36,14 @@ const tests = [
   "DELETE itab STEP 2 FROM 1 TO 3.",
   "DELETE itab FROM 1 STEP 1 + 1 TO 3.",
   "DELETE itab TO 3 FROM 1.",
+  "DELETE itab USING KEY s FROM 2.",
+  "DELETE itab USING KEY s TO 2.",
+  "DELETE itab USING KEY s FROM 2 TO 3.",
+  "DELETE itab USING KEY s FROM 2 WHERE k = 'a'.",
+  "DELETE itab USING KEY (lv_key) FROM 2.",
+  "DELETE itab USING KEY s FROM 1 TO 3 STEP 2.",
+  "DELETE itab FROM 2 USING KEY s.",
+  "DELETE itab FROM 2 USING KEY s TO 3.",
 ];
 
 statementType(tests, "DELETE", Statements.DeleteInternal);

@@ -5,15 +5,15 @@ import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCond} from "../expressions/component_cond";
-import {AnyType, DataReference, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
-import {InlineData} from "../expressions/inline_data";
+import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {usesSecondaryKey} from "../_using_key";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 
-    // the target behind REFERENCE INTO, the only INTO of the statement
-    const reference = node.findExpressionAfterToken("INTO");
+    const reference = referenceIntoTarget(node);
     // the table, unless it is dynamic
     const first = node.findFirstExpression(Expressions.Target);
     const target = first === reference ? undefined : first;
@@ -39,7 +39,8 @@ export class ModifyInternal implements StatementSyntax {
       } else if (targetType instanceof TableType) {
         if (node.findDirectTokenByText("TABLE") === undefined
             && node.findDirectTokenByText("INDEX")
-            && targetType.getAccessType() === TableAccessType.hashed) {
+            && targetType.getAccessType() === TableAccessType.hashed
+            && usesSecondaryKey(node) === false) {
           const message = "Implicit or explicit index operation on hashed table is not possible";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
@@ -74,12 +75,7 @@ export class ModifyInternal implements StatementSyntax {
     }
 
     if (reference) {
-      if (reference.findDirectExpression(Expressions.InlineData)) {
-        const refRow = targetType instanceof TableType ? targetType.getRowType() : targetType;
-        InlineData.runSyntax(reference, input, refRow ? new DataReference(refRow) : undefined);
-      } else {
-        Target.runSyntax(reference, input);
-      }
+      referenceInto(reference, rowType ?? targetType, input);
     }
 
     const fstarget = node.findDirectExpression(Expressions.FSTarget);

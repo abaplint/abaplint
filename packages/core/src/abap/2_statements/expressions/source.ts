@@ -113,7 +113,7 @@ export class Source extends Expression {
                                            TypeNameOrInfer,
                                            tok(ParenLeftW),
                                            Source,
-                                           optPrio("OPTIONAL"),
+                                           optPrio(altPrio("OPTIONAL", seq("DEFAULT", Source))),
                                            rparen), {also: AlsoIn.OpenABAP});
 
     const exact = ver(Release.v740sp02, seq("EXACT",

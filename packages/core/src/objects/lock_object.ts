@@ -2,7 +2,7 @@ import {UnknownType, VoidType} from "../abap/types/basic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DDIC} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IAllowedNaming} from "./_iobject";
 import {xmlToArray} from "../xml_utils";
@@ -45,7 +45,7 @@ export class LockObject extends AbstractObject {
     return this.parsedXML?.parameters;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parse();
 
     const references: IObjectAndToken[] = [];

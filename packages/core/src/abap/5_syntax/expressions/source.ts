@@ -22,7 +22,6 @@ import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand} from "../_parenthesized_operand";
-import {checkMathFunctions} from "./_check_math_functions";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -67,7 +66,6 @@ export class Source {
     }
 
     checkConcatenationParentheses(node, input);
-    checkMathFunctions(node, input);
 
     const children = node.getChildren().slice();
     let first = children.shift();
@@ -183,7 +181,12 @@ export class Source {
         {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
-          const s = Source.runSyntax(node.findDirectExpression(Expressions.Source), input);
+          const sources = node.findDirectExpressions(Expressions.Source);
+          const s = Source.runSyntax(sources[0], input);
+          if (sources[1]) {
+            // DEFAULT value
+            Source.runSyntax(sources[1], input);
+          }
 
           if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);

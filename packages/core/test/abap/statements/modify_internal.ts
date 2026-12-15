@@ -26,7 +26,11 @@ const tests = [
   "MODIFY TABLE <ls_transport>-import_info FROM VALUE #( system = <ls_info>-system ) USING KEY unique.",
   "MODIFY <lt_tab> FROM <lt_source>.",
   "MODIFY shlp-fielddescr FROM wa TRANSPORTING mask+4(1) WHERE fieldname = 'FOO'.",
-//  "MODIFY sdfsd INDEX sy-tabix USING KEY key FROM ls_sdf TRANSPORTING tra.",
+  "MODIFY sdfsd INDEX sy-tabix USING KEY key FROM ls_sdf TRANSPORTING tra.",
+  "MODIFY itab INDEX 1 USING KEY s FROM wa.",
+  "MODIFY itab INDEX 1 USING KEY (lv_key) FROM wa TRANSPORTING flag.",
+  "MODIFY itab USING KEY s INDEX 1 FROM wa TRANSPORTING flag.",
+  "MODIFY itab USING KEY loop_key FROM wa TRANSPORTING flag.",
   `MODIFY sdf FROM sdsf USING KEY loop_key TRANSPORTING sort.`,
   `MODIFY TABLE tab USING KEY primary_key FROM foo.`,
   `MODIFY lt_rows FROM VALUE #( )
@@ -48,6 +52,7 @@ statementVersion([
 ], "MODIFY", Statements.ModifyInternal);
 
 statementExpectFail([
+  `MODIFY itab INDEX idx USING KEY FROM wa.`,
   `MODIFY itab FROM wa INDEX idx USING KEY TRANSPORTING flag.`,
   `MODIFY itab FROM wa INDEX idx USING KEY (lv_key TRANSPORTING flag.`,
 ], "MODIFY");

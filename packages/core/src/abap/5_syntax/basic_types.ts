@@ -425,6 +425,11 @@ export class BasicTypes {
         keyFields: [],
       };
 
+      const alias = row.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        secondary.alias = alias.concatTokens();
+      }
+
       for (const k of row?.findDirectExpressions(FieldSub) || []) {
         secondary.keyFields.push(k.concatTokens().toUpperCase());
       }
@@ -526,12 +531,12 @@ export class BasicTypes {
   public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      // derived types are complete standard tables, never generic
+      // derived types are complete standard tables, never generic, with an empty primary key
       return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
         keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
-        secondary: [],
+        secondary: this.rapSecondaryKeys(),
       });
     } else if (this.isRAPDerivedEntityName(entityName)) {
       return Types.VoidType.get(entityName);
@@ -776,6 +781,18 @@ export class BasicTypes {
     return this.input.scope.findBehaviorDefinition()?.findEntityNameByAlias(name) ?? name;
   }
 
+  /** predefined secondary table keys of BDEF derived types, all sorted keys. Which keys exist, and their
+   * components, depends on the derived type and the BDEF, eg. "draft" only in draft scenarios and "pid" only
+   * with late numbering, so all are added without components. "id" is an alias for "entity", "draft" or "pid" */
+  private rapSecondaryKeys(): ITableKey[] {
+    return ["entity", "cid", "pid", "draft", "id"].map(name => ({
+      name,
+      type: TableAccessType.sorted,
+      isUnique: false,
+      keyFields: [],
+    }));
+  }
+
   private isRAPDerivedEntityName(name: string): boolean {
     return name.includes("\\") || name.includes("~");
   }
@@ -790,23 +807,20 @@ export class BasicTypes {
       || text.startsWith("TYPE REQUEST FOR ");
   }
 
-  // todo, rewrite this method
-  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code */
+  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code,
+   * the TYPES of an interface, also reached via an alias, are public */
   private typeNotVisible(def: IClassDefinition | IInterfaceDefinition, found: TypedIdentifier): string | undefined {
     const helper = new ObjectOriented(this.input.scope);
-    let declaring: IClassDefinition | IInterfaceDefinition | undefined = def;
-    while (declaring !== undefined) {
-      const entry = declaring.getTypeDefinitions().getAll().find(e => e.type === found);
-      if (entry !== undefined) {
-        return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
-      }
-      const sup: string | undefined = declaring instanceof ClassDefinition ? declaring.getSuperClass() : undefined;
-      declaring = sup === undefined ? undefined : this.input.scope.findClassDefinition(sup);
+    const entryOf = (c: IClassDefinition) => c.getTypeDefinitions().getAll().find(e => e.type === found);
+    const declaring = helper.findDeclaringClass(def, c => entryOf(c) !== undefined);
+    const entry = declaring === undefined ? undefined : entryOf(declaring);
+    if (entry === undefined) {
+      return undefined;
     }
-    // an alias or an interface type, interface types are public
-    return undefined;
+    return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
   }
 
+  // todo, rewrite this method
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
     const chainText = expr.concatTokens().toUpperCase();
