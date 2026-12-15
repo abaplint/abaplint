@@ -120,6 +120,76 @@ ENDLOOP.`);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, ok without WHERE", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2 INTO DATA(grp).
+  LOOP AT GROUP grp TRANSPORTING NO FIELDS.
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, ok on the representative", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2.
+  LOOP AT GROUP row TRANSPORTING NO FIELDS.
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, error with WHERE", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2 INTO DATA(grp).
+  LOOP AT GROUP grp TRANSPORTING NO FIELDS WHERE v > 1.
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.contain("TRANSPORTING NO FIELDS not possible with WHERE");
+  });
+
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, error with WHERE in front", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2 INTO DATA(grp).
+  LOOP AT GROUP grp WHERE v > 1 TRANSPORTING NO FIELDS.
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.contain("TRANSPORTING NO FIELDS not possible with WHERE");
+  });
+
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, error with dynamic WHERE", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2 INTO DATA(grp).
+  LOOP AT GROUP grp TRANSPORTING NO FIELDS WHERE ('V > 1').
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.contain("TRANSPORTING NO FIELDS not possible with WHERE");
+  });
+
+  it("LOOP AT GROUP TRANSPORTING NO FIELDS, error with GROUP BY", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY row-k2 INTO DATA(grp).
+  LOOP AT GROUP grp TRANSPORTING NO FIELDS GROUP BY row-v INTO DATA(sub).
+  ENDLOOP.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.contain("TRANSPORTING NO FIELDS not possible with GROUP BY");
+  });
+
+  it("TRANSPORTING NO FIELDS, internal table named group, ok with WHERE", () => {
+    const issues = runProgram(header + `
+DATA group LIKE tab.
+LOOP AT group TRANSPORTING NO FIELDS WHERE v > 1.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("TRANSPORTING NO FIELDS, internal table named group, error without WHERE", () => {
+    const issues = runProgram(header + `
+DATA group LIKE tab.
+LOOP AT group TRANSPORTING NO FIELDS.
+ENDLOOP.`);
+    expect(issues[0]?.getMessage()).to.contain("TRANSPORTING NO FIELDS only with WHERE");
+  });
+
   it("FOR GROUPS, structured key and members", () => {
     const issues = runProgram(header + `
 DATA(result) = VALUE string_table(

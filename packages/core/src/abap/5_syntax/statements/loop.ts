@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
 import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
@@ -104,12 +104,12 @@ export class Loop implements StatementSyntax {
       }
     }
 
-    if (targetConcat
-        && targetConcat.startsWith("TRANSPORTING ")
-        && node.findDirectTokenByText("WHERE") === undefined) {
-      const message = "Loop, TRANSPORTING NO FIELDS only with WHERE";
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return;
+    if (targetConcat?.startsWith("TRANSPORTING ")) {
+      const message = Loop.checkTransportingNoFields(node);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      }
     }
 
     if (node.findDirectTokenByText("USING") !== undefined
@@ -194,6 +194,24 @@ export class Loop implements StatementSyntax {
       LoopGroupBy.runSyntax(group, input, rowType, LoopGroupBy.findRepresentative(node));
     }
 
+  }
+
+  /** returns the error message, the rule for WHERE is opposite for LOOP AT itab and LOOP AT GROUP */
+  private static checkTransportingNoFields(node: StatementNode): string | undefined {
+    const where = node.findDirectTokenByText("WHERE") !== undefined;
+
+    // note: "group" can also be the name of an internal table, then it is part of the LoopSource expression
+    const third = node.getChildren()[2];
+    const memberLoop = third instanceof TokenNode && third.concatTokens().toUpperCase() === "GROUP";
+
+    if (memberLoop === false) {
+      return where ? undefined : "Loop, TRANSPORTING NO FIELDS only with WHERE";
+    } else if (where) {
+      return "Loop, TRANSPORTING NO FIELDS not possible with WHERE in LOOP AT GROUP";
+    } else if (node.findDirectExpression(Expressions.LoopGroupBy) !== undefined) {
+      return "Loop, TRANSPORTING NO FIELDS not possible with GROUP BY in LOOP AT GROUP";
+    }
+    return undefined;
   }
 
   /** a system refuses an offset or a length on a component of type string or xstring in the WHERE */
