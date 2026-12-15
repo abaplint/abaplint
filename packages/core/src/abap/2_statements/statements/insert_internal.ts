@@ -18,7 +18,6 @@ export class InsertInternal implements IStatement {
 
     const to = seq("TO", Source);
     const from = seq("FROM", Source);
-    const fromTo = opt(per(from, to));
     const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
     const usingKey = seq("USING KEY", altPrio(SimpleName, Dynamic));
 
@@ -28,9 +27,7 @@ export class InsertInternal implements IStatement {
 
     const lines = seq("LINES OF",
                       target,
-                      opt(fromTo),
-                      opt(step),
-                      opt(usingKey));
+                      opt(per(from, to, step, usingKey)));
 
     const src = alt(SimpleSource4, ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}));
 
