@@ -17396,6 +17396,51 @@ MODIFY tab FROM row INDEX 1.`;
     expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
   });
 
+  it("index operations on hashed table USING KEY secondary key, okay", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+DELETE tab USING KEY sec FROM 2.
+DELETE tab INDEX 1 USING KEY sec.
+MODIFY tab INDEX 1 USING KEY sec FROM row TRANSPORTING moo.
+MODIFY tab FROM row INDEX 1 USING KEY sec TRANSPORTING moo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("DELETE FROM hashed table USING KEY primary_key not possible", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+DELETE tab USING KEY primary_key FROM 2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
+  });
+
+  it("MODIFY INDEX hashed table USING KEY primary_key not possible", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         foo TYPE c LENGTH 10,
+         bar TYPE i,
+         moo TYPE i,
+       END OF ty.
+DATA tab TYPE HASHED TABLE OF ty WITH UNIQUE KEY foo WITH NON-UNIQUE SORTED KEY sec COMPONENTS bar.
+DATA row TYPE ty.
+MODIFY tab INDEX 1 USING KEY primary_key FROM row TRANSPORTING moo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("Implicit or explicit index operation on hashed table is not possible");
+  });
+
   it("MODIFY TABLE hashed table, okay", () => {
     const abap = `
 TYPES: BEGIN OF ty,
