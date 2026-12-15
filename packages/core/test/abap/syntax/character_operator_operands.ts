@@ -33,6 +33,9 @@ DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
 DATA stab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
 DATA int_header TYPE STANDARD TABLE OF i WITH HEADER LINE.
 DATA: BEGIN OF char_header OCCURS 0, a TYPE c LENGTH 2, END OF char_header.
+FIELD-SYMBOLS <any> TYPE any.
+FIELD-SYMBOLS <simple> TYPE simple.
+FIELD-SYMBOLS <numeric> TYPE numeric.
 START-OF-SELECTION.
 ${body}`;
 
@@ -69,7 +72,6 @@ describe("syntax.ts, operands of the comparison operators for character-like dat
     ["CO", "strlen( s ) CO c"],
     ["CP", "abs( c ) CP c"],
     ["CO", "( strlen( s ) ) CO c"],
-    ["CO", "i CO strlen( s )"],
     ["CO", "lcl=>num( ) CO c"],
     ["CO", "c CO lcl=>num( )"],
     ["CO", "CONV i( c ) CO c"],
@@ -83,10 +85,81 @@ describe("syntax.ts, operands of the comparison operators for character-like dat
     ["CO", "c CO strlen( lcl=>str( ) )"],
     ["CS", "c CS find( val = s sub = 'a' )"],
     ["CO", "c CO count( val = s sub = 'a' )"],
+    // a numeric function of a data object on the right
+    ["CO", "u CO strlen( s )"],
+    ["CO", "mixed CO strlen( s )"],
+    ["CO", "deep CO strlen( s )"],
+    ["CO", "itab CO strlen( s )"],
+    ["CO", "int_header[] CO strlen( s )"],
+    ["CO", "ref CO strlen( s )"],
+    ["CO", "col CO strlen( s )"],
+    ["CO", "i + 1 CO strlen( s )"],
+    ["CO", "- i CO strlen( s )"],
+    ["CO", "abs( i + 1 ) CO strlen( s )"],
+    ["CO", "strlen( lcl=>str( ) ) CO strlen( s )"],
+    ["CO", "find( val = s sub = 'a' ) CO strlen( s )"],
+    ["CO", "x BIT-AND x CO strlen( s )"],
+    ["CO", "utclong_current( ) CO strlen( s )"],
+    ["CO", "s && s CO strlen( s )"],
+    ["CO", "to_upper( s ) CO strlen( s )"],
+    // a calculation on the right
+    ["CO", "s CO strlen( lcl=>str( ) )"],
+    ["CO", "'5' CO strlen( lcl=>str( ) )"],
+    ["CO", "chars CO strlen( lcl=>str( ) )"],
+    ["CO", "char_header CO strlen( lcl=>str( ) )"],
+    ["CO", "lcl=>str( ) CO strlen( lcl=>str( ) )"],
+    ["CO", "x CO strlen( lcl=>str( ) )"],
+    ["CO", "u CO strlen( lcl=>str( ) )"],
+    ["CO", "itab CO strlen( lcl=>str( ) )"],
+    ["CO", "col CO strlen( lcl=>str( ) )"],
+    ["CO", "strlen( lcl=>str( ) ) CO strlen( lcl=>str( ) )"],
+    ["CO", "s && s CO strlen( lcl=>str( ) )"],
+    ["CO", "c CO strlen( to_upper( s ) )"],
+    ["CO", "i + 1 CO i + 1"],
+    // a character-like expression on one side
+    ["CO", "s && s CO itab"],
+    ["CO", "s && s CO mixed"],
+    ["CO", "s && s CO deep"],
+    ["CO", "s && s CO ref"],
+    ["CO", "s && s CO int_header[]"],
+    ["CO", "s && s CO ( i )"],
+    ["CO", "( s && s ) CO i"],
+    ["CO", "s && s CO utclong_current( )"],
+    ["CO", "strlen( s ) CO s && s"],
+    ["CO", "( i ) CO s && s"],
+    ["CO", "itab CO s && s"],
+    ["CO", "mixed CO |a|"],
+    ["CO", "ref CO |a|"],
+    ["CO", "utclong_current( ) CO s && s"],
+    ["CO", "lcl=>str( ) CO i"],
+    ["CO", "stab[ 1 ] CO i"],
+    ["CO", "CONV string( i ) CO i"],
+    ["CO", "'a' & 'b' CO i"],
+    ["CO", "i CO lcl=>str( )"],
+    ["CO", "i CO CONV string( i )"],
+    // neither
+    ["CO", "i CO i"],
+    ["CO", "i CO lcl=>num( )"],
+    ["CO", "i CO CONV i( c )"],
+    ["CO", "i CO x BIT-AND x"],
   ];
   for (const [operator, condition] of errors) {
     it("error, " + condition, () => {
       expect(issuesOf(`IF ${condition}.\nENDIF.`)).to.deep.equal([message(operator)]);
+    });
+  }
+
+  // reported by the check of arithmetic expressions
+  const arithmetic: [string, string][] = [
+    ["c", "c CO abs( i + 1 )"],
+    ["c", "c CO i + 1"],
+    ["s && s", "s && s CO i + 1"],
+    ["s && s", "i + 1 CO s && s"],
+  ];
+  for (const [operand, condition] of arithmetic) {
+    it("error, " + condition, () => {
+      expect(issuesOf(`IF ${condition}.\nENDIF.`)).to.deep.equal([
+        `Arithmetic expression cannot be compared with non-numeric operand "${operand}", use "+ ${operand}"`]);
     });
   }
 
@@ -118,6 +191,64 @@ describe("syntax.ts, operands of the comparison operators for character-like dat
     "c NP sqrt( f )",
     "c CO abs( -1 )",
     "c CO ( strlen( s ) )",
+    // a numeric function of a data object on the right
+    "i CO strlen( s )",
+    "f NA abs( i )",
+    "x CP lines( itab )",
+    "p CN strlen( s )",
+    "5 CO strlen( s )",
+    "( i ) CO strlen( s )",
+    "strlen( s ) CO ( strlen( s ) )",
+    "chars CO strlen( s )",
+    "int_header CO strlen( s )",
+    "char_header CO strlen( s )",
+    "lcl=>num( ) CO strlen( s )",
+    "itab[ 1 ] CO strlen( s )",
+    "CONV i( c ) CO strlen( s )",
+    "<any> CO strlen( s )",
+    "<simple> CO strlen( s )",
+    "<numeric> CO strlen( s )",
+    // a calculation on the right
+    "i CO strlen( lcl=>str( ) )",
+    "f CO ( strlen( lcl=>str( ) ) )",
+    "5 CP strlen( lcl=>str( ) )",
+    "strlen( s ) CO strlen( lcl=>str( ) )",
+    "lcl=>num( ) CO strlen( lcl=>str( ) )",
+    "int_header CO strlen( lcl=>str( ) )",
+    "<any> CO strlen( lcl=>str( ) )",
+    "<simple> CO strlen( lcl=>str( ) )",
+    "<numeric> CO strlen( lcl=>str( ) )",
+    "i CO abs( lcl=>num( ) )",
+    "i CO strlen( s && s )",
+    "i CO strlen( to_upper( s ) )",
+    "i CO find( val = s sub = 'a' )",
+    "i CO ipow( base = i exp = 2 )",
+    "i CO round( val = p dec = 1 )",
+    "i CO i + 1",
+    "i CO ( i + 1 )",
+    // a character-like expression on one side
+    "s && s CO i",
+    "s && s CO 5",
+    "s && s CO x",
+    "s && s CO u",
+    "s && s CO col",
+    "s && s CO int_header",
+    "s && s CO lcl=>num( )",
+    "s && s CO CONV i( c )",
+    "condense( s ) CO i",
+    "to_upper( s ) CS f",
+    "|a| CP i",
+    "boolc( i = 1 ) CO i",
+    "xsdbool( i = 1 ) CO i",
+    "i CO s && s",
+    "x CO s && s",
+    "u CO s && s",
+    "col CO |a|",
+    "int_header CO |a|",
+    "i NP |a{ i }|",
+    "i CO to_upper( s )",
+    "i CO boolc( i = 1 )",
+    "lcl=>num( ) CO s && s",
   ];
   for (const condition of ok) {
     it("ok, " + condition, () => {
