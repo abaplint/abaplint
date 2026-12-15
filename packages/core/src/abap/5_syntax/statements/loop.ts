@@ -125,7 +125,7 @@ export class Loop implements StatementSyntax {
       if (name !== undefined
           && name !== "PRIMARY_KEY"
           && name !== topType.getOptions().primaryKey?.alias?.toUpperCase()) {
-        key = topType.getOptions().secondary?.find(k => k.name.toUpperCase() === name);
+        key = topType.findSecondaryKey(name);
         if (key === undefined) {
           const message = "Key " + keyName?.concatTokens() + " not found in table type";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

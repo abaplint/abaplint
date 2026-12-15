@@ -3465,4 +3465,20 @@ DATA(res) = cha && cha.`;
     expect(type).to.be.instanceof(Basic.DecFloat34Type);
   });
 
+  it("table type, alias of the primary and the secondary keys", () => {
+    const type = resolveVariable(`
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY primary_key ALIAS pk COMPONENTS n
+  WITH NON-UNIQUE SORTED KEY s ALIAS other COMPONENTS k
+  WITH NON-UNIQUE SORTED KEY plain COMPONENTS k n.`, "t")?.getType() as Basic.TableType;
+    expect(type).to.be.instanceof(Basic.TableType);
+    expect(type.getOptions().primaryKey?.alias).to.equal("pk");
+    expect(type.getOptions().secondary?.map(k => [k.name, k.alias])).to.deep.equal([["s", "other"], ["plain", undefined]]);
+    expect(type.findSecondaryKey("OTHER")?.name).to.equal("s");
+    expect(type.findSecondaryKey("pk")).to.equal(undefined);
+  });
+
 });
