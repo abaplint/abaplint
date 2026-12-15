@@ -4,12 +4,38 @@ import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
+  /** lookup that found nothing -> its users, both keyed by type and name */
+  private readonly unresolvedIndex = new Map<string, Map<string, {type: string, name: string}>>();
+  /** user -> its lookups that found nothing, both keyed by type and name */
+  private readonly unresolvedByUser = new Map<string, readonly string[]>();
 
-  public setUsing(obj: IObject, using: IObjectAndToken[]): void {
+  public setUsing(obj: IObject, using: readonly IObjectAndToken[],
+                  unresolved: readonly {type: string, name: string}[] = []): void {
     this.clear(obj);
     for (const u of using) {
       this.addUsing(obj, u);
     }
+    if (unresolved.length === 0) {
+      return;
+    }
+    const user = {type: obj.getType(), name: obj.getName().toUpperCase()};
+    const userKey = DDICReferences.key(user.type, user.name);
+    const keys = [...new Set(unresolved.map(u => DDICReferences.key(u.type, u.name)))];
+    this.unresolvedByUser.set(userKey, keys);
+    for (const key of keys) {
+      let users = this.unresolvedIndex.get(key);
+      if (users === undefined) {
+        users = new Map();
+        this.unresolvedIndex.set(key, users);
+      }
+      users.set(userKey, user);
+    }
+  }
+
+  /** the objects whose types were built with a lookup of obj's type and name that found nothing */
+  public listUnresolvedUsers(obj: IObject): readonly {type: string, name: string}[] {
+    const users = this.unresolvedIndex.get(DDICReferences.key(obj.getType(), obj.getName()));
+    return users === undefined ? [] : [...users.values()];
   }
 
   public addUsing(obj: IObject, using: IObjectAndToken | undefined) {
@@ -57,6 +83,8 @@ export class DDICReferences implements IDDICReferences {
     if (this.nameTypeIndex[name]?.[type]) {
       this.nameTypeIndex[name][type] = [];
     }
+
+    this.removeUnresolved(DDICReferences.key(type, name));
   }
 
   public listByFilename(filename: string, line: number): IObjectAndToken[] {
@@ -93,6 +121,21 @@ export class DDICReferences implements IDDICReferences {
     }
 
     return ret;
+  }
+
+  private removeUnresolved(userKey: string): void {
+    for (const unresolved of this.unresolvedByUser.get(userKey) ?? []) {
+      const users = this.unresolvedIndex.get(unresolved);
+      users?.delete(userKey);
+      if (users?.size === 0) {
+        this.unresolvedIndex.delete(unresolved);
+      }
+    }
+    this.unresolvedByUser.delete(userKey);
+  }
+
+  private static key(type: string, name: string): string {
+    return type + " " + name.toUpperCase();
   }
 
 }
