@@ -1,4 +1,4 @@
-import {statementType} from "../_utils";
+import {statementType, statementExpectFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -34,6 +34,20 @@ const tests = [
   "REPLACE PCRE 'a' IN var WITH 'b'.",
   "REPLACE ALL OCCURRENCES OF 'a' IN var WITH 'b' RESULTS lt_results.",
   "REPLACE ALL OCCURRENCES OF 'a' IN var WITH 'b' REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off).",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab FROM 1 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab TO 2 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab FROM 1 TO 2 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab TO 2 FROM 1 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab FROM i + 1 OFFSET i + 1 TO lines( itab ) OFFSET strlen( foo ) WITH `b` IGNORING CASE REPLACEMENT OFFSET off.",
+  "REPLACE FIRST OCCURRENCE OF `a` IN TABLE itab FROM 1 OFFSET 1 TO 2 OFFSET 3 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN table WITH `b`.",
+];
+
+const fails = [
+  "REPLACE ALL OCCURRENCES OF `a` IN str FROM 1 TO 2 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab OFFSET 1 WITH `b`.",
+  "REPLACE ALL OCCURRENCES OF `a` IN TABLE itab WITH `b` FROM 1 TO 2.",
 ];
 
 statementType(tests, "REPLACE", Statements.Replace);
+statementExpectFail(fails, "REPLACE");
