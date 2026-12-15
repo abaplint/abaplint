@@ -641,6 +641,28 @@ statementExpectFail([
   `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE pos = 'C' GROUP BY w-id ( id = g ) ).`,
 ], "MOVE FOR GROUPS WHERE");
 
+// VALUE, LINES OF additions
+statementType([
+  `u = VALUE #( ( LINES OF t USING KEY s ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY (name) ) ).`,
+  `u = VALUE #( ( LINES OF t FROM 1 TO 5 USING KEY s ) ( k = 'A' ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY s TO 5 FROM 1 ) ).`,
+], "MOVE VALUE LINES OF additions", Statements.Move);
+
+statementVersion([
+  {abap: `u = VALUE #( ( LINES OF t STEP 2 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t STEP i + 1 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 USING KEY s ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t TO 5 USING KEY (name) STEP 2 FROM 1 ) ).`, rel: Release.v757},
+], "MOVE VALUE LINES OF STEP", Statements.Move);
+
+statementExpectFail([
+  `u = VALUE #( ( LINES OF t STEP ) ).`,
+  `u = VALUE #( ( LINES OF t STEP 2 STEP 2 ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY ) ).`,
+], "MOVE VALUE LINES OF additions");
+
 // FOR ... IN itab, additions
 statementType([
   `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s ( k = a-k n = i ) ).`,

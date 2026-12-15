@@ -36,9 +36,13 @@ export class Replace implements IStatement {
     const wit = seq("WITH", Source);
     const into = seq("INTO", Target);
 
+    const from = seq("FROM", Source, opt(offset));
+    const to = seq("TO", Source, opt(offset));
+    const table = seq("TABLE", Target, opt(per(from, to)));
+
     return seq("REPLACE",
                per(section, seq(opt(occ), source)),
-               opt(seq("IN", opt("TABLE"), Target)),
+               opt(seq("IN", alt(table, Target))),
                opt(per(wit, into, cas, mode, repl, replo, repll, repli, results, length)));
   }
 
