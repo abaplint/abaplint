@@ -425,6 +425,11 @@ export class BasicTypes {
         keyFields: [],
       };
 
+      const alias = row.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        secondary.alias = alias.concatTokens();
+      }
+
       for (const k of row?.findDirectExpressions(FieldSub) || []) {
         secondary.keyFields.push(k.concatTokens().toUpperCase());
       }
