@@ -9775,6 +9775,39 @@ DATA(combined_data) = VALUE combined_data(
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t STEP 2 ( a ) ).
+u = VALUE #( FOR b IN t STEP -1 WHERE ( n > 1 ) ( b ) ).
+u = VALUE #( FOR c IN t FROM 1 TO 5 STEP 2 ( c ) ).
+u = VALUE #( FOR d IN t INDEX INTO i USING KEY s ( k = d-k n = i ) ).
+u = VALUE #( FOR e IN t INDEX INTO j USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = e-k n = j ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z = z + m ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, STEP with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t STEP notfound ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
   it("LOOP GROUP BY INTO DATA", () => {
     const abap = `
 TYPES: BEGIN OF initial_numbers_type,
