@@ -7,7 +7,7 @@ import {InlineLoopDefinition} from "./inline_loop_definition";
 import {ScopeType} from "../_scope_type";
 import {ComponentCond} from "./component_cond";
 import {Cond} from "./cond";
-import {IntegerType, TableType, VoidType} from "../../types/basic";
+import {CharacterType, HexType, IntegerType, NumericType, PackedType, TableType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {LoopGroupBy} from "./loop_group_by";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
@@ -80,16 +80,6 @@ export class For {
     const groupToken = node.findExpressionAfterToken("GROUPS")?.getFirstToken();
     const indexToken = node.findExpressionAfterToken("INTO")?.getFirstToken();
 
-    // without a group name, the work area is the group
-    const boundToken = groupToken ?? waToken;
-    if (boundToken !== undefined) {
-      const message = input.scope.checkLocalName(boundToken.getStr(), undefined);
-      if (message !== undefined) {
-        input.issues.push(syntaxIssue(input, boundToken, message));
-        return false;
-      }
-    }
-
     const tableSource = node.findExpressionAfterToken("IN");
     let rowType: AbstractType = VoidType.get("ForGroups");
     if (tableSource?.get() instanceof Expressions.Source) {
@@ -99,8 +89,14 @@ export class For {
       }
     }
 
+    // without a group name, the work area is the group
     let group: TypedIdentifier | undefined = undefined;
     if (waToken !== undefined) {
+      const message = input.scope.checkLocalName(waToken.getStr(), rowType);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, waToken, message));
+        return false;
+      }
       group = new TypedIdentifier(waToken, input.filename, rowType, [IdentifierMeta.InlineDefinition]);
       input.scope.addIdentifier(group);
       input.scope.addReference(waToken, group, ReferenceType.DataWriteReference, input.filename);
@@ -113,6 +109,11 @@ export class For {
     const keyType = LoopGroupBy.runKey(node, input);
 
     if (groupToken !== undefined) {
+      const message = input.scope.checkLocalName(groupToken.getStr(), this.isComparableKey(key, keyType) ? keyType : undefined);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, groupToken, message));
+        return false;
+      }
       group = new TypedIdentifier(groupToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
       input.scope.addIdentifier(group);
       input.scope.addReference(groupToken, group, ReferenceType.DataWriteReference, input.filename);
@@ -134,5 +135,25 @@ export class For {
     }
 
     return true;
+  }
+
+  /** can the type of a group be compared, when its name is reused by another expression?
+   *  Structured keys are expected to be reusable with other component types. The length of a literal or of a calculated key
+   *  is not expected to matter in ABAP, so types with a length are only compared for plain fields. */
+  private static isComparableKey(key: ExpressionNode | undefined, type: AbstractType): boolean {
+    if (!(key?.get() instanceof Expressions.Source)) {
+      return false;
+    }
+    const hasLength = type instanceof CharacterType
+      || type instanceof NumericType
+      || type instanceof HexType
+      || type instanceof PackedType;
+    if (hasLength === false) {
+      return true;
+    }
+    const chain = key.getChildren().length === 1 ? key.findDirectExpression(Expressions.FieldChain) : undefined;
+    return chain !== undefined
+      && chain.findDirectExpression(Expressions.FieldOffset) === undefined
+      && chain.findDirectExpression(Expressions.FieldLength) === undefined;
   }
 }
