@@ -5158,7 +5158,7 @@ ${indentation}`;
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
-    const parameters = found.findFirstExpression(Expressions.ParameterListS);
+    const parameters = found.findDirectExpression(Expressions.ParameterListS);
     if (parameters) {
       extra = parameters ? extra + " EXPORTING " + parameters.concatTokens() : extra;
     } else if (typeToken) {
