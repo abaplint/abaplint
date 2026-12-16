@@ -12249,6 +12249,130 @@ ENDCLASS.`;
     testFix(abap, expected);
   });
 
+  it("CONV # for a decfloat16 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat16 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 target", async () => {
+    const abap = `
+DATA lv TYPE decfloat34.
+lv = CONV #( \`1\` ).`;
+    const expected = `
+DATA lv TYPE decfloat34.
+DATA temp1 TYPE decfloat34.
+temp1 = \`1\`.
+lv = temp1.`;
+    testFix(abap, expected);
+  });
+
 });
 
 describe("Rule: downport, ABAP language version", () => {
