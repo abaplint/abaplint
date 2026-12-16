@@ -180,9 +180,8 @@ export class ReadTable implements StatementSyntax {
     if (keyName?.get() instanceof Expressions.Dynamic) {
       return true;
     }
-    const name = keyName?.concatTokens().toUpperCase();
-    return tableType.getOptions().secondary?.some(k => k.name.toUpperCase() === name
-      && k.type === TableAccessType.sorted) === true;
+    return keyName !== undefined
+      && tableType.findSecondaryKey(keyName.concatTokens())?.type === TableAccessType.sorted;
   }
 
   // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
@@ -206,9 +205,9 @@ export class ReadTable implements StatementSyntax {
       keyName = name.concatTokens().toUpperCase();
     }
 
-    const key = keyName === "PRIMARY_KEY"
+    const key = keyName === "PRIMARY_KEY" || keyName === options.primaryKey?.alias?.toUpperCase()
       ? options.primaryKey
-      : options.secondary?.find(k => k.name.toUpperCase() === keyName);
+      : sourceType.findSecondaryKey(keyName);
     if (key === undefined || key.keyFields.length === 0) {
       return undefined;
     }
