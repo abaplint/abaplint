@@ -183,7 +183,7 @@ export class NewObject {
         return;
       }
       const sourceType = Source.runSyntax(source, input, type);
-      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type) === false) {
+      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type, source) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
