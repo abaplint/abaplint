@@ -3209,10 +3209,11 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     const loop = forLoop.findDirectExpression(Expressions.InlineLoopDefinition);
-    const indexInto = loop?.findExpressionAfterToken("INTO")?.concatTokens();
+    // FOR GROUPS has the additions directly in the FOR
+    const indexInto = (loop ?? forLoop).findExpressionAfterToken("INTO")?.concatTokens();
 
     let additions = "";
-    const usingKey = loop?.findExpressionAfterToken("KEY")?.concatTokens();
+    const usingKey = (loop ?? forLoop).findExpressionAfterToken("KEY")?.concatTokens();
     if (usingKey) {
       additions += " USING KEY " + usingKey;
     }
@@ -3260,9 +3261,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       if (gby !== "") {
         gby = " GROUP BY ( " + gby + " )";
       }
-      const fc = forLoop.findDirectExpression(Expressions.FieldChain);
-      if (fc) {
-        gby = " GROUP BY " + fc.concatTokens();
+      const groupKey = forLoop.findExpressionAfterToken("BY");
+      if (groupKey?.get() instanceof Expressions.Source) {
+        gby = " GROUP BY " + groupKey.concatTokens();
       }
       if (forLoop.findDirectTokenByText("ASCENDING")) {
         gby += " ASCENDING";

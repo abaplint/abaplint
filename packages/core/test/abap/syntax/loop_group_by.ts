@@ -215,6 +215,67 @@ DATA(result) = VALUE string_table(
     expect(issues[0]?.getMessage()).to.contain("not found");
   });
 
+  it("FOR GROUPS, additions, ok", () => {
+    const issues = runProgram(header + `
+TYPES ty_ints TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA keyed TYPE STANDARD TABLE OF ty WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k1.
+DATA ints TYPE ty_ints.
+ints = VALUE #( FOR GROUPS g1 OF a1 IN tab FROM 1 TO lines( tab ) GROUP BY a1-k2 ( g1 ) ).
+ints = VALUE #( FOR GROUPS g2 OF a2 IN tab STEP 2 GROUP BY a2-k2 ( g2 ) ).
+ints = VALUE #( FOR GROUPS g3 OF a3 IN keyed USING KEY s GROUP BY a3-k2 ( g3 ) ).
+ints = VALUE #( FOR GROUPS g4 OF a4 IN tab INDEX INTO idx GROUP BY a4-k2 ( idx ) ).
+ints = VALUE #( FOR GROUPS g5 OF a5 IN tab GROUP BY a5-k2 MOD 2 ( g5 ) ).
+ints = VALUE #( FOR GROUPS g6 OF a6 IN tab GROUP BY COND i( WHEN a6-k2 > 1 THEN 1 ELSE 2 ) ( g6 ) ).
+DATA(sum) = REDUCE i( INIT z = 0 FOR GROUPS OF a7 IN tab INDEX INTO i7 STEP 2 GROUP BY a7-k2 MOD 2 NEXT z = z + a7-v + i7 ).`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR GROUPS, no group name, the work area is the group", () => {
+    const issues = runProgram(header + `
+TYPES ty_ints TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA(ints) = VALUE ty_ints( FOR GROUPS OF wa IN tab GROUP BY wa-k1 ( wa-v ) ).
+ints = VALUE #( FOR GROUPS OF <wa> IN tab GROUP BY ( k1 = <wa>-k1 ) FOR m IN GROUP <wa> ( m-v ) ).`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR GROUPS, no group name, error, unknown component", () => {
+    const issues = runProgram(header + `
+DATA(result) = VALUE string_table( FOR GROUPS OF wa IN tab GROUP BY wa-k1 ( |{ wa-unknown }| ) ).`);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("FOR GROUPS, no group name, error, name of a data object of the procedure", () => {
+    const issues = runProgram(header + `
+DATA wa TYPE ty.
+DATA(result) = VALUE string_table( FOR GROUPS OF wa IN tab GROUP BY wa-k1 ( |{ wa-k1 }| ) ).`);
+    expect(issues[0]?.getMessage()).to.equal("Variable wa already defined");
+  });
+
+  it("FOR GROUPS, INDEX INTO, error, name of a data object of the procedure", () => {
+    const issues = runProgram(header + `
+DATA idx TYPE string.
+DATA(result) = VALUE string_table( FOR GROUPS grp OF wa IN tab INDEX INTO idx GROUP BY wa-k1 ( |{ idx }| ) ).`);
+    expect(issues[0]?.getMessage()).to.equal("Variable idx already defined");
+  });
+
+  it("FOR GROUPS, INDEX INTO, error, the index is not visible in the group key", () => {
+    const issues = runProgram(header + `
+DATA(result) = VALUE string_table( FOR GROUPS grp OF wa IN tab INDEX INTO idx GROUP BY idx MOD 2 ( |{ grp }| ) ).`);
+    expect(issues[0]?.getMessage()).to.contain("idx");
+  });
+
+  it("FOR GROUPS, error, unknown variable in FROM", () => {
+    const issues = runProgram(header + `
+DATA(result) = VALUE string_table( FOR GROUPS grp OF wa IN tab FROM notfound GROUP BY wa-k1 ( |{ grp }| ) ).`);
+    expect(issues[0]?.getMessage()).to.contain("notfound");
+  });
+
+  it("FOR GROUPS, error, group key is a data object in parentheses", () => {
+    const issues = runProgram(header + `
+DATA(result) = VALUE string_table( FOR GROUPS grp OF wa IN tab GROUP BY ( wa-k1 ) ( |{ grp }| ) ).`);
+    expect(issues.length).to.equal(1);
+  });
+
 });
 
 // Visibility of the group variables, each case checked against a 7.58 (A4H 816) syntax check
