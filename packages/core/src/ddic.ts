@@ -109,9 +109,9 @@ export class DDIC {
       case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
-        return new Types.DecFloat16Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat16Type({qualifiedName: qualifiedName || name});
       case "DECFLOAT34":
-        return new Types.DecFloat34Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat34Type({qualifiedName: qualifiedName || name});
       case "CSEQUENCE":
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":
