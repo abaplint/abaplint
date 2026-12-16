@@ -106,7 +106,7 @@ export class For {
     if (key?.get() instanceof Expressions.Source) {
       checkParenthesizedOperand(key, input);
     }
-    const keyType = LoopGroupBy.runKey(node, input);
+    const keyType = LoopGroupBy.runKey(node, input, groupToken !== undefined);
 
     if (groupToken !== undefined) {
       const message = input.scope.checkLocalName(groupToken.getStr(), this.isComparableKey(key, keyType) ? keyType : undefined);
