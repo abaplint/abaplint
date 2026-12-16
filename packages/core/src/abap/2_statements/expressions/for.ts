@@ -1,4 +1,4 @@
-import {seq, opt, alt, ver, Expression, optPrio, altPrio, plus, AlsoIn} from "../combi";
+import {seq, opt, alt, ver, Expression, optPrio, altPrio, per, plus, AlsoIn} from "../combi";
 import {Let, Source, InlineFieldDefinition, Cond, ComponentCond, LoopGroupByComponent, InlineLoopDefinition, TargetField, TargetFieldSymbol} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -9,7 +9,8 @@ export class For extends Expression {
     const where = seq("WHERE (", ComponentCond, ")");
     const from = seq("FROM", Source);
     const to = seq("TO", Source);
-    const inn = seq(InlineLoopDefinition, optPrio(from), optPrio(to), optPrio(where));
+    const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
+    const inn = seq(InlineLoopDefinition, optPrio(per(from, to, step)), optPrio(where));
     const then = seq("THEN", Source);
     const whil = seq(altPrio("UNTIL", "WHILE"), Cond);
     const itera = seq(InlineFieldDefinition, opt(then), whil);
