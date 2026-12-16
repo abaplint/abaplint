@@ -110,7 +110,7 @@ export class For {
     if (key?.get() instanceof Expressions.Source) {
       checkParenthesizedOperand(key, input);
     }
-    const keyType = LoopGroupBy.runKey(node, input);
+    const keyType = LoopGroupBy.runKey(node, input, groupToken !== undefined);
 
     if (groupToken !== undefined) {
       group = new TypedIdentifier(groupToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
