@@ -26,7 +26,7 @@ export class For extends Expression {
     const groups = ver(Release.v740sp08, seq("GROUPS", opt(t), "OF", t, "IN", Source,
                                              optPrio(per(index, key, from, to, step)),
                                              optPrio(where),
-                                             optPrio(groupBy)), {also: AlsoIn.OpenABAP});
+                                             groupBy), {also: AlsoIn.OpenABAP});
 
     const f = seq("FOR", alt(itera, inn, groups), optPrio(Let));
 

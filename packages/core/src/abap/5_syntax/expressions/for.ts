@@ -106,14 +106,11 @@ export class For {
       input.scope.addReference(waToken, group, ReferenceType.DataWriteReference, input.filename);
     }
 
-    let keyType: AbstractType = VoidType.get("ForGroups");
-    if (node.findDirectTokenByText("BY") !== undefined) {
-      const key = node.findExpressionAfterToken("BY");
-      if (key?.get() instanceof Expressions.Source) {
-        checkParenthesizedOperand(key, input);
-      }
-      keyType = LoopGroupBy.runKey(node, input);
+    const key = node.findExpressionAfterToken("BY");
+    if (key?.get() instanceof Expressions.Source) {
+      checkParenthesizedOperand(key, input);
     }
+    const keyType = LoopGroupBy.runKey(node, input);
 
     if (groupToken !== undefined) {
       group = new TypedIdentifier(groupToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
