@@ -801,6 +801,77 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  describe("NEW with a positional argument that has parameters of its own", () => {
+    const definition = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING parent TYPE REF TO lcl OPTIONAL.
+    METHODS get IMPORTING row TYPE i column TYPE i RETURNING VALUE(result) TYPE REF TO lcl.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD get.
+    result = me.
+  ENDMETHOD.
+  METHOD run.
+    DATA lo_child TYPE REF TO lcl.
+`;
+
+    it("a method call, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call, explicit type, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW lcl( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child TYPE lcl EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a NEW with named arguments, outlined and passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( NEW lcl( parent = me ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    DATA temp1 TYPE REF TO lcl.
+    CREATE OBJECT temp1 TYPE lcl EXPORTING parent = me.
+    CREATE OBJECT lo_child EXPORTING PARENT = temp1.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFixAll(abap, expected);
+    });
+
+    it("a variable, passed to the default parameter as before", async () => {
+      const abap = definition + `    lo_child = NEW #( me ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = me.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call with a parameter name, as before", async () => {
+      const abap = definition + `    lo_child = NEW #( parent = get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING parent = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+  });
+
   it("outline, returning table, global type definition", async () => {
     const abap = `
     TYPES tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
