@@ -4,13 +4,11 @@ import {DataReference, IntegerType, StructureType, VoidType} from "../../types/b
 import {IStructureComponent} from "../../types/basic/structure_type";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TypedIdentifier} from "../../types/_typed_identifier";
-import {ReferenceType} from "../_reference";
 import {InlineData} from "./inline_data";
 import {FSTarget} from "./fstarget";
 import {Target} from "./target";
 import {SyntaxInput} from "../_syntax_input";
 import {Source} from "./source";
-import {FieldChain} from "./field_chain";
 import {CurrentScope} from "../_current_scope";
 import {declaredType} from "../_calculation_result";
 
@@ -91,8 +89,6 @@ export class LoopGroupBy {
       let type: AbstractType | undefined = undefined;
       if (key instanceof ExpressionNode && key.get() instanceof Expressions.Source) {
         type = declaredType(Source.runSyntax(key, input), key, input);
-      } else if (key instanceof ExpressionNode && key.get() instanceof Expressions.FieldChain) {
-        type = FieldChain.runSyntax(key, input, ReferenceType.DataReadReference);
       }
       return type ?? VoidType.get("GroupKey");
     }

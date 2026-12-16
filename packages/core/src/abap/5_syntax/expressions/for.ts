@@ -7,9 +7,8 @@ import {InlineLoopDefinition} from "./inline_loop_definition";
 import {ScopeType} from "../_scope_type";
 import {ComponentCond} from "./component_cond";
 import {Cond} from "./cond";
-import {TableType, VoidType} from "../../types/basic";
+import {IntegerType, TableType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {LoopGroupBy} from "./loop_group_by";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {ReferenceType} from "../_reference";
@@ -21,12 +20,12 @@ export class For {
     let scoped = false;
     const inlineLoop = node.findDirectExpressions(Expressions.InlineLoopDefinition);
     const inlineField = node.findDirectExpressions(Expressions.InlineFieldDefinition);
-    const groupsToken = node.findExpressionAfterToken("GROUPS")?.getFirstToken();
+    const isGroups = node.findDirectTokenByText("GROUPS") !== undefined;
     const lett = node.findDirectExpression(Expressions.Let);
     const addScope = inlineLoop.length > 0
       || inlineField.length > 0
       || lett !== undefined
-      || groupsToken !== undefined;
+      || isGroups;
     if (addScope) {
       // this scope is popped in parent expressions
       input.scope.push(ScopeType.For, "FOR", node.getFirstToken().getStart(), input.filename);
@@ -41,21 +40,20 @@ export class For {
       InlineFieldDefinition.runSyntax(f, input);
     }
 
-    let groupsSource: ExpressionNode | undefined = undefined;
-    if (groupsToken !== undefined) {
-      const message = input.scope.checkLocalName(groupsToken.getStr(), undefined);
-      if (message !== undefined) {
-        input.issues.push(syntaxIssue(input, groupsToken, message));
+    const handled: (ExpressionNode | undefined)[] = [];
+    if (isGroups) {
+      if (this.runGroups(node, input) === false) {
         return scoped;
       }
-      groupsSource = this.runGroups(node, groupsToken, input);
+      // the itab and the group key
+      handled.push(node.findExpressionAfterToken("IN"), node.findExpressionAfterToken("BY"));
     }
 
     // the iteration expression, FOR i = 0 THEN i + 1
     checkParenthesizedOperand(node.findExpressionAfterToken("THEN"), input);
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
-      if (s === groupsSource) {
+      if (handled.includes(s)) {
         continue;
       }
       Source.runSyntax(s, input);
@@ -76,9 +74,22 @@ export class For {
     return scoped;
   }
 
-  /** FOR GROUPS group OF wa IN itab GROUP BY key, returns the itab source */
-  private static runGroups(node: ExpressionNode | StatementNode, groupsToken: AbstractToken,
-                           input: SyntaxInput): ExpressionNode | undefined {
+  /** FOR GROUPS [group] OF wa IN itab [INDEX INTO idx] GROUP BY key, returns false if a name cannot be declared */
+  private static runGroups(node: ExpressionNode | StatementNode, input: SyntaxInput): boolean {
+    const waToken = node.findExpressionAfterToken("OF")?.getFirstToken();
+    const groupToken = node.findExpressionAfterToken("GROUPS")?.getFirstToken();
+    const indexToken = node.findExpressionAfterToken("INTO")?.getFirstToken();
+
+    // without a group name, the work area is the group
+    const boundToken = groupToken ?? waToken;
+    if (boundToken !== undefined) {
+      const message = input.scope.checkLocalName(boundToken.getStr(), undefined);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, boundToken, message));
+        return false;
+      }
+    }
+
     const tableSource = node.findExpressionAfterToken("IN");
     let rowType: AbstractType = VoidType.get("ForGroups");
     if (tableSource?.get() instanceof Expressions.Source) {
@@ -88,21 +99,43 @@ export class For {
       }
     }
 
-    const waToken = node.findExpressionAfterToken("OF")?.getFirstToken();
+    let group: TypedIdentifier | undefined = undefined;
     if (waToken !== undefined) {
-      const wa = new TypedIdentifier(waToken, input.filename, rowType, [IdentifierMeta.InlineDefinition]);
-      input.scope.addIdentifier(wa);
-      input.scope.addReference(waToken, wa, ReferenceType.DataWriteReference, input.filename);
+      group = new TypedIdentifier(waToken, input.filename, rowType, [IdentifierMeta.InlineDefinition]);
+      input.scope.addIdentifier(group);
+      input.scope.addReference(waToken, group, ReferenceType.DataWriteReference, input.filename);
     }
 
-    const keyType = node.findDirectTokenByText("BY") !== undefined
-      ? LoopGroupBy.runKey(node, input)
-      : VoidType.get("ForGroups");
-    const group = new TypedIdentifier(groupsToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
-    input.scope.addIdentifier(group);
-    input.scope.addReference(groupsToken, group, ReferenceType.DataWriteReference, input.filename);
-    input.scope.setGroupMemberType(group, rowType);
+    let keyType: AbstractType = VoidType.get("ForGroups");
+    if (node.findDirectTokenByText("BY") !== undefined) {
+      const key = node.findExpressionAfterToken("BY");
+      if (key?.get() instanceof Expressions.Source) {
+        checkParenthesizedOperand(key, input);
+      }
+      keyType = LoopGroupBy.runKey(node, input);
+    }
 
-    return tableSource?.get() instanceof Expressions.Source ? tableSource : undefined;
+    if (groupToken !== undefined) {
+      group = new TypedIdentifier(groupToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
+      input.scope.addIdentifier(group);
+      input.scope.addReference(groupToken, group, ReferenceType.DataWriteReference, input.filename);
+    }
+    if (group !== undefined) {
+      input.scope.setGroupMemberType(group, rowType);
+    }
+
+    // the index is not visible in the group key, so it is declared behind it
+    if (indexToken !== undefined) {
+      const message = input.scope.checkLocalName(indexToken.getStr(), IntegerType.get());
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, indexToken, message));
+        return false;
+      }
+      const index = new TypedIdentifier(indexToken, input.filename, IntegerType.get(), [IdentifierMeta.InlineDefinition]);
+      input.scope.addIdentifier(index);
+      input.scope.addReference(indexToken, index, ReferenceType.DataWriteReference, input.filename);
+    }
+
+    return true;
   }
 }
