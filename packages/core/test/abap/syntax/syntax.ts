@@ -9775,6 +9775,37 @@ DATA(combined_data) = VALUE combined_data(
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("VALUE, LINES OF with STEP and USING KEY, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t STEP 2 ) ).
+u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 ) ).
+u = VALUE #( ( LINES OF t USING KEY s ) ).
+u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 USING KEY s ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("VALUE, LINES OF, STEP with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t STEP notfound ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
   it("LOOP GROUP BY INTO DATA", () => {
     const abap = `
 TYPES: BEGIN OF initial_numbers_type,
@@ -24395,6 +24426,25 @@ REPLACE ALL OCCURRENCES OF 'a' IN lv_uri WITH 'b' REPLACEMENT COUNT lv_i REPLACE
 REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(0);
+  });
+
+  it("REPLACE IN TABLE, table range", () => {
+    const abap = `DATA itab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA i TYPE i.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM 1 TO 2 WITH \`b\`.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM i + 1 OFFSET i TO lines( itab ) OFFSET 3 WITH \`b\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off).
+i = cnt + off.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, unknown variable in table range", () => {
+    const abap = `DATA itab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM 1 OFFSET notfound WITH \`b\`.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("notfound");
   });
 
   it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
