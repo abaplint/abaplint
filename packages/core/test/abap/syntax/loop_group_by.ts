@@ -673,4 +673,58 @@ START-OF-SELECTION.
     expect(issues.length).to.equal(1);
   });
 
+  const intsType = `
+TYPES ty_ints TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA ints TYPE ty_ints.`;
+
+  const withoutGroup = [
+    {addition: "GROUP SIZE", abap: `
+LOOP AT tab INTO DATA(row) GROUP BY ( k1 = row-k1 c = GROUP SIZE ).
+ENDLOOP.`},
+    {addition: "GROUP INDEX", abap: `
+LOOP AT tab INTO DATA(row) GROUP BY ( k1 = row-k1 c = GROUP INDEX ).
+ENDLOOP.`},
+    {addition: "GROUP INDEX", abap: `
+LOOP AT tab ASSIGNING FIELD-SYMBOL(<row>) GROUP BY ( k1 = <row>-k1 c = GROUP INDEX ) WITHOUT MEMBERS.
+ENDLOOP.`},
+    {addition: "GROUP SIZE", abap: `
+LOOP AT tab INTO DATA(row) GROUP BY row-k1 INTO DATA(grp).
+  LOOP AT GROUP grp INTO DATA(member) GROUP BY ( k2 = member-k2 c = GROUP SIZE ).
+  ENDLOOP.
+ENDLOOP.`},
+    {addition: "GROUP SIZE", abap: `
+ints = VALUE #( FOR GROUPS OF wa IN tab GROUP BY ( k1 = wa-k1 c = GROUP SIZE ) ( wa-v ) ).`},
+    {addition: "GROUP INDEX", abap: `
+ints = VALUE #( FOR GROUPS OF wa IN tab GROUP BY ( k1 = wa-k1 c = GROUP INDEX ) ( wa-v ) ).`},
+  ];
+  for (const {addition, abap} of withoutGroup) {
+    it("error, " + addition + " without a group," + abap.replace(/\s+/g, " "), () => {
+      const issues = runProgram(header + intsType + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([addition + " is only possible when the group key is bound to a group"]);
+    });
+  }
+
+  it("GROUP SIZE and GROUP INDEX with a group, ok", () => {
+    const issues = runProgram(header + intsType + `
+LOOP AT tab INTO DATA(row1) GROUP BY ( k1 = row1-k1 c = GROUP SIZE ) INTO DATA(grp1).
+ENDLOOP.
+LOOP AT tab INTO DATA(row2) GROUP BY ( k1 = row2-k1 c = GROUP SIZE n = GROUP INDEX ) WITHOUT MEMBERS ASSIGNING FIELD-SYMBOL(<grp2>).
+ENDLOOP.
+LOOP AT tab INTO DATA(row3) GROUP BY ( k1 = row3-k1 n = GROUP INDEX ) REFERENCE INTO DATA(grp3).
+ENDLOOP.
+LOOP AT tab INTO DATA(row4) GROUP BY row4-k1 INTO DATA(grp4).
+  LOOP AT GROUP grp4 INTO DATA(member) GROUP BY ( k2 = member-k2 c = GROUP SIZE ) INTO DATA(grp5).
+  ENDLOOP.
+ENDLOOP.
+ints = VALUE #( FOR GROUPS grp6 OF row6 IN tab GROUP BY ( k1 = row6-k1 c = GROUP SIZE n = GROUP INDEX ) ( grp6-c ) ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("structured key without a group, ok", () => {
+    const issues = runProgram(header + `
+LOOP AT tab INTO DATA(row) GROUP BY ( k1 = row-k1 ).
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
 });

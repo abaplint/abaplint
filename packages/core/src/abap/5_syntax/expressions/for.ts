@@ -112,7 +112,7 @@ export class For {
       if (key?.get() instanceof Expressions.Source) {
         checkParenthesizedOperand(key, input);
       }
-      keyType = LoopGroupBy.runKey(node, input);
+      keyType = LoopGroupBy.runKey(node, input, groupToken !== undefined);
     }
 
     if (groupToken !== undefined) {
