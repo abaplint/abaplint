@@ -7,7 +7,7 @@ import {TypedIdentifier} from "../../types/_typed_identifier";
 import {InlineData} from "./inline_data";
 import {FSTarget} from "./fstarget";
 import {Target} from "./target";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Source} from "./source";
 import {CurrentScope} from "../_current_scope";
 import {declaredType} from "../_calculation_result";
@@ -20,11 +20,11 @@ export class LoopGroupBy {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput,
                           rowType: AbstractType | undefined, representative: ExpressionNode | undefined): void {
 
-    const keyType = this.runKey(node, input);
-
     const groupTarget = node.findDirectExpression(Expressions.LoopGroupByTarget);
     const target = groupTarget?.findDirectExpression(Expressions.Target);
     const fsTarget = groupTarget?.findDirectExpression(Expressions.FSTarget);
+
+    const keyType = this.runKey(node, input, target !== undefined || fsTarget !== undefined);
 
     if (target) {
       const inline = target.findDirectExpression(Expressions.InlineData);
@@ -80,8 +80,12 @@ export class LoopGroupBy {
     return name;
   }
 
-  /** type of the group key, from GROUP BY expr or GROUP BY ( name = expr ... ) */
-  public static runKey(node: ExpressionNode | StatementNode, input: SyntaxInput): AbstractType {
+  /**
+   * type of the group key, from GROUP BY expr or GROUP BY ( name = expr ... )
+   * @param hasGroup the key is bound to a group, without it the representative has the row type of the table,
+   *                 so the values of GROUP SIZE and GROUP INDEX cannot be accessed
+   */
+  public static runKey(node: ExpressionNode | StatementNode, input: SyntaxInput, hasGroup: boolean): AbstractType {
     const components = node.findDirectExpressions(Expressions.LoopGroupByComponent);
     if (components.length === 0) {
       // LOOP: the key is the first child of LoopGroupBy, FOR GROUPS: the key follows GROUP BY
@@ -108,6 +112,12 @@ export class LoopGroupBy {
         fields.push({name: name.concatTokens(), type: type ?? VoidType.get("GroupKey")});
       } else {
         // GROUP SIZE and GROUP INDEX
+        const groupToken = c.findDirectTokenByText("GROUP");
+        if (hasGroup === false && groupToken !== undefined) {
+          const addition = c.findDirectTokenByText("SIZE") ? "GROUP SIZE" : "GROUP INDEX";
+          input.issues.push(syntaxIssue(input, groupToken, `${addition} is only possible when the group key is bound to a group`));
+          return VoidType.get("GroupKey");
+        }
         const name = c.findDirectExpression(Expressions.ComponentName);
         if (name) {
           fields.push({name: name.concatTokens(), type: IntegerType.get()});
