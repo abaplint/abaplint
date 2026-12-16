@@ -55,6 +55,15 @@ export class Rename {
       range.start.character += 1;
     }
     const lookup = LSPLookup.lookup(cursor, this.reg, obj);
+    if (lookup?.definitionId instanceof TypedIdentifier || lookup?.definitionId instanceof MethodDefinition) {
+      // for "lif~foo" only "foo" is renamed
+      const tilde = placeholder.indexOf("~");
+      if (tilde >= 0) {
+        placeholder = placeholder.substring(tilde + 1);
+        range.start.character += tilde + 1;
+      }
+    }
+
     if (lookup?.definitionId instanceof TypedIdentifier) {
       return {range, placeholder, type: RenameType.Variable, file};
     } else if (lookup?.definitionId instanceof ClassDefinition) {
@@ -95,7 +104,7 @@ export class Rename {
     const refs = new References(this.reg).references(params);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(r.range, params.newName)]);
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(r), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
     return workspace;
@@ -106,22 +115,22 @@ export class Rename {
     const refs = new References(this.reg).references(params);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.methodNameRange(r), params.newName)]);
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(r), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
 
     const def = new Definition(this.reg).find(params.textDocument, params.position);
     if (def) {
-      const doc: LServer.VersionedTextDocumentIdentifier = {uri: params.textDocument.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(def?.range, params.newName)]);
+      const doc: LServer.VersionedTextDocumentIdentifier = {uri: def.uri, version: 1};
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(def), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
 
     return workspace;
   }
 
-  /** for interface method references, eg. "lif~foo", only the method name part is renamed */
-  private methodNameRange(loc: LServer.Location): LServer.Range {
+  /** for interface member references, eg. "lif~foo", only the member name part is renamed */
+  private memberNameRange(loc: LServer.Location): LServer.Range {
     const row = this.reg.getFileByName(loc.uri)?.getRawRows()[loc.range.start.line];
     const tildeIndex = row?.substring(loc.range.start.character, loc.range.end.character).indexOf("~") ?? -1;
     if (tildeIndex < 0) {
