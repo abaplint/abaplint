@@ -205,4 +205,74 @@ DATA(r2) = VALUE string_table( FOR n IN tab ( LINES OF VALUE string_table( FOR m
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  const groupErrors = [
+    {name: "work area, name of a data object", message: "Variable wa already defined", abap: `
+DATA wa TYPE string.
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v ( 1 ) ).`},
+    {name: "work area, name of a data object, no group name", message: "Variable wa already defined", abap: `
+DATA wa TYPE string.
+ints = VALUE #( FOR GROUPS OF wa IN tab GROUP BY wa-v ( 1 ) ).`},
+    {name: "work area, name of a field symbol", message: "Variable <wa> already defined", abap: `
+FIELD-SYMBOLS <wa> TYPE ty.
+ints = VALUE #( FOR GROUPS g OF <wa> IN tab GROUP BY <wa>-v ( 1 ) ).`},
+    {name: "work area, name of an enclosing FOR", message: "Variable wa already defined", abap: `
+ints = VALUE #( FOR wa IN tab FOR GROUPS g OF wa IN tab GROUP BY wa-v ( 1 ) ).`},
+    {name: "group, name of the work area", message: "Variable wa already defined", abap: `
+ints = VALUE #( FOR GROUPS wa OF wa IN tab GROUP BY wa-v ( 1 ) ).`},
+    {name: "work area reused with a different type", message: "Variable wa already defined with a different type", abap: `
+ints = VALUE #( FOR GROUPS g1 OF wa IN tab GROUP BY wa-v ( 1 ) ).
+ints = VALUE #( FOR GROUPS g2 OF wa IN tab2 GROUP BY wa-n ( 1 ) ).`},
+    {name: "work area reused with a different type, no group name", message: "Variable wa already defined with a different type", abap: `
+ints = VALUE #( FOR GROUPS OF wa IN tab GROUP BY wa-v ( 1 ) ).
+ints = VALUE #( FOR GROUPS OF wa IN tab2 GROUP BY wa-n ( 1 ) ).`},
+    {name: "field symbol reused with a different type", message: "Variable <wa> already defined with a different type", abap: `
+ints = VALUE #( FOR GROUPS g1 OF <wa> IN tab GROUP BY <wa>-v ( 1 ) ).
+ints = VALUE #( FOR GROUPS g2 OF <wa> IN tab2 GROUP BY <wa>-n ( 1 ) ).`},
+    {name: "work area reused from FOR with a different type", message: "Variable wa already defined with a different type", abap: `
+ints = VALUE #( FOR wa IN tab ( wa-v ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab2 GROUP BY wa-n ( 1 ) ).`},
+    {name: "group reused with a different type", message: "Variable g already defined with a different type", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-k1 ( 1 ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v ( 1 ) ).`},
+    {name: "group reused with a different type, calculated keys", message: "Variable g already defined with a different type", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v + 1 ( 1 ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY |{ wa-v }| ( 1 ) ).`},
+    {name: "work area, then a DATA of the same name", message: "Variable name \"wa\" already defined", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v ( 1 ) ).
+DATA wa TYPE ty.`},
+  ];
+  const ints = "DATA ints TYPE STANDARD TABLE OF i WITH EMPTY KEY.";
+  for (const {name, message, abap} of groupErrors) {
+    it("FOR GROUPS, " + name, () => {
+      const issues = runProgram(header + ints + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([message]);
+    });
+  }
+
+  const groupOk = [
+    {name: "names reused with the same type", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v ( g ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-v ( g ) ).
+ints = VALUE #( FOR GROUPS OF wa IN tab GROUP BY wa-k1 ( wa-v ) ).
+ints = VALUE #( FOR wa IN tab ( wa-v ) ).`},
+    {name: "structured keys with other component types", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY ( k = wa-k1 c = GROUP SIZE ) ( g-c ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY ( k = wa-v c = GROUP SIZE ) ( g-c ) ).`},
+    {name: "calculated keys with other lengths", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY COND #( WHEN wa-v > 1 THEN 'a' ELSE 'b' ) ( 1 ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY COND #( WHEN wa-v > 1 THEN 'abc' ELSE 'b' ) ( 1 ) ).`},
+    {name: "literals with other lengths", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY 'a' ( 1 ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY 'abc' ( 1 ) ).`},
+    {name: "substrings with other lengths", abap: `
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-k1(1) ( 1 ) ).
+ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-k1(2) ( 1 ) ).`},
+  ];
+  for (const {name, abap} of groupOk) {
+    it("FOR GROUPS, " + name + ", ok", () => {
+      const issues = runProgram(header + ints + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
 });

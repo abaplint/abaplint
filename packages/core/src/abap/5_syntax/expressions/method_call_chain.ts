@@ -17,6 +17,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
 import {builtinReleaseMessage} from "./_builtin_release";
 import {Source} from "./source";
+import {ClassDefinition} from "../../types";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -93,9 +94,12 @@ export class MethodCallChain {
             input.issues.push(syntaxIssue(input, methodToken!, message));
             return VoidType.get(CheckSyntaxKey);
           }
-          const notVisible = method
+          let notVisible = method
             ? helper.memberNotVisible(method.getVisibility(), def, foundDef, input.scope.getEnclosingClassName())
             : undefined;
+          if (notVisible === undefined && method && methodName && !(foundDef instanceof ClassDefinition)) {
+            notVisible = helper.aliasNotVisible(def, methodName, input.scope.getEnclosingClassName());
+          }
           if (notVisible !== undefined) {
             const message = `Method "${methodName}" is ${notVisible} and cannot be accessed`;
             input.issues.push(syntaxIssue(input, methodToken!, message));

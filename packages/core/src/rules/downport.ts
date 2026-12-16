@@ -3209,7 +3209,20 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     const loop = forLoop.findDirectExpression(Expressions.InlineLoopDefinition);
-    const indexInto = loop?.findExpressionAfterToken("INTO")?.concatTokens();
+    // FOR GROUPS has the additions directly in the FOR
+    const indexInto = (loop ?? forLoop).findExpressionAfterToken("INTO")?.concatTokens();
+
+    let additions = "";
+    const usingKey = (loop ?? forLoop).findExpressionAfterToken("KEY")?.concatTokens();
+    if (usingKey) {
+      additions += " USING KEY " + usingKey;
+    }
+    for (const name of ["FROM", "TO", "STEP"]) {
+      const value = forLoop.findExpressionAfterToken(name)?.concatTokens();
+      if (value) {
+        additions += " " + name + " " + value;
+      }
+    }
 
     if (forLoop.findDirectTokenByText("UNTIL")
         || forLoop.findDirectTokenByText("WHILE")) {
@@ -3238,11 +3251,6 @@ ${indentation}    output = ${uniqueName}.\n`;
 
       end += indentation + "ENDWHILE";
     } else if (loopTargetFieldName !== undefined) {
-      let from = forLoop.findExpressionAfterToken("FROM")?.concatTokens();
-      from = from ? " FROM " + from : "";
-      let to = forLoop.findExpressionAfterToken("TO")?.concatTokens();
-      to = to ? " TO " + to : "";
-
       let gby = "";
       for (const lg of forLoop.findDirectExpressions(Expressions.LoopGroupByComponent)) {
         if (gby !== "") {
@@ -3253,9 +3261,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       if (gby !== "") {
         gby = " GROUP BY ( " + gby + " )";
       }
-      const fc = forLoop.findDirectExpression(Expressions.FieldChain);
-      if (fc) {
-        gby = " GROUP BY " + fc.concatTokens();
+      const groupKey = forLoop.findExpressionAfterToken("BY");
+      if (groupKey?.get() instanceof Expressions.Source) {
+        gby = " GROUP BY " + groupKey.concatTokens();
       }
       if (forLoop.findDirectTokenByText("ASCENDING")) {
         gby += " ASCENDING";
@@ -3284,7 +3292,7 @@ ${indentation}    output = ${uniqueName}.\n`;
         into = "ASSIGNING FIELD-SYMBOL";
       }
       // todo, also backup sy-index / sy-tabix here?
-      body += indentation + `LOOP AT ${loopSource}${inGroup} ${into}(${loopTargetFieldName})${from}${to}${cond}${gby}.\n`;
+      body += indentation + `LOOP AT ${loopSource}${inGroup} ${into}(${loopTargetFieldName})${additions}${cond}${gby}.\n`;
       if (indexInto) {
         body += indentation + "  DATA(" + indexInto + ") = sy-tabix.\n";
       }
@@ -3292,7 +3300,7 @@ ${indentation}    output = ${uniqueName}.\n`;
     } else if (loopTargetFieldName === undefined) {
       // todo, also backup sy-index / sy-tabix here?
       const loopTargetFieldSymbol = forLoop.findFirstExpression(Expressions.TargetFieldSymbol)?.concatTokens();
-      body += indentation + `LOOP AT ${loopSource} ASSIGNING FIELD-SYMBOL(${loopTargetFieldSymbol})${cond}.\n`;
+      body += indentation + `LOOP AT ${loopSource} ASSIGNING FIELD-SYMBOL(${loopTargetFieldSymbol})${additions}${cond}.\n`;
       if (indexInto) {
         body += indentation + "  DATA(" + indexInto + ") = sy-tabix.\n";
       }
@@ -5158,7 +5166,7 @@ ${indentation}`;
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
-    const parameters = found.findFirstExpression(Expressions.ParameterListS);
+    const parameters = found.findDirectExpression(Expressions.ParameterListS);
     if (parameters) {
       extra = parameters ? extra + " EXPORTING " + parameters.concatTokens() : extra;
     } else if (typeToken) {

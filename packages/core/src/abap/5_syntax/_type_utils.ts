@@ -271,6 +271,21 @@ export class TypeUtils {
       || type instanceof UnknownType;
   }
 
+  /** the type of the header line for a table with one, otherwise the type itself */
+  public static withoutHeader(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
+  }
+
+  /** an elementary operand of a comparison, also a header line or a flat character-like structure, but no other
+   * structure, no internal table and no reference */
+  public isElementaryForCompare(type: AbstractType | undefined): boolean {
+    const field = TypeUtils.withoutHeader(type);
+    if (field instanceof StructureType) {
+      return this.isFlatCharLike(field);
+    }
+    return !(field instanceof TableType) && TypeUtils.isReference(field) === false;
+  }
+
   public isCharLike(type: AbstractType | undefined): boolean {
     if (type === undefined) {
       return false;
