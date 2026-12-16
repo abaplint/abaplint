@@ -97,6 +97,7 @@ import {FullyTypeConsantsConf} from "../src/rules/fully_type_constants";
 import {FullyTypeITabsConf} from "../src/rules/fully_type_itabs";
 import {FunctionModuleParameterNamesConf} from "../src/rules/function_module_parameter_names";
 import {FunctionModuleRecommendationsConf} from "../src/rules/function_module_recommendations";
+import {FunctionParameterTypeConf} from "../src/rules/function_parameter_type";
 import {FunctionalWritingConf} from "../src/rules/functional_writing";
 import {GenericRegexConf} from "../src/rules/generic_regex";
 import {GlobalClassConf} from "../src/rules/global_class";
@@ -108,6 +109,7 @@ import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
+import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
 import {IndentationConf} from "../src/rules/indentation";
 import {IndexCompletelyContainedConf} from "../src/rules/index_completely_contained";
@@ -228,6 +230,7 @@ import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
 import {TypeFormParametersConf} from "../src/rules/type_form_parameters";
 import {TypesNamingConf} from "../src/rules/types_naming";
+import {UncatchableDuplicateKeyConf} from "../src/rules/uncatchable_duplicate_key";
 import {UncaughtExceptionConf} from "../src/rules/uncaught_exception";
 import {UnhandledClassicExceptionConf} from "../src/rules/unhandled_classic_exception";
 import {UnitTestAssertionsConf} from "../src/rules/unit_test_assertions";
@@ -255,6 +258,7 @@ import {WhitespaceEndConf} from "../src/rules/whitespace_end";
 import {WrongAbapdocPositionConf} from "../src/rules/wrong_abapdoc_position";
 import {XMLBOMConf} from "../src/rules/xml_bom";
 import {XMLConsistencyConf} from "../src/rules/xml_consistency";
+import {XMLIndentationConf} from "../src/rules/xml_indentation";
 
 export interface IConfig {
   /** Global settings */
@@ -366,6 +370,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -377,6 +382,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
@@ -497,6 +503,7 @@ export interface IConfig {
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
@@ -524,6 +531,7 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
   /** see https://abaplint.app */
   targetRules?: {
@@ -624,6 +632,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -635,6 +644,7 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
@@ -755,6 +765,7 @@ export interface IConfig {
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
@@ -782,5 +793,6 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
 }

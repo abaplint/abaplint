@@ -19,7 +19,7 @@ export type ITableKey = {
   type: TableAccessType,
   keyFields: string[],
   isUnique: boolean,
-  /** alias name of the primary key, "WITH KEY primary_key ALIAS name COMPONENTS ..." */
+  /** alias name of the key, "WITH ... KEY keyname ALIAS name COMPONENTS ..." */
   alias?: string,
 };
 
@@ -61,6 +61,12 @@ export class TableType extends AbstractType {
     return this.options.primaryKey?.type;
   }
 
+  /** finds a secondary key by its name or its alias, case insensitive */
+  public findSecondaryKey(name: string): ITableKey | undefined {
+    const upper = name.toUpperCase();
+    return this.options.secondary?.find(k => k.name.toUpperCase() === upper || k.alias?.toUpperCase() === upper);
+  }
+
   public getRowType(): AbstractType {
     return this.rowType;
   }
@@ -91,6 +97,10 @@ export class TableType extends AbstractType {
 
   public containsVoid() {
     return this.rowType.containsVoid();
+  }
+
+  public containsUnknown() {
+    return this.rowType.containsUnknown();
   }
 
   public toCDS() {

@@ -38,6 +38,11 @@ DATA: BEGIN OF deep, a TYPE c LENGTH 4, b TYPE string, END OF deep.
 DATA s TYPE c4i.
 DATA s2 TYPE c4i.
 DATA: BEGIN OF with_void, a TYPE zvoided, b TYPE i, END OF with_void.
+TYPES: BEGIN OF c2s, a TYPE c LENGTH 2, END OF c2s.
+DATA BEGIN OF grouped.
+INCLUDE TYPE c2s AS g.
+DATA i TYPE i.
+DATA END OF grouped.
 START-OF-SELECTION.
   `;
 
@@ -64,6 +69,7 @@ describe("syntax.ts, structure and elementary field, assignment and comparison",
     "IF mixed = c. ENDIF.",
     "IF number <> str. ENDIF.",
     "IF i = deep. ENDIF.",
+    "c4 = grouped.",
   ];
   for (const statement of errors) {
     it(`error, ${statement}`, () => {
@@ -81,6 +87,7 @@ describe("syntax.ts, structure and elementary field, assignment and comparison",
     "c1 = s.",
     "c3 = s.",
     "c4 = s.",
+    "c2 = grouped.",
     "c = with_void.",
     "with_void = str.",
     "IF chars = c. ENDIF.",

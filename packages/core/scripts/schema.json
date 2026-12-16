@@ -41,6 +41,11 @@
           "type": "array",
           "default": []
         },
+        "ignoreConstructors": {
+          "description": "Do not require ABAP Doc for instance and static constructors.",
+          "type": "boolean",
+          "default": false
+        },
         "ignoreTestClasses": {
           "description": "Ignores classes flagged as FOR TESTING",
           "type": "boolean",
@@ -60,7 +65,8 @@
         "checkLocal",
         "classDefinition",
         "interfaceDefinition",
-        "ignoreTestClasses"
+        "ignoreTestClasses",
+        "ignoreConstructors"
       ],
       "type": "object"
     },
@@ -1069,6 +1075,11 @@
     "CheckSubrcConf": {
       "additionalProperties": false,
       "properties": {
+        "allowSelectAtMethodEnd": {
+          "description": "Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD",
+          "type": "boolean",
+          "default": false
+        },
         "assign": {
           "type": "boolean",
           "default": true
@@ -1142,6 +1153,7 @@
         "authorityCheck",
         "selectSingle",
         "selectTable",
+        "allowSelectAtMethodEnd",
         "updateDatabase",
         "insertDatabase",
         "modifyDatabase",
@@ -2679,6 +2691,10 @@
           "type": "boolean",
           "default": true
         },
+        "checkTypes": {
+          "description": "Add check for implicit type definition, require full typing.",
+          "type": "boolean"
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -2708,6 +2724,11 @@
           },
           "type": "array",
           "default": []
+        },
+        "ignoreLocalVariables": {
+          "description": "Ignore DATA declarations in methods, forms and function modules",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -3085,6 +3106,25 @@
       "required": [
         "recommendations"
       ],
+      "type": "object"
+    },
+    "FunctionParameterTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "FunctionalWritingConf": {
@@ -4267,6 +4307,17 @@
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
             },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
+            },
             "functional_writing": {
               "anyOf": [
                 {
@@ -4387,6 +4438,17 @@
                 }
               ],
               "description": "Add explicit selection screen event handling\nTags: SingleFile\nhttps://rules.abaplint.org/implicit_start_of_selection"
+            },
+            "importing_reference_escapes": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImportingReferenceEscapesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for a data reference to an IMPORTING parameter passed by reference that is handed out of the method\nhttps://rules.abaplint.org/importing_reference_escapes"
             },
             "in_statement_indentation": {
               "anyOf": [
@@ -5002,7 +5064,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/omit_receiving"
+              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile, Quickfix\nhttps://rules.abaplint.org/omit_receiving"
             },
             "parser_702_chaining": {
               "anyOf": [
@@ -5708,6 +5770,17 @@
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
             },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
+            },
             "uncaught_exception": {
               "anyOf": [
                 {
@@ -6004,6 +6077,17 @@
                 }
               ],
               "description": "Checks the consistency of main XML files\nTags: Naming, Syntax\nhttps://rules.abaplint.org/xml_consistency"
+            },
+            "xml_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/XMLIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that each line of an abapGit XML file is indented by one blank per level\nTags: Whitespace, Quickfix, SingleFile\nhttps://rules.abaplint.org/xml_indentation"
             }
           },
           "type": "object"
@@ -7083,6 +7167,17 @@
               ],
               "description": "Suggests replacements for various function modules\nTags: SingleFile\nhttps://rules.abaplint.org/function_module_recommendations"
             },
+            "function_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FunctionParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Actual parameters of CALL FUNCTION that are not compatible with a typed parameter of the function module\nTags: Syntax\nhttps://rules.abaplint.org/function_parameter_type"
+            },
             "functional_writing": {
               "anyOf": [
                 {
@@ -7203,6 +7298,17 @@
                 }
               ],
               "description": "Add explicit selection screen event handling\nTags: SingleFile\nhttps://rules.abaplint.org/implicit_start_of_selection"
+            },
+            "importing_reference_escapes": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImportingReferenceEscapesConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for a data reference to an IMPORTING parameter passed by reference that is handed out of the method\nhttps://rules.abaplint.org/importing_reference_escapes"
             },
             "in_statement_indentation": {
               "anyOf": [
@@ -7818,7 +7924,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/omit_receiving"
+              "description": "Omit RECEIVING\nTags: Styleguide, SingleFile, Quickfix\nhttps://rules.abaplint.org/omit_receiving"
             },
             "parser_702_chaining": {
               "anyOf": [
@@ -8524,6 +8630,17 @@
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
             },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
+            },
             "uncaught_exception": {
               "anyOf": [
                 {
@@ -8820,6 +8937,17 @@
                 }
               ],
               "description": "Checks the consistency of main XML files\nTags: Naming, Syntax\nhttps://rules.abaplint.org/xml_consistency"
+            },
+            "xml_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/XMLIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that each line of an abapGit XML file is indented by one blank per level\nTags: Whitespace, Quickfix, SingleFile\nhttps://rules.abaplint.org/xml_indentation"
             }
           },
           "type": "object"
@@ -9283,6 +9411,25 @@
       "type": "object"
     },
     "ImplicitStartOfSelectionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "ImportingReferenceEscapesConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -11834,6 +11981,11 @@
           "type": "array",
           "default": []
         },
+        "keepStaticCallsInInstanceMethods": {
+          "description": "Allow the current class prefix on static method calls inside instance methods",
+          "type": "boolean",
+          "default": false
+        },
         "omitMeInstanceCalls": {
           "description": "Checks usages of self references with 'me' when calling instance methods",
           "type": "boolean",
@@ -11846,7 +11998,8 @@
         }
       },
       "required": [
-        "omitMeInstanceCalls"
+        "omitMeInstanceCalls",
+        "keepStaticCallsInInstanceMethods"
       ],
       "type": "object"
     },
@@ -12992,6 +13145,25 @@
       ],
       "type": "object"
     },
+    "UncatchableDuplicateKeyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "UncaughtExceptionConf": {
       "additionalProperties": false,
       "properties": {
@@ -13684,6 +13856,25 @@
         "transparentTableSeverity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity for transparent table checks",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "XMLIndentationConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
           "default": "Error"
         }
       },

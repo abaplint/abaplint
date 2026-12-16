@@ -6,10 +6,10 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AnyType, CharacterType, DataReference, DataType, Integer8Type, IntegerType,
+import {AnyType, CharacterType, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
-import {InlineData} from "../expressions/inline_data";
+import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
@@ -17,7 +17,9 @@ export class InsertInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 
     let targetType: AbstractType | undefined;
-    const t = node.findDirectExpression(Expressions.Target);
+    const reference = referenceIntoTarget(node);
+    // the table, the short form "INSERT wa INDEX idx REFERENCE INTO ref." has none
+    const t = node.findDirectExpressions(Expressions.Target).find(e => e !== reference);
     if (t?.findDirectExpression(Expressions.TableExpression) !== undefined) {
       // a system refuses itab[ 1 ]-comp as the table of INSERT, as it does for APPEND
       const message = "INSERT, table expression not allowed in target";
@@ -26,6 +28,7 @@ export class InsertInternal implements StatementSyntax {
     } else if (t) {
       targetType = Target.runSyntax(t, input);
     }
+    const tableType = targetType;
     // a generically typed dref->* is checked at runtime, except where an index table is expected
     const genericByKey = targetType instanceof DataType
       && t?.getLastChild()?.get() instanceof Expressions.Dereference
@@ -95,8 +98,10 @@ export class InsertInternal implements StatementSyntax {
       } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
           && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
           && source?.findDirectExpression(Expressions.Constant) === undefined
-          && TypeUtils.isNumeric(targetType)) {
-        // a character-like data object into a table with a numeric row type, no conversion
+          && TypeUtils.isNumeric(targetType)
+          && node.findDirectTokenByText("TABLE") !== undefined) {
+        // a character-like data object into a table with a numeric row type, no conversion,
+        // inserting by key only, INTO itab [INDEX idx] converts the work area to the row type
         error = true;
       } else if (sourceType instanceof CharacterType
           && targetType instanceof CharacterType
@@ -113,19 +118,16 @@ export class InsertInternal implements StatementSyntax {
       }
     }
 
-    const afterInto = node.findExpressionAfterToken("INTO");
-    if (afterInto?.get() instanceof Expressions.Target && sourceType) {
-      const inline = afterInto.findDirectExpression(Expressions.InlineData);
-      if (inline) {
-        InlineData.runSyntax(afterInto, input, new DataReference(sourceType));
-      } else {
-        const type = Target.runSyntax(afterInto, input);
-        if (type instanceof TableType && type.getAccessType() === TableAccessType.hashed) {
-          const message = "Implicit or explicit index operation on hashed table is not possible";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        }
-      }
+    // INTO itab [INDEX idx], not INTO TABLE itab, is an index operation
+    if (t !== undefined && node.findExpressionAfterToken("INTO") === t
+        && tableType instanceof TableType && tableType.getAccessType() === TableAccessType.hashed) {
+      const message = "Implicit or explicit index operation on hashed table is not possible";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    if (reference) {
+      referenceInto(reference, sourceType, input);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {

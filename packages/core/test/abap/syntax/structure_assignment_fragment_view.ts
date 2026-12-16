@@ -118,4 +118,27 @@ START-OF-SELECTION.
   ls_target = ls_source.`;
     expect(run(abap)).to.deep.equal([]);
   });
+
+  const named = `
+TYPES: BEGIN OF ty_inc, a TYPE c LENGTH 2, END OF ty_inc.
+TYPES BEGIN OF ty_grp.
+INCLUDE TYPE ty_inc AS g.
+TYPES i TYPE i.
+TYPES END OF ty_grp.
+TYPES: BEGIN OF ty_flat, a TYPE c LENGTH 2, i TYPE i, END OF ty_flat.
+TYPES: BEGIN OF ty_c4i, a TYPE c LENGTH 4, i TYPE i, END OF ty_c4i.
+DATA ls_grp TYPE ty_grp.
+DATA ls_flat TYPE ty_flat.
+DATA ls_c4i TYPE ty_c4i.
+START-OF-SELECTION.
+`;
+
+  it("ok, a named include, the group is no field of its own", () => {
+    expect(run(named + "ls_grp = ls_flat.")).to.deep.equal([]);
+    expect(run(named + "ls_flat = ls_grp.")).to.deep.equal([]);
+  });
+
+  it("error, a named include, c4 | i -> c2 | i", () => {
+    expect(run(named + "ls_grp = ls_c4i.").length).to.equal(1);
+  });
 });

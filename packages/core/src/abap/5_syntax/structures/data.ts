@@ -32,6 +32,7 @@ export class Data {
       name = new TokenIdentifier(name.getStart(), nameExpr.concatTokens());
     }
     let table: boolean = false;
+    let initialSize: number | undefined = undefined;
     const values: {[index: string]: string} = {};
 
     const components: IStructureComponent[] = [];
@@ -58,13 +59,17 @@ export class Data {
       } else if (c instanceof StatementNode && ctyp instanceof Statements.DataBegin) {
         if (c.findDirectTokenByText("OCCURS")) {
           table = true;
+          const size = c.findExpressionAfterToken("OCCURS");
+          if (size?.get() instanceof Expressions.Integer) {
+            initialSize = parseInt(size.concatTokens(), 10);
+          }
         }
       } else if (c instanceof StatementNode && ctyp instanceof Statements.IncludeType) {
         // INCLUDES
         const found = new IncludeType().runSyntax(c, input);
         if (found instanceof Basic.VoidType) {
           if (table === true) {
-            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default});
+            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default, initialSize});
             return new TypedIdentifier(name, input.filename, ttyp);
           } else {
             return new TypedIdentifier(name, input.filename, found);
@@ -81,7 +86,7 @@ export class Data {
 
     if (table === true) {
       return new TypedIdentifier(name, input.filename, new Basic.TableType(
-        new Basic.StructureType(components), {withHeader: true, keyType: Basic.TableKeyType.default}));
+        new Basic.StructureType(components), {withHeader: true, keyType: Basic.TableKeyType.default, initialSize}));
     } else {
       const val = Object.keys(values).length > 0 ? values : undefined;
       return new TypedIdentifier(name, input.filename, new Basic.StructureType(components), undefined, val);

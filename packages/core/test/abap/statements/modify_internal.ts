@@ -1,4 +1,5 @@
-import {statementExpectFail, statementType} from "../_utils";
+import {Release} from "../../../src/version";
+import {statementExpectFail, statementType, statementVersion} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -25,7 +26,11 @@ const tests = [
   "MODIFY TABLE <ls_transport>-import_info FROM VALUE #( system = <ls_info>-system ) USING KEY unique.",
   "MODIFY <lt_tab> FROM <lt_source>.",
   "MODIFY shlp-fielddescr FROM wa TRANSPORTING mask+4(1) WHERE fieldname = 'FOO'.",
-//  "MODIFY sdfsd INDEX sy-tabix USING KEY key FROM ls_sdf TRANSPORTING tra.",
+  "MODIFY sdfsd INDEX sy-tabix USING KEY key FROM ls_sdf TRANSPORTING tra.",
+  "MODIFY itab INDEX 1 USING KEY s FROM wa.",
+  "MODIFY itab INDEX 1 USING KEY (lv_key) FROM wa TRANSPORTING flag.",
+  "MODIFY itab USING KEY s INDEX 1 FROM wa TRANSPORTING flag.",
+  "MODIFY itab USING KEY loop_key FROM wa TRANSPORTING flag.",
   `MODIFY sdf FROM sdsf USING KEY loop_key TRANSPORTING sort.`,
   `MODIFY TABLE tab USING KEY primary_key FROM foo.`,
   `MODIFY lt_rows FROM VALUE #( )
@@ -35,11 +40,19 @@ const tests = [
              AND key3 = ls_row-key3.`,
   `MODIFY itab FROM wa INDEX idx USING KEY (lv_key) TRANSPORTING flag.`,
   `MODIFY itab FROM wa USING KEY ('PRIMARY_KEY') TRANSPORTING flag.`,
+  "MODIFY TABLE itab FROM wa REFERENCE INTO ref.",
+  "MODIFY itab FROM wa INDEX 1 REFERENCE INTO DATA(ref).",
 ];
 
 statementType(tests, "MODIFY", Statements.ModifyInternal);
 
+statementVersion([
+  {abap: "MODIFY TABLE itab FROM wa ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "MODIFY itab FROM wa INDEX 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+], "MODIFY", Statements.ModifyInternal);
+
 statementExpectFail([
+  `MODIFY itab INDEX idx USING KEY FROM wa.`,
   `MODIFY itab FROM wa INDEX idx USING KEY TRANSPORTING flag.`,
   `MODIFY itab FROM wa INDEX idx USING KEY (lv_key TRANSPORTING flag.`,
 ], "MODIFY");

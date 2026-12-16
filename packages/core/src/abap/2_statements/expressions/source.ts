@@ -1,4 +1,4 @@
-import {ver, seq, tok, altPrio, optPrio, regex, Expression, starPrio, star, AlsoIn} from "../combi";
+import {ver, seq, tok, altPrio, optPrio, regex, Expression, starPrio, star, plusPrio, AlsoIn} from "../combi";
 import {WParenLeftW, WParenRightW, WDashW, ParenLeftW, WPlus, WPlusW, Dash, ParenRightW, ParenLeft} from "../../1_lexer/tokens";
 import {CondBody, SwitchBody, ComponentChain, FieldChain, ReduceBody, TypeNameOrInfer, Cast,
   MethodCallChain, ArithOperator, Cond, Constant, StringTemplate, ConvBody, CorrespondingBody, ValueBody, FilterBody, Arrow} from ".";
@@ -59,7 +59,8 @@ export class Source extends Expression {
                                          Source,
                                          ")"));
 
-    const prefix = altPrio(tok(WPlus), "BIT-NOT");
+// BIT-NOT can be repeated, "BIT-NOT BIT-NOT a"
+    const prefix = altPrio(tok(WPlus), plusPrio("BIT-NOT"));
 
     const old = seq(optPrio(prefix), altPrio(Constant,
                                              StringTemplate,
@@ -112,7 +113,7 @@ export class Source extends Expression {
                                            TypeNameOrInfer,
                                            tok(ParenLeftW),
                                            Source,
-                                           optPrio("OPTIONAL"),
+                                           optPrio(altPrio("OPTIONAL", seq("DEFAULT", Source))),
                                            rparen), {also: AlsoIn.OpenABAP});
 
     const exact = ver(Release.v740sp02, seq("EXACT",
