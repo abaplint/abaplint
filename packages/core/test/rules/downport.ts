@@ -6410,6 +6410,65 @@ INSERT row INTO TABLE aggregated_data REFERENCE INTO aggregated_data_row.`;
     testFix(abap, expected);
   });
 
+  it("FOR GROUPS, additions and expression as the group key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS g OF a IN t INDEX INTO i USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 ( n = g + i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 INTO DATA(g).
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = g + i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, no group name", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS OF a IN t GROUP BY a-n ( n = a-n ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) GROUP BY a-n.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = a-n.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
   it("FOR GROUPS", async () => {
     const abap = `
 TYPES: BEGIN OF initial_numbers_type,

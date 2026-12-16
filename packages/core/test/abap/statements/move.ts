@@ -641,6 +641,37 @@ statementExpectFail([
   `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE pos = 'C' GROUP BY w-id ( id = g ) ).`,
 ], "MOVE FOR GROUPS WHERE");
 
+// FOR GROUPS, additions, no group name, expression as the group key
+statementVersionOk([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 TO 3 GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t USING KEY s GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t INDEX INTO idx GROUP BY a-n ( idx ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t TO 5 FROM 1 USING KEY s INDEX INTO idx WHERE ( n > 1 ) GROUP BY a-n ( g ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS OF a IN t GROUP BY a-n ( a-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS OF <a> IN t GROUP BY ( k = <a>-k n = <a>-n ) ASCENDING ( <a>-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n MOD 2 ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY COND i( WHEN a-n > 1 THEN 1 ELSE 2 ) ( g ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n + 1 DESCENDING WITHOUT MEMBERS LET x = 1 IN ( g + x ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY |{ a-k }x| ASCENDING AS TEXT ( strlen( g ) ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS additions", Statements.Move);
+
+statementVersion([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t STEP 2 GROUP BY a-n ( g ) ).`, rel: Release.v757},
+  {abap: `r = REDUCE i( INIT z = 0 FOR GROUPS OF a IN t INDEX INTO i STEP 2 GROUP BY a-n MOD 2 NEXT z = z + i ).`, rel: Release.v757},
+], "MOVE FOR GROUPS STEP", Statements.Move);
+
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t WHERE ( n > 1 ) FROM 1 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 FROM 2 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
+], "MOVE FOR GROUPS additions");
+
 // VALUE, LINES OF additions
 statementType([
   `u = VALUE #( ( LINES OF t USING KEY s ) ).`,
