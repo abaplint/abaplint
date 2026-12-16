@@ -2693,7 +2693,8 @@
         },
         "checkTypes": {
           "description": "Add check for implicit type definition, require full typing.",
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
         },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
@@ -10142,7 +10143,6 @@
           "default": []
         },
         "numericParameters": {
-          "description": "parameters must be numbered",
           "type": "boolean",
           "default": true
         },
@@ -13401,7 +13401,6 @@
       "additionalProperties": false,
       "properties": {
         "allowEmpty": {
-          "description": "Allow empty METHODs + FORMs + FUNCTION-MODULEs",
           "type": "boolean",
           "default": false
         },
