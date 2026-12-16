@@ -499,3 +499,117 @@ DATA(result) = VALUE string_table(
   });
 
 });
+
+describe("syntax.ts, GROUP BY with a packed calculation as the key", () => {
+
+  const packedHeader = `
+TYPES: BEGIN OF ty_row,
+         p TYPE p LENGTH 3 DECIMALS 1,
+         i TYPE i,
+       END OF ty_row.
+DATA rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA w TYPE ty_row.
+`;
+
+  function expectPacked(type: AbstractType | undefined, length: number, decimals: number) {
+    expect(type).to.be.instanceof(Basic.PackedType);
+    expect((type as Basic.PackedType).getLength()).to.equal(length);
+    expect((type as Basic.PackedType).getDecimals()).to.equal(decimals);
+  }
+
+  const keys: {key: string, length: number, decimals: number}[] = [
+    {key: "w-p", length: 3, decimals: 1},
+    {key: "w-p * 2", length: 8, decimals: 0},
+    {key: "( w-p * 2 )", length: 8, decimals: 0},
+    {key: "w-i + w-p", length: 8, decimals: 0},
+    {key: "- w-p", length: 8, decimals: 0},
+    {key: "abs( w-p )", length: 8, decimals: 0},
+  ];
+
+  for (const {key, length, decimals} of keys) {
+    it(`simple key, ${key}`, () => {
+      const type = resolveType(packedHeader + `
+LOOP AT rows INTO w GROUP BY ${key} INTO DATA(grp).
+ENDLOOP.`, "grp");
+      expectPacked(type, length, decimals);
+    });
+
+    it(`structured key, ${key}`, () => {
+      const type = resolveType(packedHeader + `
+LOOP AT rows INTO w GROUP BY ( c = ${key} ) INTO DATA(grp).
+ENDLOOP.`, "grp");
+      expect(type).to.be.instanceof(Basic.StructureType);
+      expectPacked((type as Basic.StructureType).getComponentByName("c"), length, decimals);
+    });
+  }
+
+  it("ASSIGNING FIELD-SYMBOL", () => {
+    const type = resolveType(packedHeader + `
+LOOP AT rows INTO w GROUP BY w-p * 2 ASSIGNING FIELD-SYMBOL(<grp>).
+ENDLOOP.`, "<grp>");
+    expectPacked(type, 8, 0);
+  });
+
+  it("REFERENCE INTO DATA", () => {
+    const type = resolveType(packedHeader + `
+LOOP AT rows INTO w GROUP BY w-p * 2 REFERENCE INTO DATA(grp).
+ENDLOOP.`, "grp");
+    expect(type).to.be.instanceof(Basic.DataReference);
+    expectPacked((type as Basic.DataReference).getType(), 8, 0);
+  });
+
+  it("integer calculation is still an integer", () => {
+    const type = resolveType(packedHeader + `
+LOOP AT rows INTO w GROUP BY w-i * 2 INTO DATA(grp).
+ENDLOOP.`, "grp");
+    expect(type).to.be.instanceof(Basic.IntegerType);
+  });
+
+  const methods = packedHeader + `
+TYPES ty_p TYPE p LENGTH 8 DECIMALS 0.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS change CHANGING c TYPE ty_p.
+    CLASS-METHODS ref IMPORTING r TYPE REF TO ty_p.
+    CLASS-METHODS to_str IMPORTING p TYPE ty_p RETURNING VALUE(str) TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD change.
+  ENDMETHOD.
+  METHOD ref.
+  ENDMETHOD.
+  METHOD to_str.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("key passed to parameters of the calculation type, ok", () => {
+    const issues = runProgram(methods + `
+START-OF-SELECTION.
+  LOOP AT rows INTO w GROUP BY w-p * 2 INTO DATA(k1).
+    lcl=>to_str( k1 ).
+    lcl=>change( CHANGING c = k1 ).
+  ENDLOOP.
+  LOOP AT rows INTO w GROUP BY w-p * 2 REFERENCE INTO DATA(k2).
+    lcl=>ref( k2 ).
+  ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("FOR GROUPS, key passed to a parameter of the calculation type, ok", () => {
+    const issues = runProgram(methods + `
+START-OF-SELECTION.
+  DATA(r1) = VALUE string_table( FOR GROUPS g OF v IN rows GROUP BY v-p * 2 ( lcl=>to_str( g ) ) ).
+  DATA(r2) = VALUE string_table( FOR GROUPS g OF v IN rows GROUP BY ( c = v-p * 2 ) ( lcl=>to_str( g-c ) ) ).`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("error, plain packed key keeps its type", () => {
+    const issues = runProgram(methods + `
+START-OF-SELECTION.
+  LOOP AT rows INTO w GROUP BY w-p INTO DATA(k1).
+    lcl=>change( CHANGING c = k1 ).
+  ENDLOOP.`);
+    expect(issues.length).to.equal(1);
+  });
+
+});
