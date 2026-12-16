@@ -801,6 +801,77 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  describe("NEW with a positional argument that has parameters of its own", () => {
+    const definition = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING parent TYPE REF TO lcl OPTIONAL.
+    METHODS get IMPORTING row TYPE i column TYPE i RETURNING VALUE(result) TYPE REF TO lcl.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD get.
+    result = me.
+  ENDMETHOD.
+  METHOD run.
+    DATA lo_child TYPE REF TO lcl.
+`;
+
+    it("a method call, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call, explicit type, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW lcl( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child TYPE lcl EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a NEW with named arguments, outlined and passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( NEW lcl( parent = me ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    DATA temp1 TYPE REF TO lcl.
+    CREATE OBJECT temp1 TYPE lcl EXPORTING parent = me.
+    CREATE OBJECT lo_child EXPORTING PARENT = temp1.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFixAll(abap, expected);
+    });
+
+    it("a variable, passed to the default parameter as before", async () => {
+      const abap = definition + `    lo_child = NEW #( me ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = me.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call with a parameter name, as before", async () => {
+      const abap = definition + `    lo_child = NEW #( parent = get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING parent = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+  });
+
   it("outline, returning table, global type definition", async () => {
     const abap = `
     TYPES tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
@@ -6407,6 +6478,65 @@ DATA aggregated_data TYPE STANDARD TABLE OF aggregated_data_type WITH DEFAULT KE
 DATA row LIKE LINE OF aggregated_data.
 DATA aggregated_data_row TYPE REF TO aggregated_data_type.
 INSERT row INTO TABLE aggregated_data REFERENCE INTO aggregated_data_row.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, additions and expression as the group key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS g OF a IN t INDEX INTO i USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 ( n = g + i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 INTO DATA(g).
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = g + i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, no group name", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS OF a IN t GROUP BY a-n ( n = a-n ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) GROUP BY a-n.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = a-n.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
     testFix(abap, expected);
   });
 
