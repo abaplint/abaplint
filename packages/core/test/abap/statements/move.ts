@@ -672,6 +672,14 @@ statementExpectFail([
   `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
 ], "MOVE FOR GROUPS additions");
 
+// FOR GROUPS, GROUP BY is mandatory
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t LET x = 1 IN ( x ) ).`,
+  `r = REDUCE i( INIT z = 0 FOR GROUPS g OF a IN t WHERE ( n = 1 ) NEXT z = z + 1 ).`,
+], "MOVE FOR GROUPS without GROUP BY");
+
 // VALUE, LINES OF additions
 statementType([
   `u = VALUE #( ( LINES OF t USING KEY s ) ).`,
