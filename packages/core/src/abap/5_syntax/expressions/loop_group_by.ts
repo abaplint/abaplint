@@ -12,6 +12,7 @@ import {SyntaxInput} from "../_syntax_input";
 import {Source} from "./source";
 import {FieldChain} from "./field_chain";
 import {CurrentScope} from "../_current_scope";
+import {declaredType} from "../_calculation_result";
 
 export class LoopGroupBy {
   /**
@@ -89,7 +90,7 @@ export class LoopGroupBy {
       const key = node.get() instanceof Expressions.LoopGroupBy ? node.getFirstChild() : node.findExpressionAfterToken("BY");
       let type: AbstractType | undefined = undefined;
       if (key instanceof ExpressionNode && key.get() instanceof Expressions.Source) {
-        type = Source.runSyntax(key, input);
+        type = declaredType(Source.runSyntax(key, input), key, input);
       } else if (key instanceof ExpressionNode && key.get() instanceof Expressions.FieldChain) {
         type = FieldChain.runSyntax(key, input, ReferenceType.DataReadReference);
       }
@@ -102,7 +103,7 @@ export class LoopGroupBy {
       const single = c.findDirectExpression(Expressions.ComponentCompareSingle);
       if (single) {
         const source = single.findDirectExpression(Expressions.Source);
-        const type = source ? Source.runSyntax(source, input) : undefined;
+        const type = source ? declaredType(Source.runSyntax(source, input), source, input) : undefined;
         const name = single.findDirectExpression(Expressions.ComponentChainSimple);
         if (name === undefined) {
           dynamic = true;
