@@ -2493,6 +2493,42 @@ rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
     expect(issues[0].getDefaultFix()).to.equal(undefined);
   });
 
+  it("an issue without fix in the test classes does not stop the rewrite of the class", async () => {
+    const clas = `CLASS zcl_downport DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS is_one IMPORTING val TYPE i RETURNING VALUE(result) TYPE abap_bool.
+ENDCLASS.
+CLASS zcl_downport IMPLEMENTATION.
+  METHOD is_one.
+    result = xsdbool( val = 1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const testclasses = `CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+    DATA lv_result TYPE string.
+    lv_result = |{ lv_value ALPHA = IN WIDTH = lv_length }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    // the test classes come first, as the object's files of a folder do
+    const reg = new Registry(buildConfig(Version.v702)).addFiles([
+      new MemoryFile("zcl_downport.clas.testclasses.abap", testclasses),
+      new MemoryFile("zcl_downport.clas.abap", clas)]);
+    await reg.parseAsync();
+    const issues = new Downport().initialize(reg).run(reg.getFirstObject()!);
+    const messages = issues.map(issue => issue.getFilename() + ": " + issue.getMessage());
+    expect(messages.length).to.equal(2, messages.join("\n"));
+    expect(messages[0]).to.contain("zcl_downport.clas.testclasses.abap: Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+    expect(messages[1]).to.equal("zcl_downport.clas.abap: Use BOOLC");
+    expect(issues[1].getDefaultFix()).to.not.equal(undefined);
+  });
+
   it("downport, WIDTH without ALPHA stays as it is", async () => {
     const abap = `DATA lv_value TYPE string.
 DATA rv_result TYPE string.
