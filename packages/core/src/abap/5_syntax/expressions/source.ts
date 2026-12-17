@@ -19,7 +19,7 @@ import {CondBody} from "./cond_body";
 import {ConvBody} from "./conv_body";
 import {FilterBody} from "./filter_body";
 import {CorrespondingBody} from "./corresponding_body";
-import {BuiltIn} from "../_builtin";
+import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AttributeChain} from "./attribute_chain";
@@ -31,6 +31,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
+import {checkBuiltinNumericArgument} from "./_check_string_expression";
 
 /*
 * Type interference, valid scenarios:
@@ -478,12 +479,17 @@ export class Source {
                                 input: SyntaxInput): AbstractType | undefined {
     const method = BuiltIn.searchBuiltin(name);
     input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
+    // the numeric parameter, val of bit-set( ) or bit of boolx( )
+    const parameter = method?.getParameters().getImporting().find(p => p.getType() instanceof IntegerType);
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
         Cond.runSyntax(child, input);
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
+        if (method instanceof BuiltInMethod) {
+          checkBuiltinNumericArgument(child, parameter?.getName(), parameter?.getType(), method, input);
+        }
       } else if (child instanceof TokenNode && child.getFirstToken().getStr() === ")") {
         break;
       }
