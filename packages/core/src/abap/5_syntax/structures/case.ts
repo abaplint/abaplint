@@ -4,7 +4,7 @@ import {MacroCall} from "../../2_statements/statements/_statement";
 import {StructureNode} from "../../nodes";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
-// in classes WHEN must follow CASE directly, outside of classes anything else there is only a warning
+// CASE and CASE TYPE OF: in classes WHEN must follow directly, outside of classes anything else there is only a warning
 export class Case {
   public static runSyntax(node: StructureNode, input: SyntaxInput): void {
     if (input.scope.getEnclosingClassName() === undefined) {
@@ -18,7 +18,7 @@ export class Case {
         : child;
       const type = found.get();
 
-      if (type instanceof Structures.When) {
+      if (type instanceof Structures.When || type instanceof Structures.WhenType) {
         return;
       } else if (type instanceof Statements.SetExtendedCheck) {
         continue;
