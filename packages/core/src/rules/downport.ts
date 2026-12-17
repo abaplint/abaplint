@@ -5135,6 +5135,13 @@ ${indentation}`;
     const singleValue = content.length === 1
       && content[0].get() instanceof Expressions.Source
       && !(type instanceof TableType && value.startsWith("("));
+    // a single value after LET, which VALUE does not take
+    if (content.length === 2
+        && content[0].get() instanceof Expressions.Let
+        && content[1].get() instanceof Expressions.Source
+        && !(type instanceof TableType && content[1].getFirstToken().getStr() === "(")) {
+      return `CONV ${typeName}( ${value} )`;
+    }
     // otherwise structure components or table rows
     return singleValue ? value : `VALUE ${typeName}( ${value} )`;
   }
@@ -5167,6 +5174,9 @@ ${indentation}`;
   }
 
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
+    if (found.findDirectExpression(Expressions.Let) !== undefined) {
+      return undefined; // todo, the LET variables must be outlined first
+    }
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
     const parameters = found.findDirectExpression(Expressions.ParameterListS);

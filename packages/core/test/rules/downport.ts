@@ -299,6 +299,53 @@ lr->* = lt.`;
     testFix(abap, expected);
   });
 
+  it("NEW type( LET and components ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( LET x = 1 IN a = x ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+lrs->* = VALUE ty_s( LET x = 1 IN a = x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a single value ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `DATA lr TYPE REF TO i.
+lr = NEW i( LET x = 1 IN x + 1 ).`;
+    const expected = `DATA lr TYPE REF TO i.
+CREATE DATA lr TYPE i.
+lr->* = CONV i( LET x = 1 IN x + 1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a table ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( LET x = lt IN x ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = CONV ty_t( LET x = lt IN x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW class( LET and parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING p TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN p = x ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
   it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
     const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
 TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.

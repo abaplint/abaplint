@@ -98,6 +98,14 @@ const tests = [
   "foo = bar ##called.",
   "##called foo = bar.",
   "DATA(ints) = NEW tyt_integer( ( 1 ) ( 2 ) ( 3 ) ).",
+  "stref = NEW ty( LET a = 1 IN f = a ).",
+  "iref = NEW i( LET a = 1 IN a + 1 ).",
+  "tref = NEW string_table( LET h = `x` IN ( h ) ( h ) ).",
+  "tref = NEW string_table( FOR k = 1 THEN k + 1 WHILE k < 3 ( |{ k }| ) ).",
+  "ttref = NEW tty( LET n = 1 IN FOR o IN tab ( f = n ) ).",
+  "ttref = NEW tty( ( LINES OF tab ) ( ) ).",
+  "stref = NEW ty( BASE st f = 1 ).",
+  "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
   "DATA(lt_list) = VALUE mo_out->ty_list_tt( ( 1 ) ).",
   `DATA(sdf) = VALUE numtp( me->s_mesh-t_mara\\_ean[ s_mesh-t_mara[ matnr = matnr ] eantp = 'AA' ]-bar ).`,
   "CAST cl_class( x )->property = blah.",
@@ -724,3 +732,10 @@ statementExpectFail([
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
 ], "MOVE FOR IN additions");
+
+statementExpectFail([
+  `ref = NEW string( tab[ 1 ] OPTIONAL ).`,
+  `ref = NEW string( tab[ 1 ] DEFAULT x ).`,
+  `ref = NEW tt( BASE tab ).`,
+  `ref = NEW tt( FOR a IN tab ).`,
+], "MOVE NEW");
