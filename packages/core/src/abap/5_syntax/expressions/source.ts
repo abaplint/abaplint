@@ -22,6 +22,7 @@ import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
+import {checkBitArithmetic} from "../_bit_arithmetic";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -67,6 +68,8 @@ export class Source {
     }
 
     checkConcatenationParentheses(node, input);
+    // the operands are still checked, for their own errors and references
+    const bitArithmetic = checkBitArithmetic(node, input);
 
     const children = node.getChildren().slice();
     let first = children.shift();
@@ -77,13 +80,6 @@ export class Source {
     // a constructor expression which can be followed by an operator, "CONV i( 1 ) + foo"
     let constructed: {type: AbstractType | undefined} | undefined = undefined;
 
-    const bitNots = this.bitNotsOfBuiltinCall(first, children);
-    if (bitNots > 0) {
-      // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
-      children.splice(0, bitNots * 3 - 1);
-      first = children.shift();
-    }
-
     if (this.isSign(first)) {
       const index = children.findIndex(c => this.isSign(c) === false);
       if (this.isConstructor(children[index])) {
@@ -93,7 +89,18 @@ export class Source {
         targetType = undefined;
         first = children[index];
         children.splice(0, index + 1);
+      } else if (bitArithmetic === true && children[index] instanceof TokenNode) {
+        // "- boolx( ... )" or "- BIT-NOT bit-set( 1 )", continue with the operand to check the arguments
+        first = children[index];
+        children.splice(0, index + 1);
       }
+    }
+
+    const bitNots = this.bitNotsOfBuiltinCall(first, children);
+    if (bitNots > 0) {
+      // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
+      children.splice(0, bitNots * 3 - 1);
+      first = children.shift();
     }
 
     if (first instanceof TokenNode) {
@@ -400,7 +407,7 @@ export class Source {
         }
       }
 
-      if (hexExpected === true) {
+      if (hexExpected === true && bitArithmetic === false) {
         if (!(context instanceof VoidType)
             && !(context instanceof XStringType)
             && !(context instanceof HexType)
@@ -421,6 +428,10 @@ export class Source {
       if (first === undefined) {
         break;
       }
+    }
+
+    if (bitArithmetic === true) {
+      return VoidType.get(CheckSyntaxKey);
     }
 
     if (constructed !== undefined && constructed.type === undefined) {
