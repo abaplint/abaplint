@@ -26432,6 +26432,44 @@ DATA s TYPE string.
 s = 'utclong_current( ) xsdbool( ) int8'. " TYPE int8`, Release.v702);
   });
 
+  it("RFC with PARAMETER-TABLE, error in 750", () => {
+    expectError(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v750, "PARAMETER-TABLE and EXCEPTION-TABLE in RFC require 7.57");
+  });
+
+  it("RFC with EXCEPTION-TABLE only, error in 756", () => {
+    expectError(`DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  EXCEPTION-TABLE etab.`, Release.v756, "PARAMETER-TABLE and EXCEPTION-TABLE in RFC require 7.57");
+  });
+
+  it("RFC with PARAMETER-TABLE, ok in 757", () => {
+    expectOk(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v757);
+  });
+
+  it("local call with PARAMETER-TABLE, ok in 702", () => {
+    expectOk(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v702);
+  });
+
+  it("RFC with a static parameter list, ok in 750", () => {
+    expectOk(`DATA lv_msg TYPE c LENGTH 255.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  EXCEPTIONS
+    system_failure = 1 MESSAGE lv_msg
+    OTHERS         = 2.`, Release.v750);
+  });
+
   it("inline FINAL( ), error in 750", () => {
     expectError(`FINAL(x) = 41.
 WRITE x.`, Release.v750, "Inline declaration FINAL( ) requires 7.57");
