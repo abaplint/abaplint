@@ -33,6 +33,23 @@ ENDCLASS.`);
     expect(issues.length).to.equal(2);
   });
 
+  it("ignores FOR TESTING in a helper method's default value", async () => {
+    const issues = await findIssues(`CLASS ltcl_test DEFINITION FINAL FOR TESTING.
+  PRIVATE SECTION.
+    METHODS helper IMPORTING text TYPE string DEFAULT 'Only for testing'.
+ENDCLASS.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("a superclass named duration does not specify DURATION", async () => {
+    const issues = await findIssues(`CLASS ltcl_test DEFINITION INHERITING FROM duration FOR TESTING RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+ENDCLASS.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Add DURATION");
+  });
+
   it("fixed", async () => {
     const issues = await findIssues(`CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PUBLIC SECTION.

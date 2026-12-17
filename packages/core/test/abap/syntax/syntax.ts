@@ -9775,6 +9775,70 @@ DATA(combined_data) = VALUE combined_data(
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("VALUE, LINES OF with STEP and USING KEY, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t STEP 2 ) ).
+u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 ) ).
+u = VALUE #( ( LINES OF t USING KEY s ) ).
+u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 USING KEY s ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("VALUE, LINES OF, STEP with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t STEP notfound ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
+  it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t STEP 2 ( a ) ).
+u = VALUE #( FOR b IN t STEP -1 WHERE ( n > 1 ) ( b ) ).
+u = VALUE #( FOR c IN t FROM 1 TO 5 STEP 2 ( c ) ).
+u = VALUE #( FOR d IN t INDEX INTO i USING KEY s ( k = d-k n = i ) ).
+u = VALUE #( FOR e IN t INDEX INTO j USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = e-k n = j ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z = z + m ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, STEP with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t STEP notfound ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
   it("LOOP GROUP BY INTO DATA", () => {
     const abap = `
 TYPES: BEGIN OF initial_numbers_type,
@@ -20493,6 +20557,65 @@ DELETE <table>.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("error, string function result passed to an integer parameter", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING iv TYPE i.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv_date TYPE string.
+  lv_date = sy-datum.
+  lcl=>m( substring( val = lv_date len = 4 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(`The result of a string expression cannot be passed to parameter "IV"`);
+  });
+
+  const stringExpressionClass = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING iv TYPE i.
+    CLASS-METHODS s IMPORTING iv TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+  METHOD s.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE string.`;
+
+  for (const call of [
+    "lcl=>m( iv = substring( val = lv len = 4 ) ).",
+    "lcl=>m( |1| ).",
+    "lcl=>m( lv && lv ).",
+    "lcl=>m( EXPORTING iv = to_upper( lv ) )."]) {
+    it("error, string expression passed to an integer parameter, " + call, () => {
+      const issues = runProgram(stringExpressionClass + "\n  " + call);
+      expect(issues[0]?.getMessage()).to.equal(`The result of a string expression cannot be passed to parameter "IV"`);
+    });
+  }
+
+  for (const call of [
+    "lcl=>s( substring( val = lv len = 4 ) ).",
+    "lcl=>s( |1| ).",
+    "lcl=>m( strlen( lv ) ).",
+    "lcl=>m( lines( VALUE string_table( ) ) )."]) {
+    it("ok, string expression or function passed to a compatible parameter, " + call, () => {
+      const issues = runProgram(stringExpressionClass + "\n  " + call);
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
 });
 
 ////////////////////////////////////////////////////////////
@@ -24397,6 +24520,25 @@ REPLACE ALL OCCURRENCES OF lv_y IN lv_x WITH lv_y IN BYTE MODE.`;
     expect(issues.length).to.equals(0);
   });
 
+  it("REPLACE IN TABLE, table range", () => {
+    const abap = `DATA itab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA i TYPE i.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM 1 TO 2 WITH \`b\`.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM i + 1 OFFSET i TO lines( itab ) OFFSET 3 WITH \`b\`
+  REPLACEMENT COUNT DATA(cnt) REPLACEMENT OFFSET DATA(off).
+i = cnt + off.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("REPLACE IN TABLE, unknown variable in table range", () => {
+    const abap = `DATA itab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+REPLACE ALL OCCURRENCES OF \`a\` IN TABLE itab FROM 1 OFFSET notfound WITH \`b\`.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("notfound");
+  });
+
   it("REPLACE, REPLACEMENT COUNT, OFFSET and LENGTH, inline declarations", () => {
     const abap = `DATA s TYPE string VALUE \`banana\`.
 DATA t TYPE string.
@@ -26614,5 +26756,126 @@ START-OF-SELECTION.
     const issues = runProgram(prefix + `
   DATA(d) = REF #( itab[ 4 ] DEFAULT unknown ).`);
     expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+});
+
+describe("syntax.ts, visibility of aliases", () => {
+  const intf = `INTERFACE zif_alias PUBLIC.
+  METHODS run_pub.
+  METHODS run_prot.
+  METHODS run_priv.
+  CLASS-METHODS stat_priv.
+  DATA mv_priv TYPE i.
+ENDINTERFACE.`;
+
+  const clas = `CLASS zcl_alias DEFINITION PUBLIC CREATE PUBLIC GLOBAL FRIENDS zcl_alias_friend.
+  PUBLIC SECTION.
+    INTERFACES zif_alias.
+    ALIASES run_pub FOR zif_alias~run_pub.
+    METHODS own.
+  PROTECTED SECTION.
+    ALIASES run_prot FOR zif_alias~run_prot.
+  PRIVATE SECTION.
+    ALIASES run_priv FOR zif_alias~run_priv.
+    ALIASES stat_priv FOR zif_alias~stat_priv.
+    ALIASES mv_priv FOR zif_alias~mv_priv.
+ENDCLASS.
+
+CLASS zcl_alias IMPLEMENTATION.
+  METHOD own.
+    DATA lv TYPE i.
+    DATA lo TYPE REF TO zcl_alias.
+    run_priv( ).
+    me->run_prot( ).
+    stat_priv( ).
+    lv = mv_priv.
+    CREATE OBJECT lo.
+    lo->run_priv( ).
+    lv = lo->mv_priv.
+  ENDMETHOD.
+  METHOD zif_alias~run_pub.
+  ENDMETHOD.
+  METHOD zif_alias~run_prot.
+  ENDMETHOD.
+  METHOD zif_alias~run_priv.
+  ENDMETHOD.
+  METHOD zif_alias~stat_priv.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const other = (name: string, body: string, inheriting = "") => `CLASS ${name} DEFINITION PUBLIC ${inheriting}CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.
+    DATA lv TYPE i.
+    DATA lo TYPE REF TO zcl_alias.
+    CREATE OBJECT lo.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const friend = other("zcl_alias_friend", ``);
+
+  const check = (name: string, body: string, inheriting = "") => {
+    const files = [
+      {filename: "zif_alias.intf.abap", contents: intf},
+      {filename: "zcl_alias.clas.abap", contents: clas},
+      {filename: "zcl_alias_friend.clas.abap", contents: friend}];
+    if (name === "zcl_alias_friend") {
+      files[2].contents = other(name, body);
+    } else {
+      files.push({filename: name + ".clas.abap", contents: other(name, body, inheriting)});
+    }
+    return runMulti(files).map(i => i.getMessage());
+  };
+
+  it("error, private method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_priv( ).`)).to.deep.equal([`Method "run_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_prot( ).`)).to.deep.equal([`Method "run_prot" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method alias called from another class", () => {
+    expect(check("zcl_alias_user", `    zcl_alias=>stat_priv( ).`)).to.deep.equal([`Method "stat_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private attribute alias read from another class", () => {
+    expect(check("zcl_alias_user", `    lv = lo->mv_priv.`)).to.deep.equal([`Attribute "mv_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private method alias called from a report", () => {
+    const issues = runMulti([
+      {filename: "zif_alias.intf.abap", contents: intf},
+      {filename: "zcl_alias.clas.abap", contents: clas},
+      {filename: "zcl_alias_friend.clas.abap", contents: friend},
+      {filename: "zalias_report.prog.abap", contents: `REPORT zalias_report.
+DATA lo TYPE REF TO zcl_alias.
+CREATE OBJECT lo.
+lo->run_priv( ).`}]).map(i => i.getMessage());
+    expect(issues).to.deep.equal([`Method "run_priv" is private and cannot be accessed`]);
+  });
+
+  it("ok, public alias and interface component name from another class", () => {
+    expect(check("zcl_alias_user", `    lo->run_pub( ).
+    lo->zif_alias~run_priv( ).
+    zcl_alias=>zif_alias~stat_priv( ).
+    lv = lo->zif_alias~mv_priv.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method alias called from a subclass", () => {
+    expect(check("zcl_alias_sub", `    run_prot( ).
+    me->run_prot( ).`, "INHERITING FROM zcl_alias ")).to.deep.equal([]);
+  });
+
+  it("ok, private aliases used by a friend", () => {
+    expect(check("zcl_alias_friend", `    lo->run_priv( ).
+    lo->run_prot( ).
+    zcl_alias=>stat_priv( ).
+    lv = lo->mv_priv.`)).to.deep.equal([]);
   });
 });
