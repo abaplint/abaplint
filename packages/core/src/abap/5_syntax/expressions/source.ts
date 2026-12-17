@@ -21,7 +21,7 @@ import {FilterBody} from "./filter_body";
 import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
-import {checkConcatenationParentheses, checkParenthesizedOperand} from "../_parenthesized_operand";
+import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -82,6 +82,18 @@ export class Source {
       // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
       children.splice(0, bitNots * 3 - 1);
       first = children.shift();
+    }
+
+    if (this.isSign(first)) {
+      const index = children.findIndex(c => this.isSign(c) === false);
+      if (this.isConstructor(children[index])) {
+        // "- CONV i( foo )", the constructor expression is an operand of a calculation, so the type of # is not derived
+        // from the target
+        signed = true;
+        targetType = undefined;
+        first = children[index];
+        children.splice(0, index + 1);
+      }
     }
 
     if (first instanceof TokenNode) {
@@ -205,7 +217,8 @@ export class Source {
           }
 
           this.addIfInferred(node, input, foundType);
-          return foundType;
+          constructed = {type: foundType};
+          break;
         }
         case "FILTER":
         {
@@ -217,11 +230,8 @@ export class Source {
             this.addIfInferred(node, input, foundType);
           }
 
-          if (foundType && !(foundType instanceof UnknownType)) {
-            return foundType;
-          } else {
-            return bodyType;
-          }
+          constructed = {type: foundType && !(foundType instanceof UnknownType) ? foundType : bodyType};
+          break;
         }
         case "CORRESPONDING":
         {
@@ -280,10 +290,13 @@ export class Source {
     }
 
     if (constructed !== undefined) {
+      if (signed === true && this.reportNonNumericConstructor(constructed.type, node, first, input)) {
+        return VoidType.get(CheckSyntaxKey);
+      }
       const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
         || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
       if (operator === -1) {
-        return constructed.type;
+        return signed === true ? this.signedType(constructed.type) : constructed.type;
       }
       // the constructor expression is the first operand, go on with the operator
       called = constructed.type;
@@ -422,16 +435,43 @@ export class Source {
     if (signed === true && arithmetic === false) {
       if (this.reportNonNumericOperand(context, operand, input)) {
         return VoidType.get(CheckSyntaxKey);
-      } else if (context !== undefined && this.isCharacterLike(context)) {
-        return new PackedType(8, 0);
-      } else if (context instanceof DateType || context instanceof TimeType
-          || context instanceof HexType || context instanceof XStringType) {
-        // the operand counts as a number of type i, "- d" is a number of days
-        return IntegerType.get();
       }
+      return this.signedType(context);
     }
 
     return context;
+  }
+
+  private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {
+    return node instanceof TokenNode && ["-", "+"].includes(node.getFirstToken().getStr());
+  }
+
+  // the keyword of a constructor expression that is parsed as part of the source
+  private static isConstructor(node: ExpressionNode | TokenNode | undefined): boolean {
+    return node instanceof TokenNode && constructors.has(node.getFirstToken().getStr().toUpperCase());
+  }
+
+  /** the type of an operand with a leading sign, "- foo", which is a calculation */
+  private static signedType(type: AbstractType | undefined): AbstractType | undefined {
+    if (type !== undefined && this.isCharacterLike(type)) {
+      return new PackedType(8, 0);
+    } else if (type instanceof DateType || type instanceof TimeType
+        || type instanceof HexType || type instanceof XStringType) {
+      // the operand counts as a number of type i, "- d" is a number of days
+      return IntegerType.get();
+    }
+    return type;
+  }
+
+  // "- CONV utclong( foo )" or "- REF #( foo )", returns true if reported
+  private static reportNonNumericConstructor(type: AbstractType | undefined, node: ExpressionNode,
+                                             keyword: ExpressionNode | TokenNode | undefined, input: SyntaxInput): boolean {
+    const typeName = node.findDirectExpression(Expressions.TypeNameOrInfer);
+    if (keyword === undefined || typeName === undefined) {
+      return false;
+    }
+    const name = `${keyword.concatTokens()} ${typeName.concatTokens()}( )`;
+    return this.reportNonNumeric(type, name, keyword.getFirstToken(), input);
   }
 
   /** an operand of an arithmetic calculation is converted into a number, which is not possible for a
@@ -440,18 +480,24 @@ export class Source {
   public static reportNonNumericOperand(type: AbstractType | undefined, operand: ExpressionNode | ExpressionNode[],
                                         input: SyntaxInput): boolean {
     const nodes = Array.isArray(operand) ? operand : [operand];
-    const timeStamp = type instanceof UTCLongType;
-    if (nodes.length === 0 || (TypeUtils.isReference(type) === false && timeStamp === false)) {
+    if (nodes.length === 0) {
       return false;
     }
-    const name = nodes.map(n => n.concatTokens()).join("");
-    const kind = timeStamp ? "a time stamp of type utclong" : "a reference";
-    const message = `"${name}" is ${kind}, it cannot be used in a calculation`;
-    input.issues.push(syntaxIssue(input, nodes[0].getFirstToken(), message));
-    return true;
+    return this.reportNonNumeric(type, nodes.map(n => n.concatTokens()).join(""), nodes[0].getFirstToken(), input);
   }
 
 ////////////////////////////////
+
+  private static reportNonNumeric(type: AbstractType | undefined, name: string, token: AbstractToken, input: SyntaxInput): boolean {
+    const timeStamp = type instanceof UTCLongType;
+    if (TypeUtils.isReference(type) === false && timeStamp === false) {
+      return false;
+    }
+    const kind = timeStamp ? "a time stamp of type utclong" : "a reference";
+    const message = `"${name}" is ${kind}, it cannot be used in a calculation`;
+    input.issues.push(syntaxIssue(input, token, message));
+    return true;
+  }
 
   // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of
   // BIT-NOT in front of a bit-set( ) or boolx( ) call, 0 if there is none or no such call follows
