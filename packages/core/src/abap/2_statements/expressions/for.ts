@@ -1,8 +1,7 @@
 import {seq, opt, alt, ver, Expression, optPrio, altPrio, per, plus, AlsoIn} from "../combi";
-import {Let, Source, InlineFieldDefinition, Cond, ComponentCond, LoopGroupByComponent, InlineLoopDefinition, TargetField, TargetFieldSymbol} from ".";
+import {Let, Source, InlineFieldDefinition, Cond, ComponentCond, LoopGroupByComponent, InlineLoopDefinition, SimpleName, TargetField, TargetFieldSymbol} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
-import {FieldChain} from "./field_chain";
 
 export class For extends Expression {
   public getRunnable(): IStatementRunnable {
@@ -16,12 +15,18 @@ export class For extends Expression {
     const itera = seq(InlineFieldDefinition, opt(then), whil);
 
     const groupBy = seq("GROUP BY",
-                        alt(FieldChain, seq("(", plus(LoopGroupByComponent), ")")),
+                        alt(Source, seq("(", plus(LoopGroupByComponent), ")")),
                         opt(seq(alt("ASCENDING", "DESCENDING"), opt("AS TEXT"))),
                         opt("WITHOUT MEMBERS"));
 
     const t = alt(TargetField, TargetFieldSymbol);
-    const groups = ver(Release.v740sp08, seq("GROUPS", t, "OF", t, "IN", Source, optPrio(where), optPrio(groupBy)), {also: AlsoIn.OpenABAP});
+    const index = seq("INDEX INTO", TargetField);
+    const key = seq("USING KEY", SimpleName);
+    // the name of the group is optional, without it the group is bound to the work area or field symbol behind OF
+    const groups = ver(Release.v740sp08, seq("GROUPS", opt(t), "OF", t, "IN", Source,
+                                             optPrio(per(index, key, from, to, step)),
+                                             optPrio(where),
+                                             groupBy), {also: AlsoIn.OpenABAP});
 
     const f = seq("FOR", alt(itera, inn, groups), optPrio(Let));
 

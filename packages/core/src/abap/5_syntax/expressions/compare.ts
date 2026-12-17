@@ -63,6 +63,12 @@ export class Compare {
 
     checkOperandParentheses(sources, input);
 
+    const functionMessage = this.checkNumericFunctionOperand(node, sources, input);
+    if (functionMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), functionMessage));
+      return;
+    }
+
     const arithmeticMessage = this.checkArithmeticOperands(node, sources, sourceTypes, input);
     if (arithmeticMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), arithmeticMessage));
@@ -239,7 +245,7 @@ export class Compare {
 
   // "a && b", a string template, or a built-in function with a character-like result, "to_upper( a )" or
   // "boolc( a = b )", also in parentheses
-  private static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
+  public static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
     const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (operand.findDirectTokenByText("&&") !== undefined || first?.get() instanceof Expressions.StringTemplate) {
@@ -253,7 +259,7 @@ export class Compare {
   }
 
   // "a BIT-AND b", "BIT-NOT a", "bit-set( n )" or "boolx( bool = a = b bit = n )", also in parentheses
-  private static isBitExpression(source: ExpressionNode): boolean {
+  public static isBitExpression(source: ExpressionNode): boolean {
     const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (first instanceof TokenNode && ["BIT", "BOOLX"].includes(first.getFirstToken().getStr().toUpperCase())) {
@@ -275,6 +281,31 @@ export class Compare {
       pairs = [[0, 1], [0, 2]];
     }
     return pairs.some(([a, b]) => typeUtils.hasComparisonType(types[a], types[b]) === false);
+  }
+
+  // a built-in function with a numeric result, "strlen( s )", cannot be compared with a character-like expression,
+  // "s && s", or a bit expression, "x BIT-AND x", while a field of the same type is possible. The three operands of
+  // BETWEEN belong to one comparison. The operators for character-like and byte-like operands have their own rules
+  private static checkNumericFunctionOperand(node: ExpressionNode, sources: readonly ExpressionNode[],
+                                             input: SyntaxInput): string | undefined {
+    const operator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
+    const comparison = operator !== undefined && COMPARISON_OPERATORS.includes(operator);
+    if (comparison === false && node.findDirectTokenByText("BETWEEN") === undefined) {
+      return undefined;
+    }
+
+    const expression = sources.find(s => this.isCharacterExpression(s, input) || this.isBitExpression(s));
+    if (expression === undefined) {
+      return undefined;
+    }
+    for (const source of sources) {
+      const call = BuiltInCall.fromSource(withoutParentheses(source), input);
+      if (call !== undefined && BuiltInCall.isNumeric(call)) {
+        const kind = this.isBitExpression(expression) ? "bit" : "character-like";
+        return `Numeric function "${BuiltInCall.callName(call)}" cannot be compared with a ${kind} expression`;
+      }
+    }
+    return undefined;
   }
 
   // an arithmetic expression can only be compared with a numeric operand or another arithmetic expression,

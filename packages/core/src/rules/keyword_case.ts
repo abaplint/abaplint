@@ -22,18 +22,24 @@ export enum KeywordCaseStyle {
 }
 
 export class KeywordCaseConf extends BasicRuleConfig {
+  /** Case to enforce for keywords, identifiers are always checked as lower case */
   public style: KeywordCaseStyle = KeywordCaseStyle.Upper;
   /** Ignore global exception classes */
   public ignoreExceptions: boolean = true;
+  /** Ignore the class name case in CLASS ... IMPLEMENTATION statements */
   public ignoreLowerClassImplmentationStatement: boolean = true;
+  /** Ignore all statements inside global class definitions */
   public ignoreGlobalClassDefinition: boolean = false;
+  /** Ignore all statements inside global interfaces */
   public ignoreGlobalInterface: boolean = false;
+  /** Ignore the function module name case in FUNCTION statements */
   public ignoreFunctionModuleName: boolean = false;
-  // this ignores keywords in CLASS/ENDCLASS statements of a global class (and only in them, the rest is checked)
+  /** Ignore keywords in CLASS/ENDCLASS statements of a global class (and only in them, the rest is checked) */
   public ignoreGlobalClassBoundaries: boolean = false;
 
   /** A list of keywords to be ignored */
   public ignoreKeywords?: string[] = [];
+  /** Maximum number of issues reported per file */
   public maxIssuesPerFile: number | undefined = 10;
 }
 

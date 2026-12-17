@@ -98,6 +98,16 @@ const tests = [
   "foo = bar ##called.",
   "##called foo = bar.",
   "DATA(ints) = NEW tyt_integer( ( 1 ) ( 2 ) ( 3 ) ).",
+  "stref = NEW ty( LET a = 1 IN f = a ).",
+  "iref = NEW i( LET a = 1 IN a + 1 ).",
+  "tref = NEW string_table( LET h = `x` IN ( h ) ( h ) ).",
+  "tref = NEW string_table( FOR k = 1 THEN k + 1 WHILE k < 3 ( |{ k }| ) ).",
+  "ttref = NEW tty( LET n = 1 IN FOR o IN tab ( f = n ) ).",
+  "ttref = NEW tty( ( LINES OF tab ) ( ) ).",
+  "stref = NEW ty( BASE st f = 1 ).",
+  "oref = NEW lcl( LET a = 1 IN ).",
+  "oref = NEW #( LET a = 1 b = 2 IN ).",
+  "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
   "DATA(lt_list) = VALUE mo_out->ty_list_tt( ( 1 ) ).",
   `DATA(sdf) = VALUE numtp( me->s_mesh-t_mara\\_ean[ s_mesh-t_mara[ matnr = matnr ] eantp = 'AA' ]-bar ).`,
   "CAST cl_class( x )->property = blah.",
@@ -641,6 +651,45 @@ statementExpectFail([
   `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE pos = 'C' GROUP BY w-id ( id = g ) ).`,
 ], "MOVE FOR GROUPS WHERE");
 
+// FOR GROUPS, additions, no group name, expression as the group key
+statementVersionOk([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 TO 3 GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t USING KEY s GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t INDEX INTO idx GROUP BY a-n ( idx ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t TO 5 FROM 1 USING KEY s INDEX INTO idx WHERE ( n > 1 ) GROUP BY a-n ( g ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS OF a IN t GROUP BY a-n ( a-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS OF <a> IN t GROUP BY ( k = <a>-k n = <a>-n ) ASCENDING ( <a>-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n MOD 2 ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY COND i( WHEN a-n > 1 THEN 1 ELSE 2 ) ( g ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n + 1 DESCENDING WITHOUT MEMBERS LET x = 1 IN ( g + x ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY |{ a-k }x| ASCENDING AS TEXT ( strlen( g ) ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS additions", Statements.Move);
+
+statementVersion([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t STEP 2 GROUP BY a-n ( g ) ).`, rel: Release.v757},
+  {abap: `r = REDUCE i( INIT z = 0 FOR GROUPS OF a IN t INDEX INTO i STEP 2 GROUP BY a-n MOD 2 NEXT z = z + i ).`, rel: Release.v757},
+], "MOVE FOR GROUPS STEP", Statements.Move);
+
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t WHERE ( n > 1 ) FROM 1 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 FROM 2 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
+], "MOVE FOR GROUPS additions");
+
+// FOR GROUPS, GROUP BY is mandatory
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t LET x = 1 IN ( x ) ).`,
+  `r = REDUCE i( INIT z = 0 FOR GROUPS g OF a IN t WHERE ( n = 1 ) NEXT z = z + 1 ).`,
+], "MOVE FOR GROUPS without GROUP BY");
+
 // VALUE, LINES OF additions
 statementType([
   `u = VALUE #( ( LINES OF t USING KEY s ) ).`,
@@ -685,3 +734,12 @@ statementExpectFail([
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
 ], "MOVE FOR IN additions");
+
+statementExpectFail([
+  `ref = NEW string( tab[ 1 ] OPTIONAL ).`,
+  `ref = NEW string( tab[ 1 ] DEFAULT x ).`,
+  `ref = NEW tt( BASE tab ).`,
+  `ref = NEW tt( LET a = tab IN BASE a ).`,
+  `ref = NEW lcl( LET IN ).`,
+  `ref = NEW tt( FOR a IN tab ).`,
+], "MOVE NEW");

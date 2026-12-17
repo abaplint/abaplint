@@ -7,6 +7,7 @@ import {CGenericType} from "../types/basic/cgeneric_type";
 import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
+import {StringToken} from "../1_lexer/tokens";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
 import {characterLikeLength, characterStartLength, columns} from "./_character_start";
@@ -629,6 +630,33 @@ export class TypeUtils {
     return true;
   }
 
+  /** a literal passed to the generic type p is converted: a number literal always fits, a text or string literal
+   * has to hold a number: blank, or up to 31 digits with an optional decimal point and a leading or trailing sign */
+  private isPackedLiteral(source: AbstractType | undefined, node: ExpressionNode | undefined): boolean {
+    if (source?.getAbstractTypeData()?.derivedFromConstant !== true) {
+      return false;
+    } else if (source instanceof IntegerType) {
+      return true;
+    } else if (!(source instanceof CharacterType || source instanceof StringType)) {
+      return false;
+    } else if (node === undefined || node.concatTokens().toUpperCase() === "SPACE") {
+      return true;
+    }
+
+    let value = "";
+    for (const token of node.getAllTokens()) {
+      const str = token.getStr();
+      if (token instanceof StringToken) {
+        value += str.substring(1, str.length - 1);
+      } else if (str !== "&") {
+        // not a plain literal, for example a text symbol, "'1'(001)"
+        return false;
+      }
+    }
+    const number = value.replace(/^ *[+-]|[+-] *$/, "").trim();
+    return value.trim() === "" || /^(\d{1,31}(\.\d*)?|\.\d+)$/.test(number);
+  }
+
   public isAssignableNew(source: AbstractType | undefined,
                          target: AbstractType | undefined,
                          node: ExpressionNode | undefined): boolean {
@@ -723,7 +751,8 @@ export class TypeUtils {
         || source instanceof VoidType
         || source instanceof AnyType
         || source instanceof DataType
-        || source instanceof UnknownType;
+        || source instanceof UnknownType
+        || this.isPackedLiteral(source, node);
     }
 
     if (source instanceof CGenericType && target instanceof StringType) {
