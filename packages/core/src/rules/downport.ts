@@ -34,6 +34,7 @@ import {Release} from "../version";
 import {VirtualPosition} from "../virtual_position";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
+import {findConstructor} from "./_type_lookup";
 
 // todo: refactor each sub-rule to new classes?
 // todo: add configuration
@@ -5212,7 +5213,7 @@ ${indentation}`;
         if (cdef && cdef.getMethodDefinitions === undefined) {
           return undefined; // something wrong
         }
-        const importing = this.findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
+        const importing = findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
         if (importing) {
           extra += " EXPORTING " + importing + " = " + source;
         } else if (spag === undefined) {
@@ -5228,22 +5229,6 @@ ${indentation}`;
     const abap = `CREATE OBJECT ${name}${extra}.`;
 
     return abap;
-  }
-
-  private findConstructor(cdef: IClassDefinition | undefined, spag: ISpaghettiScopeNode | undefined): any {
-    let def = cdef;
-    while (def !== undefined) {
-      const method = def?.getMethodDefinitions().getByName("CONSTRUCTOR");
-      if (method) {
-        return method;
-      }
-      const name = def.getSuperClass();
-      if (name) {
-        def = spag?.findClassDefinition(name);
-      } else {
-        return undefined;
-      }
-    }
   }
 
 }
