@@ -3,7 +3,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../..";
-import {TableType} from "../../types/basic";
+import {IntegerType, TableType} from "../../types/basic";
 import {ComponentChain} from "./component_chain";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
@@ -32,12 +32,10 @@ export class TableExpression {
       context = context.getRowType();
     }
 
-    if (node.getChildren().length === 3) {
+    if (node.getChildren().length === 3 || node.findDirectTokenByText("INDEX")) {
+      // the index is a numeric expression position of type "i", eg. "itab[ CONV #( foo ) ]"
       const s = node.findDirectExpression(Expressions.Source);
-      Source.runSyntax(s, input, context);
-    } else if (node.findDirectTokenByText("INDEX")) {
-      const s = node.findDirectExpression(Expressions.Source);
-      Source.runSyntax(s, input);
+      Source.runSyntax(s, input, IntegerType.get());
     } else {
       let fieldType: AbstractType | undefined = undefined;
       for (const c of node.getChildren()) {
