@@ -477,7 +477,7 @@ ENDIF.`,
       return EditHelper.replaceToken(file, statementNode.getFirstToken(), "CLEAR");
     } else if (statement instanceof Statements.Compute) {
       const children = statementNode.getChildren();
-      if (children.length === 5) {
+      if (statementNode.findDirectTokenByText("EXACT") === undefined) {
         const tokenForDeletion = statementNode.getFirstToken();
         let endPosition = tokenForDeletion.getEnd();
         endPosition = new Position(endPosition.getRow(), endPosition.getCol() + 1);

@@ -299,6 +299,63 @@ lr->* = lt.`;
     testFix(abap, expected);
   });
 
+  it("NEW type( LET and components ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( LET x = 1 IN a = x ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+lrs->* = VALUE ty_s( LET x = 1 IN a = x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a single value ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `DATA lr TYPE REF TO i.
+lr = NEW i( LET x = 1 IN x + 1 ).`;
+    const expected = `DATA lr TYPE REF TO i.
+CREATE DATA lr TYPE i.
+lr->* = CONV i( LET x = 1 IN x + 1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a table ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( LET x = lt IN x ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = CONV ty_t( LET x = lt IN x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW class( LET and parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING p TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN p = x ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
+  it("NEW class( LET without parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
   it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
     const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
 TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.
@@ -2491,6 +2548,42 @@ rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("an issue without fix in the test classes does not stop the rewrite of the class", async () => {
+    const clas = `CLASS zcl_downport DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS is_one IMPORTING val TYPE i RETURNING VALUE(result) TYPE abap_bool.
+ENDCLASS.
+CLASS zcl_downport IMPLEMENTATION.
+  METHOD is_one.
+    result = xsdbool( val = 1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const testclasses = `CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+    DATA lv_result TYPE string.
+    lv_result = |{ lv_value ALPHA = IN WIDTH = lv_length }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    // the test classes come first, as the object's files of a folder do
+    const reg = new Registry(buildConfig(Version.v702)).addFiles([
+      new MemoryFile("zcl_downport.clas.testclasses.abap", testclasses),
+      new MemoryFile("zcl_downport.clas.abap", clas)]);
+    await reg.parseAsync();
+    const issues = new Downport().initialize(reg).run(reg.getFirstObject()!);
+    const messages = issues.map(issue => issue.getFilename() + ": " + issue.getMessage());
+    expect(messages.length).to.equal(2, messages.join("\n"));
+    expect(messages[0]).to.contain("zcl_downport.clas.testclasses.abap: Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+    expect(messages[1]).to.equal("zcl_downport.clas.abap: Use BOOLC");
+    expect(issues[1].getDefaultFix()).to.not.equal(undefined);
   });
 
   it("downport, WIDTH without ALPHA stays as it is", async () => {

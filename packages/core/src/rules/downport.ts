@@ -354,6 +354,8 @@ Make sure to test the downported code, it might not always be completely correct
         continue;
       }
 
+      // the issues of this file, an open issue in one file of the object does not stop the rewrite of the others
+      const fileIssues: Issue[] = [];
       let containsUnknown = false;
       const notDownported: Issue[] = [];
       for (let i = 0; i < lowStatements.length; i++) {
@@ -366,7 +368,7 @@ Make sure to test the downported code, it might not always be completely correct
           try {
             const issue = this.checkStatement(low, high, lowFile, highSyntax, highFile);
             if (issue) {
-              ret.push(issue);
+              fileIssues.push(issue);
             } else {
               const nope = this.notDownported(low, high, lowFile, highSyntax);
               if (nope) {
@@ -376,7 +378,7 @@ Make sure to test the downported code, it might not always be completely correct
 
           } catch (e) {
             if (e instanceof SkipToNextFile) {
-              ret.push(e.issue);
+              fileIssues.push(e.issue);
               break;
             } else {
               throw e;
@@ -385,35 +387,35 @@ Make sure to test the downported code, it might not always be completely correct
         }
       }
 
-      if (ret.length === 0 && containsUnknown) {
+      if (fileIssues.length === 0 && containsUnknown) {
 // this is a hack in order not to change too many unit tests
         for (let i = 0; i < lowStatements.length; i++) {
           const high = highStatements[i];
           if (high.get() instanceof Statements.Data) {
             const issue = this.anonymousTableType(high, lowFile, highSyntax);
             if (issue) {
-              ret.push(issue);
+              fileIssues.push(issue);
             }
           }
         }
       }
 
-      if (ret.length === 0 && lowFile.getRaw().includes(" xsdbool(")) {
+      if (fileIssues.length === 0 && lowFile.getRaw().includes(" xsdbool(")) {
         for (let i = 0; i < lowStatements.length; i++) {
           const high = highStatements[i];
           const issue = this.replaceXsdBool(high, lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
           }
         }
       }
 
       // a predicative method call, "IF foo( ).", parses in the low version, the syntax check refuses it
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.replaceMethodConditional(lowStatements[i], highStatements[i], lowFile, highSyntax, true);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -422,11 +424,11 @@ Make sure to test the downported code, it might not always be completely correct
       // a chained call with EXPORTING/IMPORTING/CHANGING/RECEIVING/EXCEPTIONS parses in the low
       // version, but 702 reads the last call of a chain as a functional call,
       // "Unexpected word CHANGING in functional method call"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineChainedCallParameters(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -434,14 +436,14 @@ Make sure to test the downported code, it might not always be completely correct
 
       // READ TABLE with a 702 built-in function as a key operand parses in the low version, but 702
       // reads the function as a method call, "Method TO_UPPER is unknown"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           if (lowStatements[i].getFirstToken().getStart() instanceof VirtualPosition) {
             continue;
           }
           const issue = this.outlineReadTableKeyBuiltin(highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -449,11 +451,11 @@ Make sure to test the downported code, it might not always be completely correct
 
       // INSERT with a 702 built-in function as the operand parses in the low version, but 702
       // reads the function as a method call, "Method SUBSTRING does not exist"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineInsertBuiltin(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -461,11 +463,11 @@ Make sure to test the downported code, it might not always be completely correct
 
       // CASE with a 702 built-in function as the operand parses in the low version, but before
       // 740sp02 the operand takes only the functions called with one unnamed argument, like strlen( )
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineCaseBuiltin(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -473,14 +475,14 @@ Make sure to test the downported code, it might not always be completely correct
 
       // MOVE-CORRESPONDING between tables parses in the low version, but is only allowed from
       // v740sp05, "MOVE-CORRESPONDING with tables possible from v740sp05"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           if (lowStatements[i].getFirstToken().getStart() instanceof VirtualPosition) {
             continue;
           }
           const issue = this.downportMoveCorrespondingTables(highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -488,22 +490,23 @@ Make sure to test the downported code, it might not always be completely correct
 
       // INTO after WHERE parses as a valid SELECT in the low version, but is only allowed in
       // strict SQL syntax, so move it also when the statement is no longer Unknown
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const low = lowStatements[i];
           const high = highStatements[i];
           const issue = this.downportSQLMoveInto(low, high, lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
           }
         }
       }
 
       // nothing could be rewritten, name the statements which stay invalid in the low version
-      if (ret.length === 0) {
-        ret.push(...notDownported);
+      if (fileIssues.length === 0) {
+        fileIssues.push(...notDownported);
       }
 
+      ret.push(...fileIssues);
     }
 
     return ret;
@@ -5132,6 +5135,13 @@ ${indentation}`;
     const singleValue = content.length === 1
       && content[0].get() instanceof Expressions.Source
       && !(type instanceof TableType && value.startsWith("("));
+    // a single value after LET, which VALUE does not take
+    if (content.length === 2
+        && content[0].get() instanceof Expressions.Let
+        && content[1].get() instanceof Expressions.Source
+        && !(type instanceof TableType && content[1].getFirstToken().getStr() === "(")) {
+      return `CONV ${typeName}( ${value} )`;
+    }
     // otherwise structure components or table rows
     return singleValue ? value : `VALUE ${typeName}( ${value} )`;
   }
@@ -5164,6 +5174,9 @@ ${indentation}`;
   }
 
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
+    if (found.findDirectExpression(Expressions.Let) !== undefined) {
+      return undefined; // todo, the LET variables must be outlined first
+    }
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
     const parameters = found.findDirectExpression(Expressions.ParameterListS);

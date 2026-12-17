@@ -239,7 +239,7 @@ export class Compare {
 
   // "a && b", a string template, or a built-in function with a character-like result, "to_upper( a )" or
   // "boolc( a = b )", also in parentheses
-  private static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
+  public static isCharacterExpression(source: ExpressionNode, input: SyntaxInput): boolean {
     const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (operand.findDirectTokenByText("&&") !== undefined || first?.get() instanceof Expressions.StringTemplate) {
@@ -253,7 +253,7 @@ export class Compare {
   }
 
   // "a BIT-AND b", "BIT-NOT a", "bit-set( n )" or "boolx( bool = a = b bit = n )", also in parentheses
-  private static isBitExpression(source: ExpressionNode): boolean {
+  public static isBitExpression(source: ExpressionNode): boolean {
     const operand = withoutParentheses(source);
     const first = operand.getFirstChild();
     if (first instanceof TokenNode && ["BIT", "BOOLX"].includes(first.getFirstToken().getStr().toUpperCase())) {

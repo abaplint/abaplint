@@ -20557,6 +20557,65 @@ DELETE <table>.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("error, string function result passed to an integer parameter", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING iv TYPE i.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv_date TYPE string.
+  lv_date = sy-datum.
+  lcl=>m( substring( val = lv_date len = 4 ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(`The result of a string expression cannot be passed to parameter "IV"`);
+  });
+
+  const stringExpressionClass = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS m IMPORTING iv TYPE i.
+    CLASS-METHODS s IMPORTING iv TYPE string.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+  METHOD s.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lv TYPE string.`;
+
+  for (const call of [
+    "lcl=>m( iv = substring( val = lv len = 4 ) ).",
+    "lcl=>m( |1| ).",
+    "lcl=>m( lv && lv ).",
+    "lcl=>m( EXPORTING iv = to_upper( lv ) )."]) {
+    it("error, string expression passed to an integer parameter, " + call, () => {
+      const issues = runProgram(stringExpressionClass + "\n  " + call);
+      expect(issues[0]?.getMessage()).to.equal(`The result of a string expression cannot be passed to parameter "IV"`);
+    });
+  }
+
+  for (const call of [
+    "lcl=>s( substring( val = lv len = 4 ) ).",
+    "lcl=>s( |1| ).",
+    "lcl=>m( strlen( lv ) ).",
+    "lcl=>m( lines( VALUE string_table( ) ) )."]) {
+    it("ok, string expression or function passed to a compatible parameter, " + call, () => {
+      const issues = runProgram(stringExpressionClass + "\n  " + call);
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
 });
 
 ////////////////////////////////////////////////////////////
@@ -26373,6 +26432,44 @@ DATA s TYPE string.
 s = 'utclong_current( ) xsdbool( ) int8'. " TYPE int8`, Release.v702);
   });
 
+  it("RFC with PARAMETER-TABLE, error in 750", () => {
+    expectError(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v750, "PARAMETER-TABLE and EXCEPTION-TABLE in RFC require 7.57");
+  });
+
+  it("RFC with EXCEPTION-TABLE only, error in 756", () => {
+    expectError(`DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  EXCEPTION-TABLE etab.`, Release.v756, "PARAMETER-TABLE and EXCEPTION-TABLE in RFC require 7.57");
+  });
+
+  it("RFC with PARAMETER-TABLE, ok in 757", () => {
+    expectOk(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v757);
+  });
+
+  it("local call with PARAMETER-TABLE, ok in 702", () => {
+    expectOk(`DATA ptab TYPE abap_func_parmbind_tab.
+DATA etab TYPE abap_func_excpbind_tab.
+CALL FUNCTION 'RFC_PING'
+  PARAMETER-TABLE ptab
+  EXCEPTION-TABLE etab.`, Release.v702);
+  });
+
+  it("RFC with a static parameter list, ok in 750", () => {
+    expectOk(`DATA lv_msg TYPE c LENGTH 255.
+CALL FUNCTION 'RFC_PING' DESTINATION 'NONE'
+  EXCEPTIONS
+    system_failure = 1 MESSAGE lv_msg
+    OTHERS         = 2.`, Release.v750);
+  });
+
   it("inline FINAL( ), error in 750", () => {
     expectError(`FINAL(x) = 41.
 WRITE x.`, Release.v750, "Inline declaration FINAL( ) requires 7.57");
@@ -26818,5 +26915,104 @@ lo->run_priv( ).`}]).map(i => i.getMessage());
     lo->run_prot( ).
     zcl_alias=>stat_priv( ).
     lv = lo->mv_priv.`)).to.deep.equal([]);
+  });
+});
+
+describe("syntax.ts, visibility in CALL METHOD", () => {
+  const intf = `INTERFACE zif_callm PUBLIC.
+  METHODS run_alias.
+ENDINTERFACE.`;
+
+  const clas = `CLASS zcl_callm DEFINITION PUBLIC CREATE PUBLIC GLOBAL FRIENDS zcl_callm_friend.
+  PUBLIC SECTION.
+    INTERFACES zif_callm.
+    METHODS pub.
+    METHODS own.
+  PROTECTED SECTION.
+    METHODS prot.
+  PRIVATE SECTION.
+    METHODS priv.
+    CLASS-METHODS stat_priv.
+    ALIASES priv_alias FOR zif_callm~run_alias.
+ENDCLASS.
+
+CLASS zcl_callm IMPLEMENTATION.
+  METHOD pub.
+  ENDMETHOD.
+  METHOD own.
+    DATA lo TYPE REF TO zcl_callm.
+    CALL METHOD priv.
+    CALL METHOD me->prot.
+    CALL METHOD zcl_callm=>stat_priv.
+    CREATE OBJECT lo.
+    CALL METHOD lo->priv_alias.
+  ENDMETHOD.
+  METHOD prot.
+  ENDMETHOD.
+  METHOD priv.
+  ENDMETHOD.
+  METHOD stat_priv.
+  ENDMETHOD.
+  METHOD zif_callm~run_alias.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const other = (name: string, body: string, inheriting = "") => `CLASS ${name} DEFINITION PUBLIC ${inheriting}CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.
+    DATA lo TYPE REF TO zcl_callm.
+    CREATE OBJECT lo.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const check = (name: string, body: string, inheriting = "") => {
+    const files = [
+      {filename: "zif_callm.intf.abap", contents: intf},
+      {filename: "zcl_callm.clas.abap", contents: clas},
+      {filename: "zcl_callm_friend.clas.abap", contents: other("zcl_callm_friend", ``)}];
+    if (name === "zcl_callm_friend") {
+      files[2].contents = other(name, body);
+    } else {
+      files.push({filename: name + ".clas.abap", contents: other(name, body, inheriting)});
+    }
+    return runMulti(files).map(i => i.getMessage());
+  };
+
+  it("error, private method from another class", () => {
+    expect(check("zcl_callm_user", `    CALL METHOD lo->priv.`)).to.deep.equal([`Method "priv" is private and cannot be accessed`]);
+  });
+
+  it("error, protected method from another class", () => {
+    expect(check("zcl_callm_user", `    CALL METHOD lo->prot.`)).to.deep.equal([`Method "prot" is protected and cannot be accessed`]);
+  });
+
+  it("error, private static method from another class", () => {
+    expect(check("zcl_callm_user", `    CALL METHOD zcl_callm=>stat_priv.`)).to.deep.equal([`Method "stat_priv" is private and cannot be accessed`]);
+  });
+
+  it("error, private method alias from another class", () => {
+    expect(check("zcl_callm_user", `    CALL METHOD lo->priv_alias.`)).to.deep.equal([`Method "priv_alias" is private and cannot be accessed`]);
+  });
+
+  it("ok, public method and interface component name from another class", () => {
+    expect(check("zcl_callm_user", `    CALL METHOD lo->pub.
+    CALL METHOD lo->zif_callm~run_alias.`)).to.deep.equal([]);
+  });
+
+  it("ok, protected method from a subclass", () => {
+    expect(check("zcl_callm_sub", `    CALL METHOD prot.
+    CALL METHOD me->prot.`, "INHERITING FROM zcl_callm ")).to.deep.equal([]);
+  });
+
+  it("ok, private members from a friend", () => {
+    expect(check("zcl_callm_friend", `    CALL METHOD lo->priv.
+    CALL METHOD lo->prot.
+    CALL METHOD zcl_callm=>stat_priv.
+    CALL METHOD lo->priv_alias.`)).to.deep.equal([]);
   });
 });
