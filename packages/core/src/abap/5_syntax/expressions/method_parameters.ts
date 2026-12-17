@@ -16,6 +16,7 @@ import {ReferenceType} from "../_reference";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
+import {checkStringExpression} from "./_check_string_expression";
 import {BuiltInMethod} from "../_builtin";
 import {UTCLongType} from "../../types/basic/utc_long_type";
 
@@ -298,6 +299,8 @@ export class MethodParameters {
       if (checkTextSymbol(item.source, parameter.getType(), input)) {
         return;
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
+        return;
+      } else if (checkStringExpression(item.source, item.sourceType, item.name, parameter.getType(), method, input)) {
         return;
       } else if ((isConvertedToString(method, item.source, item.sourceType) === false
             && assignable(item.sourceType, parameter.getType(), item.source) === false)

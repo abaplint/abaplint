@@ -2,6 +2,12 @@ import {CheckSubrc, CheckSubrcConf} from "../../src/rules/check_subrc";
 import {testRule} from "./_utils";
 
 const tests = [
+  {abap: `METHOD read.
+  SELECT SINGLE * FROM tadir INTO @rs_tadir.
+ENDMETHOD.`, cnt: 1},
+  {abap: `METHOD read.
+  SELECT * FROM tadir INTO TABLE @rt_tadir.
+ENDMETHOD.`, cnt: 1},
   {abap: "parser error", cnt: 0},
   {abap: "WRITE hello.", cnt: 0},
   {abap: "OPEN DATASET lv_file_name FOR OUTPUT IN BINARY MODE.", cnt: 1},
@@ -372,6 +378,34 @@ lo_obj->read(
     not_found = 1
     OTHERS    = 2 ).`, cnt: 0},
 ], CheckSubrc, callOff, "check_subrc, callFunction and callMethod off");
+
+const atEnd = new CheckSubrcConf();
+atEnd.allowSelectAtMethodEnd = true;
+testRule([
+  {abap: `METHOD read.
+  SELECT SINGLE * FROM tadir INTO @rs_tadir.
+ENDMETHOD.`, cnt: 0},
+  {abap: `METHOD read.
+  SELECT * FROM tadir INTO TABLE @rt_tadir.
+  " The caller handles an empty result
+ENDMETHOD.`, cnt: 0},
+  {abap: `METHOD read.
+  IF iv_read = abap_true.
+    SELECT SINGLE * FROM tadir INTO @rs_tadir.
+  ENDIF.
+ENDMETHOD.`, cnt: 0},
+  {abap: `METHOD read.
+  SELECT SINGLE * FROM tadir INTO @rs_tadir.
+  CLEAR lv_other.
+ENDMETHOD.`, cnt: 1},
+  {abap: `METHOD read.
+  READ TABLE lt_tadir INDEX 1 INTO rs_tadir.
+ENDMETHOD.`, cnt: 1},
+  {abap: `FORM read.
+  SELECT * FROM tadir INTO TABLE @lt_tadir.
+ENDFORM.`, cnt: 1},
+], CheckSubrc, atEnd, "check_subrc, allowSelectAtMethodEnd");
+
 testRule([
   {abap: `INSERT ztab FROM TABLE @lt_rows.`, cnt: 0},
   {abap: `INSERT ztab FROM TABLE lt_rows.`, cnt: 0},

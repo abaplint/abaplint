@@ -1,11 +1,8 @@
-import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
 import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
-import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ExpressionNode} from "../abap/nodes";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DateType} from "../abap/types/basic";
 import {Issue} from "../issue";
@@ -14,7 +11,7 @@ import {IObject} from "../objects/_iobject";
 import {IRegistry} from "../_iregistry";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
-import {nodeChainType, typedIdentifierAt} from "./_type_lookup";
+import {assignedValue, constructorType, literalToken, literalValue} from "./_literal";
 
 export class InvalidDateLiteralConf extends BasicRuleConfig {
 }
@@ -75,27 +72,9 @@ DATA lv_other TYPE d VALUE '20241231'.`,
     const issues: Issue[] = [];
     for (const file of obj.getABAPFiles()) {
       for (const statement of file.getStatements()) {
-        const type = statement.get();
-        if (type instanceof Statements.Data || type instanceof Statements.Constant) {
-          const name = statement.findDirectExpression(Expressions.DataDefinition)?.findDirectExpression(Expressions.DefinitionName)
-            ?? statement.findDirectExpression(Expressions.DefinitionName);
-          const value = statement.findFirstExpression(Expressions.Value);
-          if (name === undefined || value === undefined) {
-            continue;
-          }
-          const token = name.getFirstToken();
-          const found = syntax.spaghetti.lookupPosition(token.getStart(), file.getFilename())?.findVariable(token.getStr());
-          if (found === undefined || found.getStart().equals(token.getStart()) === false) {
-            continue;
-          }
-          issues.push(...this.check(file, value, found.getType()));
-        } else if (type instanceof Statements.Move) {
-          const targets = statement.findDirectExpressions(Expressions.Target);
-          const source = statement.findDirectExpression(Expressions.Source);
-          if (targets.length !== 1 || source === undefined) {
-            continue;
-          }
-          issues.push(...this.check(file, source, nodeChainType(targets[0], syntax.spaghetti, file)));
+        const assigned = assignedValue(statement, file, syntax.spaghetti, false);
+        if (assigned !== undefined) {
+          issues.push(...this.check(file, assigned.node, assigned.type));
         }
 
         for (const source of statement.findAllExpressionsRecursive(Expressions.Source)) {
@@ -117,55 +96,23 @@ DATA lv_other TYPE d VALUE '20241231'.`,
 
 ////////////////
 
-  /** the type CONV converts to: the inferred or the named type */
+  /** the type CONV converts to: the inferred or the named type, the built-in d included */
   private convType(file: ABAPFile, typeNode: ExpressionNode, spaghetti: ISpaghettiScope): AbstractType | undefined {
-    const token = typeNode.getFirstToken();
-    const scope = spaghetti.lookupPosition(token.getStart(), file.getFilename());
-    if (token.getStr() === "#") {
-      return typedIdentifierAt(scope, token.getStart(), [ReferenceType.InferredType])?.getType();
-    }
-    const name = typeNode.concatTokens();
-    const found = scope?.findType(name);
-    if (found instanceof TypedIdentifier) {
-      return found.getType();
-    } else if (found === undefined && name.toUpperCase() === "D") {
-      return new DateType();
-    }
-    return undefined;
+    return constructorType(file, typeNode, spaghetti)
+      ?? (typeNode.concatTokens().toUpperCase() === "D" ? new DateType() : undefined);
   }
 
   private check(file: ABAPFile, node: ExpressionNode, type: AbstractType | undefined): Issue[] {
     if (!(type instanceof DateType)) {
       return [];
     }
-    const value = this.literal(node);
-    if (value === undefined || /^\d{8}$/.test(value) === false || this.isValidDate(value)) {
+    const literal = literalValue(node);
+    if (literal === undefined || literal.integer === true || /^\d{8}$/.test(literal.value) === false
+        || this.isValidDate(literal.value)) {
       return [];
     }
-    const message = `"${value}" is no valid date (yyyymmdd)`;
-    const token = node.findDirectExpression(Expressions.Constant)?.getFirstToken() ?? node.getFirstToken();
-    return [Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity)];
-  }
-
-  /** the content of a character literal that is the whole node, undefined for anything else */
-  private literal(node: ExpressionNode): string | undefined {
-    // VALUE literal of DATA and CONSTANTS has the keyword in front
-    const expected = node.get() instanceof Expressions.Value ? 2 : 1;
-    if (node.getChildren().length !== expected) {
-      return undefined;
-    }
-    const constant = node.findDirectExpression(Expressions.Constant);
-    const strings = constant?.findDirectExpression(Expressions.ConstantString);
-    if (constant === undefined || constant.getChildren().length !== 1
-        || strings === undefined || strings.getChildren().length !== 1) {
-      return undefined;
-    }
-    const str = strings.getFirstToken().getStr();
-    const quote = str.charAt(0);
-    if (quote !== "'" && quote !== "`") {
-      return undefined;
-    }
-    return str.slice(1, -1).split(quote + quote).join(quote);
+    const message = `"${literal.value}" is no valid date (yyyymmdd)`;
+    return [Issue.atToken(file, literalToken(node), message, this.getMetadata().key, this.conf.severity)];
   }
 
   private isValidDate(value: string): boolean {

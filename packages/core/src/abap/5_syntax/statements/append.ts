@@ -3,12 +3,12 @@ import {StatementNode, TokenNode} from "../../nodes";
 import {Source} from "../expressions/source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
-import {DataReference, DataType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {DataType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {FSTarget} from "../expressions/fstarget";
 import {StatementSyntax} from "../_statement_syntax";
-import {InlineData} from "../expressions/inline_data";
+import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 
@@ -18,7 +18,9 @@ export class Append implements StatementSyntax {
 
     let targetType: AbstractType | undefined = undefined;
 
-    const target = node.findDirectExpression(Expressions.Target);
+    const reference = referenceIntoTarget(node);
+    // the table, the short form "APPEND itab REFERENCE INTO ref." has none
+    const target = node.findDirectExpressions(Expressions.Target).find(t => t !== reference);
     if (target) {
       if (target.findDirectExpression(Expressions.TableExpression) !== undefined) {
         const message = "APPEND, table expression not allowed in target";
@@ -43,25 +45,19 @@ export class Append implements StatementSyntax {
     const tableType = target === undefined ? this.shortFormTable(node, input) : targetType;
 
     const fsTarget = node.findExpressionAfterToken("ASSIGNING");
-    if (fsTarget && fsTarget.get() instanceof Expressions.FSTarget) {
+    const assigning = fsTarget?.get() instanceof Expressions.FSTarget ? fsTarget : undefined;
+    if (assigning || reference) {
       if (!(tableType instanceof TableType) && !(tableType instanceof VoidType) && !(tableType instanceof UnknownType)) {
         const message = "APPEND to non table type, " + tableType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
       const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
-      FSTarget.runSyntax(fsTarget, input, InlineFS.typeForTableRow(rowType));
-    }
-
-    const dataTarget = node.findExpressionAfterToken("INTO");
-    if (dataTarget && node.concatTokens().toUpperCase().includes(" REFERENCE INTO DATA(")) {
-      if (!(tableType instanceof TableType) && !(tableType instanceof VoidType) && !(tableType instanceof UnknownType)) {
-        const message = "APPEND to non table type, " + tableType?.constructor.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
+      if (assigning) {
+        FSTarget.runSyntax(assigning, input, InlineFS.typeForTableRow(rowType));
+      } else if (reference) {
+        referenceInto(reference, rowType, input);
       }
-      const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
-      InlineData.runSyntax(dataTarget, input, new DataReference(rowType));
     }
 
     let source = node.findDirectExpression(Expressions.SimpleSource4);
@@ -82,7 +78,6 @@ export class Append implements StatementSyntax {
       if (targetType !== undefined
           && !(targetType instanceof TableType)
           && !(targetType instanceof UnknownType)
-          && dataTarget !== target
           && !(targetType instanceof VoidType)) {
         const message = `Append, target not a table type (${targetType.constructor.name})`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -137,6 +132,10 @@ export class Append implements StatementSyntax {
     const to = node.findExpressionAfterToken("TO");
     if (to && to.get() instanceof Expressions.Source) {
       Source.runSyntax(to, input);
+    }
+    const step = node.findExpressionAfterToken("STEP");
+    if (step && step.get() instanceof Expressions.Source) {
+      Source.runSyntax(step, input);
     }
 
   }

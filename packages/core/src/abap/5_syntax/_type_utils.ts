@@ -7,9 +7,10 @@ import {CGenericType} from "../types/basic/cgeneric_type";
 import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
+import {StringToken} from "../1_lexer/tokens";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
-import {characterLikeLength, characterStartLength} from "./_character_start";
+import {characterLikeLength, characterStartLength, columns} from "./_character_start";
 import {fragmentViewCovers, fragmentViewsMatch} from "./_fragment_view";
 import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
@@ -112,9 +113,8 @@ export class TypeUtils {
       }
 
       if (type instanceof StructureType) {
-        for (const c of type.getComponents()) {
-          // the name of a group, "INCLUDE TYPE ... AS name", is no component of its own
-          if (c.asInclude !== true && add(c.type) === false) {
+        for (const c of columns(type)) {
+          if (add(c.type) === false) {
             return false;
           }
         }
@@ -230,7 +230,13 @@ export class TypeUtils {
       || type instanceof VoidType;
   }
 
+  /** can the type be an operand of CO, CS, CP and the other comparison operators for character-like operands */
   public isCharLikeForCompare(type: AbstractType | undefined): boolean {
+    if (type instanceof TableType && type.isWithHeader()) {
+      return this.isCharLikeForCompare(type.getRowType());
+    } else if (type instanceof StructureType) {
+      return this.isFlatCharLike(type);
+    }
     return type === undefined
       || type instanceof StringType
       || type instanceof SimpleType
@@ -238,6 +244,47 @@ export class TypeUtils {
       || type instanceof CSequenceType
       || type instanceof DataType
       || this.isCharLikeField(type);
+  }
+
+  // a structure is character-like only when all its components are, down to the last substructure, a string
+  // component makes it deep
+  private isFlatCharLike(type: AbstractType): boolean {
+    if (type instanceof StructureType) {
+      return type.getComponents().every(c => this.isFlatCharLike(c.type));
+    }
+    return !(type instanceof StringType) && this.isCharLikeStrict(type);
+  }
+
+  /** can the type be an operand of BYTE-CO, O and the other comparison operators for byte-like operands, a structure
+   * cannot, also not with byte-like components only */
+  public isByteLikeForCompare(type: AbstractType | undefined): boolean {
+    if (type instanceof TableType && type.isWithHeader()) {
+      return this.isByteLikeForCompare(type.getRowType());
+    }
+    return type === undefined
+      || type instanceof HexType
+      || type instanceof XStringType
+      || type instanceof XGenericType
+      || type instanceof XSequenceType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type instanceof VoidType
+      || type instanceof UnknownType;
+  }
+
+  /** the type of the header line for a table with one, otherwise the type itself */
+  public static withoutHeader(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
+  }
+
+  /** an elementary operand of a comparison, also a header line or a flat character-like structure, but no other
+   * structure, no internal table and no reference */
+  public isElementaryForCompare(type: AbstractType | undefined): boolean {
+    const field = TypeUtils.withoutHeader(type);
+    if (field instanceof StructureType) {
+      return this.isFlatCharLike(field);
+    }
+    return !(field instanceof TableType) && TypeUtils.isReference(field) === false;
   }
 
   public isCharLike(type: AbstractType | undefined): boolean {
@@ -583,6 +630,33 @@ export class TypeUtils {
     return true;
   }
 
+  /** a literal passed to the generic type p is converted: a number literal always fits, a text or string literal
+   * has to hold a number: blank, or up to 31 digits with an optional decimal point and a leading or trailing sign */
+  private isPackedLiteral(source: AbstractType | undefined, node: ExpressionNode | undefined): boolean {
+    if (source?.getAbstractTypeData()?.derivedFromConstant !== true) {
+      return false;
+    } else if (source instanceof IntegerType) {
+      return true;
+    } else if (!(source instanceof CharacterType || source instanceof StringType)) {
+      return false;
+    } else if (node === undefined || node.concatTokens().toUpperCase() === "SPACE") {
+      return true;
+    }
+
+    let value = "";
+    for (const token of node.getAllTokens()) {
+      const str = token.getStr();
+      if (token instanceof StringToken) {
+        value += str.substring(1, str.length - 1);
+      } else if (str !== "&") {
+        // not a plain literal, for example a text symbol, "'1'(001)"
+        return false;
+      }
+    }
+    const number = value.replace(/^ *[+-]|[+-] *$/, "").trim();
+    return value.trim() === "" || /^(\d{1,31}(\.\d*)?|\.\d+)$/.test(number);
+  }
+
   public isAssignableNew(source: AbstractType | undefined,
                          target: AbstractType | undefined,
                          node: ExpressionNode | undefined): boolean {
@@ -677,7 +751,8 @@ export class TypeUtils {
         || source instanceof VoidType
         || source instanceof AnyType
         || source instanceof DataType
-        || source instanceof UnknownType;
+        || source instanceof UnknownType
+        || this.isPackedLiteral(source, node);
     }
 
     if (source instanceof CGenericType && target instanceof StringType) {

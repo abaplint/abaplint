@@ -12,6 +12,8 @@ import {ABAPFile} from "../abap/abap_file";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 import {MethodDefinition} from "../abap/types";
+import {IClassDefinition} from "../abap/types/_class_definition";
+import {IMethodDefinition} from "../abap/types/_method_definition";
 
 /** What the reference at the position resolves to, optionally only references of the given types */
 export function resolvedAt(scope: ISpaghettiScopeNode | undefined, start: Position,
@@ -98,6 +100,20 @@ export function nodeChainType(node: ExpressionNode, spaghetti: ISpaghettiScope, 
                               throughRows = false): AbstractType | undefined {
   const scope = spaghetti.lookupPosition(node.getFirstToken().getStart(), file.getFilename());
   return chainType(node.getChildren(), scope, throughRows);
+}
+
+/** The constructor of the class, or the one it inherits from its nearest superclass with a constructor */
+export function findConstructor(def: IClassDefinition | undefined,
+                                scope: ISpaghettiScopeNode | undefined): IMethodDefinition | undefined {
+  while (def !== undefined) {
+    const method = def.getMethodDefinitions().getByName("CONSTRUCTOR");
+    if (method !== undefined) {
+      return method;
+    }
+    const sup = def.getSuperClass();
+    def = sup === undefined ? undefined : scope?.findClassDefinition(sup);
+  }
+  return undefined;
 }
 
 /** A key for a position in a file, a position inside a macro call also includes the position in the macro */

@@ -68,6 +68,10 @@ export class StructureType extends AbstractType {
     return this.getComponents().some(c => { return c.type.containsVoid(); });
   }
 
+  public containsUnknown() {
+    return this.getComponents().some(c => { return c.type.containsUnknown(); });
+  }
+
   public toCDS() {
     return "abap.TODO_STRUCTURE";
   }
