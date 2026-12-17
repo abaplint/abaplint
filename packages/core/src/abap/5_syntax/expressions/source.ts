@@ -641,14 +641,22 @@ export class Source {
     return result;
   }
 
+  // the calculation type of a generic operand, "abs( <any> )", whose type is only known at runtime
+  private static readonly runtimeCalculationType = new DecFloat34Type();
+
+  /** true for the type of "abs( <any> )": decfloat34 as a result, but the calculation itself can be in any type */
+  public static isRuntimeCalculationType(type: AbstractType | undefined): boolean {
+    return type === this.runtimeCalculationType;
+  }
+
   private static argumentCalculationType(type: AbstractType): AbstractType | undefined {
     if (type instanceof VoidType || type instanceof UnknownType) {
       return type;
     } else if (type instanceof FloatingPointType) {
       return this.builtinFloat(type);
-    } else if (type instanceof AnyType || type instanceof DataType
-        || type instanceof NumericGenericType || type instanceof DecFloatType) {
-      // the type of the data object is only known at runtime
+    } else if (type instanceof AnyType || type instanceof DataType || type instanceof NumericGenericType) {
+      return this.runtimeCalculationType;
+    } else if (type instanceof DecFloatType) {
       return new DecFloat34Type();
     } else if (this.isCharacterLike(type) || type instanceof PGenericType) {
       return new PackedType(8, 0);
