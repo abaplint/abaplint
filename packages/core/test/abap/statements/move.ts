@@ -141,6 +141,8 @@ const tests = [
   "lv_number = |{ lv_number SIGN = LEFT }|.",
 
   `DATA(foo) = REDUCE i( INIT s TYPE i FOR i = 1 UNTIL i > 10 NEXT s = s + i ).`,
+  `x = REDUCE i( INIT s = 0 <z> TYPE ty_row FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
+  `x = REDUCE i( INIT s = 0 <z> = t[ 1 ] FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
 
   `gp_amount_sp = REDUCE #(
     INIT x TYPE vbrk-netwr

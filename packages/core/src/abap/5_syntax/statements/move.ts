@@ -11,6 +11,7 @@ import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {declaredType} from "../_calculation_result";
+import {checkBitCalculationAssignment} from "../_bit_arithmetic";
 import {inlineAsSubstring} from "../_inline_substring";
 
 export class Move implements StatementSyntax {
@@ -51,7 +52,8 @@ export class Move implements StatementSyntax {
 
     if (lastTarget && Move.isCalculationAssignment(node)
         && (Source.reportNonNumericOperand(targetType, lastTarget, input)
-          || Source.reportNonNumericOperand(sourceType, source!, input))) {
+          || Source.reportNonNumericOperand(sourceType, source!, input)
+          || checkBitCalculationAssignment(source!, input))) {
       return;
     }
 
