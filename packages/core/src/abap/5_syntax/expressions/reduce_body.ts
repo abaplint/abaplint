@@ -33,7 +33,8 @@ export class ReduceBody {
         scoped = true;
       }
 
-      let foundType = targetType;
+      // with "TYPE", the variable has the declared type and not the type of the REDUCE
+      let foundType: AbstractType | undefined = undefined;
       const source = i.findDirectExpression(Expressions.Source);
       if (source) {
         foundType = Source.runSyntax(source, input, targetType);

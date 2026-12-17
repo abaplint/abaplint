@@ -6,6 +6,6 @@ export class InlineFieldDefinition extends Expression {
   public getRunnable(): IStatementRunnable {
     const field = altPrio(Field, FieldSymbol);
     return altPrio(seq(field, "=", Source),
-                   seq(Field, "TYPE", TypeName));
+                   seq(field, "TYPE", TypeName));
   }
 }
