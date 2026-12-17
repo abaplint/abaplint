@@ -15,6 +15,7 @@ import {AttributeName} from "./attribute_name";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
+import {checkLineIndexArgument} from "./_check_line_index_argument";
 import {builtinReleaseMessage} from "./_builtin_release";
 import {Source} from "./source";
 import {ClassDefinition} from "../../types";
@@ -150,6 +151,7 @@ export class MethodCallChain {
                 context = type;
               }
             }
+            checkLineIndexArgument(current, method, input);
           }
         } else if (param && context instanceof VoidType) {
           MethodCallParam.runSyntax(param, input, context);
