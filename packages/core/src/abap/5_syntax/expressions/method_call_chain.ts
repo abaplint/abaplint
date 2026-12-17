@@ -14,6 +14,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
+import {checkBinaryFloatingArgument} from "./_check_binary_floating_argument";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
 import {checkLineIndexArgument} from "./_check_line_index_argument";
 import {builtinReleaseMessage} from "./_builtin_release";
@@ -140,6 +141,9 @@ export class MethodCallChain {
           const argumentType = MethodCallParam.runSyntax(param, input, method, namedTypes);
           if (method instanceof BuiltInMethod) {
             checkBuiltinParentheses(current, method, input);
+            if (checkBinaryFloatingArgument(current, argumentType, method, input)) {
+              return VoidType.get(CheckSyntaxKey);
+            }
             const names = BuiltIn.getCalculationArguments(methodName);
             if (names !== undefined) {
               const types = argumentType !== undefined ? [argumentType]
