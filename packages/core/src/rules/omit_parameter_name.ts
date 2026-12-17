@@ -7,17 +7,16 @@ import {IObject} from "../objects/_iobject";
 import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {ISpaghettiScope, ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
+import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {MethodDefinition} from "../abap/types/method_definition";
 import {EditHelper} from "../edit_helper";
 import {BuiltInMethod} from "../abap/5_syntax/_builtin";
 import {IMethodParameters} from "../abap/types/_method_parameters";
-import {IMethodDefinition} from "../abap/types/_method_definition";
 import {ClassDefinition} from "../abap/types/class_definition";
-import {IClassDefinition} from "../abap/types/_class_definition";
 import {ExpressionNode} from "../abap/nodes";
 import {ABAPFile} from "../abap/abap_file";
+import {findConstructor} from "./_type_lookup";
 
 export class OmitParameterNameConf extends BasicRuleConfig {
 }
@@ -155,25 +154,11 @@ EXPORTING must already be omitted for this rule to take effect, https://rules.ab
       if (r.referenceType === ReferenceType.ConstructorReference
           && r.position.getStart().equals(token.getStart())
           && r.resolved instanceof ClassDefinition) {
-        return this.findConstructor(r.resolved, scope)?.getParameters();
+        return findConstructor(r.resolved, scope)?.getParameters();
       }
     }
 
     return undefined;
-  }
-
-  private findConstructor(def: IClassDefinition, scope: ISpaghettiScopeNode): IMethodDefinition | undefined {
-    const method = def.getMethodDefinitions().getByName("CONSTRUCTOR");
-    if (method) {
-      return method;
-    }
-
-    const sup = def.getSuperClass();
-    if (sup === undefined) {
-      return undefined;
-    }
-    const superDefinition = scope.findClassDefinition(sup);
-    return superDefinition ? this.findConstructor(superDefinition, scope) : undefined;
   }
 
   private findMethodReference(token: AbstractToken, spaghetti: ISpaghettiScope, filename: string): undefined | IMethodParameters {
