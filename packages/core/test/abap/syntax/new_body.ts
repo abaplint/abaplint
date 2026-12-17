@@ -20,6 +20,21 @@ CLASS lcl IMPLEMENTATION.
   METHOD constructor.
   ENDMETHOD.
 ENDCLASS.
+CLASS lcl_optional DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING p TYPE i OPTIONAL.
+    METHODS run.
+ENDCLASS.
+CLASS lcl_optional IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+CLASS lcl_plain DEFINITION.
+ENDCLASS.
+CLASS lcl_plain IMPLEMENTATION.
+ENDCLASS.
 DATA st TYPE ty.
 DATA tab TYPE tty.
 DATA stab TYPE ty_strings.
@@ -28,6 +43,8 @@ DATA stref TYPE REF TO ty.
 DATA tref TYPE REF TO ty_strings.
 DATA ttref TYPE REF TO tty.
 DATA oref TYPE REF TO lcl.
+DATA optional TYPE REF TO lcl_optional.
+DATA plain TYPE REF TO lcl_plain.
 DATA void TYPE REF TO cl_void.
 `;
 
@@ -69,6 +86,13 @@ describe("syntax.ts, NEW with LET, FOR, BASE, LINES OF and default components", 
     "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
     "tref = NEW ty_strings( ).",
     "stref = NEW ty( ).",
+    // nothing after LET, the constructor has no obligatory parameter
+    "optional = NEW lcl_optional( LET a = 1 IN ).",
+    "optional = NEW #( LET a = 1 b = a IN ).",
+    "plain = NEW lcl_plain( LET a = 1 IN ).",
+    "DATA(inline) = NEW lcl_optional( LET a = 1 IN ).",
+    "NEW lcl_optional( LET a = 1 IN )->run( ).",
+    "void = NEW cl_void( LET a = 1 IN ).",
     // the same names again, the scope of LET and FOR ends with the expression
     "stref = NEW ty( LET a = 1 IN f = a ).\nstref = NEW ty( LET a = 2 IN f = a ).",
     "ttref = NEW tty( FOR a IN tab ( a ) ).\nttref = NEW tty( FOR a IN tab ( a ) ).",
@@ -88,6 +112,14 @@ describe("syntax.ts, NEW with LET, FOR, BASE, LINES OF and default components", 
     ["the LET variable after the expression", "stref = NEW ty( LET a = 1 IN f = a ).\nWRITE a."],
     ["the LET variable of a constructor after the expression", "oref = NEW lcl( LET a = 1 IN p = a ).\nWRITE a."],
     ["the FOR variable after the expression", "ttref = NEW tty( FOR a IN tab ( a ) ).\nWRITE a-f."],
+    ["nothing after LET, obligatory constructor parameter", "oref = NEW lcl( LET a = 1 IN )."],
+    ["nothing after LET, obligatory constructor parameter, inferred", "oref = NEW #( LET a = 1 IN )."],
+    ["nothing after LET, structure", "stref = NEW ty( LET a = 1 IN )."],
+    ["nothing after LET, inferred structure", "stref = NEW #( LET a = 1 IN )."],
+    ["nothing after LET, elementary type", "iref = NEW i( LET a = 1 IN )."],
+    ["nothing after LET, table", "ttref = NEW tty( LET a = 1 IN )."],
+    ["nothing after LET, the LET variable after the expression", "plain = NEW lcl_plain( LET a = 1 IN ).\nWRITE a."],
+    ["nothing after LET, unknown variable in LET", "plain = NEW lcl_plain( LET a = unknown IN )."],
     ["unknown variable in LET", "oref = NEW lcl( LET a = unknown IN p = a )."],
     ["unknown variable in a row", "ttref = NEW tty( FOR a IN tab ( f = unknown ) )."],
     ["unknown variable in BASE", "stref = NEW ty( BASE unknown f = 1 )."],

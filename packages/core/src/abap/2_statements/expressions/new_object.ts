@@ -8,8 +8,8 @@ import {FieldAssignment} from "./field_assignment";
 // note: this can also be new data reference
 export class NewObject extends Expression {
   public getRunnable(): IStatementRunnable {
-    // constructor parameters, components, or a single value
-    const parameters = seq(optPrio(Let), altPrio(seq(ParameterListS, ")"), seq(Source, ")")));
+    // nothing, constructor parameters, components, or a single value
+    const parameters = seq(optPrio(Let), altPrio(")", seq(ParameterListS, ")"), seq(Source, ")")));
 
     // components and rows of a data type, as in ValueBody, but without OPTIONAL and DEFAULT
     const body = seq(optPrio(Let),
@@ -22,7 +22,7 @@ export class NewObject extends Expression {
     const neww = seq("NEW",
                      TypeNameOrInfer,
                      tok(ParenLeftW),
-                     altPrio(")", parameters, body));
+                     altPrio(parameters, body));
 
     return ver(Release.v740sp02, neww, {also: AlsoIn.OpenABAP});
   }
