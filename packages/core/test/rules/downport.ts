@@ -346,6 +346,16 @@ lo = NEW lcl( LET x = 1 IN p = x ).`;
     expect((await findIssues(abap)).length).to.equal(0);
   });
 
+  it("NEW class( LET without parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
   it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
     const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
 TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.

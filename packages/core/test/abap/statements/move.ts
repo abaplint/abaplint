@@ -105,6 +105,8 @@ const tests = [
   "ttref = NEW tty( LET n = 1 IN FOR o IN tab ( f = n ) ).",
   "ttref = NEW tty( ( LINES OF tab ) ( ) ).",
   "stref = NEW ty( BASE st f = 1 ).",
+  "oref = NEW lcl( LET a = 1 IN ).",
+  "oref = NEW #( LET a = 1 b = 2 IN ).",
   "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
   "DATA(lt_list) = VALUE mo_out->ty_list_tt( ( 1 ) ).",
   `DATA(sdf) = VALUE numtp( me->s_mesh-t_mara\\_ean[ s_mesh-t_mara[ matnr = matnr ] eantp = 'AA' ]-bar ).`,
@@ -737,5 +739,7 @@ statementExpectFail([
   `ref = NEW string( tab[ 1 ] OPTIONAL ).`,
   `ref = NEW string( tab[ 1 ] DEFAULT x ).`,
   `ref = NEW tt( BASE tab ).`,
+  `ref = NEW tt( LET a = tab IN BASE a ).`,
+  `ref = NEW lcl( LET IN ).`,
   `ref = NEW tt( FOR a IN tab ).`,
 ], "MOVE NEW");
