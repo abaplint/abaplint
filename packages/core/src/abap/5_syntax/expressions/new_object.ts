@@ -157,6 +157,14 @@ export class NewObject {
   /** a single value or components of a data type, each source infers from the type of what it fills */
   private static dataContent(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
     const source = node.findDirectExpression(Expressions.Source);
+    const parameters = node.findDirectExpression(Expressions.ParameterListS);
+    if (source === undefined && parameters === undefined && node.findDirectExpression(Expressions.Let)) {
+      // only a constructor can do without anything after LET
+      const message = "NewObject, value expected after LET";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (source) {
       // one row "( val )" of a table parses as a single Source too
       const row = type instanceof TableType ? parenthesized(source) : undefined;
@@ -167,7 +175,7 @@ export class NewObject {
       }
     }
 
-    for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
+    for (const p of parameters?.findDirectExpressions(Expressions.ParameterS) || []) {
       const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
       const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
       Source.runSyntax(p.findDirectExpression(Expressions.Source), input, component ?? type);
