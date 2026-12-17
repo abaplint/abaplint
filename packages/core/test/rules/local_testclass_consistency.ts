@@ -51,27 +51,25 @@ describe("Rule: local_testclass_consistency", () => {
     METHODS test_setup FOR TESTING.
 ENDCLASS.`;
 
-    it("reports FOR TESTING at each fixture, even with a regular test", async () => {
-      const conf = new LocalTestclassConsistencyConf();
-      conf.checkFixtureMethods = true;
-      const issues = await findTestclassIssues(source, conf);
+    it("reports FOR TESTING at each fixture by default", async () => {
+      const issues = await findTestclassIssues(source, new LocalTestclassConsistencyConf());
       expect(issues.map(i => i.getStart().getRow())).to.deep.equal([3, 4, 5, 6]);
     });
 
-    it("is off by default", async () => {
-      const issues = await findTestclassIssues(source, new LocalTestclassConsistencyConf());
+    it("can be disabled", async () => {
+      const conf = new LocalTestclassConsistencyConf();
+      conf.checkFixtureMethods = false;
+      const issues = await findTestclassIssues(source, conf);
       expect(issues.length).to.equal(0);
     });
 
     it("allows fixture declarations without FOR TESTING", async () => {
-      const conf = new LocalTestclassConsistencyConf();
-      conf.checkFixtureMethods = true;
       const issues = await findTestclassIssues(`CLASS ltc_test DEFINITION FINAL FOR TESTING.
   PRIVATE SECTION.
     METHODS setup.
     CLASS-METHODS class_teardown.
     METHODS test_setup FOR TESTING.
-ENDCLASS.`, conf);
+ENDCLASS.`, new LocalTestclassConsistencyConf());
       expect(issues.length).to.equal(0);
     });
   });

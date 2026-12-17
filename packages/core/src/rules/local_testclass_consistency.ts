@@ -15,7 +15,7 @@ export class LocalTestclassConsistencyConf extends BasicRuleConfig {
    * helper class that carries DURATION or RISK LEVEL is reported too */
   public checkTestMethods: boolean = false;
   /** Reports ABAP Unit fixture methods declared FOR TESTING */
-  public checkFixtureMethods: boolean = false;
+  public checkFixtureMethods: boolean = true;
 }
 
 export class LocalTestclassConsistency extends ABAPRule {
@@ -34,7 +34,7 @@ shows up as an error in the ABAP Unit run.
 Not reported: classes FOR TESTING without DURATION and RISK LEVEL (test doubles and helpers), ABSTRACT classes,
 and classes that inherit a method FOR TESTING from a local superclass. If the superclass cannot be resolved, nothing is reported.
 
-Option checkFixtureMethods, off by default: SETUP, TEARDOWN, CLASS_SETUP and CLASS_TEARDOWN are called by ABAP Unit
+Option checkFixtureMethods, on by default: SETUP, TEARDOWN, CLASS_SETUP and CLASS_TEARDOWN are called by ABAP Unit
 before or after tests. Declare them without FOR TESTING.`,
       tags: [RuleTag.Syntax],
       badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
