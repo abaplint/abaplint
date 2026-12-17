@@ -1,11 +1,12 @@
 import {ExpressionNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
-import {NumericGenericType, StringType, VoidType} from "../../types/basic";
+import {NumericGenericType, SimpleType, StringType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
+import {Compare} from "./compare";
 
 // "s && t", a string template, or a single built-in string function like substring( )
 function isStringExpression(source: ExpressionNode, sourceType: AbstractType | undefined): boolean {
@@ -33,6 +34,41 @@ function isStringExpression(source: ExpressionNode, sourceType: AbstractType | u
   return name !== undefined && BuiltIn.searchBuiltin(name) !== undefined;
 }
 
+/** A numeric argument of a built-in function, like off of substring( ) or the argument of abs( ). A character-like
+ * field or literal is converted to a number there, but a string expression, "c && c", a bit expression,
+ * "x BIT-AND x", or a built-in function with such a result, "to_upper( c )" or "bit-set( 1 )", is expected to be a
+ * syntax error. Returns true if an issue was reported. */
+export function checkBuiltinNumericArgument(
+  source: ExpressionNode,
+  parameterName: string | undefined,
+  parameterType: AbstractType | undefined,
+  method: BuiltInMethod,
+  input: SyntaxInput): boolean {
+
+  // the parameters of type simple are numbers, like occ of repeat( ) or format of escape( )
+  if (parameterName === undefined
+      || !(source.get() instanceof Expressions.Source)
+      || !(TypeUtils.isNumeric(parameterType)
+        || parameterType instanceof NumericGenericType
+        || parameterType instanceof SimpleType)) {
+    return false;
+  }
+
+  let kind: string;
+  if (Compare.isCharacterExpression(source, input)) {
+    kind = "string";
+  } else if (Compare.isBitExpression(source)) {
+    kind = "bit";
+  } else {
+    return false;
+  }
+
+  const message = `A ${kind} expression cannot be passed to the numeric parameter "${parameterName.toUpperCase()}"`
+    + ` of "${method.getName().toLowerCase()}"`;
+  input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+  return true;
+}
+
 // The result of a string expression or a built-in string function is a string, the system refuses to
 // pass it to a numeric formal parameter of a method. Returns true if an issue was reported.
 export function checkStringExpression(
@@ -43,8 +79,11 @@ export function checkStringExpression(
   method: IMethodDefinition | VoidType,
   input: SyntaxInput): boolean {
 
+  if (method instanceof BuiltInMethod) {
+    return checkBuiltinNumericArgument(source, parameterName, parameterType, method, input);
+  }
+
   if (method instanceof VoidType
-      || method instanceof BuiltInMethod
       || parameterName === undefined
       || !(TypeUtils.isNumeric(parameterType) || parameterType instanceof NumericGenericType)
       || isStringExpression(source, sourceType) === false) {
