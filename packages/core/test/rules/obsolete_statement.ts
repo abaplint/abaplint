@@ -213,6 +213,7 @@ describe("test obsolete_statements rule - GET REFERENCE", () => {
 const fixes = [
   {input: "REFRESH foo.", output: "CLEAR foo."},
   {input: "COMPUTE foo = 2 + 3.", output: "foo = 2 + 3."},
+  {input: "COMPUTE foo = bar = 2 + 3.", output: "foo = bar = 2 + 3."},
   {input: "COMPUTE EXACT foo = 2 + 3.", output: "foo = EXACT #( 2 + 3 )."},
   {input: "ADD 42 TO foo.", output: "foo = foo + 42."},
   {input: "SUBTRACT 42 FROM foo.", output: "foo = foo - 42."},
