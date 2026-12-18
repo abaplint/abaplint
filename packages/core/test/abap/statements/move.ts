@@ -369,6 +369,12 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.`,
   "lv_val = |{ `0`}|.",
   "lv_val = |{ 'a'}x{ 'b' }|.",
+  "x = COND #( WHEN x = 0 THEN LET h = 5 IN h * 2 ELSE 1 ).",
+  "x = COND #( WHEN x = 0 THEN 1 ELSE LET k = 5 IN k * 2 ).",
+  "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
+  "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
+  "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
 statementType(tests, "MOVE", Statements.Move);
@@ -629,6 +635,20 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING DEFAULT 'C' ).`,
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
+
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
 
 // CORRESPONDING, EXACT and lookup table
 statementType([
