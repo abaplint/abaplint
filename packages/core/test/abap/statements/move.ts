@@ -609,6 +609,9 @@ statementVersionFail(v757dynFail, "MOVE dynamic access with internal whitespace"
 statementType([
   `x = CONV i( LET s = 1 <s> = t[ 1 ] IN s ).`,
   `x = CONV i( LET type = 1 IN type ).`,
+  `x = EXACT #( LET h = '5' IN h ).`,
+  `x = EXACT i( LET k = 5 IN k ).`,
+  `x = EXACT i( LET a = 1 b = a IN a + b ).`,
   `x = REDUCE i( LET a = 1 IN INIT s TYPE i z = 0 <z> TYPE ty_row FOR j = 0 WHILE j < 3 NEXT s = s + a ).`,
   `t = VALUE #( FOR j = 1 THEN j + 1 UNTIL j > 3 LET s = j IN ( s ) ).`,
 ], "MOVE inline field definitions", Statements.Move);
