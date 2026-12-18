@@ -459,6 +459,10 @@ const versions = [
   {abap: "foo = EXACT #( blah ).", rel: Release.v740sp02},
   {abap: "DATA(lv_end_date) = CONV zcreated( ms_periods-end_d ) + 235959.", rel: Release.v740sp02},
   {abap: "target[] = FILTER #( lt_tab[] IN lt_tab2[] WHERE field = var ).", rel: Release.v740sp08},
+  {abap: "DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).", rel: Release.v740sp08},
+  {abap: "DATA(x) = FILTER #( t EXCEPT USING KEY primary_key WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(y) = FILTER #( t EXCEPT IN w USING KEY primary_key WHERE a = a ).", rel: Release.v740sp08},
   {abap: "lt_result = CORRESPONDING table_type( lt_input DISCARDING DUPLICATES ).", rel: Release.v751},
   {abap: "DATA(result) = REDUCE string(\n" +
     "  INIT text = ``\n" +
