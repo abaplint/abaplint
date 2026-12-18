@@ -17,6 +17,7 @@ import {ReferenceType} from "../_reference";
 import {SwitchBody} from "./switch_body";
 import {CondBody} from "./cond_body";
 import {ConvBody} from "./conv_body";
+import {Let} from "./let";
 import {FilterBody} from "./filter_body";
 import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
@@ -263,8 +264,13 @@ export class Source {
         case "EXACT":
         {
           const foundType = this.determineType(node, input, targetType);
+          const letNode = node.findDirectExpression(Expressions.Let);
+          const scoped = letNode ? Let.runSyntax(letNode, input) : false;
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const argumentType = Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
+          if (scoped === true) {
+            input.scope.pop(node.getLastToken().getEnd());
+          }
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;
           this.addIfInferred(node, input, exactType);
