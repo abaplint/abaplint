@@ -132,6 +132,14 @@ ENDIF.`, cnt: 0},
 DATA foo TYPE i.
 FIELD-SYMBOLS <bar> TYPE any.
 ASSIGN foo TO <bar>.`, cnt: 0},
+  {abap: `
+DATA iv_double TYPE f.
+FIELD-SYMBOLS <lv_hex> TYPE x.
+ASSIGN iv_double TO <lv_hex> CASTING TYPE x.`, cnt: 0},
+  {abap: `
+DATA iv_double TYPE f.
+FIELD-SYMBOLS <lv_hex> TYPE x.
+ASSIGN iv_double TO <lv_hex> CASTING TYPE (lv_type).`, cnt: 1},
 
   {abap: `DELETE FROM kernel_locks WHERE table_name = @ls_lock-table_name AND lock_key = @ls_lock-lock_key.`, cnt: 1},
 
