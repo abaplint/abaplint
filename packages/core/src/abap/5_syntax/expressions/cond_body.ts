@@ -7,6 +7,7 @@ import {Cond} from "./cond";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {RaiseMessage} from "../_raise_message";
 import {SyntaxInput} from "../_syntax_input";
+import {resultLets, runResult} from "../_result_let";
 
 export class CondBody {
   public static runSyntax(
@@ -20,33 +21,46 @@ export class CondBody {
 
     RaiseMessage.checkThrows(node, input);
 
+    const children = node.getChildren();
+
     let scoped = false;
-    const l = node.findDirectExpression(Expressions.Let);
-    if (l) {
-      scoped = Let.runSyntax(l, input);
+    const first = children[0];
+    if (first instanceof ExpressionNode && first.get() instanceof Expressions.Let) {
+      scoped = Let.runSyntax(first, input);
     }
 
+    const lets = resultLets(node);
 
     for (const s of node.findDirectExpressions(Expressions.Cond)) {
       Cond.runSyntax(s, input);
     }
 
-    // the results after THEN and ELSE
-    const children = node.getChildren();
+    // the results after THEN and ELSE, possibly behind a LET expression
     for (let i = 1; i < children.length; i++) {
       const before = children[i - 1].concatTokens().toUpperCase();
       if (before === "THEN" || before === "ELSE") {
-        checkParenthesizedOperand(children[i], input);
+        const c = children[i];
+        const result = c instanceof ExpressionNode && c.get() instanceof Expressions.Let ? children[i + 1] : c;
+        if (result !== undefined) {
+          checkParenthesizedOperand(result, input);
+        }
       }
     }
 
     let type: AbstractType | undefined = undefined;
     for (const s of node.findDirectExpressions(Expressions.Source)) {
-      if (type === undefined) {
-        type = Source.runSyntax(s, input, targetType);
-      } else {
-        Source.runSyntax(s, input, targetType ?? type);
-      }
+      runResult(s, lets, input, () => {
+        if (type === undefined) {
+          type = Source.runSyntax(s, input, targetType);
+        } else {
+          Source.runSyntax(s, input, targetType ?? type);
+        }
+      });
+    }
+
+    // the helper fields in front of a THROW
+    for (const t of node.findDirectExpressions(Expressions.Throw)) {
+      runResult(t, lets, input, () => undefined);
     }
 
     if (scoped === true) {
