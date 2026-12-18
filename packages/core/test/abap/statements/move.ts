@@ -369,6 +369,12 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.`,
   "lv_val = |{ `0`}|.",
   "lv_val = |{ 'a'}x{ 'b' }|.",
+  "x = COND #( WHEN x = 0 THEN LET h = 5 IN h * 2 ELSE 1 ).",
+  "x = COND #( WHEN x = 0 THEN 1 ELSE LET k = 5 IN k * 2 ).",
+  "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
+  "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
+  "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
 statementType(tests, "MOVE", Statements.Move);
@@ -630,6 +636,20 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
 
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
+
 // CORRESPONDING, EXACT and lookup table
 statementType([
   `s2 = CORRESPONDING #( EXACT s1 ).`,
@@ -703,6 +723,16 @@ statementExpectFail([
   `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 FROM 2 GROUP BY a-n ( g ) ).`,
   `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
 ], "MOVE FOR GROUPS additions");
+
+// FOR GROUPS ... IN GROUP, groups the members of a group again
+statementVersion([
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g GROUP BY b-b ( a = g b = h ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g WHERE ( n > 1 ) GROUP BY b-b FOR c IN GROUP h ( c ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-b ( b ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS IN GROUP", Statements.Move);
 
 // FOR GROUPS, GROUP BY is mandatory
 statementExpectFail([
