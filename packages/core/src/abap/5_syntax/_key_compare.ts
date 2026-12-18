@@ -41,3 +41,84 @@ export function hasKeyCompare(cond: ExpressionNode, component: string): boolean 
   }
   return false;
 }
+
+/** True if the WHERE condition can be optimized with a sorted key that starts with the component: a conjunct has to
+ *  compare it with =, <, <=, >, >=, BETWEEN or IS INITIAL. Negations are resolved first, "NOT ( k <> 1 OR n = 2 )"
+ *  is "k = 1 AND n <> 2" */
+export function isOptimizableForSortedKey(cond: ExpressionNode, component: string, negated = false): boolean {
+  // the operands of each part between OR
+  const parts: ExpressionNode[][] = [[]];
+  for (const child of cond.getChildren()) {
+    if (child instanceof ExpressionNode) {
+      parts[parts.length - 1].push(child);
+    } else if (child.concatTokens().toUpperCase() === "OR") {
+      parts.push([]);
+    }
+  }
+
+  // when negated, AND and OR switch: each part between OR is a conjunct, but the operands of an AND are not
+  let conjuncts: ExpressionNode[] = [];
+  if (negated) {
+    conjuncts = parts.filter(p => p.length === 1).map(p => p[0]);
+  } else if (parts.length === 1) {
+    conjuncts = parts[0];
+  }
+
+  return conjuncts.some(c => {
+    const negatedConjunct = negated !== (countLeadingNot(c) % 2 === 1);
+    if (c.get() instanceof Expressions.ComponentCompare) {
+      return isSortedKeyCompare(c, component, negatedConjunct);
+    }
+    const sub = c.findDirectExpression(Expressions.ComponentCond);
+    return sub !== undefined && isOptimizableForSortedKey(sub, component, negatedConjunct);
+  });
+}
+
+function isSortedKeyCompare(compare: ExpressionNode, component: string, negated: boolean): boolean {
+  const chain = compare.findDirectExpression(Expressions.ComponentChainSimple);
+  // the start of the component, "k(2)", is possible too, but not a part at an offset
+  if (chain === undefined || chain.findDirectExpression(Expressions.FieldOffset) !== undefined) {
+    return false;
+  }
+  const name = chain.getChildren()
+    .filter(c => !(c.get() instanceof Expressions.FieldLength))
+    .map(c => c.concatTokens()).join("").toUpperCase();
+  if (name !== component) {
+    return false;
+  }
+
+  const operator = compare.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
+  switch (operator) {
+    case undefined:
+      break;
+    case "=":
+    case "EQ":
+      return negated === false;
+    case "<>":
+    case "NE":
+      return negated;
+    case "<":
+    case "LT":
+    case ">":
+    case "GT":
+    case "<=":
+    case "LE":
+    case ">=":
+    case "GE":
+      // negated it is the opposite comparison
+      return true;
+    default:
+      // also the obsolete forms "=<", "=>" and "><", as far as we know they are not optimized
+      return false;
+  }
+
+  const not = compare.getChildren().slice(countLeadingNot(compare))
+    .some(c => c instanceof TokenNode && c.concatTokens().toUpperCase() === "NOT");
+  if (compare.findDirectTokenByText("BETWEEN") !== undefined) {
+    // as far as we know, only the NOT of NOT BETWEEN matters, not one in front of the comparison
+    return not === false;
+  } else if (compare.findDirectTokenByText("INITIAL") !== undefined) {
+    return not === negated;
+  }
+  return false;
+}

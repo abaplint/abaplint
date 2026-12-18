@@ -8,11 +8,14 @@ TYPES hex4 TYPE x LENGTH 4.
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS num RETURNING VALUE(r) TYPE i.
+    CLASS-METHODS str RETURNING VALUE(r) TYPE string.
     CLASS-METHODS xstr RETURNING VALUE(r) TYPE xstring.
     CLASS-METHODS hex RETURNING VALUE(r) TYPE hex4.
 ENDCLASS.
 CLASS lcl IMPLEMENTATION.
   METHOD num.
+  ENDMETHOD.
+  METHOD str.
   ENDMETHOD.
   METHOD xstr.
   ENDMETHOD.
@@ -35,6 +38,8 @@ DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
 DATA xtab TYPE STANDARD TABLE OF xstring WITH EMPTY KEY.
 DATA x_header TYPE STANDARD TABLE OF x WITH HEADER LINE.
 DATA: BEGIN OF struct_header OCCURS 0, a TYPE x LENGTH 2, END OF struct_header.
+DATA: BEGIN OF chars, a TYPE c LENGTH 2, b TYPE n LENGTH 2, END OF chars.
+DATA int_header TYPE STANDARD TABLE OF i WITH HEADER LINE.
 CONSTANTS hex TYPE x LENGTH 1 VALUE '01'.
 FIELD-SYMBOLS <x> TYPE x.
 FIELD-SYMBOLS <seq> TYPE xsequence.
@@ -94,6 +99,24 @@ describe("syntax.ts, operands of the comparison operators for byte-like data", (
     ["O", "x O strlen( to_upper( s ) )"],
     ["O", "x O find( val = s sub = 'a' )"],
     ["M", "x M count( val = s sub = 'a' )"],
+    ["O", "u O strlen( s )"],
+    ["O", "bytes O strlen( s )"],
+    ["O", "itab O strlen( s )"],
+    ["O", "x_header[] O strlen( s )"],
+    ["O", "ref O strlen( s )"],
+    ["O", "col O strlen( s )"],
+    ["O", "i + 1 O strlen( s )"],
+    ["O", "abs( i + 1 ) O strlen( s )"],
+    ["O", "s && s O strlen( s )"],
+    ["O", "to_upper( s ) O strlen( s )"],
+    ["O", "boolc( i = 1 ) O strlen( s )"],
+    ["O", "strlen( lcl=>str( ) ) O strlen( s )"],
+    ["O", "i O i + 1"],
+    ["O", "i O strlen( lcl=>str( ) )"],
+    ["BYTE-CO", "i BYTE-CO strlen( s && s )"],
+    ["O", "s && s O i"],
+    ["O", "i O s && s"],
+    ["BYTE-CO", "x BYTE-CO s && s"],
   ];
   for (const [operator, condition] of errors) {
     it("error, " + condition, () => {
@@ -151,6 +174,18 @@ describe("syntax.ts, operands of the comparison operators for byte-like data", (
     "x O abs( -1 )",
     "CONV hex4( x ) O xstrlen( x )",
     "lcl=>hex( ) O xstrlen( x )",
+    "c BYTE-CO strlen( s )",
+    "s BYTE-CO strlen( s )",
+    "i O lines( itab )",
+    "f Z lines( itab )",
+    "'01' M lines( itab )",
+    "5 O lines( itab )",
+    "strlen( s ) O strlen( s )",
+    "lcl=>num( ) O strlen( s )",
+    "lcl=>str( ) BYTE-CA strlen( s )",
+    "chars O strlen( s )",
+    "int_header O strlen( s )",
+    "CONV i( c ) O strlen( s )",
   ];
   for (const condition of ok) {
     it("ok, " + condition, () => {

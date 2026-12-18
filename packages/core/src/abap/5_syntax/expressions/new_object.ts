@@ -1,6 +1,8 @@
 import {ExpressionNode} from "../../nodes";
 import {ObjectReferenceType, VoidType, DataReference, UnknownType, StructureType, TableType} from "../../types/basic";
-import {FieldAssignment} from "./field_assignment";
+import {Let} from "./let";
+import {ValueBody} from "./value_body";
+import {parenthesized} from "../_parenthesized_operand";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
@@ -109,15 +111,7 @@ export class NewObject {
       }
     }
 
-    if (ret instanceof ObjectReferenceType) {
-      this.parameters(node, ret, input);
-    } else if (ret instanceof DataReference) {
-      this.dataContent(node, ret.getType(), input);
-    } else {
-      for (const s of node.findAllExpressions(Expressions.Source)) {
-        Source.runSyntax(s, input, ret);
-      }
-    }
+    this.content(node, ret, input);
 
     if (ret instanceof UnknownType && input.scope.getDDIC().inErrorNamespace(typeName) === true) {
       const message = "Class or type \"" + typeName + "\" not found";
@@ -128,38 +122,63 @@ export class NewObject {
     return ret;
   }
 
-  /** the content of NEW of a data type is the body of VALUE: a value of the type, components or rows,
-   *  so each source infers from the type of what it fills, as in VALUE type( ... ) */
-  private static dataContent(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
-    const children = node.getChildren();
-    const rowType = type instanceof TableType ? type.getRowType() : undefined;
-    // one row "( val )" of a table parses as a single Source too
-    const single = children.length === 5
-      && children[3].get() instanceof Expressions.Source
-      && !(rowType !== undefined && children[3].getFirstToken().getStr() === "(");
-    for (const c of children) {
-      if (!(c instanceof ExpressionNode)) {
-        continue;
-      } else if (c.get() instanceof Expressions.ParameterListS) {
-        for (const p of c.findDirectExpressions(Expressions.ParameterS)) {
-          const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
-          const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
-          const source = p.findDirectExpression(Expressions.Source);
-          if (source) {
-            Source.runSyntax(source, input, component ?? type);
-          }
-        }
-      } else if (c.get() instanceof Expressions.Source) {
-        const inner = c.getChildren();
-        if (children.length === 5 && single === false && inner.length === 3 && inner[1].get() instanceof Expressions.Source) {
-          // the one row, without its parentheses
-          Source.runSyntax(inner[1] as ExpressionNode, input, rowType);
-        } else {
-          Source.runSyntax(c, input, single ? type : rowType ?? type);
-        }
-      } else if (c.get() instanceof Expressions.FieldAssignment) {
-        FieldAssignment.runSyntax(c, input, rowType ?? type);
+  /** NEW takes a single value or named parameters, or the components and rows VALUE takes, all optionally after LET */
+  private static content(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
+    const isBody = node.findDirectExpression(Expressions.FieldAssignment) !== undefined
+      || node.findDirectExpression(Expressions.ValueBodyLine) !== undefined;
+    if (isBody && type instanceof ObjectReferenceType) {
+      const message = "NewObject, constructor parameters expected, " + type.getIdentifier().getName();
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    } else if (isBody) {
+      ValueBody.runSyntax(node, input, type instanceof DataReference ? type.getType() : type);
+      return;
+    }
+
+    const letScoped = Let.runSyntax(node.findDirectExpression(Expressions.Let), input);
+    if (type instanceof ObjectReferenceType) {
+      this.parameters(node, type, input);
+    } else if (type instanceof DataReference) {
+      this.dataContent(node, type.getType(), input);
+    } else {
+      const sources = [...node.findDirectExpressions(Expressions.Source)];
+      for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
+        sources.push(...p.findDirectExpressions(Expressions.Source));
       }
+      for (const s of sources) {
+        Source.runSyntax(s, input, type);
+      }
+    }
+    if (letScoped === true) {
+      input.scope.pop(node.getLastToken().getEnd());
+    }
+  }
+
+  /** a single value or components of a data type, each source infers from the type of what it fills */
+  private static dataContent(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
+    const source = node.findDirectExpression(Expressions.Source);
+    const parameters = node.findDirectExpression(Expressions.ParameterListS);
+    if (source === undefined && parameters === undefined && node.findDirectExpression(Expressions.Let)) {
+      // only a constructor can do without anything after LET
+      const message = "NewObject, value expected after LET";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    if (source) {
+      // one row "( val )" of a table parses as a single Source too
+      const row = type instanceof TableType ? parenthesized(source) : undefined;
+      if (row && type instanceof TableType) {
+        Source.runSyntax(row, input, type.getRowType());
+      } else {
+        Source.runSyntax(source, input, type);
+      }
+    }
+
+    for (const p of parameters?.findDirectExpressions(Expressions.ParameterS) || []) {
+      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
+      const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
+      Source.runSyntax(p.findDirectExpression(Expressions.Source), input, component ?? type);
     }
   }
 
@@ -183,7 +202,7 @@ export class NewObject {
         return;
       }
       const sourceType = Source.runSyntax(source, input, type);
-      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type) === false) {
+      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type, source) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

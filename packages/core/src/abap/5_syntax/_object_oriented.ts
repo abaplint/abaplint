@@ -320,6 +320,25 @@ export class ObjectOriented {
       || c.getAttributes().getConstants().includes(found as ClassConstant));
   }
 
+  /** visibility issue for a component reached via an alias declared in def or one of its super classes,
+   * undefined if the name is not an alias or the alias can be accessed */
+  public aliasNotVisible(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string,
+    enclosing: string | undefined): string | undefined {
+
+    if (name.includes("~")) {
+      return undefined;
+    }
+    const upper = name.toUpperCase();
+    const owner = this.findDeclaringClass(def, c => c.getAliases().some(a => a.getName().toUpperCase() === upper));
+    const alias = owner?.getAliases().find(a => a.getName().toUpperCase() === upper);
+    if (alias === undefined) {
+      return undefined;
+    }
+    return this.memberNotVisible(alias.getVisibility(), def, owner, enclosing);
+  }
+
   /** def or the first of its super classes for which declares is true, undefined for an interface,
    * a member of an implemented interface or alias, and a super class which is not found */
   public findDeclaringClass(

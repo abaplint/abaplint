@@ -14,9 +14,12 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
+import {checkBinaryFloatingArgument} from "./_check_binary_floating_argument";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
+import {checkLineIndexArgument} from "./_check_line_index_argument";
 import {builtinReleaseMessage} from "./_builtin_release";
 import {Source} from "./source";
+import {ClassDefinition} from "../../types";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -93,9 +96,12 @@ export class MethodCallChain {
             input.issues.push(syntaxIssue(input, methodToken!, message));
             return VoidType.get(CheckSyntaxKey);
           }
-          const notVisible = method
+          let notVisible = method
             ? helper.memberNotVisible(method.getVisibility(), def, foundDef, input.scope.getEnclosingClassName())
             : undefined;
+          if (notVisible === undefined && method && methodName && !(foundDef instanceof ClassDefinition)) {
+            notVisible = helper.aliasNotVisible(def, methodName, input.scope.getEnclosingClassName());
+          }
           if (notVisible !== undefined) {
             const message = `Method "${methodName}" is ${notVisible} and cannot be accessed`;
             input.issues.push(syntaxIssue(input, methodToken!, message));
@@ -135,6 +141,9 @@ export class MethodCallChain {
           const argumentType = MethodCallParam.runSyntax(param, input, method, namedTypes);
           if (method instanceof BuiltInMethod) {
             checkBuiltinParentheses(current, method, input);
+            if (checkBinaryFloatingArgument(current, argumentType, method, input)) {
+              return VoidType.get(CheckSyntaxKey);
+            }
             const names = BuiltIn.getCalculationArguments(methodName);
             if (names !== undefined) {
               const types = argumentType !== undefined ? [argumentType]
@@ -146,6 +155,7 @@ export class MethodCallChain {
                 context = type;
               }
             }
+            checkLineIndexArgument(current, method, input);
           }
         } else if (param && context instanceof VoidType) {
           MethodCallParam.runSyntax(param, input, context);

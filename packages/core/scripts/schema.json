@@ -5770,6 +5770,17 @@
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
             },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
+            },
             "uncaught_exception": {
               "anyOf": [
                 {
@@ -8619,6 +8630,17 @@
               ],
               "description": "Allows you to enforce a pattern for TYPES definitions\nTags: Naming, SingleFile\nhttps://rules.abaplint.org/types_naming"
             },
+            "uncatchable_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UncatchableDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a table assignment into a table with a unique key inside a TRY that catches the duplicate key\nhttps://rules.abaplint.org/uncatchable_duplicate_key"
+            },
             "uncaught_exception": {
               "anyOf": [
                 {
@@ -9725,18 +9747,22 @@
           "default": true
         },
         "ignoreFunctionModuleName": {
+          "description": "Ignore the function module name case in FUNCTION statements",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalClassBoundaries": {
+          "description": "Ignore keywords in CLASS/ENDCLASS statements of a global class (and only in them, the rest is checked)",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalClassDefinition": {
+          "description": "Ignore all statements inside global class definitions",
           "type": "boolean",
           "default": false
         },
         "ignoreGlobalInterface": {
+          "description": "Ignore all statements inside global interfaces",
           "type": "boolean",
           "default": false
         },
@@ -9749,10 +9775,12 @@
           "default": []
         },
         "ignoreLowerClassImplmentationStatement": {
+          "description": "Ignore the class name case in CLASS ... IMPLEMENTATION statements",
           "type": "boolean",
           "default": true
         },
         "maxIssuesPerFile": {
+          "description": "Maximum number of issues reported per file",
           "type": "number",
           "default": 10
         },
@@ -9763,6 +9791,7 @@
         },
         "style": {
           "$ref": "#/definitions/KeywordCaseStyle",
+          "description": "Case to enforce for keywords, identifiers are always checked as lower case",
           "default": "upper"
         }
       },
@@ -13114,6 +13143,25 @@
       "required": [
         "pattern"
       ],
+      "type": "object"
+    },
+    "UncatchableDuplicateKeyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "UncaughtExceptionConf": {

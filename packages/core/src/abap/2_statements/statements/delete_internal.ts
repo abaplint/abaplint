@@ -17,8 +17,8 @@ export class DeleteInternal implements IStatement {
 
     const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
 
-    // FROM, TO and STEP in any order
-    const fromTo = opt(per(from, seq("TO", Source), step));
+    // USING KEY, FROM, TO and STEP in any order
+    const fromTo = opt(per(using, from, seq("TO", Source), step));
 
     // WHERE (dynamic) blocked in KeyUser
     const where = seq("WHERE", alt(ComponentCond, verNotLang(LanguageVersion.KeyUser, Dynamic)));

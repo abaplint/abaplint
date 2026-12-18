@@ -9,6 +9,7 @@ import {ILookupResult} from "../../../ddic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {usesSecondaryKey} from "../_using_key";
 
 export class DeleteInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -42,7 +43,8 @@ export class DeleteInternal implements StatementSyntax {
             && node.findDirectTokenByText("ADJACENT") === undefined
             && (node.findDirectTokenByText("FROM") || node.findDirectTokenByText("INDEX"))
             && targetType instanceof TableType
-            && targetType.getAccessType() === TableAccessType.hashed) {
+            && targetType.getAccessType() === TableAccessType.hashed
+            && usesSecondaryKey(node) === false) {
           const message = "Implicit or explicit index operation on hashed table is not possible";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
