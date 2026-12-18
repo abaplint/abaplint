@@ -636,6 +636,20 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
 
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
+
 // CORRESPONDING, EXACT and lookup table
 statementType([
   `s2 = CORRESPONDING #( EXACT s1 ).`,
