@@ -34,6 +34,7 @@ import {Release} from "../version";
 import {VirtualPosition} from "../virtual_position";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
+import {findConstructor} from "./_type_lookup";
 
 // todo: refactor each sub-rule to new classes?
 // todo: add configuration
@@ -5135,6 +5136,13 @@ ${indentation}`;
     const singleValue = content.length === 1
       && content[0].get() instanceof Expressions.Source
       && !(type instanceof TableType && value.startsWith("("));
+    // a single value after LET, which VALUE does not take
+    if (content.length === 2
+        && content[0].get() instanceof Expressions.Let
+        && content[1].get() instanceof Expressions.Source
+        && !(type instanceof TableType && content[1].getFirstToken().getStr() === "(")) {
+      return `CONV ${typeName}( ${value} )`;
+    }
     // otherwise structure components or table rows
     return singleValue ? value : `VALUE ${typeName}( ${value} )`;
   }
@@ -5167,6 +5175,9 @@ ${indentation}`;
   }
 
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
+    if (found.findDirectExpression(Expressions.Let) !== undefined) {
+      return undefined; // todo, the LET variables must be outlined first
+    }
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
     const parameters = found.findDirectExpression(Expressions.ParameterListS);
@@ -5202,7 +5213,7 @@ ${indentation}`;
         if (cdef && cdef.getMethodDefinitions === undefined) {
           return undefined; // something wrong
         }
-        const importing = this.findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
+        const importing = findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
         if (importing) {
           extra += " EXPORTING " + importing + " = " + source;
         } else if (spag === undefined) {
@@ -5218,22 +5229,6 @@ ${indentation}`;
     const abap = `CREATE OBJECT ${name}${extra}.`;
 
     return abap;
-  }
-
-  private findConstructor(cdef: IClassDefinition | undefined, spag: ISpaghettiScopeNode | undefined): any {
-    let def = cdef;
-    while (def !== undefined) {
-      const method = def?.getMethodDefinitions().getByName("CONSTRUCTOR");
-      if (method) {
-        return method;
-      }
-      const name = def.getSuperClass();
-      if (name) {
-        def = spag?.findClassDefinition(name);
-      } else {
-        return undefined;
-      }
-    }
   }
 
 }

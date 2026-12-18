@@ -17,8 +17,8 @@ import {EditHelper, IEdit} from "../edit_helper";
 import {StatementNode} from "../abap/nodes";
 import * as Expressions from "../abap/2_statements/expressions";
 import {Constant} from "../abap/5_syntax/expressions/constant";
-import {StringType} from "../abap/types/basic";
-import {identicalTypes} from "./_procedure_analysis";
+import {CharacterType, StringType} from "../abap/types/basic";
+import {identicalTypes, singleField} from "./_procedure_analysis";
 
 interface IVariableReference {
   position: Identifier,
@@ -160,6 +160,13 @@ DATA(percentage) = CONV decfloat34( comment_number / abs_statement_number ) * 10
           if (constant && !identicalTypes(Constant.runSyntax(constant), identifier.getType())) {
             continue;
           } else if (source.findDirectExpression(Expressions.StringTemplate) && !(identifier.getType() instanceof StringType)) {
+            continue;
+          }
+
+          const field = singleField(source);
+          const sourceType = field && node.findVariable(field.getStr())?.getType();
+          if ((sourceType instanceof CharacterType || sourceType instanceof StringType)
+              && !identicalTypes(sourceType, identifier.getType())) {
             continue;
           }
         }

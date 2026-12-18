@@ -59,6 +59,7 @@ export class Table extends AbstractObject {
     dataClass?: string,
     deliveryClass?: string,
     sizeCategory?: string,
+    changeLogging?: boolean,
     enhancementCategory?: EnhancementCategory,
     description?: string,
     secondaryIndexes?: SecondaryIndex[],
@@ -391,6 +392,15 @@ export class Table extends AbstractObject {
     return this.parsedData?.sizeCategory;
   }
 
+  /** "log data changes" in technical settings, DD09L-PROTOKOLL */
+  public isChangeLoggingEnabled(): boolean {
+    if (this.parsedData === undefined) {
+      this.parseXML();
+    }
+
+    return this.parsedData?.changeLogging ?? false;
+  }
+
   public getEnhancementCategory(): EnhancementCategory {
     if (this.parsedData === undefined) {
       this.parseXML();
@@ -443,6 +453,7 @@ export class Table extends AbstractObject {
     this.parsedData.dataClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABART;
     this.parsedData.deliveryClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.CONTFLAG;
     this.parsedData.sizeCategory = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABKAT;
+    this.parsedData.changeLogging = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.PROTOKOLL === "X";
 
 // fields
     const fields = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD03P_TABLE;

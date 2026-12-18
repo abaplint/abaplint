@@ -11,6 +11,7 @@ import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {declaredType} from "../_calculation_result";
+import {checkBitCalculationAssignment} from "../_bit_arithmetic";
 import {inlineAsSubstring} from "../_inline_substring";
 
 export class Move implements StatementSyntax {
@@ -24,15 +25,13 @@ export class Move implements StatementSyntax {
       inline = undefined;
     }
 
+    // "a = b = source" assigns the source to "b", and then "b" to "a"
+    const lastTarget = targets[targets.length - 1];
     let targetType: AbstractType | undefined = undefined;
+    let targetTypes: (AbstractType | undefined)[] = [];
     if (inline === undefined) {
-      targetType = firstTarget ? Target.runSyntax(firstTarget, input) : undefined;
-      for (const t of targets) {
-        if (t === firstTarget) {
-          continue;
-        }
-        Target.runSyntax(t, input);
-      }
+      targetTypes = targets.map(t => Target.runSyntax(t, input));
+      targetType = targetTypes[targetTypes.length - 1];
     }
 
     const source = node.findDirectExpression(Expressions.Source);
@@ -51,9 +50,10 @@ export class Move implements StatementSyntax {
       return;
     }
 
-    if (firstTarget && Move.isCalculationAssignment(node)
-        && (Source.reportNonNumericOperand(targetType, firstTarget, input)
-          || Source.reportNonNumericOperand(sourceType, source!, input))) {
+    if (lastTarget && Move.isCalculationAssignment(node)
+        && (Source.reportNonNumericOperand(targetType, lastTarget, input)
+          || Source.reportNonNumericOperand(sourceType, source!, input)
+          || checkBitCalculationAssignment(source!, input))) {
       return;
     }
 
@@ -79,11 +79,11 @@ export class Move implements StatementSyntax {
     // a deep line converts only into a line with the same fragment view, a flat source line into a deep target
     // line keeps the general message below
     if (inline === undefined
-        && firstTarget !== undefined
+        && lastTarget !== undefined
         && sourceType instanceof TableType
         && TypeUtils.isDeep(sourceType.getRowType())
         && TypeUtils.isDeepLineMismatch(sourceType, targetType)) {
-      const target = firstTarget.concatTokens().toUpperCase();
+      const target = lastTarget.concatTokens().toUpperCase();
       const message = Move.isFunctionalCall(source)
         ? "The result type of the functional method cannot be converted into the type of " + target
         : "\"" + source!.concatTokens().toUpperCase() + "\" and \"" + target + "\" are not mutually convertible";
@@ -99,6 +99,13 @@ export class Move implements StatementSyntax {
       return;
     }
 
+    for (let i = targetTypes.length - 1; i > 0; i--) {
+      if (new TypeUtils(input.scope).isAssignableNew(targetTypes[i], targetTypes[i - 1], undefined) === false) {
+        const message = "Incompatible types";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      }
+    }
   }
 
   /** the source is a single method call, "foo( )" or "lo->foo( )" */

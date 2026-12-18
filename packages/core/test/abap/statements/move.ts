@@ -98,6 +98,16 @@ const tests = [
   "foo = bar ##called.",
   "##called foo = bar.",
   "DATA(ints) = NEW tyt_integer( ( 1 ) ( 2 ) ( 3 ) ).",
+  "stref = NEW ty( LET a = 1 IN f = a ).",
+  "iref = NEW i( LET a = 1 IN a + 1 ).",
+  "tref = NEW string_table( LET h = `x` IN ( h ) ( h ) ).",
+  "tref = NEW string_table( FOR k = 1 THEN k + 1 WHILE k < 3 ( |{ k }| ) ).",
+  "ttref = NEW tty( LET n = 1 IN FOR o IN tab ( f = n ) ).",
+  "ttref = NEW tty( ( LINES OF tab ) ( ) ).",
+  "stref = NEW ty( BASE st f = 1 ).",
+  "oref = NEW lcl( LET a = 1 IN ).",
+  "oref = NEW #( LET a = 1 b = 2 IN ).",
+  "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
   "DATA(lt_list) = VALUE mo_out->ty_list_tt( ( 1 ) ).",
   `DATA(sdf) = VALUE numtp( me->s_mesh-t_mara\\_ean[ s_mesh-t_mara[ matnr = matnr ] eantp = 'AA' ]-bar ).`,
   "CAST cl_class( x )->property = blah.",
@@ -131,6 +141,8 @@ const tests = [
   "lv_number = |{ lv_number SIGN = LEFT }|.",
 
   `DATA(foo) = REDUCE i( INIT s TYPE i FOR i = 1 UNTIL i > 10 NEXT s = s + i ).`,
+  `x = REDUCE i( INIT s = 0 <z> TYPE ty_row FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
+  `x = REDUCE i( INIT s = 0 <z> = t[ 1 ] FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
 
   `gp_amount_sp = REDUCE #(
     INIT x TYPE vbrk-netwr
@@ -587,6 +599,26 @@ const v757dynFail = [
 
 statementVersionFail(v757dynFail, "MOVE dynamic access with internal whitespace");
 
+// TYPE is only possible behind INIT of REDUCE, not behind LET and FOR
+statementType([
+  `x = CONV i( LET s = 1 <s> = t[ 1 ] IN s ).`,
+  `x = CONV i( LET type = 1 IN type ).`,
+  `x = REDUCE i( LET a = 1 IN INIT s TYPE i z = 0 <z> TYPE ty_row FOR j = 0 WHILE j < 3 NEXT s = s + a ).`,
+  `t = VALUE #( FOR j = 1 THEN j + 1 UNTIL j > 3 LET s = j IN ( s ) ).`,
+], "MOVE inline field definitions", Statements.Move);
+
+statementExpectFail([
+  `x = CONV i( LET s TYPE i IN 1 ).`,
+  `x = CONV i( LET a = 1 s TYPE i IN 1 ).`,
+  `x = CONV i( LET <s> TYPE i IN 1 ).`,
+  `x = REDUCE i( LET a TYPE i IN INIT s = 0 FOR j = 0 UNTIL j > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i THEN j + 1 WHILE s < 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR <j> TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `t = VALUE #( FOR j TYPE i UNTIL j > 3 ( j ) ).`,
+  `t = VALUE #( FOR j = 1 UNTIL j > 3 LET s TYPE i IN ( s ) ).`,
+], "MOVE inline field definitions with TYPE");
+
 // CORRESPONDING, mapping with default value
 statementVersion([
   {abap: `lt = CORRESPONDING #( BASE ( lt ) lt_tmp MAPPING ind = DEFAULT 'C' ).`, rel: Release.v758},
@@ -724,3 +756,12 @@ statementExpectFail([
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
 ], "MOVE FOR IN additions");
+
+statementExpectFail([
+  `ref = NEW string( tab[ 1 ] OPTIONAL ).`,
+  `ref = NEW string( tab[ 1 ] DEFAULT x ).`,
+  `ref = NEW tt( BASE tab ).`,
+  `ref = NEW tt( LET a = tab IN BASE a ).`,
+  `ref = NEW lcl( LET IN ).`,
+  `ref = NEW tt( FOR a IN tab ).`,
+], "MOVE NEW");

@@ -14,6 +14,7 @@ import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {ReferenceType} from "../_reference";
 import {Let} from "./let";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 
 export class For {
   public static runSyntax(node: ExpressionNode | StatementNode, input: SyntaxInput): boolean {
@@ -92,14 +93,10 @@ export class For {
     // without a group name, the work area is the group
     let group: TypedIdentifier | undefined = undefined;
     if (waToken !== undefined) {
-      const message = input.scope.checkLocalName(waToken.getStr(), rowType);
-      if (message !== undefined) {
-        input.issues.push(syntaxIssue(input, waToken, message));
+      group = this.declare(waToken, rowType, rowType, input);
+      if (group === undefined) {
         return false;
       }
-      group = new TypedIdentifier(waToken, input.filename, rowType, [IdentifierMeta.InlineDefinition]);
-      input.scope.addIdentifier(group);
-      input.scope.addReference(waToken, group, ReferenceType.DataWriteReference, input.filename);
     }
 
     const key = node.findExpressionAfterToken("BY");
@@ -109,32 +106,36 @@ export class For {
     const keyType = LoopGroupBy.runKey(node, input, groupToken !== undefined);
 
     if (groupToken !== undefined) {
-      const message = input.scope.checkLocalName(groupToken.getStr(), this.isComparableKey(key, keyType) ? keyType : undefined);
-      if (message !== undefined) {
-        input.issues.push(syntaxIssue(input, groupToken, message));
+      group = this.declare(groupToken, keyType, this.isComparableKey(key, keyType) ? keyType : undefined, input);
+      if (group === undefined) {
         return false;
       }
-      group = new TypedIdentifier(groupToken, input.filename, keyType, [IdentifierMeta.InlineDefinition]);
-      input.scope.addIdentifier(group);
-      input.scope.addReference(groupToken, group, ReferenceType.DataWriteReference, input.filename);
     }
     if (group !== undefined) {
       input.scope.setGroupMemberType(group, rowType);
     }
 
     // the index is not visible in the group key, so it is declared behind it
-    if (indexToken !== undefined) {
-      const message = input.scope.checkLocalName(indexToken.getStr(), IntegerType.get());
-      if (message !== undefined) {
-        input.issues.push(syntaxIssue(input, indexToken, message));
-        return false;
-      }
-      const index = new TypedIdentifier(indexToken, input.filename, IntegerType.get(), [IdentifierMeta.InlineDefinition]);
-      input.scope.addIdentifier(index);
-      input.scope.addReference(indexToken, index, ReferenceType.DataWriteReference, input.filename);
+    if (indexToken !== undefined && this.declare(indexToken, IntegerType.get(), IntegerType.get(), input) === undefined) {
+      return false;
     }
 
     return true;
+  }
+
+  /** declares an inline name, undefined and an issue if the name cannot be declared, compareType is passed to
+   *  checkLocalName( ) */
+  private static declare(token: AbstractToken, type: AbstractType, compareType: AbstractType | undefined,
+                         input: SyntaxInput): TypedIdentifier | undefined {
+    const message = input.scope.checkLocalName(token.getStr(), compareType);
+    if (message !== undefined) {
+      input.issues.push(syntaxIssue(input, token, message));
+      return undefined;
+    }
+    const id = new TypedIdentifier(token, input.filename, type, [IdentifierMeta.InlineDefinition]);
+    input.scope.addIdentifier(id);
+    input.scope.addReference(token, id, ReferenceType.DataWriteReference, input.filename);
+    return id;
   }
 
   /** can the type of a group be compared, when its name is reused by another expression?

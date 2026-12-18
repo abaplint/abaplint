@@ -646,7 +646,7 @@ export class SyntaxLogic {
       Cleanup.runSyntax(node, input);
     } else if (stru instanceof Structures.Try) {
       Try.runSyntax(node, input);
-    } else if (stru instanceof Structures.Case) {
+    } else if (stru instanceof Structures.Case || stru instanceof Structures.CaseType) {
       CaseStructure.runSyntax(node, input);
     } else if (stru instanceof Structures.Method) {
       this.currentMethod = node;
