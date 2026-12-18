@@ -121,50 +121,7 @@ export class ValueBody {
       }
       for (const s of foo.findDirectExpressions(Expressions.Source)) {
         const sourceType = Source.runSyntax(s, input, rowType);
-        const sourceKind = new TypeUtils(input.scope).isPackedConstant(sourceType) ? "p" : this.numericKind(sourceType);
-        if ((rowType instanceof StringType || rowType instanceof XStringType) && sourceType instanceof CharacterType) {
-          const message = "VALUE, source type CharacterType not compatible with " + rowType.constructor.name;
-          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-        } else if (this.isDataObject(s)
-            && this.numericKind(rowType) !== undefined
-            && sourceKind !== undefined
-            && this.numericKind(rowType) !== sourceKind) {
-// a data object given as a row must be compatible with the row type, it is not converted
-          const message = `VALUE, source type ${sourceKind} not compatible with row type ${this.numericKind(rowType)}`;
-          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-        } else if (rowType instanceof PackedType
-            && rowType.getDecimals() > 0
-            && sourceType instanceof IntegerType
-            && this.isConstant(s)) {
-// an integer literal given as a row is not converted to a packed row type with decimals
-          const message = `VALUE, source type i not compatible with row type ${rowType.toABAP()}`;
-          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-        } else if (rowType instanceof NumericType
-            && sourceType instanceof CharacterType
-            && this.isConstant(s)) {
-// a text literal given as a row is not converted to a numeric text row type
-          const message = `VALUE, source type c LENGTH ${sourceType.getLength()} not compatible ` +
-            `with row type n LENGTH ${rowType.getLength()}`;
-          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-        } else if (rowType instanceof CharacterType
-            && sourceType instanceof StringType
-            && this.isConstant(s)) {
-// a string literal given as a row is not converted to a character row type
-          const message = `VALUE, source type string not compatible with row type c LENGTH ${rowType.getLength()}`;
-          input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-        } else if (this.insertsUsingTableKey(targetType)) {
-// only STANDARD tables append the rows, and thus allow padding of shorter c and x values
-          const row = this.characterOrHexLength(rowType);
-          const source = this.characterOrHexLength(sourceType);
-          if (row !== undefined
-              && source !== undefined
-              && row.abap === source.abap
-              && row.length !== source.length) {
-            const message = `VALUE, source type ${source.abap} LENGTH ${source.length} not compatible ` +
-              `with row type ${row.abap} LENGTH ${row.length}`;
-            input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-          }
-        }
+        this.checkRow(s, sourceType, rowType, targetType, input);
       }
     }
 
@@ -180,6 +137,55 @@ export class ValueBody {
       return type;
     }
     return targetType ? targetType : type;
+  }
+
+  /** a source given as a row of a table, "VALUE ty_tab( ( val ) )" or "NEW ty_tab( ( val ) )", it must fit the row type */
+  public static checkRow(s: ExpressionNode, sourceType: AbstractType | undefined, rowType: AbstractType | undefined,
+                         targetType: AbstractType | undefined, input: SyntaxInput): void {
+    const sourceKind = new TypeUtils(input.scope).isPackedConstant(sourceType) ? "p" : this.numericKind(sourceType);
+    if ((rowType instanceof StringType || rowType instanceof XStringType) && sourceType instanceof CharacterType) {
+      const message = "VALUE, source type CharacterType not compatible with " + rowType.constructor.name;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (this.isDataObject(s)
+        && this.numericKind(rowType) !== undefined
+        && sourceKind !== undefined
+        && this.numericKind(rowType) !== sourceKind) {
+// a data object given as a row must be compatible with the row type, it is not converted
+      const message = `VALUE, source type ${sourceKind} not compatible with row type ${this.numericKind(rowType)}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (rowType instanceof PackedType
+        && rowType.getDecimals() > 0
+        && sourceType instanceof IntegerType
+        && this.isConstant(s)) {
+// an integer literal given as a row is not converted to a packed row type with decimals
+      const message = `VALUE, source type i not compatible with row type ${rowType.toABAP()}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (rowType instanceof NumericType
+        && sourceType instanceof CharacterType
+        && this.isConstant(s)) {
+// a text literal given as a row is not converted to a numeric text row type
+      const message = `VALUE, source type c LENGTH ${sourceType.getLength()} not compatible ` +
+        `with row type n LENGTH ${rowType.getLength()}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (rowType instanceof CharacterType
+        && sourceType instanceof StringType
+        && this.isConstant(s)) {
+// a string literal given as a row is not converted to a character row type
+      const message = `VALUE, source type string not compatible with row type c LENGTH ${rowType.getLength()}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (this.insertsUsingTableKey(targetType)) {
+// only STANDARD tables append the rows, and thus allow padding of shorter c and x values
+      const row = this.characterOrHexLength(rowType);
+      const source = this.characterOrHexLength(sourceType);
+      if (row !== undefined
+          && source !== undefined
+          && row.abap === source.abap
+          && row.length !== source.length) {
+        const message = `VALUE, source type ${source.abap} LENGTH ${source.length} not compatible ` +
+          `with row type ${row.abap} LENGTH ${row.length}`;
+        input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+      }
+    }
   }
 
   /** SORTED and HASHED tables insert the constructed rows using the table key, which

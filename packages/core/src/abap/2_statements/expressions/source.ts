@@ -1,7 +1,7 @@
 import {ver, seq, tok, altPrio, optPrio, regex, Expression, starPrio, star, plusPrio, AlsoIn} from "../combi";
 import {WParenLeftW, WParenRightW, WDashW, ParenLeftW, WPlus, WPlusW, Dash, ParenRightW, ParenLeft} from "../../1_lexer/tokens";
 import {CondBody, SwitchBody, ComponentChain, FieldChain, ReduceBody, TypeNameOrInfer, Cast,
-  MethodCallChain, ArithOperator, Cond, Constant, StringTemplate, ConvBody, CorrespondingBody, ValueBody, FilterBody, Arrow} from ".";
+  MethodCallChain, ArithOperator, Cond, Constant, StringTemplate, ConvBody, CorrespondingBody, ValueBody, FilterBody, Arrow, Let} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 import {TextElement} from "./text_element";
@@ -119,6 +119,7 @@ export class Source extends Expression {
     const exact = ver(Release.v740sp02, seq("EXACT",
                                             TypeNameOrInfer,
                                             tok(ParenLeftW),
+                                            optPrio(Let),
                                             Source,
                                             rparen,
                                             optPrio(after)), {also: AlsoIn.OpenABAP});

@@ -1692,6 +1692,38 @@ DATA(output) = REDUCE string( INIT result = ||
     expect(issues[0].getMessage()).to.contain("is longer than 255 characters");
   });
 
+  it("number literal of more than 31 digits", () => {
+    const n32 = "12345678901234567890123456789012";
+    const sources = [
+      `d = ${n32}.`,
+      `d = -${n32}.`,
+      `d = 00000000000000000000000000000001.`,
+      `d = 1 + ${n32}.`,
+      `IF d = ${n32}.\nENDIF.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n32}.`,
+      `CONSTANTS c TYPE decfloat34 VALUE ${n32}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(1);
+      expect(issues[0].getMessage(), source).to.contain("has more than 31 digits");
+    }
+  });
+
+  it("number literal of 31 digits, ok", () => {
+    const n31 = "1234567890123456789012345678901";
+    const sources = [
+      `d = ${n31}.`,
+      `d = -${n31}.`,
+      `d = 0000000000000000000000000000001.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n31}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(0);
+    }
+  });
+
   it("CONSTANTS, literals joined with & of exactly 255 characters, ok", () => {
     const abap = `CONSTANTS foo TYPE string VALUE
       \`${"a".repeat(100)}\` &
@@ -27014,5 +27046,51 @@ ENDCLASS.`;
     CALL METHOD lo->prot.
     CALL METHOD zcl_callm=>stat_priv.
     CALL METHOD lo->priv_alias.`)).to.deep.equal([]);
+  });
+});
+
+describe("syntax.ts, # of COND and SWITCH as the table of LOOP AT and LINES OF", () => {
+  const prefix = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA x TYPE i.
+DATA w TYPE i.
+`;
+
+  it("ok, LOOP AT COND #, inline work area", () => {
+    const issues = runProgram(prefix + `LOOP AT COND #( WHEN x = 0 THEN t ) INTO DATA(u).
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, LOOP AT SWITCH #, typed work area", () => {
+    const issues = runProgram(prefix + `LOOP AT SWITCH #( x WHEN 0 THEN t ) INTO w.
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, APPEND LINES OF COND #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN t ELSE t ) TO t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, INSERT LINES OF COND #", () => {
+    const issues = runProgram(prefix + `INSERT LINES OF COND #( WHEN x = 0 THEN t ) INTO TABLE t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("error, APPEND LINES OF COND # with a first result that is not a table", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN 5 ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, APPEND LINES OF VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF VALUE #( ( 1 ) ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, LOOP AT VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `LOOP AT VALUE #( ( 1 ) ) INTO w.
+ENDLOOP.`);
+    expect(issues.length).to.equal(1);
   });
 });

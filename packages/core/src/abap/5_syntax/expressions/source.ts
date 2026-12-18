@@ -17,6 +17,7 @@ import {ReferenceType} from "../_reference";
 import {SwitchBody} from "./switch_body";
 import {CondBody} from "./cond_body";
 import {ConvBody} from "./conv_body";
+import {Let} from "./let";
 import {FilterBody} from "./filter_body";
 import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
@@ -263,8 +264,13 @@ export class Source {
         case "EXACT":
         {
           const foundType = this.determineType(node, input, targetType);
+          const letNode = node.findDirectExpression(Expressions.Let);
+          const scoped = letNode ? Let.runSyntax(letNode, input) : false;
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const argumentType = Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
+          if (scoped === true) {
+            input.scope.pop(node.getLastToken().getEnd());
+          }
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;
           this.addIfInferred(node, input, exactType);
@@ -363,7 +369,8 @@ export class Source {
           const found = StringTemplate.runSyntax(first, input);
           context = arithmetic === true ? this.infer(context, found, bit === false) : found;
         } else if (get instanceof Expressions.Source) {
-          const found = Source.runSyntax(first, input);
+          // "( VALUE #( ) )", an operand in parentheses that is the whole source takes the target type
+          const found = Source.runSyntax(first, input, this.isParenthesizedOnly(node) ? targetType : undefined);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
@@ -373,7 +380,7 @@ export class Source {
           if (concatenated) {
             Constant.checkConcatenatedLength(concatenated, input);
           }
-          const found = Constant.runSyntax(first);
+          const found = Constant.runSyntax(first, input);
           context = this.infer(context, found, arithmetic && bit === false);
         } else if (get instanceof Expressions.Dereference) {
           if (this.isNewObjectDereference(node, first)) {
@@ -451,6 +458,15 @@ export class Source {
     }
 
     return context;
+  }
+
+  /** "( foo )", the source is a single operand in parentheses, without sign or operator */
+  private static isParenthesizedOnly(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children.length === 3
+      && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
+      && children[1].get() instanceof Expressions.Source
+      && children[2] instanceof TokenNode && children[2].getFirstToken().getStr() === ")";
   }
 
   private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {

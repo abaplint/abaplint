@@ -2693,7 +2693,8 @@
         },
         "checkTypes": {
           "description": "Add check for implicit type definition, require full typing.",
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
         },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
@@ -9063,6 +9064,10 @@
           "uniqueItems": true,
           "default": []
         },
+        "ruleOptionDefaults": {
+          "description": "A rule given as a config object keeps the default of every option the object leaves out, default false: an option left out is undefined, which most rules read as off. Becomes the default behaviour in 3.0.0, see #543",
+          "type": "boolean"
+        },
         "skipDependencyProcedures": {
           "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
           "type": "boolean",
@@ -10008,6 +10013,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkFixtureMethods": {
+          "description": "Reports ABAP Unit fixture methods declared FOR TESTING",
+          "type": "boolean",
+          "default": true
+        },
         "checkTestMethods": {
           "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
           "type": "boolean",
@@ -10028,7 +10038,8 @@
         }
       },
       "required": [
-        "checkTestMethods"
+        "checkTestMethods",
+        "checkFixtureMethods"
       ],
       "type": "object"
     },

@@ -20,7 +20,9 @@ export class Loop implements StatementSyntax {
     const loopTarget = node.findDirectExpression(Expressions.LoopTarget);
 
     let target = loopTarget?.findDirectExpression(Expressions.Target);
-    const targetType = target ? Target.runSyntax(target, input) : undefined;
+    if (target) {
+      Target.runSyntax(target, input);
+    }
     if (target === undefined) {
       target = node.findDirectExpression(Expressions.FSTarget);
     }
@@ -32,7 +34,8 @@ export class Loop implements StatementSyntax {
     if (firstSource === undefined) {
       firstSource = sources[0];
     }
-    let sourceType = firstSource ? Source.runSyntax(firstSource, input, targetType, write) : undefined;
+    // the table operand gives no type to "#", COND and SWITCH take the type of their first result
+    let sourceType = firstSource ? Source.runSyntax(firstSource, input, undefined, write) : undefined;
     let rowType: AbstractType | undefined = undefined;
 
     const concat = node.concatTokens().toUpperCase();
