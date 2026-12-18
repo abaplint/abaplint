@@ -27048,3 +27048,49 @@ ENDCLASS.`;
     CALL METHOD lo->priv_alias.`)).to.deep.equal([]);
   });
 });
+
+describe("syntax.ts, # of COND and SWITCH as the table of LOOP AT and LINES OF", () => {
+  const prefix = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA x TYPE i.
+DATA w TYPE i.
+`;
+
+  it("ok, LOOP AT COND #, inline work area", () => {
+    const issues = runProgram(prefix + `LOOP AT COND #( WHEN x = 0 THEN t ) INTO DATA(u).
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, LOOP AT SWITCH #, typed work area", () => {
+    const issues = runProgram(prefix + `LOOP AT SWITCH #( x WHEN 0 THEN t ) INTO w.
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, APPEND LINES OF COND #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN t ELSE t ) TO t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, INSERT LINES OF COND #", () => {
+    const issues = runProgram(prefix + `INSERT LINES OF COND #( WHEN x = 0 THEN t ) INTO TABLE t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("error, APPEND LINES OF COND # with a first result that is not a table", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN 5 ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, APPEND LINES OF VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF VALUE #( ( 1 ) ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, LOOP AT VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `LOOP AT VALUE #( ( 1 ) ) INTO w.
+ENDLOOP.`);
+    expect(issues.length).to.equal(1);
+  });
+});
