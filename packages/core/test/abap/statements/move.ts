@@ -636,6 +636,20 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
 
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
+
 // CORRESPONDING, EXACT and lookup table
 statementType([
   `s2 = CORRESPONDING #( EXACT s1 ).`,
@@ -709,6 +723,16 @@ statementExpectFail([
   `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 FROM 2 GROUP BY a-n ( g ) ).`,
   `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
 ], "MOVE FOR GROUPS additions");
+
+// FOR GROUPS ... IN GROUP, groups the members of a group again
+statementVersion([
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g GROUP BY b-b ( a = g b = h ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g WHERE ( n > 1 ) GROUP BY b-b FOR c IN GROUP h ( c ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-b ( b ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS IN GROUP", Statements.Move);
 
 // FOR GROUPS, GROUP BY is mandatory
 statementExpectFail([
