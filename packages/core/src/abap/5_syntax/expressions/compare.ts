@@ -7,7 +7,8 @@ import {SourceFieldSymbol} from "./source_field_symbol";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {CGenericType, CharacterType, CLikeType, CSequenceType, DateType, HexType, NGenericType, NumericType,
-  StringType, StructureType, TimeType, UTCLongType, XGenericType, XSequenceType, XStringType} from "../../types/basic";
+  StringType, StructureType, TableType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType,
+  XStringType} from "../../types/basic";
 import {EnumType} from "../../types/basic/enum_type";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
@@ -75,6 +76,12 @@ export class Compare {
       return;
     }
 
+    const inMessage = this.checkInOperand(node, sources, sourceTypes, input);
+    if (inMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), inMessage));
+      return;
+    }
+
     const typeUtils = new TypeUtils(input.scope);
     const compareOperator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
 
@@ -97,6 +104,51 @@ export class Compare {
         && sourceTypes.length === 2) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
     }
+  }
+
+  // the right operand of [NOT] IN is an internal table with the line type of a ranges table: four components of any
+  // names, a "c LENGTH 1", a "c LENGTH 2" and two of the same type. It is not in parentheses, and a constructor
+  // expression with "#" gets no type there. An arithmetic expression on the left needs a numeric LOW, like in a
+  // comparison of the two. Generic, void and unknown types are not checked
+  private static checkInOperand(node: ExpressionNode, sources: readonly ExpressionNode[],
+                                types: readonly (AbstractType | undefined)[], input: SyntaxInput): string | undefined {
+    if (node.findDirectTokenByText("IN") === undefined || sources.length !== 2) {
+      return undefined;
+    }
+    const [left, right] = sources;
+    if (parenthesized(right) !== undefined) {
+      return "The operand of IN cannot be in parentheses";
+    }
+    const first = right.getFirstChild();
+    if (first instanceof TokenNode && right.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#") {
+      return `No type can be derived for ${first.getFirstToken().getStr().toUpperCase()} #( ) as the operand of IN`;
+    }
+
+    const type = types[1];
+    if (type === undefined || type.isGeneric() || type instanceof VoidType || type instanceof UnknownType) {
+      return undefined;
+    }
+    const name = right.concatTokens().toUpperCase();
+    if (!(type instanceof TableType)) {
+      return `"${name}" is not an internal table, IN expects a ranges table`;
+    }
+    const row = type.getRowType();
+    if (row.isGeneric() || row.containsVoid() || row.containsUnknown()) {
+      return undefined;
+    }
+    const components = row instanceof StructureType ? row.getComponents().map(c => c.type) : [];
+    const [sign, option, low, high] = components;
+    if (components.length !== 4
+        || !(sign instanceof CharacterType) || sign.getLength() !== 1
+        || !(option instanceof CharacterType) || option.getLength() !== 2
+        || low.toABAP() !== high.toABAP()) {
+      return `"${name}" has no line type of a ranges table`;
+    }
+
+    if (this.isArithmetic(left, input) && this.isNonNumeric(low)) {
+      return "Arithmetic expression cannot be compared with a ranges table of a non-numeric type";
+    }
+    return undefined;
   }
 
   // a structure compared with an elementary field follows the conversion rule, see TypeUtils.structureFitsField
