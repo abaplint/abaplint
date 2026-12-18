@@ -9,6 +9,58 @@ import {MemoryFile} from "../../src/files/memory_file";
 
 describe("macros", () => {
 
+  it("uses the class include until a macro is redefined inline", () => {
+    const include = new Lexer().run(new MemoryFile("zcl_test.clas.macros.abap", `
+DEFINE show_value.
+  WRITE &1.
+END-OF-DEFINITION.`));
+    const main = new Lexer().run(new MemoryFile("zcl_test.clas.abap", `
+CLASS zcl_test IMPLEMENTATION.
+  METHOD run.
+    show_value 'before'.
+    DEFINE SHOW_VALUE.
+      WRITE 'after'.
+    END-OF-DEFINITION.
+    show_value.
+  ENDMETHOD.
+ENDCLASS.`));
+    const tests = new Lexer().run(new MemoryFile("zcl_test.clas.testclasses.abap", "show_value 'other'."));
+    for (const input of [[include, main, tests], [main, include, tests]]) {
+      const results = new StatementParser(defaultRelease).run(input, []);
+      const writes = results.flatMap(r => r.statements).filter(s => s.get() instanceof Statements.Write);
+      expect(writes.map(w => w.getTokens()[1].getStr())).to.deep.equal(["'before'", "'after'", "'other'"]);
+    }
+  });
+
+  it("expands nested calls using the definition at the call site", () => {
+    const program = new Lexer().run(new MemoryFile("ztest.prog.abap", `
+DEFINE show_value.
+  WRITE 'one'.
+END-OF-DEFINITION.
+DEFINE wrapper.
+  show_value.
+END-OF-DEFINITION.
+wrapper.
+DEFINE show_value.
+  WRITE 'two'.
+END-OF-DEFINITION.
+wrapper.`));
+    const result = new StatementParser(defaultRelease).run([program], [])[0];
+    const writes = result.statements.filter(s => s.get() instanceof Statements.Write);
+    expect(writes.map(w => w.getTokens()[1].getStr())).to.deep.equal(["'one'", "'two'"]);
+  });
+
+  it("keeps a configured global macro opaque", () => {
+    const program = new Lexer().run(new MemoryFile("ztest.prog.abap", `
+DEFINE show_value.
+  WRITE 'ignored'.
+END-OF-DEFINITION.
+show_value.`));
+    const result = new StatementParser(defaultRelease).run([program], ["SHOW_VALUE"])[0];
+    expect(result.statements.filter(s => s.get() instanceof MacroCall)).to.have.length(1);
+    expect(result.statements.filter(s => s.get() instanceof Statements.Write)).to.have.length(0);
+  });
+
   it("Stupid macro", () => {
     const abap = `
 DEFINE _if.
