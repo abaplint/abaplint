@@ -25,14 +25,12 @@ const table = (name: string, rollname: string) =>
 
 const tableType = (name: string, rowDataElement: string) => new MemoryFile(name.toLowerCase() + ".ttyp.xml", ttypXML(name, rowDataElement, "E"));
 
-/** table with one field of a type that is not a data element, comptype L for a table type, S for a structure */
-function tableWithField(name: string, rollname: string, datatype: string, comptype: string): MemoryFile {
-  const fieldXML = `    <DD03P><FIELDNAME>FIELD</FIELDNAME><ROLLNAME>${rollname}</ROLLNAME><ADMINFIELD>0</ADMINFIELD>` +
-    `<DATATYPE>${datatype}</DATATYPE><COMPTYPE>${comptype}</COMPTYPE></DD03P>`;
+/** table with one field typed by a table type */
+function nestedTable(name: string, tableTypeName: string): MemoryFile {
+  const fieldXML = `    <DD03P><FIELDNAME>FIELD</FIELDNAME><ROLLNAME>${tableTypeName}</ROLLNAME><ADMINFIELD>0</ADMINFIELD>` +
+    `<DATATYPE>TTYP</DATATYPE><COMPTYPE>L</COMPTYPE></DD03P>`;
   return new MemoryFile(name.toLowerCase() + ".tabl.xml", tablXML(name, [fieldXML]));
 }
-const nestedTable = (name: string, tableTypeName: string) => tableWithField(name, tableTypeName, "TTYP", "L");
-const structureTable = (name: string, structure: string) => tableWithField(name, structure, "STRU", "S");
 
 const view = (name: string, table: string) => new MemoryFile(name.toLowerCase() + ".view.xml", viewXML(name, table, "FIELD"));
 
@@ -61,13 +59,9 @@ describe("DDIC References, cached types follow the objects they were built from"
     expect(length(field(reg))).to.equal(20);
   });
 
-  it("a table follows a data element being added and removed", async () => {
-    const reg = new Registry().addFile(table("ZTAB", "ZDE"));
-    await reg.parseAsync();
-    expect(field(reg)).to.be.instanceOf(UnknownType);
-
+  it("a table follows a data element being removed", async () => {
     const file = dataElement("ZDE", 10);
-    reg.addFile(file);
+    const reg = new Registry().addFiles([file, table("ZTAB", "ZDE")]);
     await reg.parseAsync();
     expect(length(field(reg))).to.equal(10);
 
@@ -123,38 +117,6 @@ describe("DDIC References, cached types follow the objects they were built from"
     expect(field(reg)).to.be.instanceOf(UnknownType);
   });
 
-  it("a table follows a table type being added", async () => {
-    const reg = new Registry().addFiles([dataElement("ZDE", 10), nestedTable("ZTAB", "ZTT")]);
-    await reg.parseAsync();
-    expect(field(reg)).to.be.instanceOf(UnknownType);
-
-    reg.addFile(tableType("ZTT", "ZDE"));
-    await reg.parseAsync();
-    expect(length((field(reg) as TableType).getRowType())).to.equal(10);
-  });
-
-  it("a table follows a data element being added under its table type", async () => {
-    const reg = new Registry().addFiles([tableType("ZTT", "ZDE"), nestedTable("ZTAB", "ZTT")]);
-    await reg.parseAsync();
-    const row = () => (field(reg) as TableType).getRowType();
-    expect(row()).to.be.instanceOf(UnknownType);
-
-    reg.addFile(dataElement("ZDE", 10));
-    await reg.parseAsync();
-    expect(length(row())).to.equal(10);
-  });
-
-  it("a table follows a table being added under the view of a field", async () => {
-    const reg = new Registry().addFiles([dataElement("ZDE", 10), view("ZVIEW", "ZBASE"), structureTable("ZTAB", "ZVIEW")]);
-    await reg.parseAsync();
-    const viewField = () => (field(reg) as StructureType).getComponentByName("FIELD");
-    expect(viewField()).to.be.instanceOf(UnknownType);
-
-    reg.addFile(table("ZBASE", "ZDE"));
-    await reg.parseAsync();
-    expect(length(viewField())).to.equal(10);
-  });
-
   it("a table follows the data element of its table type", async () => {
     const reg = new Registry().addFiles([dataElement("ZDE", 10), tableType("ZTT", "ZDE"), nestedTable("ZTAB", "ZTT")]);
     await reg.parseAsync();
@@ -164,18 +126,6 @@ describe("DDIC References, cached types follow the objects they were built from"
     reg.updateFile(dataElement("ZDE", 20));
     await reg.parseAsync();
     expect(length(row())).to.equal(20);
-  });
-
-  it("a table follows a table being added under the name of the view of a field, the table is looked up first", async () => {
-    const reg = new Registry().addFiles([dataElement("ZDE", 10), dataElement("ZDE2", 20), table("ZBASE", "ZDE"),
-      view("ZSTRU", "ZBASE"), structureTable("ZTAB", "ZSTRU")]);
-    await reg.parseAsync();
-    const structureField = () => (field(reg) as StructureType).getComponentByName("FIELD");
-    expect(length(structureField())).to.equal(10);
-
-    reg.addFile(table("ZSTRU", "ZDE2"));
-    await reg.parseAsync();
-    expect(length(structureField())).to.equal(20);
   });
 
   it("an object of another type named like a lookup that found nothing keeps the cached type", async () => {

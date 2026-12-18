@@ -3,7 +3,6 @@ import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
 import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
-import {UnresolvedRecordingRegistry} from "../unresolved_recording_registry";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {AnyType, DataReference, GenericObjectReferenceType} from "../abap/types/basic";
@@ -207,9 +206,8 @@ export class Table extends AbstractObject {
 
     // the references are set on every path, also for an invalid table, renaming relies on them
     const references: IObjectAndToken[] = [];
-    const recorder = new UnresolvedRecordingRegistry(reg);
-    const type = this.buildType(recorder, this.parsedData.fields, references);
-    reg.getDDICReferences().setUsing(this, references, recorder.listUnresolved());
+    const type = this.buildType(reg, this.parsedData.fields, references);
+    reg.getDDICReferences().setUsing(this, references);
 
     if (invalid !== undefined) {
       return invalid;
