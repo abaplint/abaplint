@@ -169,7 +169,8 @@ export class NewObject {
       // one row "( val )" of a table parses as a single Source too
       const row = type instanceof TableType ? parenthesized(source) : undefined;
       if (row && type instanceof TableType) {
-        Source.runSyntax(row, input, type.getRowType());
+        const sourceType = Source.runSyntax(row, input, type.getRowType());
+        ValueBody.checkRow(row, sourceType, type.getRowType(), type, input);
       } else {
         Source.runSyntax(source, input, type);
       }
