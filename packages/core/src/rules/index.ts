@@ -69,6 +69,7 @@ export * from "./description_empty";
 export * from "./double_space";
 export * from "./downport";
 export * from "./downport_unavailable";
+export * from "./dynamic_call_parameter_type";
 export * from "./dynamic_where_empty";
 export * from "./dynpro_checks";
 export * from "./easy_to_find_messages";
