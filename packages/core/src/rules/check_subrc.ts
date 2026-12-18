@@ -8,7 +8,7 @@ import {StatementNode} from "../abap/nodes/statement_node";
 import {Comment} from "../abap/2_statements/statements/_statement";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper} from "../edit_helper";
-import {findClosing} from "./_statement_blocks";
+import {findClosing, innermostLoop} from "./_statement_blocks";
 
 export class CheckSubrcConf extends BasicRuleConfig {
   public openDataset: boolean = true;
@@ -267,19 +267,35 @@ after the statement`,
         i = findClosing(i, statements, [Statements.Try], Statements.EndTry, false) ?? statements.length;
       } else if (statement.get() instanceof Statements.EndMethod) {
         return this.conf.allowSelectAtMethodEnd === true && statements[index].get() instanceof Statements.Select;
+      } else if (statement.get() instanceof Statements.EndWhile) {
+        const loopStart = innermostLoop(i, statements);
+        const loopStatement = loopStart !== undefined ? statements[loopStart] : undefined;
+        return loopStatement !== undefined
+          && loopStatement.get() instanceof Statements.While
+          && this.statementChecksSubrc(loopStatement, assigned, assignedn, checkTabix);
       } else {
-        if (assigned && concat.includes(assigned)) {
-          return true;
-        }
-        if (assignedn && concat.includes(assignedn)) {
-          return true;
-        }
-        return concat.includes(" SY-SUBRC")
-          || (checkTabix && concat.includes(" SY-TABIX"))
-          || concat.includes("CL_ABAP_UNIT_ASSERT=>ASSERT_SUBRC")
-          || this.callsSubrcMethod(statement);
+        return this.statementChecksSubrc(statement, assigned, assignedn, checkTabix);
       }
     }
     return false;
+  }
+
+  private statementChecksSubrc(
+    statement: StatementNode,
+    assigned: string | undefined,
+    assignedn: string | undefined,
+    checkTabix: boolean,
+  ): boolean {
+    const concat = statement.concatTokens().toUpperCase();
+    if (assigned && concat.includes(assigned)) {
+      return true;
+    }
+    if (assignedn && concat.includes(assignedn)) {
+      return true;
+    }
+    return concat.includes(" SY-SUBRC")
+      || (checkTabix && concat.includes(" SY-TABIX"))
+      || concat.includes("CL_ABAP_UNIT_ASSERT=>ASSERT_SUBRC")
+      || this.callsSubrcMethod(statement);
   }
 }
