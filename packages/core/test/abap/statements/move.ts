@@ -599,6 +599,26 @@ const v757dynFail = [
 
 statementVersionFail(v757dynFail, "MOVE dynamic access with internal whitespace");
 
+// TYPE is only possible behind INIT of REDUCE, not behind LET and FOR
+statementType([
+  `x = CONV i( LET s = 1 <s> = t[ 1 ] IN s ).`,
+  `x = CONV i( LET type = 1 IN type ).`,
+  `x = REDUCE i( LET a = 1 IN INIT s TYPE i z = 0 <z> TYPE ty_row FOR j = 0 WHILE j < 3 NEXT s = s + a ).`,
+  `t = VALUE #( FOR j = 1 THEN j + 1 UNTIL j > 3 LET s = j IN ( s ) ).`,
+], "MOVE inline field definitions", Statements.Move);
+
+statementExpectFail([
+  `x = CONV i( LET s TYPE i IN 1 ).`,
+  `x = CONV i( LET a = 1 s TYPE i IN 1 ).`,
+  `x = CONV i( LET <s> TYPE i IN 1 ).`,
+  `x = REDUCE i( LET a TYPE i IN INIT s = 0 FOR j = 0 UNTIL j > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i THEN j + 1 WHILE s < 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR <j> TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `t = VALUE #( FOR j TYPE i UNTIL j > 3 ( j ) ).`,
+  `t = VALUE #( FOR j = 1 UNTIL j > 3 LET s TYPE i IN ( s ) ).`,
+], "MOVE inline field definitions with TYPE");
+
 // CORRESPONDING, mapping with default value
 statementVersion([
   {abap: `lt = CORRESPONDING #( BASE ( lt ) lt_tmp MAPPING ind = DEFAULT 'C' ).`, rel: Release.v758},
