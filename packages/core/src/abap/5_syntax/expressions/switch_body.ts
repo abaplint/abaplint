@@ -7,6 +7,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {VoidType} from "../../types/basic";
 import {Let} from "./let";
+import {resultLets, runResult} from "../_result_let";
 
 export class SwitchBody {
   public static runSyntax(
@@ -19,10 +20,18 @@ export class SwitchBody {
 
     RaiseMessage.checkThrows(node, input);
 
-    // the LET bindings are visible in the operand and in the results
-    const scoped = Let.runSyntax(node.findDirectExpression(Expressions.Let), input);
+    // the LET bindings in front of the body are visible in the operand and in the results
+    const first = node.getFirstChild();
+    const leading = first instanceof ExpressionNode && first.get() instanceof Expressions.Let ? first : undefined;
+    const scoped = Let.runSyntax(leading, input);
 
-    const thenSource = node.findExpressionAfterToken("THEN");
+    // the LET bindings in front of a result are visible only in that result
+    const lets = resultLets(node);
+
+    const afterThen = node.findExpressionAfterToken("THEN");
+    const thenSource = afterThen?.get() instanceof Expressions.Let
+      ? [...lets.entries()].find(([, l]) => l === afterThen)?.[0]
+      : afterThen;
     if (!(thenSource?.get() instanceof Expressions.Source)) {
       const message = "SwitchBody, unexpected";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -34,13 +43,19 @@ export class SwitchBody {
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       checkParenthesizedOperand(s, input);
     }
-    const type = Source.runSyntax(thenSource, input, targetType);
+    const then = thenSource;
+    const type = runResult(then, lets, input, () => Source.runSyntax(then, input, targetType));
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       if (s === thenSource) {
         continue;
       }
-      Source.runSyntax(s, input, targetType ?? type);
+      runResult(s, lets, input, () => Source.runSyntax(s, input, targetType ?? type));
+    }
+
+    // the helper fields in front of a THROW
+    for (const t of node.findDirectExpressions(Expressions.Throw)) {
+      runResult(t, lets, input, () => undefined);
     }
 
     if (scoped === true) {

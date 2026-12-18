@@ -6,12 +6,15 @@ export class SwitchBody extends Expression {
   public getRunnable(): IStatementRunnable {
     const or = seq("OR", Source);
 
-    const swhen = seq("WHEN", Source, star(or), "THEN", alt(Source, Throw));
+    // a LET expression is possible in front of the body and in front of each result
+    const result = seq(opt(Let), alt(Source, Throw));
+
+    const swhen = seq("WHEN", Source, star(or), "THEN", result);
 
     return seq(
       opt(Let),
       Source,
       plus(swhen),
-      opt(seq("ELSE", alt(Source, Throw))));
+      opt(seq("ELSE", result)));
   }
 }
