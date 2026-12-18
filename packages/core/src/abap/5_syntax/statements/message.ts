@@ -2,6 +2,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {InlineData} from "../expressions/inline_data";
 import {CharacterType, StringType} from "../../types/basic";
 import {Source} from "../expressions/source";
+import {Dynamic} from "../expressions/dynamic";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {MessageSource} from "../expressions/message_source";
@@ -46,6 +47,11 @@ export class Message implements StatementSyntax {
       for (const s of mss.findDirectExpressions(Expressions.SimpleSource3)) {
         Source.runSyntax(s, input);
       }
+    }
+
+    // "WITH (lv_name)"
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {

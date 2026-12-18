@@ -363,7 +363,8 @@ export class Source {
           const found = StringTemplate.runSyntax(first, input);
           context = arithmetic === true ? this.infer(context, found, bit === false) : found;
         } else if (get instanceof Expressions.Source) {
-          const found = Source.runSyntax(first, input);
+          // "( VALUE #( ) )", an operand in parentheses that is the whole source takes the target type
+          const found = Source.runSyntax(first, input, this.isParenthesizedOnly(node) ? targetType : undefined);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
@@ -451,6 +452,15 @@ export class Source {
     }
 
     return context;
+  }
+
+  /** "( foo )", the source is a single operand in parentheses, without sign or operator */
+  private static isParenthesizedOnly(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children.length === 3
+      && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
+      && children[1].get() instanceof Expressions.Source
+      && children[2] instanceof TokenNode && children[2].getFirstToken().getStr() === ")";
   }
 
   private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {
