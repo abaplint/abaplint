@@ -15,6 +15,7 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
+import {ABAPObject} from "./objects/_abap_object";
 import {ProxyObject} from "./objects/proxy_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
@@ -84,7 +85,7 @@ export class Registry implements IRegistry {
   private dependencies: { [type: string]: { [name: string]: boolean } } = {};
   /** upper case filename to object containing the file, kept in sync by add/remove methods */
   private filenameIndex: Map<string, IObject> = new Map();
-  private ddicReferences: IDDICReferences;
+  private ddicReferences: DDICReferences;
   private msagReferences: IMSAGReferences;
   private macroReferences: IMacroReferences;
   private errorNamespace: RegExp;
@@ -112,7 +113,7 @@ export class Registry implements IRegistry {
     return "{{ VERSION }}";
   }
 
-  public getDDICReferences() {
+  public getDDICReferences(): IDDICReferences {
     return this.ddicReferences;
   }
 
@@ -222,6 +223,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     return this;
   }
 
@@ -229,6 +231,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -265,6 +268,7 @@ export class Registry implements IRegistry {
 
       found.addFile(f);
       this.dirty = true;
+      this.setUsersDirty(found);
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -323,6 +327,7 @@ export class Registry implements IRegistry {
   public removeDependency(obj: IObject) {
     delete this.dependencies[obj.getType()]?.[obj.getName()];
     this.removeObject(obj);
+    this.setUsersDirty(obj);
   }
 
   public isDependency(obj: IObject): boolean {
@@ -445,6 +450,28 @@ export class Registry implements IRegistry {
       }
     }
     return false;
+  }
+
+  /** sets dirty the objects whose types were built with obj or with a lookup of its type and name that found nothing,
+   * then the objects using those. ABAP objects are not set dirty, that would parse them again, their syntax results
+   * are kept */
+  private setUsersDirty(obj: IObject): void {
+    const done = new Set<IObject>([obj]);
+    const todo: IObject[] = [];
+    const visit = (used: {type: string, name: string}) => {
+      const user = this.getObject(used.type, used.name);
+      if (user === undefined || user instanceof ABAPObject || done.has(user)) {
+        return;
+      }
+      done.add(user);
+      user.setDirty();
+      todo.push(user);
+    };
+    this.ddicReferences.listUnresolvedUsers(obj).forEach(visit);
+    this.ddicReferences.listWhereUsed(obj).forEach(visit);
+    while (todo.length > 0) {
+      this.ddicReferences.listWhereUsed(todo.pop()!).forEach(visit);
+    }
   }
 
   private findOrCreate(name: string, type?: string): IObject {
