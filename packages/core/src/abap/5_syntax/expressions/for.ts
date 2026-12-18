@@ -47,7 +47,7 @@ export class For {
         return scoped;
       }
       // the itab and the group key
-      handled.push(node.findExpressionAfterToken("IN"), node.findExpressionAfterToken("BY"));
+      handled.push(this.findGroupsSource(node), node.findExpressionAfterToken("BY"));
     }
 
     // the iteration expression, FOR i = 0 THEN i + 1
@@ -75,17 +75,27 @@ export class For {
     return scoped;
   }
 
-  /** FOR GROUPS [group] OF wa IN itab [INDEX INTO idx] GROUP BY key, returns false if a name cannot be declared */
+  /** the itab of FOR GROUPS, or the group behind IN GROUP */
+  private static findGroupsSource(node: ExpressionNode | StatementNode): ExpressionNode | undefined {
+    return node.findExpressionAfterToken("IN") ?? node.findExpressionAfterToken("GROUP");
+  }
+
+  /** FOR GROUPS [group] OF wa IN [GROUP] itab [INDEX INTO idx] GROUP BY key, returns false if a name cannot be declared */
   private static runGroups(node: ExpressionNode | StatementNode, input: SyntaxInput): boolean {
     const waToken = node.findExpressionAfterToken("OF")?.getFirstToken();
     const groupToken = node.findExpressionAfterToken("GROUPS")?.getFirstToken();
     const indexToken = node.findExpressionAfterToken("INTO")?.getFirstToken();
 
-    const tableSource = node.findExpressionAfterToken("IN");
+    const tableSource = this.findGroupsSource(node);
+    const inGroup = node.findExpressionAfterToken("IN") === undefined;
     let rowType: AbstractType = VoidType.get("ForGroups");
     if (tableSource?.get() instanceof Expressions.Source) {
       const tableType = Source.runSyntax(tableSource, input);
-      if (tableType instanceof TableType) {
+      // IN GROUP, the members have the row type of the grouped table
+      const memberType = inGroup ? LoopGroupBy.findMemberType(tableSource, input) : undefined;
+      if (memberType !== undefined) {
+        rowType = memberType;
+      } else if (tableType instanceof TableType) {
         rowType = tableType.getRowType();
       }
     }

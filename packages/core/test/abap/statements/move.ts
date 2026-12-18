@@ -704,6 +704,16 @@ statementExpectFail([
   `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
 ], "MOVE FOR GROUPS additions");
 
+// FOR GROUPS ... IN GROUP, groups the members of a group again
+statementVersion([
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g GROUP BY b-b ( a = g b = h ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g WHERE ( n > 1 ) GROUP BY b-b FOR c IN GROUP h ( c ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-b ( b ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS IN GROUP", Statements.Move);
+
 // FOR GROUPS, GROUP BY is mandatory
 statementExpectFail([
   `i = VALUE #( FOR GROUPS g OF a IN t ( 1 ) ).`,
