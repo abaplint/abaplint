@@ -49,8 +49,8 @@ describe("DDIC References", () => {
     expect(ref.listUnresolvedUsers(new Domain("ZDOMA"))).to.deep.equal([]);
     expect(ref.listUnresolvedUsers(new Domain("ZDOMA2"))).to.deep.equal([]);
     // nothing is kept for users that are gone, the language server keeps one instance for its lifetime
-    expect(ref["unresolvedIndex"].size).to.equal(0);
-    expect(ref["unresolvedByUser"].size).to.equal(0);
+    expect(ref["unresolvedNameTypeIndex"]).to.deep.equal({});
+    expect(ref["unresolvedUsersIndex"]).to.deep.equal({});
   });
 
 });

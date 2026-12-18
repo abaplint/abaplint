@@ -4,10 +4,10 @@ import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
-  /** lookup that found nothing -> its users, both keyed by type and name */
-  private readonly unresolvedIndex = new Map<string, Map<string, {type: string, name: string}>>();
-  /** user -> its lookups that found nothing, both keyed by type and name */
-  private readonly unresolvedByUser = new Map<string, readonly string[]>();
+  /** like nameTypeIndex, but the lookups by type and name that found nothing while building the object */
+  private readonly unresolvedNameTypeIndex: { [name: string]: { [type: string]: {type: string, name: string}[] } } = {};
+  /** reverse of unresolvedNameTypeIndex, name and type of a lookup that found nothing to the objects that made it */
+  private readonly unresolvedUsersIndex: { [name: string]: { [type: string]: {type: string, name: string}[] } } = {};
 
   public setUsing(obj: IObject, using: readonly IObjectAndToken[],
                   unresolved: readonly {type: string, name: string}[] = []): void {
@@ -15,27 +15,21 @@ export class DDICReferences implements IDDICReferences {
     for (const u of using) {
       this.addUsing(obj, u);
     }
-    if (unresolved.length === 0) {
-      return;
-    }
+
     const user = {type: obj.getType(), name: obj.getName().toUpperCase()};
-    const userKey = DDICReferences.key(user.type, user.name);
-    const keys = [...new Set(unresolved.map(u => DDICReferences.key(u.type, u.name)))];
-    this.unresolvedByUser.set(userKey, keys);
-    for (const key of keys) {
-      let users = this.unresolvedIndex.get(key);
-      if (users === undefined) {
-        users = new Map();
-        this.unresolvedIndex.set(key, users);
+    for (const u of unresolved) {
+      const lookup = {type: u.type, name: u.name.toUpperCase()};
+      if (this.unresolvedNameTypeIndex[user.name]?.[user.type]?.some(l => l.type === lookup.type && l.name === lookup.name)) {
+        continue;
       }
-      users.set(userKey, user);
+      DDICReferences.add(this.unresolvedNameTypeIndex, user.name, user.type, lookup);
+      DDICReferences.add(this.unresolvedUsersIndex, lookup.name, lookup.type, user);
     }
   }
 
   /** the objects whose types were built with a lookup of obj's type and name that found nothing */
   public listUnresolvedUsers(obj: IObject): readonly {type: string, name: string}[] {
-    const users = this.unresolvedIndex.get(DDICReferences.key(obj.getType(), obj.getName()));
-    return users === undefined ? [] : [...users.values()];
+    return this.unresolvedUsersIndex[obj.getName().toUpperCase()]?.[obj.getType()] || [];
   }
 
   public addUsing(obj: IObject, using: IObjectAndToken | undefined) {
@@ -84,7 +78,7 @@ export class DDICReferences implements IDDICReferences {
       this.nameTypeIndex[name][type] = [];
     }
 
-    this.removeUnresolved(DDICReferences.key(type, name));
+    this.removeUnresolved(name, type);
   }
 
   public listByFilename(filename: string, line: number): IObjectAndToken[] {
@@ -123,19 +117,34 @@ export class DDICReferences implements IDDICReferences {
     return ret;
   }
 
-  private removeUnresolved(userKey: string): void {
-    for (const unresolved of this.unresolvedByUser.get(userKey) ?? []) {
-      const users = this.unresolvedIndex.get(unresolved);
-      users?.delete(userKey);
-      if (users?.size === 0) {
-        this.unresolvedIndex.delete(unresolved);
-      }
+  /** entries are deleted, not emptied, nothing is kept for objects that are gone, the language server runs long */
+  private removeUnresolved(name: string, type: string): void {
+    for (const lookup of this.unresolvedNameTypeIndex[name]?.[type] || []) {
+      const users = this.unresolvedUsersIndex[lookup.name][lookup.type].filter(u => u.type !== type || u.name !== name);
+      DDICReferences.replace(this.unresolvedUsersIndex, lookup.name, lookup.type, users);
     }
-    this.unresolvedByUser.delete(userKey);
+    DDICReferences.replace(this.unresolvedNameTypeIndex, name, type, []);
   }
 
-  private static key(type: string, name: string): string {
-    return type + " " + name.toUpperCase();
+  private static add<T>(index: { [name: string]: { [type: string]: T[] } }, name: string, type: string, value: T): void {
+    if (index[name] === undefined) {
+      index[name] = {};
+    }
+    if (index[name][type] === undefined) {
+      index[name][type] = [];
+    }
+    index[name][type].push(value);
+  }
+
+  private static replace<T>(index: { [name: string]: { [type: string]: T[] } }, name: string, type: string, values: T[]): void {
+    if (values.length > 0) {
+      index[name][type] = values;
+      return;
+    }
+    delete index[name]?.[type];
+    if (index[name] !== undefined && Object.keys(index[name]).length === 0) {
+      delete index[name];
+    }
   }
 
 }
