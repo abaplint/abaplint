@@ -130,6 +130,8 @@ export class FieldChain {
         if (!(context instanceof VoidType) && !(context instanceof UnknownType)) {
           context = context.getRowType();
         }
+      } else if (current.get() instanceof Expressions.TableBody && context instanceof TableType) {
+        context = new TableType(context.getRowType(), {...context.getOptions(), withHeader: false});
       } else if (current.get() instanceof Expressions.AttributeName) {
         context = AttributeName.runSyntax(context, current, input, refType);
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)

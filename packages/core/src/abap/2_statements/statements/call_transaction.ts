@@ -14,16 +14,16 @@ export class CallTransaction implements IStatement {
     const auth = ver(Release.v740sp02, seq(altPrio("WITH", "WITHOUT"), "AUTHORITY-CHECK"), {also: AlsoIn.OpenABAP});
 
     const perm = per(seq("UPDATE", Source),
-                     "AND SKIP FIRST SCREEN",
                      options,
                      messages,
                      seq("MODE", Source));
 
+    const using = seq("USING", Source, opt(perm));
+
     const ret = seq("CALL TRANSACTION",
                     Source,
                     optPrio(auth),
-                    optPrio(seq("USING", Source)),
-                    opt(perm));
+                    optPrio(altPrio("AND SKIP FIRST SCREEN", using)));
 
     return verNotLang(LanguageVersion.Cloud, ret);
   }

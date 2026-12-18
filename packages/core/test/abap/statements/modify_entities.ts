@@ -1,4 +1,4 @@
-import {statementType, statementVersionOk} from "../_utils";
+import {statementType, statementExpectFail, statementVersionOk} from "../_utils";
 import {Version} from "../../../src/version";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
@@ -193,9 +193,21 @@ const tests = [
 
   `MODIFY ENTITIES FORWARDING PRIVILEGED OPERATIONS op_tab
       FAILED failed.`,
+
+  `MODIFY ENTITIES OF z_i_plan
+      ENTITY Plan
+        EXECUTE calculate FROM lt_action
+          REQUEST ls_request.`,
 ];
 
 statementType(tests, "MODIFY ENTITIES", Statements.ModifyEntities);
+
+statementExpectFail([
+  `MODIFY ENTITIES OF z_i_plan
+      ENTITY Plan
+        CREATE FROM lt_create
+          REQUEST ls_request.`,
+], "MODIFY ENTITIES REQUEST is only valid for EXECUTE");
 
 statementVersionOk([
   {abap: `MODIFY ENTITIES OF zi_foobar

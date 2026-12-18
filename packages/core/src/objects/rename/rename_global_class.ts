@@ -58,6 +58,7 @@ export class RenameGlobalClass implements ObjectRenamer {
     changes = changes.concat(helper.renameICFServiceHandlerReferences(oldName, newName));
     changes = changes.concat(helper.renameHttpServiceHandlerReferences(oldName, newName));
     changes = changes.concat(helper.renameChannelClassReferences(oldName, newName));
+    changes = changes.concat(helper.renameGatewayClassReferences(oldName, newName));
 
     return {
       documentChanges: changes,

@@ -15,6 +15,7 @@ import {ComponentName} from "./component_name";
 import {LanguageVersion} from "../../../version";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {AssertError} from "../assert_error";
+import {ClassDefinition} from "../../types";
 
 export class MethodSource {
 
@@ -120,6 +121,15 @@ export class MethodSource {
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
         } else if (method) {
+          let notVisible = helper.memberNotVisible(method.getVisibility(), def, foundDef, input.scope.getEnclosingClassName());
+          if (notVisible === undefined && methodName && !(foundDef instanceof ClassDefinition)) {
+            notVisible = helper.aliasNotVisible(def, methodName, input.scope.getEnclosingClassName());
+          }
+          if (notVisible !== undefined) {
+            const message = `Method "${methodName}" is ${notVisible} and cannot be accessed`;
+            input.issues.push(syntaxIssue(input, methodToken, message));
+            return VoidType.get(CheckSyntaxKey);
+          }
           const specialMessage = isSuper ? undefined : helper.checkSpecialTestMethodCall(method, foundDef);
           if (specialMessage !== undefined) {
             input.issues.push(syntaxIssue(input, methodToken, specialMessage));

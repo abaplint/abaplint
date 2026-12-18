@@ -133,6 +133,23 @@ lt_range = VALUE #( ( sign = 'x' option = 'eq' low = 1 ) ).`, cnt: 2},
 lt_range = VALUE #( ( sign = 'x' option = 'eq' low = 1 ) ).`, cnt: 0},
   {abap: `DATA lt_range TYPE rseloption.
 DATA(lt_copy) = VALUE #( lt_range ).`, cnt: 0},
+
+  // the built-in constant SPACE is judged like the literal ' '
+  {abap: `TYPES ty_range TYPE RANGE OF string.
+DATA lt_range TYPE ty_range.
+lt_range = VALUE #( ( sign = space option = space low = \`a\` ) ).`, cnt: 2},
+  {abap: `TYPES ty_range TYPE RANGE OF string.
+DATA lt_range TYPE ty_range.
+lt_range = VALUE #( sign = SPACE option = 'EQ' ( low = \`a\` ) ).`, cnt: 1},
+  {abap: `TYPES ty_range TYPE RANGE OF string.
+DATA ls_row TYPE LINE OF ty_range.
+ls_row = VALUE #( sign = 'I' option = space low = \`a\` ).`, cnt: 1},
+  // a variable or constant of the program holding a blank, and space outside SIGN and OPTION
+  {abap: `TYPES ty_range TYPE RANGE OF string.
+DATA lt_range TYPE ty_range.
+DATA lv_blank TYPE c LENGTH 1.
+CONSTANTS lc_blank TYPE c LENGTH 1 VALUE space.
+lt_range = VALUE #( ( sign = lv_blank option = lc_blank low = space ) ).`, cnt: 0},
 ];
 
 testRule(tests, RangeRowValues);

@@ -6,7 +6,7 @@ import {IStatementRunnable} from "../statement_runnable";
 export class EndFunction implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    return verNotLang(LanguageVersion.KeyUser, str("ENDFUNCTION"));
+    return verNotLang(LanguageVersion.Cloud, str("ENDFUNCTION"));
   }
 
 }

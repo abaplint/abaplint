@@ -26,6 +26,7 @@ const repos = [
   "heliconialabs/abap-protobuf",
   "heliconialabs/abap-pulsar",
   "jrodriguez-rc/abap-tasks-tracker",
+  "larshp/abap-sqlite",
   "larshp/abap-wasm",
   "larshp/abapGitServer",
   "larshp/abapNTLM",

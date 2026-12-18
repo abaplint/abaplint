@@ -6,7 +6,7 @@ import {LanguageVersion} from "../../../version";
 export class LoopExtract implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    return verNotLang(LanguageVersion.KeyUser, str("LOOP"));
+    return verNotLang(LanguageVersion.Cloud, str("LOOP"));
   }
 
 }

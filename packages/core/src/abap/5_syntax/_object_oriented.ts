@@ -207,6 +207,10 @@ export class ObjectOriented {
     const name = foundDef.getName().toUpperCase();
     enclosing = enclosing?.toUpperCase();
     if (enclosing === undefined) {
+      // a program, a function module or a form is not a friend nor a subclass, only public members are visible
+      if (this.scope.isOutsideOO()) {
+        return visibility === Visibility.Protected ? "protected" : "private";
+      }
       return undefined;
     } else if (enclosing === name) {
       // in the declaring class, a protected member cannot be reached via a reference typed with a subclass
@@ -312,17 +316,44 @@ export class ObjectOriented {
     def: IClassDefinition | IInterfaceDefinition | undefined,
     found: ClassAttribute | ClassConstant): IClassDefinition | undefined {
 
-    const visited: string[] = [];
+    return this.findDeclaringClass(def, c => c.getAttributes().getAll().includes(found as ClassAttribute)
+      || c.getAttributes().getConstants().includes(found as ClassConstant));
+  }
+
+  /** visibility issue for a component reached via an alias declared in def or one of its super classes,
+   * undefined if the name is not an alias or the alias can be accessed */
+  public aliasNotVisible(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string,
+    enclosing: string | undefined): string | undefined {
+
+    if (name.includes("~")) {
+      return undefined;
+    }
+    const upper = name.toUpperCase();
+    const owner = this.findDeclaringClass(def, c => c.getAliases().some(a => a.getName().toUpperCase() === upper));
+    const alias = owner?.getAliases().find(a => a.getName().toUpperCase() === upper);
+    if (alias === undefined) {
+      return undefined;
+    }
+    return this.memberNotVisible(alias.getVisibility(), def, owner, enclosing);
+  }
+
+  /** def or the first of its super classes for which declares is true, undefined for an interface,
+   * a member of an implemented interface or alias, and a super class which is not found */
+  public findDeclaringClass(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    declares: (c: IClassDefinition) => boolean): IClassDefinition | undefined {
+
+    const visited = new Set<string>();
     let current: IClassDefinition | IInterfaceDefinition | undefined = def;
-    while (current instanceof ClassDefinition && visited.includes(current.getName().toUpperCase()) === false) {
-      visited.push(current.getName().toUpperCase());
-      const attributes = current.getAttributes();
-      if (attributes.getAll().includes(found as ClassAttribute)
-          || attributes.getConstants().includes(found as ClassConstant)) {
+    while (current instanceof ClassDefinition && visited.has(current.getName().toUpperCase()) === false) {
+      visited.add(current.getName().toUpperCase());
+      if (declares(current)) {
         return current;
       }
       const sup: string | undefined = current.getSuperClass();
-      current = sup === undefined ? undefined : this.findSuperDefinition(sup);
+      current = sup === undefined ? undefined : this.scope.findClassDefinition(sup);
     }
     return undefined;
   }

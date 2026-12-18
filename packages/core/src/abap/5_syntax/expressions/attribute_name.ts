@@ -50,7 +50,10 @@ export class AttributeName {
       }
       if (found instanceof ClassAttribute || found instanceof ClassConstant) {
         const owner = helper.findAttributeOwner(def, found);
-        const notVisible = helper.memberNotVisible(found.getVisibility(), def, owner, input.scope.getEnclosingClassName());
+        let notVisible = helper.memberNotVisible(found.getVisibility(), def, owner, input.scope.getEnclosingClassName());
+        if (notVisible === undefined && owner === undefined) {
+          notVisible = helper.aliasNotVisible(def, name, input.scope.getEnclosingClassName());
+        }
         if (notVisible !== undefined) {
           const message = `Attribute "${name}" is ${notVisible} and cannot be accessed`;
           input.issues.push(syntaxIssue(input, token, message));

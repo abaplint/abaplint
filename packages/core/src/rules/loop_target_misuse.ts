@@ -23,6 +23,9 @@ export class LoopTargetMisuseConf extends BasicRuleConfig {
   /** Report a field symbol of LOOP AT ... ASSIGNING used after ENDLOOP, and a field symbol of READ TABLE ... ASSIGNING
    * used after the check of sy-subrc, outside the branch that found the row */
   public usedAfterLoop: boolean = true;
+  /** Report ASSIGN ... TO <fs>, UNASSIGN <fs> and the ASSIGNING <fs> addition of INSERT, APPEND, COLLECT, MODIFY and
+   * READ TABLE inside LOOP AT ... ASSIGNING <fs>, where <fs> is the field symbol of the loop */
+  public reassignedInLoop: boolean = true;
 }
 
 /** a control block opened after the LOOP or READ TABLE, while looking for a use of its field symbol */
@@ -69,7 +72,15 @@ RETURN, EXIT, CONTINUE, CHECK, RAISE or MESSAGE or that does not use the field s
 CHECK or ASSERT of such a condition, and any use after IS ASSIGNED, UNASSIGN or another binding of
 the field symbol, or after a macro call. Work areas of INTO are not checked, they keep a value.
 A READ TABLE whose sy-subrc is not checked at all is left to check_subrc, a LOOP inside a LOOP
-with the same field symbol to the option nestedLoop.`,
+with the same field symbol to the option nestedLoop.
+
+Option reassignedInLoop: inside LOOP AT ... ASSIGNING <fs>, a statement that binds <fs> to
+something else: ASSIGN ... TO <fs>, UNASSIGN <fs>, and INSERT, APPEND, COLLECT, MODIFY or
+READ TABLE with ASSIGNING <fs>. The field symbol of a running loop belongs to the loop. The
+extended program check reports ASSIGN and UNASSIGN, the ASSIGNING addition ends in the runtime
+error ITAB_ILLEGAL_REG. Also reported in a loop nested inside the one that names the field symbol.
+Not reported: the statements after ENDLOOP, a LOOP with INTO or REFERENCE INTO, and a nested
+LOOP with the same field symbol, which is left to the option nestedLoop.`,
       tags: [RuleTag.SingleFile],
       badExample: `LOOP AT lt_header INTO ls_row.
   LOOP AT lt_items INTO ls_row WHERE parent = ls_row-id.
@@ -126,6 +137,9 @@ ENDIF.`,
     if (this.conf.intoFieldSymbol !== false) {
       issues.push(...this.checkIntoFieldSymbol(file, statements));
     }
+    if (this.conf.reassignedInLoop !== false) {
+      issues.push(...this.checkReassignedInLoop(file, statements));
+    }
     if (this.conf.usedAfterLoop !== false) {
       for (const issue of this.checkUsedAfterLoop(file, statements)) {
         // a READ TABLE ... INTO <fs> after the loop is already reported by the option intoFieldSymbol
@@ -176,6 +190,60 @@ ENDIF.`,
     }
 
     return issues;
+  }
+
+  private checkReassignedInLoop(file: ABAPFile, statements: readonly StatementNode[]): Issue[] {
+    const issues: Issue[] = [];
+    // one entry per open LOOP, the upper case name of its ASSIGNING field symbol or undefined
+    let open: (string | undefined)[] = [];
+
+    for (const statement of statements) {
+      const s = statement.get();
+      if (isProcedureBoundary(statement)) {
+        open = [];
+      } else if (s instanceof Statements.EndLoop) {
+        open.pop();
+      } else if (s instanceof Statements.Loop) {
+        const node = this.loopTarget(statement);
+        const assigning = node?.get() instanceof Expressions.FSTarget ? this.targetName(node!) : undefined;
+        open.push(assigning);
+      } else if (s instanceof Statements.LoopAtScreen || s instanceof Statements.LoopExtract) {
+        open.push(undefined);
+      } else if (open.some(o => o !== undefined)) {
+        const node = this.reassignedFieldSymbol(statement);
+        const name = node ? this.targetName(node) : undefined;
+        if (node !== undefined && name !== undefined && open.includes(name)) {
+          let what = "ASSIGNING";
+          if (s instanceof Statements.Assign) {
+            what = "ASSIGN";
+          } else if (s instanceof Statements.Unassign) {
+            what = "UNASSIGN";
+          }
+          const message = `${what} ${node.concatTokens()} inside the LOOP that assigns it, `
+            + `the field symbol of a running loop must not be bound to anything else`;
+          issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity));
+        }
+      }
+    }
+
+    return issues;
+  }
+
+  /** the field symbol a statement binds: ASSIGN ... TO, UNASSIGN, or the ASSIGNING of a table statement */
+  private reassignedFieldSymbol(statement: StatementNode): ExpressionNode | undefined {
+    const s = statement.get();
+    if (s instanceof Statements.Unassign) {
+      return statement.findDirectExpression(Expressions.TargetFieldSymbol);
+    } else if (s instanceof Statements.Assign
+        || s instanceof Statements.InsertInternal
+        || s instanceof Statements.Append
+        || s instanceof Statements.Collect
+        || s instanceof Statements.ModifyInternal) {
+      return statement.findDirectExpression(Expressions.FSTarget);
+    } else if (s instanceof Statements.ReadTable) {
+      return statement.findDirectExpression(Expressions.ReadTableTarget)?.findDirectExpression(Expressions.FSTarget);
+    }
+    return undefined;
   }
 
   /** the Target or FSTarget after INTO, REFERENCE INTO or ASSIGNING of a LOOP */

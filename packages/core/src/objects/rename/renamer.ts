@@ -7,6 +7,10 @@ import {RenameGlobalClass} from "./rename_global_class";
 import {RenameGlobalInterface} from "./rename_global_interface";
 import {RenameProgram} from "./rename_program";
 import {RenameDataDefinition} from "./rename_data_definition";
+import {RenameServiceDefinition} from "./rename_service_definition";
+import {RenameServiceBinding} from "./rename_service_binding";
+import {RenameMIMEObject} from "./rename_mime_object";
+import {RenameGatewayModel, RenameGatewayProject, RenameGatewayService, RenameGatewayServiceGroup} from "./rename_gateway";
 import {RenameTable} from "./rename_table";
 import {RenameTableType} from "./rename_table_type";
 import {ObjectRenamer} from "./_object_renamer";
@@ -62,7 +66,9 @@ export class Renamer {
 
     const result = this.apply(edits);
     this.reg.findIssues(); // hmm, this builds the ddic references
-    this.renamedNames.push({oldName, newName});
+    if (type !== "SMIM") { // the URL of a MIME object is renamed with it, its GUID is no name
+      this.renamedNames.push({oldName, newName});
+    }
 
     if (oldURL !== undefined && oldXML !== undefined) {
       this.rememberURL(edits, oldURL, oldXML);
@@ -120,7 +126,8 @@ export class Renamer {
 
     if (obj === undefined) {
       throw new Error("rename, object not found");
-    } else if (newName.length > (type === "FUNC" ? FUNCTION_MODULE_MAX_LENGTH : obj.getAllowedNaming().maxLength)) {
+    } else if (type !== "SMIM" // for a MIME object the new name is its file name, its object name is a GUID
+        && newName.length > (type === "FUNC" ? FUNCTION_MODULE_MAX_LENGTH : obj.getAllowedNaming().maxLength)) {
      // todo, also do not allow strange characters and spaces
       throw new Error("Name not allowed");
     }
@@ -203,6 +210,20 @@ export class Renamer {
         return new RenameMessagingChannel(this.reg);
       case "DDLS":
         return new RenameDataDefinition(this.reg);
+      case "SRVD":
+        return new RenameServiceDefinition(this.reg);
+      case "SRVB":
+        return new RenameServiceBinding(this.reg);
+      case "SMIM":
+        return new RenameMIMEObject(this.reg);
+      case "IWSV":
+        return new RenameGatewayService(this.reg);
+      case "IWMO":
+        return new RenameGatewayModel(this.reg);
+      case "IWPR":
+        return new RenameGatewayProject(this.reg);
+      case "G4BA":
+        return new RenameGatewayServiceGroup(this.reg);
       default:
         throw new Error("Renaming of " + type + " not yet supported");
     }

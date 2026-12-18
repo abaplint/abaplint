@@ -1,7 +1,7 @@
 import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
@@ -58,6 +58,7 @@ export class Table extends AbstractObject {
     dataClass?: string,
     deliveryClass?: string,
     sizeCategory?: string,
+    changeLogging?: boolean,
     enhancementCategory?: EnhancementCategory,
     description?: string,
     secondaryIndexes?: SecondaryIndex[],
@@ -112,7 +113,7 @@ export class Table extends AbstractObject {
     super.setDirty();
   }
 
-  public listKeys(reg: IRegistry): string[] {
+  public listKeys(reg: IRegistryLookup): string[] {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -143,7 +144,7 @@ export class Table extends AbstractObject {
   }
 
   /** returns the name of the client field, if the first key field is a client field */
-  public getClientField(reg: IRegistry): string | undefined {
+  public getClientField(reg: IRegistryLookup): string | undefined {
     const first = this.listKeys(reg)[0];
     if (first === undefined) {
       return undefined;
@@ -159,7 +160,7 @@ export class Table extends AbstractObject {
 
   /** true if client dependent: CLIDEP set or the first key field has type CLNT, false if the type of the first key
    * field is known and not CLNT, undefined if not known */
-  public isClientDependent(reg: IRegistry): boolean | undefined {
+  public isClientDependent(reg: IRegistryLookup): boolean | undefined {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -179,7 +180,7 @@ export class Table extends AbstractObject {
     return undefined;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     if (this.parsedData === undefined) {
       this.parseXML();
       if (this.parsedData === undefined) {
@@ -216,7 +217,7 @@ export class Table extends AbstractObject {
     return type;
   }
 
-  private buildType(reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
+  private buildType(reg: IRegistryLookup, fields: TableField[], references: IObjectAndToken[]): AbstractType {
     const components: Types.IStructureComponent[] = [];
     const ddic = new DDIC(reg);
     // an .INCLUDE that cannot be resolved makes the full structure unknown or void,
@@ -251,13 +252,14 @@ export class Table extends AbstractObject {
 
           // Note: "--AP" are .APPENDS
           if (field.FIELDNAME.startsWith(".INCLU-") === false || field.FIELDNAME === ".INCLU--AP") {
+            // copy all of the component, a group of the included structure stays a group
             for (const c of found.getComponents()) {
-              components.push({name: c.name, type: c.type});
+              components.push({...c});
             }
           } else if (field.FIELDNAME.startsWith(".INCLU-")) {
             const postfix = field.FIELDNAME.substring(".INCLU-".length);
             for (const c of found.getComponents()) {
-              components.push({name: c.name + postfix, type: c.type});
+              components.push({...c, name: c.name + postfix});
             }
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))
@@ -388,6 +390,15 @@ export class Table extends AbstractObject {
     return this.parsedData?.sizeCategory;
   }
 
+  /** "log data changes" in technical settings, DD09L-PROTOKOLL */
+  public isChangeLoggingEnabled(): boolean {
+    if (this.parsedData === undefined) {
+      this.parseXML();
+    }
+
+    return this.parsedData?.changeLogging ?? false;
+  }
+
   public getEnhancementCategory(): EnhancementCategory {
     if (this.parsedData === undefined) {
       this.parseXML();
@@ -440,6 +451,7 @@ export class Table extends AbstractObject {
     this.parsedData.dataClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABART;
     this.parsedData.deliveryClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.CONTFLAG;
     this.parsedData.sizeCategory = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABKAT;
+    this.parsedData.changeLogging = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.PROTOKOLL === "X";
 
 // fields
     const fields = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD03P_TABLE;

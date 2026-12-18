@@ -9,6 +9,8 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 import {Severity} from "../severity";
 import {unescape, xmlToArray} from "../xml_utils";
+import * as Statements from "../abap/2_statements/statements";
+import {abapDocBefore, shorttexts} from "./_abapdoc";
 
 const ABAPGIT_ATTRIBUTES: [string, RegExp][] = [
   ["version", /<abapGit\b[^>]*\bversion="([^"]+)"/],
@@ -44,6 +46,8 @@ export class XMLConsistency implements IRule {
 * Documentation lines(TDLINE) in CLAS and INTF objects are max 72 characters, longer lines are cut by the system
 * Lock parameter names in ENQU objects are max 16 characters
 * DEVC objects are serialized as package.devc.xml
+* The ABAP Doc shorttext synchronized in front of a global CLASS ... DEFINITION or INTERFACE equals the description(DESCRIPT)
+  of the XML, activation writes the shorttext into the description, so a difference shows as a changed XML after every pull
 * Texts and translations do not exceed maximum allowed length.`,
       tags: [RuleTag.Naming, RuleTag.Syntax],
     };
@@ -125,6 +129,7 @@ export class XMLConsistency implements IRule {
       issues.push(Issue.atRow(file, 1, "Class matching XML name not found in ABAP file", this.getMetadata().key, this.conf.severity));
     }
     issues.push(...this.checkClearedFields(obj, file, "VSEOCLASS", XMLConsistency.clearedClassFields));
+    issues.push(...this.checkShorttextDescription(obj, "VSEOCLASS", Statements.ClassDefinition));
     issues.push(...this.checkDuplicateDescriptions(obj, file));
     issues.push(...this.checkDocumentationLines(obj, file));
     return issues;
@@ -137,6 +142,63 @@ export class XMLConsistency implements IRule {
     {list: "DESCRIPTIONS_SUB", row: "SEOSUBCOTX", keys: ["CMPNAME", "SCONAME", "LANGU"]},
     {list: "DESCRIPTIONS_CLASS", row: "SEOCLASSTX", keys: ["LANGU"]},
   ];
+
+  // the ISO language of an ABAP Doc lang attribute and the one character SAP language of the XML
+  private static readonly languages: {[iso: string]: string} = {
+    "en": "E", "de": "D", "fr": "F", "es": "S", "it": "I", "ja": "J", "nl": "N", "pt": "P", "ru": "R", "zh": "1",
+  };
+
+  /** the shorttext synchronized in front of the global class or interface differs from DESCRIPT of the XML */
+  private checkShorttextDescription(obj: ABAPObject, header: string,
+                                    statementType: typeof Statements.ClassDefinition | typeof Statements.Interface): Issue[] {
+    const abapFile = obj.getMainABAPFile();
+    const xml = obj.getXML();
+    if (abapFile === undefined || xml === undefined) {
+      return [];
+    }
+    let vseo: any;
+    try {
+      const parsed = new XMLParser({parseTagValue: false, ignoreAttributes: true, trimValues: false}).parse(xml);
+      vseo = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.[header];
+    } catch {
+      return [];
+    }
+    const description = typeof vseo?.DESCRIPT === "string" ? vseo.DESCRIPT.trim() : "";
+    const language = typeof vseo?.LANGU === "string" ? vseo.LANGU.trim().toUpperCase() : "";
+    if (description === "") {
+      return [];
+    }
+
+    const statements = abapFile.getStatements();
+    const index = statements.findIndex(s => s.get() instanceof statementType
+      && /\sPUBLIC\b/i.test(s.concatTokens()));
+    if (index < 0) {
+      return [];
+    }
+    for (const found of shorttexts(abapDocBefore(statements, index))) {
+      if (found.synchronized === false) {
+        continue;
+      }
+      const lang = found.attributes.match(/lang\s*=\s*"([^"]*)"/i)?.[1].toLowerCase();
+      if (lang !== undefined && language !== "" && XMLConsistency.languages[lang] !== language) {
+        continue;
+      }
+      const shorttext = this.decodeHtml(found.text);
+      if (shorttext !== description) {
+        const message = `Shorttext synchronized "${shorttext}" differs from the description in the XML "${description}", ` +
+          `activation writes the shorttext into the description`;
+        return [Issue.atToken(abapFile, found.token, message, this.getMetadata().key, this.conf.severity)];
+      }
+    }
+    return [];
+  }
+
+  private decodeHtml(text: string): string {
+    return text.replace(/&#(\d+);/g, (_m, d) => String.fromCharCode(parseInt(d, 10)))
+      .replace(/&#x([0-9a-fA-F]+);/g, (_m, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'")
+      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+  }
 
   private checkDuplicateDescriptions(obj: IObject, file: IFile): Issue[] {
     const issues: Issue[] = [];
@@ -263,6 +325,7 @@ export class XMLConsistency implements IRule {
       issues.push(Issue.atRow(file, 1, "Interface matching XML name not found in ABAP file", this.getMetadata().key, this.conf.severity));
     }
     issues.push(...this.checkClearedFields(obj, file, "VSEOINTERF", XMLConsistency.clearedInterfaceFields));
+    issues.push(...this.checkShorttextDescription(obj, "VSEOINTERF", Statements.Interface));
     issues.push(...this.checkDuplicateDescriptions(obj, file));
     issues.push(...this.checkDocumentationLines(obj, file));
     return issues;

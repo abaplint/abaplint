@@ -3,9 +3,10 @@ import * as Statements from "../2_statements/statements";
 import * as Expressions from "../2_statements/expressions";
 import {ClassAttribute} from "./class_attribute";
 import {ClassConstant} from "./class_constant";
-import {StructureNode, StatementNode} from "../nodes";
+import {StructureNode, StatementNode, TokenNode, ExpressionNode} from "../nodes";
+import {INode} from "../nodes/_inode";
 import {Visibility} from "../4_file_information/visibility";
-import {TypedIdentifier} from "./_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "./_typed_identifier";
 import {ClassData as ClassDataStatement} from "../5_syntax/statements/class_data";
 import {ClassData as ClassDataStructure} from "../5_syntax/structures/class_data";
 import {Data as DataStatement} from "../5_syntax/statements/data";
@@ -172,14 +173,14 @@ export class Attributes implements IAttributes {
         if (ctyp instanceof Structures.Data) {
           const found = DataStructure.runSyntax(c, input);
           if (found !== undefined) {
-            const attr = new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
+            const attr = new ClassAttribute(found, visibility, this.withReadOnly(found, c.getFirstStatement()), found.getValue());
             this.instance.push(attr);
             input.scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Structures.ClassData) {
           const found = new ClassDataStructure().runSyntax(c, input);
           if (found !== undefined) {
-            const attr = new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
+            const attr = new ClassAttribute(found, visibility, this.withReadOnly(found, c.getFirstStatement()), found.getValue());
             this.static.push(attr);
             input.scope.addIdentifier(attr);
           }
@@ -329,7 +330,29 @@ export class Attributes implements IAttributes {
 
     input.scope.addIdentifier(found);
 
-    return new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
+    const definition = node.findDirectExpression(Expressions.DataDefinition);
+    return new ClassAttribute(found, visibility, this.withReadOnly(found, definition), found.getValue());
+  }
+
+  /** adds AttributeReadOnly to the meta if the declaration has the addition READ-ONLY */
+  private withReadOnly(found: TypedIdentifier, node: INode | undefined): readonly IdentifierMeta[] {
+    const meta = found.getMeta();
+    if (node === undefined || meta.includes(IdentifierMeta.AttributeReadOnly)) {
+      return meta;
+    }
+    // after a table type the addition is parsed as part of the table key
+    const nodes: INode[] = [node];
+    if (node instanceof ExpressionNode) {
+      nodes.push(...node.findAllExpressions(Expressions.TypeTableKey));
+    }
+    for (const n of nodes) {
+      // READ-ONLY is three tokens, a character literal 'READ-ONLY' is one
+      const words = n.getChildren().filter(c => c instanceof TokenNode).map(c => c.getFirstToken().getStr().toUpperCase());
+      if (words.some((w, i) => w === "READ" && words[i + 1] === "-" && words[i + 2] === "ONLY")) {
+        return [...meta, IdentifierMeta.AttributeReadOnly];
+      }
+    }
+    return meta;
   }
 
 }

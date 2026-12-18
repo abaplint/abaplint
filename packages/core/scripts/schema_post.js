@@ -5,8 +5,15 @@ const path = require("path");
 const abaplint = require("../build/src/index");
 
 // adds the description on top level, so boolean configs also have descriptions
-function run() {
-  const filename = __dirname + path.sep + "schema.json";
+// git on Windows may turn the generated files into CRLF, which makes them show up as modified
+// without a visible diff, so always write them with LF
+function toLF(text) {
+  return text.replace(/\r\n/g, "\n");
+}
+
+function run(dir = __dirname) {
+  const filename = dir + path.sep + "schema.json";
+  const tsFilename = dir + path.sep + "schema.ts";
 
   const schema = JSON.parse(fs.readFileSync(filename, "utf8"));
 
@@ -42,7 +49,8 @@ function run() {
 
   addDefaults(schema);
 
-  fs.writeFileSync(filename, JSON.stringify(schema, null, 2));
+  fs.writeFileSync(filename, toLF(JSON.stringify(schema, null, 2)));
+  fs.writeFileSync(tsFilename, toLF(fs.readFileSync(tsFilename, "utf8")));
 }
 
 // adds "default" to the properties of a definition, values not already defaulted
@@ -74,4 +82,8 @@ function addDefaults(schema) {
   }
 }
 
-run();
+if (require.main === module) {
+  run();
+}
+
+module.exports = {run};

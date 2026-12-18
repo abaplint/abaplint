@@ -12,6 +12,7 @@ import {Constant} from "./constant";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
+import {checkStringExpression} from "./_check_string_expression";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 
@@ -93,6 +94,8 @@ export class MethodCallParam {
       } else if (checkTextSymbol(child, targetType, input)) {
         return;
       } else if (checkHeaderLine(child, sourceType, targetType, method, input)) {
+        return;
+      } else if (checkStringExpression(child, sourceType, parameter?.getName(), targetType, method, input)) {
         return;
       } else if (method instanceof BuiltInMethod
           && targetType instanceof TableType

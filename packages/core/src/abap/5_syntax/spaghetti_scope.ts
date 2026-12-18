@@ -152,7 +152,7 @@ export class SpaghettiScopeNode extends ScopeData implements ISpaghettiScopeNode
       const found = search.getData().deferred[name.toUpperCase()];
       if (found) {
         return {
-          id: new Identifier(found.token, search.identifier.filename),
+          id: new Identifier(found.token, found.filename ?? search.identifier.filename),
           ooType: found.ooType,
         };
       }

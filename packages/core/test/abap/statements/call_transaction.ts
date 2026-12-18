@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail, statementVersionOk} from "../_utils";
+import {statementType, statementExpectFail, statementVersionFail, statementVersionOk} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -14,9 +14,14 @@ const tests = [
   "CALL TRANSACTION 'FOO' USING mt_bdcdata UPDATE 'S' MODE 'E'.",
   "CALL TRANSACTION 'ZA01' USING gt_bdcdata MESSAGES INTO lt_msg MODE l_mode UPDATE 'S'.",
   "CALL TRANSACTION 'ZA02' USING gt_bdcdata MESSAGES INTO lt_msg OPTIONS FROM l_options.",
+  "CALL TRANSACTION 'SE38' USING lt_bdc MODE 'N' UPDATE 'S' MESSAGES INTO lt_msg.",
 ];
 
 statementType(tests, "CALL TRANSACTION", Statements.CallTransaction);
+
+statementExpectFail([
+  "CALL TRANSACTION 'SE38' MODE 'N'.",
+], "CALL TRANSACTION additions require USING");
 
 const versionsOk = [
   {abap: `CALL TRANSACTION 'FOO' WITH AUTHORITY-CHECK.`, rel: Release.v740sp02},

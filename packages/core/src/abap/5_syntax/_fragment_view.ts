@@ -1,6 +1,6 @@
 import {CharacterType, DateType, DecFloat16Type, DecFloat34Type, FloatingPointType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StructureType, TimeType, UTCLongType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {alignment} from "./_character_start";
+import {alignment, columns} from "./_character_start";
 import {numericByteLength} from "./expressions/_substring";
 
 /** A fragment of the Unicode fragment view, offset and length in bytes, a character takes two bytes */
@@ -44,20 +44,41 @@ export function fragmentViewCovers(source: StructureType, target: StructureType)
   const targetView = fragmentView(target);
   if (sourceView === undefined || targetView === undefined) {
     return undefined;
-  } else if (targetView.length > sourceView.length) {
-    return false;
+  }
+  return targetView.length <= sourceView.length && startsWith(sourceView, targetView, false);
+}
+
+/** Conversion between two flat structures: the fragment views have to match over the length of the
+ * shorter one. All fragments but the last of the view with fewer fragments are the same in both, the
+ * last one is at the same place and of the same kind, a character-like or byte-like one at most as long
+ * as the other, a numeric one of the same length. With the same number of fragments, the last two
+ * character-like or byte-like fragments may differ in length. Returns undefined if one of the fragment
+ * views is not known */
+export function fragmentViewsMatch(source: StructureType, target: StructureType): boolean | undefined {
+  const sourceView = fragmentView(source);
+  const targetView = fragmentView(target);
+  if (sourceView === undefined || targetView === undefined) {
+    return undefined;
   }
 
-  for (let i = 0; i < targetView.length; i++) {
-    const s = sourceView[i];
-    const t = targetView[i];
-    if (s.kind !== t.kind || s.offset !== t.offset) {
+  const shorter = sourceView.length <= targetView.length ? sourceView : targetView;
+  const longer = shorter === sourceView ? targetView : sourceView;
+  return startsWith(longer, shorter, shorter.length === longer.length);
+}
+
+/** The view starts with the fragments of the prefix. The last fragment of the prefix may differ in length if it is
+ * character-like or byte-like: be shorter, and with lastMayBeLonger also longer */
+function startsWith(view: IFragment[], prefix: IFragment[], lastMayBeLonger: boolean): boolean {
+  for (let i = 0; i < prefix.length; i++) {
+    const v = view[i];
+    const p = prefix[i];
+    if (p.kind !== v.kind || p.offset !== v.offset) {
       return false;
-    } else if (s.bytes === t.bytes) {
+    } else if (p.bytes === v.bytes) {
       continue;
     }
-    const last = i === targetView.length - 1;
-    if (last === false || (t.kind !== "c" && t.kind !== "x") || t.bytes > s.bytes) {
+    const last = i === prefix.length - 1;
+    if (last === false || (p.kind !== "c" && p.kind !== "x") || (lastMayBeLonger === false && p.bytes > v.bytes)) {
       return false;
     }
   }
@@ -66,7 +87,7 @@ export function fragmentViewCovers(source: StructureType, target: StructureType)
 
 // appends the fields of the structure, returns the offset after it, or undefined if the layout is not known
 function layout(structure: StructureType, offset: number, fields: IFragment[]): number | undefined {
-  for (const component of structure.getComponents()) {
+  for (const component of columns(structure)) {
     const type = component.type;
     const start = align(offset, alignment(type));
     if (type instanceof StructureType) {
