@@ -22,8 +22,9 @@ export class For extends Expression {
     const t = alt(TargetField, TargetFieldSymbol);
     const index = seq("INDEX INTO", TargetField);
     const key = seq("USING KEY", SimpleName);
-    // the name of the group is optional, without it the group is bound to the work area or field symbol behind OF
-    const groups = ver(Release.v740sp08, seq("GROUPS", opt(t), "OF", t, "IN", Source,
+    // the name of the group is optional, without it the group is bound to the work area or field symbol behind OF,
+    // IN GROUP groups the members of a group again
+    const groups = ver(Release.v740sp08, seq("GROUPS", opt(t), "OF", t, "IN", opt("GROUP"), Source,
                                              optPrio(per(index, key, from, to, step)),
                                              optPrio(where),
                                              groupBy), {also: AlsoIn.OpenABAP});
