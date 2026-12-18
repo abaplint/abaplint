@@ -1165,6 +1165,7 @@ export class BasicTypes {
         }
         return first + result + first;
       } else {
+        Constant.checkNumberLength(constant, this.input);
         return constant.concatTokens();
       }
     }
