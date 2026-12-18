@@ -380,7 +380,7 @@ export class Source {
           if (concatenated) {
             Constant.checkConcatenatedLength(concatenated, input);
           }
-          const found = Constant.runSyntax(first);
+          const found = Constant.runSyntax(first, input);
           context = this.infer(context, found, arithmetic && bit === false);
         } else if (get instanceof Expressions.Dereference) {
           if (this.isNewObjectDereference(node, first)) {

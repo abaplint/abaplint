@@ -1692,6 +1692,38 @@ DATA(output) = REDUCE string( INIT result = ||
     expect(issues[0].getMessage()).to.contain("is longer than 255 characters");
   });
 
+  it("number literal of more than 31 digits", () => {
+    const n32 = "12345678901234567890123456789012";
+    const sources = [
+      `d = ${n32}.`,
+      `d = -${n32}.`,
+      `d = 00000000000000000000000000000001.`,
+      `d = 1 + ${n32}.`,
+      `IF d = ${n32}.\nENDIF.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n32}.`,
+      `CONSTANTS c TYPE decfloat34 VALUE ${n32}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(1);
+      expect(issues[0].getMessage(), source).to.contain("has more than 31 digits");
+    }
+  });
+
+  it("number literal of 31 digits, ok", () => {
+    const n31 = "1234567890123456789012345678901";
+    const sources = [
+      `d = ${n31}.`,
+      `d = -${n31}.`,
+      `d = 0000000000000000000000000000001.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n31}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(0);
+    }
+  });
+
   it("CONSTANTS, literals joined with & of exactly 255 characters, ok", () => {
     const abap = `CONSTANTS foo TYPE string VALUE
       \`${"a".repeat(100)}\` &
