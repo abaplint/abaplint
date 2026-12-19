@@ -142,6 +142,9 @@ export class For {
       input.issues.push(syntaxIssue(input, token, message));
       return undefined;
     }
+    if (compareType !== undefined) {
+      type = input.scope.findLocalNameType(token.getStr()) ?? type;
+    }
     const id = new TypedIdentifier(token, input.filename, type, [IdentifierMeta.InlineDefinition]);
     input.scope.addIdentifier(id);
     input.scope.addReference(token, id, ReferenceType.DataWriteReference, input.filename);

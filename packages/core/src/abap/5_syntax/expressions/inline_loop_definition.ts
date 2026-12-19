@@ -52,6 +52,7 @@ export class InlineLoopDefinition {
         input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
         return;
       }
+      rowType = input.scope.findLocalNameType(target.getFirstToken().getStr()) ?? rowType;
       const identifier = new TypedIdentifier(target.getFirstToken(), input.filename, rowType, [IdentifierMeta.InlineDefinition]);
       input.scope.addReference(target.getFirstToken(), identifier, ReferenceType.DataWriteReference, input.filename);
       input.scope.addReference(target.getFirstToken(), identifier, ReferenceType.DataReadReference, input.filename);
