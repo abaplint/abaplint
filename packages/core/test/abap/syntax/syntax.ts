@@ -9838,6 +9838,21 @@ u = VALUE #( ( LINES OF t STEP notfound ) ).`;
     expect(issues[0]?.getMessage()).to.include("notfound");
   });
 
+  it("FOR field symbol IN with INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 2,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR <a> IN t INDEX INTO i ( a = <a>-a n = i ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR <b> IN t INDEX INTO j NEXT z = z + <b>-n * j ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -16657,6 +16672,20 @@ DATA filter TYPE SORTED TABLE OF filter_row WITH UNIQUE KEY filter_key.
 DATA(result) = FILTER #( input EXCEPT IN filter WHERE input_key = unknown_filter_key ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.contain("unknown_filter_key");
+  });
+
+  it("FILTER, EXCEPT behind USING KEY", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA w TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).
+DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("LINES OF must be a table", () => {
