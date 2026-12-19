@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
-import {IStructureComponent, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {IStructureComponent, IStructureInclude, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {BasicTypes} from "../basic_types";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -61,6 +61,7 @@ export class IncludeType {
         components.push({
           name: c.name + suffix,
           type: c.type,
+          includes: c.includes,
         });
       }
       ityp = new StructureType(components);
@@ -70,9 +71,9 @@ export class IncludeType {
         && ityp instanceof TypedIdentifier
         && ityp.getType() instanceof StructureType) {
       const stru = ityp.getType() as StructureType;
-      components.push(...stru.getComponents());
+      components.push(...IncludeType.tag(stru, name));
     } else if (ityp && ityp instanceof StructureType) {
-      components.push(...ityp.getComponents());
+      components.push(...IncludeType.tag(ityp, name));
     } else if (ityp && ityp instanceof VoidType) {
       return ityp;
     } else if (input.scope.getDDIC().inErrorNamespace(name) === false) {
@@ -84,5 +85,12 @@ export class IncludeType {
     }
 
     return components;
+  }
+
+  // the included components are aligned like a substructure, one object per statement keeps two
+  // includes of the same type apart
+  private static tag(structure: StructureType, name: string): IStructureComponent[] {
+    const include: IStructureInclude = {name};
+    return structure.getComponents().map(c => ({...c, includes: [include, ...c.includes ?? []]}));
   }
 }
