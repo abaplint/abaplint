@@ -8,6 +8,7 @@ export class FilterBody extends Expression {
     const using = seq("USING KEY", SimpleName);
     return seq(
       Source,
+      optPrio(using),
       optPrio("EXCEPT"),
       optPrio(per(inn, using)),
       seq("WHERE", ComponentCond));

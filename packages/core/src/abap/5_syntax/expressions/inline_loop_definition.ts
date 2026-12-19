@@ -15,10 +15,11 @@ export class InlineLoopDefinition {
       return;
     }
 
-    let target = node.findDirectExpression(Expressions.TargetField);
-    if (target === undefined) {
-      target = node.findDirectExpression(Expressions.TargetFieldSymbol);
-    }
+    // the first child is the row target, a TargetField behind INTO is the index
+    const first = node.getFirstChild();
+    const target = first instanceof ExpressionNode
+      && (first.get() instanceof Expressions.TargetField || first.get() instanceof Expressions.TargetFieldSymbol)
+      ? first : undefined;
     const source = node.findDirectExpression(Expressions.Source);
 
     if (source && target) {
