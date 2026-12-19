@@ -24934,6 +24934,56 @@ START-OF-SELECTION.
   });
 });
 
+describe("syntax.ts, ADD, SUBTRACT, MULTIPLY and DIVIDE take data objects", () => {
+  const prefix = `TYPES: BEGIN OF ty_struc,
+         field TYPE i,
+       END OF ty_struc.
+DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA stab TYPE STANDARD TABLE OF ty_struc WITH DEFAULT KEY.
+DATA i TYPE i.
+`;
+
+  const errors: {name: string, code: string}[] = [
+    {name: "ADD source", code: `ADD tab[ 1 ] TO i.`},
+    {name: "ADD source, component", code: `ADD stab[ 1 ]-field TO i.`},
+    {name: "ADD target", code: `ADD 1 TO tab[ 1 ].`},
+    {name: "SUBTRACT target", code: `SUBTRACT 1 FROM tab[ 1 ].`},
+    {name: "MULTIPLY target", code: `MULTIPLY tab[ 1 ] BY 2.`},
+    {name: "DIVIDE target, component", code: `DIVIDE stab[ 1 ]-field BY 2.`},
+  ];
+
+  for (const e of errors) {
+    it("error, table expression, " + e.name, () => {
+      const issues = runProgram(prefix + e.code);
+      expect(issues.length).to.equals(1);
+      expect(issues[0].getMessage()).to.contain("with table expression not possible");
+    });
+  }
+
+  it("ok, data objects", () => {
+    const issues = runProgram(prefix + `DATA c TYPE c LENGTH 4.
+DATA s TYPE string.
+DATA x TYPE x LENGTH 4.
+DATA struc TYPE ty_struc.
+DATA ref TYPE REF TO i.
+FIELD-SYMBOLS <fs> TYPE i.
+ADD 1 TO i.
+ADD -1 TO i.
+ADD '2' TO i.
+ADD s TO i.
+ADD x TO i.
+ADD struc-field TO i.
+ADD ref->* TO i.
+ADD c+1(2) TO i.
+ADD <fs> TO i.
+ADD sy-tabix TO i.
+SUBTRACT c(2) FROM i.
+MULTIPLY i BY struc-field.
+DIVIDE i BY ref->*.`);
+    expect(issues.length).to.equals(0);
+  });
+});
+
 describe("syntax.ts, internal table with a deep line into one with another fragment view", () => {
   const types = `
 TYPES: BEGIN OF ty_head,
