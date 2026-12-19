@@ -19,7 +19,8 @@ export class StringTemplate {
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.StringTemplateSource) {
         const s = child.findDirectExpression(Expressions.Source);
         checkParenthesizedOperand(s, input);
-        const type = Source.runSyntax(s, input, ret);
+        // the embedded expression gives # no type, "|{ COND #( ... ) }|"
+        const type = Source.runSyntax(s, input);
         const underivable = this.findUnderivable(s);
         if (underivable !== undefined) {
           const message = `No type can be derived for "${underivable.concatTokens().toUpperCase()} #" in a string template`;

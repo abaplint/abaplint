@@ -7779,7 +7779,7 @@ DATA lv_test TYPE string.
 lv_test = COND #( WHEN 1 = 1 THEN 'AAA' ELSE 'BBB' ) && 'CCC'.`;
     const expected = `
 DATA lv_test TYPE string.
-DATA temp1 TYPE string.
+DATA temp1 LIKE lv_test.
 IF 1 = 1.
   temp1 = 'AAA'.
 ELSE.
