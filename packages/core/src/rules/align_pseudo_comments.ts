@@ -56,7 +56,10 @@ export class AlignPseudoComments extends ABAPRule {
       }
 
       const col = firstCommentToken.getStart().getCol();
-      if (previousEnd.getCol() < expectedColumn && col !== expectedColumn) {
+      // the code before the comment on its own line, the comment can sit inside a longer statement
+      const before = (file.getRawRows()[firstCommentToken.getStart().getRow() - 1] || "").substring(0, col - 1).trimEnd();
+      const codeEnd = before.length > 0 ? before.length + 1 : previousEnd.getCol();
+      if (codeEnd < expectedColumn && col !== expectedColumn) {
         let fix: IEdit | undefined;
         if (col < expectedColumn) {
           fix = EditHelper.insertAt(file, firstCommentToken.getStart(), " ".repeat(expectedColumn - col));
