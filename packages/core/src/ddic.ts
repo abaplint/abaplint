@@ -1,5 +1,5 @@
 /* eslint-disable default-case */
-import {IRegistry} from "./_iregistry";
+import {IRegistryLookup} from "./_iregistry";
 import {AbstractType} from "./abap/types/basic/_abstract_type";
 import {Domain} from "./objects/domain";
 import {DataElement} from "./objects/data_element";
@@ -20,9 +20,9 @@ export interface ILookupResult {
 }
 
 export class DDIC {
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
@@ -109,9 +109,9 @@ export class DDIC {
       case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
-        return new Types.DecFloat16Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat16Type({qualifiedName: qualifiedName || name});
       case "DECFLOAT34":
-        return new Types.DecFloat34Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat34Type({qualifiedName: qualifiedName || name});
       case "CSEQUENCE":
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":

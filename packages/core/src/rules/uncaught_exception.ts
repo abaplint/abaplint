@@ -12,11 +12,11 @@ import {Class, Program} from "../objects";
 import {DDIC} from "../ddic";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ABAPObject} from "../objects/_abap_object";
-import {ISpaghettiScopeNode, ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
+import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ClassDefinition, MethodDefinition} from "../abap/types";
-import {IClassDefinition} from "../abap/types/_class_definition";
 import {ObjectReferenceType, VoidType} from "../abap/types/basic";
+import {findConstructor} from "./_type_lookup";
 
 export class UncaughtExceptionConf extends BasicRuleConfig {
   public reportDynamic = false;
@@ -177,7 +177,7 @@ export class UncaughtException extends ABAPRule {
           && r.position.getStart().isAfter(start)
           && r.position.getEnd().isBefore(end)
           && r.resolved instanceof ClassDefinition) {
-        const method = this.findConstructor(r.resolved, scope);
+        const method = findConstructor(r.resolved, scope);
         for (const name of method?.getRaising() || []) {
           this.check(name, n, file);
         }
@@ -201,21 +201,6 @@ export class UncaughtException extends ABAPRule {
       return type.getVoided()?.toUpperCase();
     }
     return undefined;
-  }
-
-  private findConstructor(def: IClassDefinition, scope: ISpaghettiScopeNode | undefined): MethodDefinition | undefined {
-    for (const method of def.getMethodDefinitions().getAll()) {
-      if (method instanceof MethodDefinition && method.getName().toUpperCase() === "CONSTRUCTOR") {
-        return method;
-      }
-    }
-
-    const sup = def.getSuperClass();
-    if (sup === undefined) {
-      return undefined;
-    }
-    const superDefinition = scope?.findClassDefinition(sup);
-    return superDefinition ? this.findConstructor(superDefinition, scope) : undefined;
   }
 
   private addFromTryStructure(s: StructureNode) {

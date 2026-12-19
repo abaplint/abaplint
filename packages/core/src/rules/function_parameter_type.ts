@@ -7,7 +7,6 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ABAPObject} from "../objects/_abap_object";
 import {IRegistry} from "../_iregistry";
-import {FunctionGroup} from "../objects";
 import {DDIC} from "../ddic";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
@@ -18,13 +17,14 @@ import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {StructureType, UnknownType, VoidType} from "../abap/types/basic";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {nodeChainType, operandChain} from "./_type_lookup";
+import {FunctionModuleIndex} from "./_function_modules";
 
 export class FunctionParameterTypeConf extends BasicRuleConfig {
 }
 
 export class FunctionParameterType extends ABAPRule {
   private conf = new FunctionParameterTypeConf();
-  private functionModules: Map<string, FunctionModuleDefinition> | undefined;
+  private functionModules: FunctionModuleIndex;
 
   public getMetadata(): IRuleMetadata {
     return {
@@ -64,7 +64,7 @@ CALL FUNCTION 'Z_SET'
 
   public initialize(reg: IRegistry) {
     super.initialize(reg);
-    this.functionModules = undefined;
+    this.functionModules = new FunctionModuleIndex(reg);
     return this;
   }
 
@@ -110,13 +110,12 @@ CALL FUNCTION 'Z_SET'
   private findLocalCall(node: StatementNode): FunctionModuleDefinition | undefined {
     const name = node.findDirectExpression(Expressions.FunctionName);
     if (name === undefined
-        || name.findFirstExpression(Expressions.FieldChain) !== undefined
         || node.findDirectExpression(Expressions.Destination) !== undefined
         || node.findDirectTokenByText("IN") !== undefined
         || node.findDirectTokenByText("STARTING") !== undefined) {
       return undefined;
     }
-    return this.findFunctionModule(name.concatTokens().replace(/'/g, "").replace(/`/g, ""));
+    return this.functionModules.findByNameNode(name);
   }
 
   private checkParameters(node: ExpressionNode, module: FunctionModuleDefinition, typeUtils: TypeUtils,
@@ -203,18 +202,6 @@ CALL FUNCTION 'Z_SET'
     const name = param.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
     const message = "Function module parameter type not compatible, " + name;
     return Issue.atToken(file, actual.getFirstToken(), message, this.getMetadata().key, this.conf.severity);
-  }
-
-  private findFunctionModule(name: string): FunctionModuleDefinition | undefined {
-    if (this.functionModules === undefined) {
-      this.functionModules = new Map<string, FunctionModuleDefinition>();
-      for (const fugr of this.reg.getObjectsByType("FUGR")) {
-        for (const module of (fugr as FunctionGroup).getModules()) {
-          this.functionModules.set(module.getName().toUpperCase(), module);
-        }
-      }
-    }
-    return this.functionModules.get(name.toUpperCase());
   }
 
 }

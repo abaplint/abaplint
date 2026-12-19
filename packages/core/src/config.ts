@@ -83,7 +83,12 @@ export class Config implements IConfiguration {
         } else if (ruleConfig === true) { // "rule": true
           rules.push(rule);
         } else if (typeof ruleConfig === "object") { // "rule": { ...config }
-          rule.setConfig(ruleConfig);
+          if (this.config.global?.ruleOptionDefaults === true) {
+            // an option the object leaves out keeps the rule's default, see #4708
+            rule.setConfig({...(rule.getConfig() as unknown as object), ...ruleConfig});
+          } else {
+            rule.setConfig(ruleConfig);
+          }
           rules.push(rule);
         }
       }

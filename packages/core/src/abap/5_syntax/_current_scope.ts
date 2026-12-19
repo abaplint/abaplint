@@ -7,7 +7,7 @@ import {SpaghettiScope, SpaghettiScopeNode} from "./spaghetti_scope";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {Identifier} from "../4_file_information/_identifier";
 import {ScopeType} from "./_scope_type";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
 import {IFormDefinition} from "../types/_form_definition";
@@ -25,13 +25,13 @@ import {IDDICReferences} from "../../_iddic_references";
 import {FunctionGroup} from "../../objects";
 import {IMSAGReferences} from "../../_imsag_references";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {UnknownType, VoidType} from "../types/basic";
+import {CharacterType, HexType, NumericType, PackedType, UnknownType, VoidType} from "../types/basic";
 
 /** scopes of constructor expressions, their names are local to the expression */
 const EXPRESSION_SCOPES = new Set<string>([ScopeType.For, ScopeType.Let, ScopeType.OpenSQL]);
 
 export class CurrentScope {
-  protected readonly reg: IRegistry;
+  protected readonly reg: IRegistryLookup;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
   /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
@@ -46,7 +46,7 @@ export class CurrentScope {
    *  a LOOP AT ... GROUP BY binds the group until its ENDLOOP */
   private readonly groupMemberTypes: Map<string, AbstractType> = new Map();
 
-  public static buildDefault(reg: IRegistry, obj: IObject): CurrentScope {
+  public static buildDefault(reg: IRegistryLookup, obj: IObject): CurrentScope {
     const s = new CurrentScope(reg, obj);
 
     s.push(ScopeType.BuiltIn, ScopeType.BuiltIn, new Position(1, 1), BuiltIn.filename);
@@ -71,7 +71,7 @@ export class CurrentScope {
     }
   }
 
-  private constructor(reg: IRegistry, obj: IObject) {
+  private constructor(reg: IRegistryLookup, obj: IObject) {
     this.current = undefined;
     this.parentObj = obj;
     this.reg = reg;
@@ -95,7 +95,7 @@ export class CurrentScope {
     return this.reg.getConfig().isOpenABAP();
   }
 
-  public getRegistry(): IRegistry {
+  public getRegistry(): IRegistryLookup {
     return this.reg;
   }
 
@@ -647,6 +647,7 @@ export class CurrentScope {
    * globals seen from a method or a form are only obscured, which ABAP reports as a warning.
    * Within a procedure, a name can be reused by another expression only with the same type.
    */
+  /** checks an inline name of FOR, LET or an inline declaration, see findLocalNameType( ) for the type to give it */
   public checkLocalName(name: string, type: AbstractType | undefined): string | undefined {
     const upper = name.toUpperCase();
     let procedure = this.current;
@@ -680,10 +681,34 @@ export class CurrentScope {
     const previous = names.get(upper);
     if (previous === undefined) {
       names.set(upper, type);
-    } else if (previous.toText(0) !== type.toText(0)) {
+    } else if (previous.toText(0) !== type.toText(0) && CurrentScope.isSameUnnamedKind(previous, type) === false) {
       return `Variable ${name} already defined with a different type`;
     }
     return undefined;
+  }
+
+  /** the type a reused inline name keeps from its first declaration in the procedure, undefined if there is none */
+  public findLocalNameType(name: string): AbstractType | undefined {
+    let procedure = this.current;
+    while (procedure !== undefined && EXPRESSION_SCOPES.has(procedure.getIdentifier().stype)) {
+      procedure = procedure.getParent();
+    }
+    if (procedure === undefined) {
+      return undefined;
+    }
+    return this.localNameTypes.get(procedure)?.get(name.toUpperCase());
+  }
+
+  /** ABAP is expected to compare a type without a name, like the type of a literal or of DATA ... TYPE c LENGTH 2,
+   *  by its kind only, the length and the decimals do not matter */
+  private static isSameUnnamedKind(previous: AbstractType, type: AbstractType): boolean {
+    if (previous.getQualifiedName() !== undefined || type.getQualifiedName() !== undefined) {
+      return false;
+    }
+    return (previous instanceof CharacterType && type instanceof CharacterType)
+      || (previous instanceof NumericType && type instanceof NumericType)
+      || (previous instanceof HexType && type instanceof HexType)
+      || (previous instanceof PackedType && type instanceof PackedType);
   }
 
   /** types are compared by their structure, ABAP compares the declared types, so this finds a subset of the errors */

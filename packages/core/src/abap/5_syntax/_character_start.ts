@@ -3,10 +3,40 @@ import {ExpressionNode} from "../nodes";
 import {INode} from "../nodes/_inode";
 import {CharacterType, DateType, NumericType, PackedType, StructureType, TimeType, UTCLongType, VoidType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
+import {IStructureComponent} from "../types/basic/structure_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {FieldLength} from "./expressions/field_length";
 import {TypeUtils} from "./_type_utils";
 import {isFullLength, numericByteLength} from "./expressions/_substring";
+
+/** The components which take up space in the structure: the name of a group, "INCLUDE TYPE ... AS name",
+ * is left out, the fields of the group are components of their own */
+export function columns(structure: StructureType): IStructureComponent[] {
+  return structure.getComponents().filter(c => c.asInclude !== true);
+}
+
+/** The types of the columns as they are laid out: the components of an INCLUDE TYPE or INCLUDE STRUCTURE
+ * are aligned like a substructure, so each include is one structure here */
+export function layoutColumns(structure: StructureType): AbstractType[] {
+  const all = columns(structure);
+  const ret: AbstractType[] = [];
+  let i = 0;
+  while (i < all.length) {
+    const include = all[i].includes?.[0];
+    if (include === undefined) {
+      ret.push(all[i].type);
+      i++;
+      continue;
+    }
+    const group: IStructureComponent[] = [];
+    while (i < all.length && all[i].includes?.[0] === include) {
+      group.push({...all[i], includes: all[i].includes!.slice(1)});
+      i++;
+    }
+    ret.push(new StructureType(group));
+  }
+  return ret;
+}
 
 /** The length of the character-like initial part of a flat structure which also has other components:
  * the fields of type c, n, d and t in front of the first other one. A single field of type c, and an
@@ -82,8 +112,7 @@ export function characterStartSubstring(
 
 function initialPart(structure: StructureType): {length: number, complete: boolean} {
   let length = 0;
-  for (const component of structure.getComponents()) {
-    const type = component.type;
+  for (const type of layoutColumns(structure)) {
     if (type instanceof CharacterType || type instanceof NumericType) {
       length += type.getLength();
     } else if (type instanceof DateType) {
@@ -107,7 +136,7 @@ function initialPart(structure: StructureType): {length: number, complete: boole
 /** the alignment in bytes of a field or structure in a Unicode system, a character takes two bytes */
 export function alignment(type: AbstractType): number {
   if (type instanceof StructureType) {
-    return Math.max(1, ...type.getComponents().map(c => alignment(c.type)));
+    return Math.max(1, ...columns(type).map(c => alignment(c.type)));
   } else if (type instanceof CharacterType || type instanceof NumericType
       || type instanceof DateType || type instanceof TimeType) {
     return 2;

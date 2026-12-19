@@ -34,6 +34,9 @@ export interface IGlobalConfig {
    * @uniqueItems true
   */
   noIssues?: (string | INoIssues)[];
+  /** A rule given as a config object keeps the default of every option the object leaves out, default false:
+   * an option left out is undefined, which most rules read as off. Becomes the default behaviour in 3.0.0, see #543 */
+  ruleOptionDefaults?: boolean;
 }
 
 export interface INoIssues {

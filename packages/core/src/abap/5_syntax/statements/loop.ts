@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
 import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
@@ -13,14 +13,16 @@ import {LoopGroupBy} from "../expressions/loop_group_by";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Release, releaseAtLeast} from "../../../version";
-import {hasKeyCompare} from "../_key_compare";
+import {isOptimizableForSortedKey} from "../_key_compare";
 
 export class Loop implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const loopTarget = node.findDirectExpression(Expressions.LoopTarget);
 
     let target = loopTarget?.findDirectExpression(Expressions.Target);
-    const targetType = target ? Target.runSyntax(target, input) : undefined;
+    if (target) {
+      Target.runSyntax(target, input);
+    }
     if (target === undefined) {
       target = node.findDirectExpression(Expressions.FSTarget);
     }
@@ -32,7 +34,8 @@ export class Loop implements StatementSyntax {
     if (firstSource === undefined) {
       firstSource = sources[0];
     }
-    let sourceType = firstSource ? Source.runSyntax(firstSource, input, targetType, write) : undefined;
+    // the table operand gives no type to "#", COND and SWITCH take the type of their first result
+    let sourceType = firstSource ? Source.runSyntax(firstSource, input, undefined, write) : undefined;
     let rowType: AbstractType | undefined = undefined;
 
     const concat = node.concatTokens().toUpperCase();
@@ -104,12 +107,12 @@ export class Loop implements StatementSyntax {
       }
     }
 
-    if (targetConcat
-        && targetConcat.startsWith("TRANSPORTING ")
-        && node.findDirectTokenByText("WHERE") === undefined) {
-      const message = "Loop, TRANSPORTING NO FIELDS only with WHERE";
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return;
+    if (targetConcat?.startsWith("TRANSPORTING ")) {
+      const message = Loop.checkTransportingNoFields(node);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      }
     }
 
     if (node.findDirectTokenByText("USING") !== undefined
@@ -125,7 +128,7 @@ export class Loop implements StatementSyntax {
       if (name !== undefined
           && name !== "PRIMARY_KEY"
           && name !== topType.getOptions().primaryKey?.alias?.toUpperCase()) {
-        key = topType.getOptions().secondary?.find(k => k.name.toUpperCase() === name);
+        key = topType.findSecondaryKey(name);
         if (key === undefined) {
           const message = "Key " + keyName?.concatTokens() + " not found in table type";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -139,12 +142,12 @@ export class Loop implements StatementSyntax {
         }
 
         if (key.type === TableAccessType.sorted && key.keyFields.length > 0) {
-          // the first component of a sorted secondary key must be compared with = or IS INITIAL
-          // in a part of the condition joined by AND, otherwise the WHERE cannot be optimized
+          // the first component of a sorted secondary key must be compared in a part of the condition
+          // joined by AND, otherwise the WHERE cannot be optimized
           const first = key.keyFields[0].toUpperCase();
-          if (hasKeyCompare(cond, first) === false) {
+          if (isOptimizableForSortedKey(cond, first) === false) {
             const message = "Loop, WHERE cannot be optimized for secondary key " + name +
-              ", key component " + first + " needs a comparison with = or IS INITIAL joined by AND";
+              ", key component " + first + " needs a comparison with =, <, <=, >, >=, BETWEEN or IS INITIAL joined by AND";
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
             return;
           }
@@ -194,6 +197,24 @@ export class Loop implements StatementSyntax {
       LoopGroupBy.runSyntax(group, input, rowType, LoopGroupBy.findRepresentative(node));
     }
 
+  }
+
+  /** returns the error message, the rule for WHERE is opposite for LOOP AT itab and LOOP AT GROUP */
+  private static checkTransportingNoFields(node: StatementNode): string | undefined {
+    const where = node.findDirectTokenByText("WHERE") !== undefined;
+
+    // note: "group" can also be the name of an internal table, then it is part of the LoopSource expression
+    const third = node.getChildren()[2];
+    const memberLoop = third instanceof TokenNode && third.concatTokens().toUpperCase() === "GROUP";
+
+    if (memberLoop === false) {
+      return where ? undefined : "Loop, TRANSPORTING NO FIELDS only with WHERE";
+    } else if (where) {
+      return "Loop, TRANSPORTING NO FIELDS not possible with WHERE in LOOP AT GROUP";
+    } else if (node.findDirectExpression(Expressions.LoopGroupBy) !== undefined) {
+      return "Loop, TRANSPORTING NO FIELDS not possible with GROUP BY in LOOP AT GROUP";
+    }
+    return undefined;
   }
 
   /** a system refuses an offset or a length on a component of type string or xstring in the WHERE */

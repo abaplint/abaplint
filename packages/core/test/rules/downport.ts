@@ -299,6 +299,63 @@ lr->* = lt.`;
     testFix(abap, expected);
   });
 
+  it("NEW type( LET and components ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( LET x = 1 IN a = x ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+lrs->* = VALUE ty_s( LET x = 1 IN a = x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a single value ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `DATA lr TYPE REF TO i.
+lr = NEW i( LET x = 1 IN x + 1 ).`;
+    const expected = `DATA lr TYPE REF TO i.
+CREATE DATA lr TYPE i.
+lr->* = CONV i( LET x = 1 IN x + 1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a table ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( LET x = lt IN x ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = CONV ty_t( LET x = lt IN x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW class( LET and parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING p TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN p = x ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
+  it("NEW class( LET without parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
   it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
     const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
 TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.
@@ -799,6 +856,77 @@ FORM bar.
 ENDFORM.`;
 
     testFix(abap, expected);
+  });
+
+  describe("NEW with a positional argument that has parameters of its own", () => {
+    const definition = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING parent TYPE REF TO lcl OPTIONAL.
+    METHODS get IMPORTING row TYPE i column TYPE i RETURNING VALUE(result) TYPE REF TO lcl.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD get.
+    result = me.
+  ENDMETHOD.
+  METHOD run.
+    DATA lo_child TYPE REF TO lcl.
+`;
+
+    it("a method call, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call, explicit type, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW lcl( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child TYPE lcl EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a NEW with named arguments, outlined and passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( NEW lcl( parent = me ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    DATA temp1 TYPE REF TO lcl.
+    CREATE OBJECT temp1 TYPE lcl EXPORTING parent = me.
+    CREATE OBJECT lo_child EXPORTING PARENT = temp1.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFixAll(abap, expected);
+    });
+
+    it("a variable, passed to the default parameter as before", async () => {
+      const abap = definition + `    lo_child = NEW #( me ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = me.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call with a parameter name, as before", async () => {
+      const abap = definition + `    lo_child = NEW #( parent = get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING parent = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
   });
 
   it("outline, returning table, global type definition", async () => {
@@ -2420,6 +2548,42 @@ rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("an issue without fix in the test classes does not stop the rewrite of the class", async () => {
+    const clas = `CLASS zcl_downport DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS is_one IMPORTING val TYPE i RETURNING VALUE(result) TYPE abap_bool.
+ENDCLASS.
+CLASS zcl_downport IMPLEMENTATION.
+  METHOD is_one.
+    result = xsdbool( val = 1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const testclasses = `CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+    DATA lv_result TYPE string.
+    lv_result = |{ lv_value ALPHA = IN WIDTH = lv_length }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    // the test classes come first, as the object's files of a folder do
+    const reg = new Registry(buildConfig(Version.v702)).addFiles([
+      new MemoryFile("zcl_downport.clas.testclasses.abap", testclasses),
+      new MemoryFile("zcl_downport.clas.abap", clas)]);
+    await reg.parseAsync();
+    const issues = new Downport().initialize(reg).run(reg.getFirstObject()!);
+    const messages = issues.map(issue => issue.getFilename() + ": " + issue.getMessage());
+    expect(messages.length).to.equal(2, messages.join("\n"));
+    expect(messages[0]).to.contain("zcl_downport.clas.testclasses.abap: Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+    expect(messages[1]).to.equal("zcl_downport.clas.abap: Use BOOLC");
+    expect(issues[1].getDefaultFix()).to.not.equal(undefined);
   });
 
   it("downport, WIDTH without ALPHA stays as it is", async () => {
@@ -4382,6 +4546,31 @@ ENDLOOP.
     testFix(abap, expected);
   });
 
+  it("VALUE, LINES OF, USING KEY in front of FROM and TO", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t USING KEY s FROM 2 TO 3 ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+INSERT LINES OF t USING KEY s FROM 2 TO 3 INTO TABLE temp1.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
   it("target, table expression, with key", async () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -6309,6 +6498,93 @@ ASSERT lines( sdf ) = 2.`;
     testFix(abap, expected);
   });
 
+  it("FOR INDEX INTO USING KEY FROM TO", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR row IN t INDEX INTO i USING KEY s FROM 2 TO 3 ( n = i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(row) USING KEY s FROM 2 TO 3.
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR FROM TO, USING KEY and INDEX INTO behind them", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR row IN t FROM 2 USING KEY s TO 3 INDEX INTO i ( n = i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(row) USING KEY s FROM 2 TO 3.
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR FROM STEP, field symbol", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR <row> IN t FROM 2 STEP 2 ( <row> ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t ASSIGNING FIELD-SYMBOL(<row>) FROM 2 STEP 2.
+  INSERT <row> INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
   it("INSERT VALUE INTO TABL REF", async () => {
     const abap = `
 TYPES: BEGIN OF aggregated_data_type,
@@ -6325,6 +6601,65 @@ DATA aggregated_data TYPE STANDARD TABLE OF aggregated_data_type WITH DEFAULT KE
 DATA row LIKE LINE OF aggregated_data.
 DATA aggregated_data_row TYPE REF TO aggregated_data_type.
 INSERT row INTO TABLE aggregated_data REFERENCE INTO aggregated_data_row.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, additions and expression as the group key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS g OF a IN t INDEX INTO i USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 ( n = g + i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 INTO DATA(g).
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = g + i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, no group name", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS OF a IN t GROUP BY a-n ( n = a-n ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) GROUP BY a-n.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = a-n.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
     testFix(abap, expected);
   });
 
@@ -7444,7 +7779,7 @@ DATA lv_test TYPE string.
 lv_test = COND #( WHEN 1 = 1 THEN 'AAA' ELSE 'BBB' ) && 'CCC'.`;
     const expected = `
 DATA lv_test TYPE string.
-DATA temp1 TYPE string.
+DATA temp1 LIKE lv_test.
 IF 1 = 1.
   temp1 = 'AAA'.
 ELSE.
@@ -12150,6 +12485,130 @@ CLASS lcl IMPLEMENTATION.
     lcl=>take( temp1 ).
   ENDMETHOD.
 ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat16 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat16 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 target", async () => {
+    const abap = `
+DATA lv TYPE decfloat34.
+lv = CONV #( \`1\` ).`;
+    const expected = `
+DATA lv TYPE decfloat34.
+DATA temp1 TYPE decfloat34.
+temp1 = \`1\`.
+lv = temp1.`;
     testFix(abap, expected);
   });
 

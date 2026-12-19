@@ -425,6 +425,11 @@ export class BasicTypes {
         keyFields: [],
       };
 
+      const alias = row.findExpressionAfterToken("ALIAS");
+      if (alias !== undefined) {
+        secondary.alias = alias.concatTokens();
+      }
+
       for (const k of row?.findDirectExpressions(FieldSub) || []) {
         secondary.keyFields.push(k.concatTokens().toUpperCase());
       }
@@ -526,12 +531,12 @@ export class BasicTypes {
   public rapTableFor(entityName: string): AbstractType {
     const ddlsName = this.resolveRAPAlias(this.getRAPBaseEntityName(entityName));
     if (this.input.scope.getDDIC().lookupDDLS(ddlsName)?.type) {
-      // derived types are complete standard tables, never generic
+      // derived types are complete standard tables, never generic, with an empty primary key
       return new Types.TableType(VoidType.get("RAP-TODO"), {
         withHeader: false,
         keyType: Types.TableKeyType.empty,
         primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
-        secondary: [],
+        secondary: this.rapSecondaryKeys(),
       });
     } else if (this.isRAPDerivedEntityName(entityName)) {
       return Types.VoidType.get(entityName);
@@ -608,9 +613,7 @@ export class BasicTypes {
       }
 
       if (this.isOccurs(node)) {
-        return new Types.TableType(row, {
-          withHeader: text.includes(" WITH HEADER LINE"),
-          keyType: Types.TableKeyType.default}, qualifiedName);
+        return this.occursTable(row, text.includes(" WITH HEADER LINE"), node, qualifiedName);
       }
       return row;
     } else if (text.startsWith("LIKE REF TO ")) {
@@ -653,7 +656,7 @@ export class BasicTypes {
       found = this.resolveLikeName(sub);
 
       if (found && this.isOccurs(node)) {
-        found = new Types.TableType(found, {withHeader: text.includes("WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+        found = this.occursTable(found, text.includes("WITH HEADER LINE"), node, qualifiedName);
       } else if (text.endsWith(" WITH HEADER LINE") && found instanceof Types.TableType) {
         found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default}, qualifiedName);
       }
@@ -679,7 +682,7 @@ export class BasicTypes {
 
       const concat = node.concatTokens().toUpperCase();
       if (found && this.isOccurs(node)) {
-        found = new Types.TableType(found, {withHeader: concat.includes(" WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+        found = this.occursTable(found, concat.includes(" WITH HEADER LINE"), node, qualifiedName);
       } else if (found && concat.includes(" WITH HEADER LINE")) {
         if (found instanceof Types.VoidType) {
           found = new Types.TableType(found, {withHeader: true, keyType: Types.TableKeyType.default});
@@ -705,7 +708,7 @@ export class BasicTypes {
 
         found = new Types.CharacterType(length, {qualifiedName: qualifiedName}); // fallback
         if (this.isOccurs(node)) {
-          found = new Types.TableType(found, {withHeader: concat.includes(" WITH HEADER LINE"), keyType: Types.TableKeyType.default}, qualifiedName);
+          found = this.occursTable(found, concat.includes(" WITH HEADER LINE"), node, qualifiedName);
         }
       }
     }
@@ -738,6 +741,23 @@ export class BasicTypes {
     return false;
   }
 
+  /** the table of an OCCURS declaration */
+  private occursTable(row: AbstractType, withHeader: boolean, node: ExpressionNode | StatementNode,
+                      qualifiedName: string | undefined): Types.TableType {
+    return new Types.TableType(row, {withHeader, keyType: Types.TableKeyType.default, initialSize: this.occursSize(node)},
+                               qualifiedName);
+  }
+
+  /** n of "OCCURS n", undefined when OCCURS is followed by a field, then the value is not known statically */
+  private occursSize(node: ExpressionNode | StatementNode): number | undefined {
+    const after = node.findExpressionAfterToken("OCCURS")
+      ?? node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("OCCURS");
+    if (after?.get() instanceof Expressions.Integer) {
+      return parseInt(after.concatTokens(), 10);
+    }
+    return undefined;
+  }
+
   private getRAPBaseEntityName(name: string): string {
     const association = name.indexOf("\\_");
     const path = name.indexOf("\\\\");
@@ -756,6 +776,18 @@ export class BasicTypes {
     return this.input.scope.findBehaviorDefinition()?.findEntityNameByAlias(name) ?? name;
   }
 
+  /** predefined secondary table keys of BDEF derived types, all sorted keys. Which keys exist, and their
+   * components, depends on the derived type and the BDEF, eg. "draft" only in draft scenarios and "pid" only
+   * with late numbering, so all are added without components. "id" is an alias for "entity", "draft" or "pid" */
+  private rapSecondaryKeys(): ITableKey[] {
+    return ["entity", "cid", "pid", "draft", "id"].map(name => ({
+      name,
+      type: TableAccessType.sorted,
+      isUnique: false,
+      keyFields: [],
+    }));
+  }
+
   private isRAPDerivedEntityName(name: string): boolean {
     return name.includes("\\") || name.includes("~");
   }
@@ -770,23 +802,20 @@ export class BasicTypes {
       || text.startsWith("TYPE REQUEST FOR ");
   }
 
-  // todo, rewrite this method
-  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code */
+  /** the visibility as text if a TYPES of a class, reached via def, cannot be used from the current code,
+   * the TYPES of an interface, also reached via an alias, are public */
   private typeNotVisible(def: IClassDefinition | IInterfaceDefinition, found: TypedIdentifier): string | undefined {
     const helper = new ObjectOriented(this.input.scope);
-    let declaring: IClassDefinition | IInterfaceDefinition | undefined = def;
-    while (declaring !== undefined) {
-      const entry = declaring.getTypeDefinitions().getAll().find(e => e.type === found);
-      if (entry !== undefined) {
-        return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
-      }
-      const sup: string | undefined = declaring instanceof ClassDefinition ? declaring.getSuperClass() : undefined;
-      declaring = sup === undefined ? undefined : this.input.scope.findClassDefinition(sup);
+    const entryOf = (c: IClassDefinition) => c.getTypeDefinitions().getAll().find(e => e.type === found);
+    const declaring = helper.findDeclaringClass(def, c => entryOf(c) !== undefined);
+    const entry = declaring === undefined ? undefined : entryOf(declaring);
+    if (entry === undefined) {
+      return undefined;
     }
-    // an alias or an interface type, interface types are public
-    return undefined;
+    return helper.memberNotVisible(entry.visibility, def, declaring, this.input.scope.getEnclosingClassOrDefinitionName());
   }
 
+  // todo, rewrite this method
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
     const chainText = expr.concatTokens().toUpperCase();
@@ -1136,6 +1165,7 @@ export class BasicTypes {
         }
         return first + result + first;
       } else {
+        Constant.checkNumberLength(constant, this.input);
         return constant.concatTokens();
       }
     }

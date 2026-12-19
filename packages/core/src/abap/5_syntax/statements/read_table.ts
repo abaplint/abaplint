@@ -69,7 +69,9 @@ export class ReadTable implements StatementSyntax {
         const message = "READ TABLE, INDEX must be simple, got " + indexType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (sourceType instanceof TableType && sourceType.getAccessType() === TableAccessType.hashed) {
+      } else if (sourceType instanceof TableType
+          && sourceType.getAccessType() === TableAccessType.hashed
+          && this.usesSecondaryIndex(node, sourceType) === false) {
         const message = "INDEX on hashed table not possible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
@@ -144,18 +146,21 @@ export class ReadTable implements StatementSyntax {
         && !(rowType instanceof VoidType)
         && !(rowType instanceof UnknownType)
         && !(rowType instanceof AnyType)) {
-      if (!(rowType instanceof StructureType)) {
+      const fields = transporting.findDirectExpressions(Expressions.FieldSub)
+        .map(f => f.concatTokens())
+        // the pseudo component table_line is the whole row, for any row type
+        .filter(f => f.toUpperCase() !== "TABLE_LINE");
+      if (fields.length > 0 && !(rowType instanceof StructureType)) {
         const message = "READ TABLE, source not structured";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      for (const t of transporting?.findDirectExpressions(Expressions.FieldSub) || []) {
-        const field = t.concatTokens();
+      for (const field of fields) {
         if (field.includes("-")) {
           // todo
           continue;
         }
-        if (rowType.getComponentByName(field) === undefined) {
+        if (rowType instanceof StructureType && rowType.getComponentByName(field) === undefined) {
           const message = "READ TABLE, field " + field + " not found in source";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
@@ -163,6 +168,20 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // with USING KEY and a sorted secondary key, INDEX is a row number in the index of that key, which a
+  // hashed table has too; nothing is known about a dynamic key name
+  private usesSecondaryIndex(node: StatementNode, tableType: TableType): boolean {
+    if (node.findDirectTokenByText("USING") === undefined) {
+      return false;
+    }
+    const keyName = node.findExpressionAfterToken("KEY");
+    if (keyName?.get() instanceof Expressions.Dynamic) {
+      return true;
+    }
+    return keyName !== undefined
+      && tableType.findSecondaryKey(keyName.concatTokens())?.type === TableAccessType.sorted;
   }
 
   // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
@@ -186,9 +205,9 @@ export class ReadTable implements StatementSyntax {
       keyName = name.concatTokens().toUpperCase();
     }
 
-    const key = keyName === "PRIMARY_KEY"
+    const key = keyName === "PRIMARY_KEY" || keyName === options.primaryKey?.alias?.toUpperCase()
       ? options.primaryKey
-      : options.secondary?.find(k => k.name.toUpperCase() === keyName);
+      : sourceType.findSecondaryKey(keyName);
     if (key === undefined || key.keyFields.length === 0) {
       return undefined;
     }

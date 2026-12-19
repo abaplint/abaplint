@@ -19,7 +19,14 @@ export class StringTemplate {
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.StringTemplateSource) {
         const s = child.findDirectExpression(Expressions.Source);
         checkParenthesizedOperand(s, input);
-        const type = Source.runSyntax(s, input, ret);
+        // the embedded expression gives # no type, "|{ COND #( ... ) }|"
+        const type = Source.runSyntax(s, input);
+        const underivable = this.findUnderivable(s);
+        if (underivable !== undefined) {
+          const message = `No type can be derived for "${underivable.concatTokens().toUpperCase()} #" in a string template`;
+          input.issues.push(syntaxIssue(input, underivable.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
         if (type === undefined) {
           const message = "No target type determined";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -89,6 +96,29 @@ export class StringTemplate {
     }
 
     return ret;
+  }
+
+  // a string template gives # no type: "|{ CONV #( n ) }|" and "|{ VALUE #( ) }|", also as an operand,
+  // "|{ 1 + CONV #( i ) }|". EXACT, COND, SWITCH and REDUCE take the type of their own operands instead.
+  // Returns the keyword
+  private static findUnderivable(source: ExpressionNode | undefined): TokenNode | undefined {
+    const children = source?.getChildren() || [];
+    for (let i = 1; i < children.length; i++) {
+      const previous = children[i - 1];
+      const child = children[i];
+      if (child.get() instanceof Expressions.TypeNameOrInfer
+          && child.concatTokens() === "#"
+          && previous instanceof TokenNode
+          && ["CONV", "VALUE"].includes(previous.concatTokens().toUpperCase())) {
+        return previous;
+      } else if (child instanceof ExpressionNode
+          && child.get() instanceof Expressions.Source
+          && (previous.get() instanceof Expressions.ArithOperator || previous.concatTokens() === "&&")) {
+        // the operand after an operator, not the argument of a constructor expression
+        return this.findUnderivable(child);
+      }
+    }
+    return undefined;
   }
 
   private static hasOption(format: ExpressionNode, name: string): boolean {

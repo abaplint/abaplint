@@ -1,7 +1,7 @@
 import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
 import {DataReference, GenericObjectReferenceType, ITableOptions, TableAccessType} from "../abap/types/basic";
@@ -18,6 +18,7 @@ export class TableType extends AbstractObject {
     keykind?: string,
     ddtext?: string,
     keydef?: string,
+    occurs?: string,
     dd42v: {keyname: string, keyfield: string}[];
     dd43v: {keyname: string, accessmode: string, kind: string, unique: boolean}[];
   } | undefined = undefined;
@@ -87,6 +88,12 @@ export class TableType extends AbstractObject {
       secondary: [],
     };
 
+    // abapGit leaves out initial values, so no OCCURS means that no initial size is set
+    const initialSize = parseInt(this.parsedXML?.occurs || "", 10);
+    if (initialSize > 0) {
+      tableOptions.initialSize = initialSize;
+    }
+
     for (const k of this.parsedXML?.dd43v || []) {
       const fields: string[] = [];
       for (const f of this.parsedXML?.dd42v || []) {
@@ -116,7 +123,7 @@ export class TableType extends AbstractObject {
     return tableOptions;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parseXML();
 
     const ddic = new DDIC(reg);
@@ -205,6 +212,7 @@ export class TableType extends AbstractObject {
     this.parsedXML.keykind = dd40v.KEYKIND;
     this.parsedXML.ddtext = dd40v.DDTEXT;
     this.parsedXML.keydef = dd40v.KEYDEF;
+    this.parsedXML.occurs = dd40v.OCCURS;
 
     for (const x of xmlToArray(values.DD42V?.DD42V)) {
       this.parsedXML.dd42v.push({

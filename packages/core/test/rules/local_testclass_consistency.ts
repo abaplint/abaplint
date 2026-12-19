@@ -41,6 +41,39 @@ async function findTestclassIssues(testclasses: string,
 
 describe("Rule: local_testclass_consistency", () => {
 
+  describe("checkFixtureMethods", () => {
+    const source = `CLASS ltc_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS setup FOR TESTING.
+    METHODS Teardown FOR TESTING.
+    CLASS-METHODS class_setup FOR TESTING.
+    CLASS-METHODS class_teardown FOR TESTING.
+    METHODS test_setup FOR TESTING.
+ENDCLASS.`;
+
+    it("reports FOR TESTING at each fixture by default", async () => {
+      const issues = await findTestclassIssues(source, new LocalTestclassConsistencyConf());
+      expect(issues.map(i => i.getStart().getRow())).to.deep.equal([3, 4, 5, 6]);
+    });
+
+    it("can be disabled", async () => {
+      const conf = new LocalTestclassConsistencyConf();
+      conf.checkFixtureMethods = false;
+      const issues = await findTestclassIssues(source, conf);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("allows fixture declarations without FOR TESTING", async () => {
+      const issues = await findTestclassIssues(`CLASS ltc_test DEFINITION FINAL FOR TESTING.
+  PRIVATE SECTION.
+    METHODS setup.
+    CLASS-METHODS class_teardown.
+    METHODS test_setup FOR TESTING.
+ENDCLASS.`, new LocalTestclassConsistencyConf());
+      expect(issues.length).to.equal(0);
+    });
+  });
+
   it("parser error, no issues expected", async () => {
     const file = new MemoryFile("zfoo.prog.abap", "hello world.");
     const issues = await findIssues([file]);

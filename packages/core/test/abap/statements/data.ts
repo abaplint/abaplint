@@ -132,6 +132,7 @@ const tests = [
   `data lt type table for read import /foo/bar.`,
   `data lt type table for update /foo/bar\\\\/bar/moo.`,
   `DATA f#oo# TYPE i.`,
+  `DATA a TYPE i VALUE -1.`,
 ];
 
 statementType(tests, "DATA", Statements.Data);
@@ -259,6 +260,7 @@ statementVersionOk([
 
 const fails = [
   `DATA something TYPE STANDARD TABLE OF  WITH DEFAULT KEY.`, // missing type
+  `DATA a TYPE i VALUE - 1.`, // the sign of a number literal has no space after it
 ];
 statementExpectFail(fails, "DATA");
 
