@@ -13,6 +13,7 @@ statementType(tests, "DIVIDE", Statements.Divide);
 const fail = [
   "DIVIDE i BY i + 1.",
   "DIVIDE i BY lcl=>get( ).",
+  "DIVIDE i BY - 1.",
 ];
 
 statementExpectFail(fail, "DIVIDE");

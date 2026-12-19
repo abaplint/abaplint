@@ -41,6 +41,7 @@ const fail = [
   `ADD |1| TO i.`,
   `ADD c && c TO i.`,
   `ADD BIT-NOT x TO i.`,
+  `ADD - 1 TO i.`,
 ];
 
 statementExpectFail(fail, "ADD");
