@@ -348,4 +348,45 @@ DATA(y) = COND #( LET h = 'abcd' IN WHEN 1 = 1 THEN h ).`;
     expect(scope?.findVariable("y")?.getType().toABAP()).to.equal("c LENGTH 2");
   });
 
+  const forUnnamed = `
+DATA c2 TYPE c LENGTH 2.
+DATA c5 TYPE c LENGTH 5.
+DATA t2 LIKE STANDARD TABLE OF c2 WITH EMPTY KEY.
+DATA t5 LIKE STANDARD TABLE OF c5 WITH EMPTY KEY.
+DATA ints TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA strs TYPE string_table.
+DATA x TYPE i.
+`;
+  const forKeeps = [
+    {name: "FOR IN, then FOR IN", abap: `
+ints = VALUE #( FOR m IN t2 ( 1 ) ).
+strs = VALUE #( FOR m IN t5 ( |{ m }| ) ).`},
+    {name: "FOR UNTIL, then FOR UNTIL", abap: `
+strs = VALUE #( FOR m = 'ab' THEN 'zz' UNTIL m = 'zz' ( |{ m }| ) ).
+strs = VALUE #( FOR m = 'abcd' THEN 'zz' UNTIL m = 'zz' ( |{ m }| ) ).`},
+    {name: "LET, then FOR IN", abap: `
+x = COND #( LET m = 'ab' IN WHEN m = 'a' THEN 1 ).
+strs = VALUE #( FOR m IN t5 ( |{ m }| ) ).`},
+    {name: "FOR IN, then LET", abap: `
+ints = VALUE #( FOR m IN t2 ( 1 ) ).
+strs = VALUE #( LET m = 'abcd' IN ( |{ m }| ) ).`},
+    {name: "FOR GROUPS, then FOR GROUPS", abap: `
+ints = VALUE #( FOR GROUPS m OF wa IN t2 GROUP BY wa ( 1 ) ).
+strs = VALUE #( FOR GROUPS m OF wa IN t5 GROUP BY wa ( |{ m }| ) ).`},
+  ];
+  for (const {name, abap} of forKeeps) {
+    it(name + ", a reused name keeps the type of its first declaration", () => {
+      const filename = "zfoobar.prog.abap";
+      const code = forUnnamed + abap;
+      expect(runProgram(code).map(i => i.getMessage())).to.deep.equal([]);
+      const reg = new Registry().addFile(new MemoryFile(filename, code)).parse();
+      const obj = reg.getFirstObject() as ABAPObject;
+      const rows = code.split("\n");
+      const row = rows.length;
+      const col = rows[row - 1].indexOf("|{ m }|") + 4;
+      const scope = new SyntaxLogic(reg, obj).run().spaghetti.lookupPosition(new Position(row, col), filename);
+      expect(scope?.findVariable("m")?.getType().toABAP()).to.equal("c LENGTH 2");
+    });
+  }
+
 });
