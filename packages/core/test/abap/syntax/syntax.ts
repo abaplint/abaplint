@@ -16674,6 +16674,20 @@ DATA(result) = FILTER #( input EXCEPT IN filter WHERE input_key = unknown_filter
     expect(issues[0]?.getMessage()).to.contain("unknown_filter_key");
   });
 
+  it("FILTER, EXCEPT behind USING KEY", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA w TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).
+DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("LINES OF must be a table", () => {
     const abap = `
 DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
