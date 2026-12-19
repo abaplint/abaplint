@@ -9872,6 +9872,69 @@ DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("FOR IN, dynamic key, and FROM, TO or STEP in front of USING KEY or INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA name TYPE string.
+u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).
+u = VALUE #( FOR b IN t INDEX INTO i USING KEY (name) ( k = b-k n = i ) ).
+u = VALUE #( FOR c IN t FROM 1 USING KEY s ( c ) ).
+u = VALUE #( FOR d IN t STEP 2 INDEX INTO j ( k = d-k n = j ) ).
+u = VALUE #( FOR e IN t FROM 1 INDEX INTO m ( k = e-k n = m ) ).
+u = VALUE #( FOR f IN t TO 2 USING KEY (name) FROM 1 INDEX INTO o STEP 1 WHERE ( k = 'a' ) ( k = f-k n = o ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR g IN t FROM 1 INDEX INTO p NEXT z = z + p ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY (notfound) ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
+  it("FOR IN, INDEX INTO twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t INDEX INTO i FROM 1 INDEX INTO j ( k = a-k n = i ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
+  it("FOR IN, USING KEY twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY s FROM 1 USING KEY s ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
   it("FOR IN, STEP with unknown variable, error", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -22961,6 +23024,53 @@ FORM foo CHANGING ct_any TYPE ANY TABLE.
 ENDFORM.`);
     expect(issues.length).to.equal(1);
     expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INTO ANY TABLE parameter INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  INSERT 1 INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INTO ANY TABLE without INDEX inside LOOP", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  LOOP AT ct_any ASSIGNING FIELD-SYMBOL(<l>).
+    INSERT <l> INTO ct_any.
+  ENDLOOP.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INITIAL LINE INTO ANY TABLE field symbol INDEX", () => {
+    const issues = runProgram(`
+FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
+INSERT INITIAL LINE INTO <lt_any> INDEX 1 ASSIGNING FIELD-SYMBOL(<lv_any>).`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT LINES OF INTO ANY TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo USING it_std TYPE STANDARD TABLE CHANGING ct_any TYPE ANY TABLE.
+  INSERT LINES OF it_std INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("ok, INSERT INTO TABLE ANY TABLE, INSERT INTO INDEX TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE ct_index TYPE INDEX TABLE.
+  INSERT 1 INTO TABLE ct_any.
+  INSERT INITIAL LINE INTO TABLE ct_any.
+  INSERT 1 INTO ct_index INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(0);
   });
 
   it("error, APPEND TO ANY TABLE field symbol", () => {

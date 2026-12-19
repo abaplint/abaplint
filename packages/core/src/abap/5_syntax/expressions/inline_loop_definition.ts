@@ -8,9 +8,11 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {LoopGroupBy} from "./loop_group_by";
+import {Dynamic} from "./dynamic";
 
 export class InlineLoopDefinition {
-  public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput): void {
+  /** parent is the For, which has INDEX INTO and USING KEY when they are behind FROM, TO or STEP */
+  public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput, parent?: ExpressionNode): void {
     if (node === undefined) {
       return;
     }
@@ -25,6 +27,10 @@ export class InlineLoopDefinition {
     if (source && target) {
       checkParenthesizedOperand(source, input);
       const sourceType = Source.runSyntax(source, input);
+      // a dynamic key name is read before the row is declared
+      for (const d of [node, parent].flatMap(n => n?.findDirectExpressions(Expressions.Dynamic) ?? [])) {
+        Dynamic.runSyntax(d, input);
+      }
       const inGroup = node.concatTokens().toUpperCase().includes(" IN GROUP ");
       let rowType: AbstractType | undefined = inGroup ? LoopGroupBy.findMemberType(source, input) : undefined;
       if (rowType !== undefined) {
@@ -59,7 +65,7 @@ export class InlineLoopDefinition {
       input.scope.addIdentifier(identifier);
     }
 
-    const index = node.findExpressionAfterToken("INTO");
+    const index = node.findExpressionAfterToken("INTO") ?? parent?.findExpressionAfterToken("INTO");
     if (index && index.get() instanceof Expressions.TargetField) {
       const message = input.scope.checkLocalName(index.getFirstToken().getStr(), IntegerType.get());
       if (message !== undefined) {
