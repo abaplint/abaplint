@@ -1031,6 +1031,25 @@ export class TypeUtils {
     return false;
   }
 
+  /** an operand that is used as it is, without conversion, eg. compared with a key component in FILTER, must be
+   * compatible with the target: a data object as in isReferenceCompatibleElementary, a literal by its own type,
+   * c of its length, string or i. Returns false only for a known mismatch, true for other operands */
+  public isCompatibleOperand(source: ExpressionNode, sourceType: AbstractType | undefined,
+                             targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    const constant = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.Constant) : undefined;
+    if (constant !== undefined) {
+      if (constant.findFirstExpression(Expressions.TextElementString) !== undefined) {
+        return true;
+      }
+      const sourceKind = this.elementaryKind(sourceType, true);
+      const targetKind = this.elementaryKind(targetType);
+      return sourceKind === undefined || targetKind === undefined || sourceKind === targetKind;
+    } else if (this.isDataObject(source, input)) {
+      return this.isReferenceCompatibleElementary(sourceType, targetType);
+    }
+    return true;
+  }
+
   private isFromDDIC(type: AbstractType): boolean {
     return type.getDDICName() !== undefined
       || type.getDescription() !== undefined
@@ -1038,10 +1057,10 @@ export class TypeUtils {
   }
 
   /** the built-in type with its length and decimals, undefined if not a complete elementary type checked here */
-  private elementaryKind(type: AbstractType | undefined): string | undefined {
+  private elementaryKind(type: AbstractType | undefined, literal = false): string | undefined {
     if (type === undefined
         || type.isGeneric() === true
-        || type.getAbstractTypeData()?.derivedFromConstant === true) {
+        || (literal === false && type.getAbstractTypeData()?.derivedFromConstant === true)) {
       return undefined;
     } else if (type instanceof CharacterType) {
       return "c" + type.getLength();
