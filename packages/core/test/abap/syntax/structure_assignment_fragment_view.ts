@@ -4,8 +4,9 @@ import {MemoryFile} from "../../../src/files/memory_file";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {getABAPObjects} from "../../get_abap";
 
-function run(abap: string): string[] {
+function run(abap: string, files: MemoryFile[] = []): string[] {
   const reg = new Registry();
+  reg.addFiles(files);
   reg.addFile(new MemoryFile("zfoobar.prog.abap", abap));
   reg.parse();
   const ret: string[] = [];
@@ -210,5 +211,57 @@ START-OF-SELECTION.
   it("an include in an included structure", () => {
     expect(run(included + "outer_nested = outer_included.")).to.deep.equal([]);
     expect(run(included + "outer_flat = outer_included.").length).to.equal(1);
+  });
+
+  // a dictionary .INCLUDE is aligned like a substructure too
+  function tabl(name: string, fields: string[]): MemoryFile {
+    return new MemoryFile(name.toLowerCase() + ".tabl.xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>${name}</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>INTTAB</TABCLASS>
+   </DD02V>
+   <DD03P_TABLE>
+${fields.join("\n")}
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`);
+  }
+  function field(name: string, datatype: string, leng: string): string {
+    return `<DD03P><FIELDNAME>${name}</FIELDNAME><DATATYPE>${datatype}</DATATYPE><LENG>${leng}</LENG></DD03P>`;
+  }
+  function include(fieldname: string, structure: string): string {
+    return `<DD03P><FIELDNAME>${fieldname}</FIELDNAME><PRECFIELD>${structure}</PRECFIELD><COMPTYPE>S</COMPTYPE></DD03P>`;
+  }
+  const ddic = [
+    tabl("ZINC", [field("B", "CHAR", "000001"), field("I", "INT4", "000010")]),
+    tabl("ZSTR", [field("A", "CHAR", "000001"), include(".INCLUDE", "ZINC")]),
+    tabl("ZIC", [field("I", "INT4", "000010"), field("C", "CHAR", "000001")]),
+    tabl("ZSUF", [include(".INCLU-_2", "ZIC"), field("D", "CHAR", "000001")]),
+  ];
+  const dictionary = `
+DATA: BEGIN OF nested, a TYPE c LENGTH 1, s TYPE zinc, END OF nested.
+DATA: BEGIN OF flat, a TYPE c LENGTH 1, b TYPE c LENGTH 1, i TYPE i, END OF flat.
+DATA included TYPE zstr.
+DATA: BEGIN OF suffix_nested, s TYPE zic, d TYPE c LENGTH 1, END OF suffix_nested.
+DATA: BEGIN OF suffix_flat, i TYPE i, c TYPE c LENGTH 1, d TYPE c LENGTH 1, END OF suffix_flat.
+DATA suffix TYPE zsuf.
+START-OF-SELECTION.
+`;
+
+  it("ok, a dictionary .INCLUDE has the alignment gap of a substructure", () => {
+    expect(run(dictionary + "nested = included.", ddic)).to.deep.equal([]);
+    expect(run(dictionary + "included = nested.", ddic)).to.deep.equal([]);
+    expect(run(dictionary + "suffix_nested = suffix.", ddic)).to.deep.equal([]);
+  });
+
+  it("error, a dictionary .INCLUDE against the same fields without the gap", () => {
+    expect(run(dictionary + "flat = included.", ddic).length).to.equal(1);
+    expect(run(dictionary + "included = flat.", ddic).length).to.equal(1);
+    expect(run(dictionary + "suffix_flat = suffix.", ddic).length).to.equal(1);
   });
 });
