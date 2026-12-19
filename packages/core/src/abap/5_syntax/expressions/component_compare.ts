@@ -7,22 +7,29 @@ import {ComponentChain} from "./component_chain";
 import {ComponentName} from "./component_name";
 import {Source} from "./source";
 
+export type ComponentCompareTypes = {
+  fieldType: AbstractType | undefined,
+  /** the type of the last operand, a component of the row of rightType if given */
+  sourceType: AbstractType | undefined,
+};
+
 export class ComponentCompare {
 
   public static runSyntax(
     node: ExpressionNode,
     input: SyntaxInput,
     leftType?: AbstractType,
-    rightType?: AbstractType): void {
+    rightType?: AbstractType): ComponentCompareTypes {
 
     const chain = node.findDirectExpression(Expressions.ComponentChainSimple);
     if (chain === undefined) {
       const message = "ComponentCompare, chain not found";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return;
+      return {fieldType: undefined, sourceType: undefined};
     }
 
     const fieldType = ComponentChain.runSyntax(leftType, chain, input);
+    let sourceType: AbstractType | undefined = undefined;
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       // unlike the bounds of BETWEEN in a logical expression, each operand is on its own
@@ -30,15 +37,17 @@ export class ComponentCompare {
       const fieldChain = s.findDirectExpression(Expressions.FieldChain);
       const first = fieldChain?.getFirstChild();
       if (rightType && fieldChain && first) {
-        let sourceType: AbstractType | undefined = rightType;
+        sourceType = rightType;
         if (first.concatTokens().toUpperCase() !== "TABLE_LINE") {
           sourceType = ComponentName.runSyntax(sourceType, first, input);
         }
-        ComponentChain.runSyntax(sourceType, fieldChain, input);
+        sourceType = ComponentChain.runSyntax(sourceType, fieldChain, input);
       } else {
-        Source.runSyntax(s, input, fieldType);
+        sourceType = Source.runSyntax(s, input, fieldType);
       }
     }
+
+    return {fieldType, sourceType};
   }
 
 }
