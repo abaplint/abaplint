@@ -2220,6 +2220,26 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
   });
 
+  it("SPLIT INTO TABLE inline, a standard table with the default key", () => {
+    const abap = `DATA lv_field TYPE string.
+    SPLIT lv_field AT ',' INTO TABLE DATA(lt_field).`;
+    const tt = resolveVariable(abap, "lt_field")?.getType() as Basic.TableType;
+    expect(tt.getRowType()).to.be.instanceof(Basic.StringType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+    expect(tt.getOptions().secondary ?? []).to.have.length(0);
+  });
+
+  it("SPLIT INTO TABLE inline, byte mode, a standard table of xstring", () => {
+    const abap = `DATA lv_hex TYPE xstring.
+    SPLIT lv_hex AT lv_hex INTO TABLE FINAL(lt_hex) IN BYTE MODE.`;
+    const tt = resolveVariable(abap, "lt_hex")?.getType() as Basic.TableType;
+    expect(tt.getRowType()).to.be.instanceof(Basic.XStringType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
   it("inline CORRESPONDING", () => {
     const abap = `
 TYPES: BEGIN OF ty_path,
