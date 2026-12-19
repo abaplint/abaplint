@@ -1,5 +1,10 @@
 import {expect} from "chai";
 import {runProgram} from "./syntax";
+import {MemoryFile} from "../../../src/files/memory_file";
+import {Registry} from "../../../src/registry";
+import {ABAPObject} from "../../../src/objects/_abap_object";
+import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
+import {Position} from "../../../src/position";
 
 // Local names of FOR and LET, each case checked against the syntax check of an ABAP 7.58 system (A4H 816), #4561
 const header = `
@@ -274,5 +279,73 @@ ints = VALUE #( FOR GROUPS g OF wa IN tab GROUP BY wa-k1(2) ( 1 ) ).`},
       expect(issues.map(i => i.getMessage())).to.deep.equal([]);
     });
   }
+
+  // ABAP is expected to compare a type without a name by its kind only, a named type has to be the same
+  const unnamedOk = [
+    {name: "text literals of other lengths", abap: `
+x = COND #( LET h = 'ab' IN WHEN h = 'ab' THEN 1 ).
+x = COND #( LET h = 'a' IN WHEN h = 'a' THEN 3 ).
+x = COND #( LET h = 'abcd' IN WHEN h = 'a' THEN 3 ).`},
+    {name: "a text literal, then a field of another length", abap: `
+x = COND #( LET h = 'ab' IN WHEN h = 'ab' THEN 1 ).
+x = COND #( LET h = c5 IN WHEN h = 'a' THEN 3 ).`},
+    {name: "fields of other lengths and decimals", abap: `
+x = COND #( LET a = n3 IN WHEN a = '1' THEN 1 ).
+x = COND #( LET a = n5 IN WHEN a = '1' THEN 1 ).
+x = COND #( LET b = x2 IN WHEN b = '1' THEN 1 ).
+x = COND #( LET b = x4 IN WHEN b = '1' THEN 1 ).
+x = COND #( LET d = p1 IN WHEN d = 1 THEN 1 ).
+x = COND #( LET d = p2 IN WHEN d = 1 THEN 1 ).`},
+  ];
+  const unnamedErrors = [
+    {name: "a text literal, then a string", message: "Variable h already defined with a different type", abap: `
+x = COND #( LET h = 'ab' IN WHEN h = 'ab' THEN 1 ).
+x = COND #( LET h = \`abcd\` IN WHEN h = 'a' THEN 3 ).`},
+    {name: "a text literal, then a numeric text field", message: "Variable h already defined with a different type", abap: `
+x = COND #( LET h = 'ab' IN WHEN h = 'ab' THEN 1 ).
+x = COND #( LET h = n3 IN WHEN h = '1' THEN 3 ).`},
+    {name: "named types of other lengths", message: "Variable q already defined with a different type", abap: `
+x = COND #( LET q = CONV ty_c2( 'a' ) IN WHEN q = 'a' THEN 1 ).
+x = COND #( LET q = CONV ty_c5( 'a' ) IN WHEN q = 'a' THEN 1 ).`},
+    {name: "a text literal, then a named type", message: "Variable r already defined with a different type", abap: `
+x = COND #( LET r = 'a' IN WHEN r = 'a' THEN 1 ).
+x = COND #( LET r = CONV ty_c5( 'a' ) IN WHEN r = 'a' THEN 1 ).`},
+  ];
+  const unnamed = `
+TYPES ty_c2 TYPE c LENGTH 2.
+TYPES ty_c5 TYPE c LENGTH 5.
+DATA x TYPE i.
+DATA c5 TYPE c LENGTH 5.
+DATA n3 TYPE n LENGTH 3.
+DATA n5 TYPE n LENGTH 5.
+DATA x2 TYPE x LENGTH 2.
+DATA x4 TYPE x LENGTH 4.
+DATA p1 TYPE p LENGTH 8 DECIMALS 2.
+DATA p2 TYPE p LENGTH 10 DECIMALS 3.
+`;
+  for (const {name, abap} of unnamedOk) {
+    it("LET, name reused with " + name + ", ok", () => {
+      const issues = runProgram(unnamed + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+  for (const {name, message, abap} of unnamedErrors) {
+    it("LET, name reused with " + name, () => {
+      const issues = runProgram(unnamed + abap);
+      expect(issues[0]?.getMessage()).to.equal(message);
+    });
+  }
+
+  it("LET, a reused name keeps the type of its first declaration", () => {
+    const filename = "zfoobar.prog.abap";
+    const abap = unnamed + `
+x = COND #( LET h = 'ab' IN WHEN h = 'ab' THEN 1 ).
+DATA(y) = COND #( LET h = 'abcd' IN WHEN 1 = 1 THEN h ).`;
+    expect(runProgram(abap).map(i => i.getMessage())).to.deep.equal([]);
+    const reg = new Registry().addFile(new MemoryFile(filename, abap)).parse();
+    const obj = reg.getFirstObject() as ABAPObject;
+    const scope = new SyntaxLogic(reg, obj).run().spaghetti.lookupPosition(new Position(1, 1), filename);
+    expect(scope?.findVariable("y")?.getType().toABAP()).to.equal("c LENGTH 2");
+  });
 
 });
