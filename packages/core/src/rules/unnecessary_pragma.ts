@@ -149,8 +149,7 @@ DATA: BEGIN OF blah ##NEEDED,
       return [];
     }
 
-    const concat = next?.concatTokens().toUpperCase() || "";
-    if (concat.includes(" SY-SUBRC")) {
+    if (next?.findAllExpressions(Expressions.FieldChain).some(f => f.concatTokens().toUpperCase() === "SY-SUBRC")) {
       const message = "SUBRC_OK can be removed as sy-subrc is checked";
       const fix = EditHelper.deleteToken(file, p);
       return [Issue.atToken(file, p, message, this.getMetadata().key, this.getConfig().severity, fix)];
