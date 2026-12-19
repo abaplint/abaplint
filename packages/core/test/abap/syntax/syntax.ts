@@ -16751,6 +16751,97 @@ DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  const filterDeclarations = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         b TYPE c LENGTH 1,
+         n TYPE i,
+         l TYPE c LENGTH 10,
+       END OF ty_row.
+TYPES: BEGIN OF ty_by,
+         x TYPE c LENGTH 1,
+         y TYPE c LENGTH 2,
+       END OF ty_by.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a b.
+DATA h TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a.
+DATA h2 TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a b.
+DATA s TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA w TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY x.
+DATA hw TYPE HASHED TABLE OF ty_by WITH UNIQUE KEY x.
+DATA wy TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY y.
+DATA sw TYPE STANDARD TABLE OF ty_by WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS x.
+DATA ti TYPE SORTED TABLE OF i WITH NON-UNIQUE KEY table_line.
+DATA tn TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY n.
+DATA tl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY l.
+DATA sec TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS b a.
+DATA c1 TYPE c LENGTH 1.
+CONSTANTS co TYPE c LENGTH 1 VALUE 'x'.
+DATA r TYPE REF TO ty_row.`;
+
+  it("FILTER, conditions made of comparisons with the key, joined by AND", () => {
+    const abap = filterDeclarations + `
+DATA(p1) = FILTER #( t WHERE a = 'b' ).
+DATA(p2) = FILTER #( t WHERE b = 'x' AND a = 'y' ).
+DATA(p3) = FILTER #( t WHERE a < 'b' ).
+DATA(p4) = FILTER #( t WHERE a = 'b' AND b > 'c' ).
+DATA(p5) = FILTER #( t WHERE a > 'b' AND b = 'c' ).
+DATA(p6) = FILTER #( t WHERE a IS INITIAL ).
+DATA(p7) = FILTER #( t WHERE a IS NOT INITIAL AND b <> 'c' ).
+DATA(p8) = FILTER #( h WHERE a = 'b' ).
+DATA(p9) = FILTER #( t IN w WHERE a = x ).
+DATA(p10) = FILTER #( t IN w WHERE a <> x ).
+DATA(p11) = FILTER #( ti WHERE table_line = 1 ).
+DATA(p12) = FILTER #( tn WHERE n = 1 ).
+DATA(p13) = FILTER #( sec USING KEY k WHERE b = 'x' ).
+DATA(p14) = FILTER #( t WHERE a = c1 ).
+DATA(p15) = FILTER #( t WHERE a EQ 'b' AND b GE 'c' ).
+DATA(p16) = FILTER #( t EXCEPT WHERE a = 'b' ).
+DATA(p17) = FILTER #( h2 WHERE b = 'c' AND a = 'b' ).
+DATA(p18) = FILTER #( s IN w WHERE a = x ).
+DATA(p19) = FILTER #( s IN hw WHERE b = x ).
+DATA(p20) = FILTER #( t IN sw USING KEY k WHERE a = x ).
+DATA(p21) = FILTER #( h WHERE a IS INITIAL ).
+DATA(p22) = FILTER #( h WHERE a EQ 'x' ).
+DATA(p23) = FILTER #( t WHERE a = co ).
+DATA(p24) = FILTER #( t WHERE a = r->a ).
+DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  for (const code of [
+    `DATA(u) = FILTER #( t WHERE a = 'b' OR a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE NOT a = 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE ( a = 'b' ) ).`,
+    `DATA(u) = FILTER #( t WHERE a BETWEEN 'a' AND 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE a CP 'b*' ).`,
+    `DATA(u) = FILTER #( t IN w WHERE a IS INITIAL ).`,
+    `DATA(u) = FILTER #( t WHERE n = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE b = 'x' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'b' AND a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'x' AND a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h WHERE a > 'b' ).`,
+    `DATA(u) = FILTER #( h WHERE a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h2 WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN hw WHERE b <> x ).`,
+    `DATA(u) = FILTER #( s WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN s WHERE a = a ).`,
+    `DATA(u) = FILTER #( t IN sw WHERE a = x ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'ab' ).`,
+    `DATA(u) = FILTER #( tl WHERE l = 'x' ).`,
+    `DATA(u) = FILTER #( tn WHERE n = '1' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE a = \`x\` ).`,
+    `DATA(u) = FILTER #( tn WHERE n = c1 ).`,
+    `DATA(u) = FILTER #( t IN wy WHERE a = y ).`,
+  ]) {
+    it(`FILTER, condition not possible, ${code}`, () => {
+      const issues = runProgram(filterDeclarations + "\n" + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("FILTER");
+    });
+  }
+
   it("LINES OF must be a table", () => {
     const abap = `
 DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
