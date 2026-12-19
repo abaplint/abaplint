@@ -2,10 +2,14 @@ import {ExpressionNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentCond} from "./component_cond";
+import {ComponentCompare} from "./component_compare";
 import {TableType} from "../../types/basic";
+import {ITableKey, TableAccessType, TableKeyType} from "../../types/basic/table_type";
+import {TypeUtils} from "../_type_utils";
 
+// FILTER type( itab [EXCEPT] [USING KEY key] [IN ftab [USING KEY key]] WHERE c1 op f1 [AND c2 op f2 ...] )
 export class FilterBody {
   public static runSyntax(
     node: ExpressionNode | undefined,
@@ -23,8 +27,140 @@ export class FilterBody {
 
     const inputRowType = types[0] instanceof TableType ? types[0].getRowType() : undefined;
     const filterRowType = types[1] instanceof TableType ? types[1].getRowType() : undefined;
-    ComponentCond.runSyntax(node.findDirectExpression(Expressions.ComponentCond)!, input, inputRowType, filterRowType);
+    const cond = node.findDirectExpression(Expressions.ComponentCond)!;
+
+    if (cond.findDirectExpression(Expressions.ComponentCondSub) !== undefined
+        || cond.findDirectTokenByText("OR") !== undefined) {
+      ComponentCond.runSyntax(cond, input, inputRowType, filterRowType);
+      const message = "FILTER, only comparisons joined by AND are possible";
+      input.issues.push(syntaxIssue(input, cond.getFirstToken(), message));
+      return types[0] ? types[0] : targetType;
+    }
+
+    const before = input.issues.length;
+    const compares = cond.findDirectExpressions(Expressions.ComponentCompare);
+    const operands = compares.map(c => ComponentCompare.runSyntax(c, input, inputRowType, filterRowType));
+    if (input.issues.length === before) {
+      this.checkCondition(node, compares, operands, types, input);
+    }
 
     return types[0] ? types[0] : targetType;
+  }
+
+  // with a filter table, the key of ftab is used and the WHERE compares its components,
+  // else the key of itab is used and the WHERE compares the components of itab with operands
+  private static checkCondition(
+    node: ExpressionNode,
+    compares: readonly ExpressionNode[],
+    operands: {fieldType: AbstractType | undefined, sourceType: AbstractType | undefined}[],
+    types: (AbstractType | undefined)[],
+    input: SyntaxInput): void {
+
+    const sources = node.findDirectExpressions(Expressions.Source);
+    const withTable = sources.length > 1;
+    const table = withTable ? types[1] : types[0];
+    const tableName = (withTable ? sources[1] : sources[0]).concatTokens();
+    const key = this.findKey(node, withTable, table);
+
+    const names: string[] = [];
+    let onlyEquals = true;
+    for (let i = 0; i < compares.length; i++) {
+      const compare = compares[i];
+      const operator = compare.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
+      const source = compare.findDirectExpression(Expressions.Source);
+      const chain = compare.findDirectExpression(Expressions.ComponentChainSimple)!;
+      const isInitial = operator === undefined
+        && compare.findDirectTokenByText("IS") !== undefined
+        && compare.findDirectTokenByText("INITIAL") !== undefined;
+
+      if (compare.getFirstToken().getStr().toUpperCase() === "NOT"
+          || (operator === undefined && isInitial === false)
+          || (operator !== undefined && ["=", "<>", "><", "<", ">", "<=", ">=", "=<", "=>",
+            "EQ", "NE", "LT", "GT", "LE", "GE"].includes(operator) === false)) {
+        const message = "FILTER, only comparisons with =, <>, <, >, <=, >= and IS INITIAL are possible";
+        input.issues.push(syntaxIssue(input, compare.getFirstToken(), message));
+        return;
+      } else if (isInitial === true && withTable === true) {
+        const message = "FILTER, IS INITIAL is not possible with a filter table";
+        input.issues.push(syntaxIssue(input, compare.getFirstToken(), message));
+        return;
+      }
+
+      if (isInitial === false || compare.findDirectTokenByText("NOT") !== undefined) {
+        onlyEquals = onlyEquals && (operator === "=" || operator === "EQ");
+      }
+      names.push((withTable ? source!.concatTokens() : chain.concatTokens()).toUpperCase());
+
+      const {fieldType, sourceType} = operands[i];
+      const typeUtils = new TypeUtils(input.scope);
+      if (source !== undefined
+          && (withTable
+            ? typeUtils.isReferenceCompatibleElementary(sourceType, fieldType)
+            : typeUtils.isCompatibleOperand(source, sourceType, fieldType, input)) === false) {
+        const message = `FILTER, the type "${sourceType?.toABAP()}" of "${source.concatTokens()
+        }" is not compatible with the type "${fieldType?.toABAP()}" of "${chain.concatTokens()}"`;
+        input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+        return;
+      }
+    }
+
+    if (!(table instanceof TableType) || table.isGeneric() === true || key === undefined) {
+      return;
+    } else if (key.type !== TableAccessType.sorted && key.type !== TableAccessType.hashed) {
+      const message = `FILTER, a sorted or hashed key of "${tableName}" is needed`;
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    } else if (key.keyFields.length === 0
+        || (key.name.toUpperCase() === "PRIMARY_KEY" && table.getOptions().keyType !== TableKeyType.user)) {
+      // the components of a default key are not known here
+      return;
+    }
+
+    const keyFields = key.keyFields.map(f => f.toUpperCase());
+    for (let i = 0; i < names.length; i++) {
+      if (keyFields.includes(names[i]) === false) {
+        const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
+        input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
+        return;
+      } else if (names.indexOf(names[i]) !== i) {
+        const message = `FILTER, key component "${names[i].toLowerCase()}" is specified twice`;
+        input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
+        return;
+      }
+    }
+
+    // a sorted key from its first component on, a hashed key in full and only with =
+    const needed = key.type === TableAccessType.hashed ? keyFields : keyFields.slice(0, names.length);
+    const missing = needed.find(f => names.includes(f) === false);
+    if (missing !== undefined) {
+      const message = `FILTER, component "${missing.toLowerCase()}" of key "${key.name}" of "${tableName}" is missing`;
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    } else if (key.type === TableAccessType.hashed && onlyEquals === false) {
+      const message = `FILTER, the hashed key "${key.name}" of "${tableName}" is only possible with =`;
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    }
+  }
+
+  // the USING KEY in front of IN is for itab, the one behind IN ftab for ftab
+  private static findKey(node: ExpressionNode, withTable: boolean, table: AbstractType | undefined): ITableKey | undefined {
+    if (!(table instanceof TableType)) {
+      return undefined;
+    }
+
+    let name: string | undefined = undefined;
+    let afterIn = false;
+    for (const child of node.getChildren()) {
+      if (child.concatTokens().toUpperCase() === "IN") {
+        afterIn = true;
+      } else if (child.get() instanceof Expressions.SimpleName && afterIn === withTable) {
+        name = child.concatTokens().toUpperCase();
+      }
+    }
+
+    const primary = table.getOptions().primaryKey;
+    if (name === undefined || name === "PRIMARY_KEY" || name === primary?.alias?.toUpperCase()) {
+      return primary;
+    }
+    return table.findSecondaryKey(name);
   }
 }
