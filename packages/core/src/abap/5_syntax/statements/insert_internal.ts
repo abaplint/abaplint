@@ -124,6 +124,12 @@ export class InsertInternal implements StatementSyntax {
       const message = "Implicit or explicit index operation on hashed table is not possible";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
+    } else if (t !== undefined && node.findExpressionAfterToken("INTO") === t
+        && tableType instanceof TableType && tableType.getAccessType() === TableAccessType.any) {
+      // ANY TABLE might be hashed
+      const message = "Explicit or implicit index operations cannot be used on tables with types \"HASHED TABLE\" or \"ANY TABLE\"";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     if (reference) {

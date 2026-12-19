@@ -31,6 +31,14 @@ TYPES: BEGIN OF ty_gap,
            ts TYPE utclong,
          END OF sub,
        END OF ty_gap.
+TYPES: BEGIN OF ty_gap_inc,
+         b  TYPE c LENGTH 3,
+         ts TYPE utclong,
+       END OF ty_gap_inc.
+TYPES BEGIN OF ty_gap_include.
+TYPES a TYPE c LENGTH 3.
+INCLUDE TYPE ty_gap_inc.
+TYPES END OF ty_gap_include.
 TYPES: BEGIN OF ty_deep,
          keyf TYPE c LENGTH 10,
          str  TYPE string,
@@ -46,6 +54,7 @@ DATA row TYPE ty_row.
 DATA hex TYPE ty_hex.
 DATA nested TYPE ty_nested.
 DATA gap TYPE ty_gap.
+DATA gap_include TYPE ty_gap_include.
 DATA deep TYPE ty_deep.
 DATA c3 TYPE ty_c3.
 DATA c6 TYPE ty_c6.
@@ -74,6 +83,7 @@ ${code}`;
     `c8 = nested.`,
     `nested = c8.`,
     `c3 = gap.`,
+    `c3 = gap_include.`,
     `s = row+0(5).`,
     `s = row(10).`,
     `s = row+9(1).`,
@@ -103,6 +113,7 @@ ${code}`;
     `row = c11.`,
     `c19 = hex.`,
     `c6 = gap.`,
+    `c6 = gap_include.`,
     `c10 = deep.`,
     `s = row.`,
     `d = c10. row = d.`,
