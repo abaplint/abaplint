@@ -9872,6 +9872,69 @@ DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("FOR IN, dynamic key, and FROM, TO or STEP in front of USING KEY or INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA name TYPE string.
+u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).
+u = VALUE #( FOR b IN t INDEX INTO i USING KEY (name) ( k = b-k n = i ) ).
+u = VALUE #( FOR c IN t FROM 1 USING KEY s ( c ) ).
+u = VALUE #( FOR d IN t STEP 2 INDEX INTO j ( k = d-k n = j ) ).
+u = VALUE #( FOR e IN t FROM 1 INDEX INTO m ( k = e-k n = m ) ).
+u = VALUE #( FOR f IN t TO 2 USING KEY (name) FROM 1 INDEX INTO o STEP 1 WHERE ( k = 'a' ) ( k = f-k n = o ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR g IN t FROM 1 INDEX INTO p NEXT z = z + p ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY (notfound) ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
+  it("FOR IN, INDEX INTO twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t INDEX INTO i FROM 1 INDEX INTO j ( k = a-k n = i ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
+  it("FOR IN, USING KEY twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY s FROM 1 USING KEY s ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
   it("FOR IN, STEP with unknown variable, error", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
