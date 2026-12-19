@@ -11967,6 +11967,30 @@ SET COUNTRY country.`;
     expect(issues.length).to.equal(0);
   });
 
+  it("CONVERT TEXT, unknown operand", () => {
+    const abap = `
+DATA hex TYPE xstring.
+CONVERT TEXT unknown INTO SORTABLE CODE hex.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, unknown target", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE unknown.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, inline declarations", () => {
+    const abap = `
+CONVERT TEXT 'a' INTO SORTABLE CODE DATA(ax).
+CONVERT TEXT 'Z' INTO SORTABLE CODE FINAL(zx).
+IF ax > zx.
+ENDIF.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
   it("SET BIT, error not byte like", () => {
     const abap = `
 DATA lv_int TYPE i.

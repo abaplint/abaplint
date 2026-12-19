@@ -2212,6 +2212,13 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
   });
 
+  it("inline CONVERT TEXT, xstring", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE DATA(lv_hex).`;
+    const identifier = resolveVariable(abap, "lv_hex");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
   it("SPLIT INTO TABLE inline", () => {
     const abap = `DATA lv_field TYPE string.
     SPLIT lv_field AT 'abc' INTO TABLE DATA(lt_field).`;
