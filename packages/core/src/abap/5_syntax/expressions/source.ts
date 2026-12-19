@@ -152,7 +152,11 @@ export class Source {
         }
         case "SWITCH":
         {
-          const foundType = this.determineType(node, input, targetType);
+          // an operand of a calculation, "SWITCH #( ... ) + 1", gives # no type
+          const foundType = this.determineType(node, input, this.isOperated(children) ? undefined : targetType);
+          if (this.reportCalculatedFirstResult(node, foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const bodyType = SwitchBody.runSyntax(node.findDirectExpression(Expressions.SwitchBody), input, foundType);
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
@@ -164,7 +168,11 @@ export class Source {
         }
         case "COND":
         {
-          const foundType = this.determineType(node, input, targetType);
+          // an operand of a calculation, "COND #( ... ) + 1", gives # no type
+          const foundType = this.determineType(node, input, this.isOperated(children) ? undefined : targetType);
+          if (this.reportCalculatedFirstResult(node, foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const bodyType = CondBody.runSyntax(node.findDirectExpression(Expressions.CondBody), input, foundType);
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
@@ -458,6 +466,43 @@ export class Source {
     }
 
     return context;
+  }
+
+  /** the constructor expression is followed by an operator, "COND #( ... ) + 1" */
+  private static isOperated(children: (ExpressionNode | TokenNode)[]): boolean {
+    return children.some(c => c.get() instanceof Expressions.ArithOperator
+      || (c instanceof TokenNode && ["&&", "&"].includes(c.getFirstToken().getStr())));
+  }
+
+  // without a type from the context, COND # and SWITCH # take the type of their first result, which an arithmetic
+  // expression, "x + 1", "- x" or "( x )", and a numeric built-in function, "strlen( s )", do not give
+  private static reportCalculatedFirstResult(node: ExpressionNode, foundType: AbstractType | undefined, input: SyntaxInput): boolean {
+    if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#"
+        || (foundType !== undefined && foundType.isGeneric() === false)) {
+      return false;
+    }
+    const body = node.findDirectExpression(Expressions.CondBody) ?? node.findDirectExpression(Expressions.SwitchBody);
+    let result = body?.findExpressionAfterToken("THEN");
+    if (result?.get() instanceof Expressions.Let) {
+      const children = body!.getChildren();
+      result = children[children.indexOf(result) + 1] as ExpressionNode | undefined;
+    }
+    if (!(result instanceof ExpressionNode) || !(result.get() instanceof Expressions.Source)) {
+      return false;
+    }
+    const first = result.getFirstChild();
+    const call = BuiltInCall.fromSource(result, input);
+    const calculated = result.findDirectExpression(Expressions.ArithOperator) !== undefined
+      || this.isSign(first)
+      || (first instanceof TokenNode && first.getFirstToken().getStr() === "(")
+      || (call !== undefined && BuiltInCall.isNumeric(call));
+    if (calculated === false) {
+      return false;
+    }
+    const keyword = node.getFirstToken().getStr().toUpperCase();
+    const message = `No type can be derived for "${keyword} #", its first result is calculated`;
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
   }
 
   /** "( foo )", the source is a single operand in parentheses, without sign or operator */
