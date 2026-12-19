@@ -1,6 +1,6 @@
 import {CharacterType, DateType, DecFloat16Type, DecFloat34Type, FloatingPointType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StructureType, TimeType, UTCLongType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {alignment, columns} from "./_character_start";
+import {alignment, layoutColumns} from "./_character_start";
 import {numericByteLength} from "./expressions/_substring";
 
 /** A fragment of the Unicode fragment view, offset and length in bytes, a character takes two bytes */
@@ -87,8 +87,7 @@ function startsWith(view: IFragment[], prefix: IFragment[], lastMayBeLonger: boo
 
 // appends the fields of the structure, returns the offset after it, or undefined if the layout is not known
 function layout(structure: StructureType, offset: number, fields: IFragment[]): number | undefined {
-  for (const component of columns(structure)) {
-    const type = component.type;
+  for (const type of layoutColumns(structure)) {
     const start = align(offset, alignment(type));
     if (type instanceof StructureType) {
       const end = layout(type, start, fields);
