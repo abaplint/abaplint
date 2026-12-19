@@ -3213,11 +3213,11 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     const loop = forLoop.findDirectExpression(Expressions.InlineLoopDefinition);
-    // FOR GROUPS has the additions directly in the FOR
-    const indexInto = (loop ?? forLoop).findExpressionAfterToken("INTO")?.concatTokens();
+    // FOR GROUPS has the additions directly in the FOR, FOR ... IN has them there when they are behind FROM, TO or STEP
+    const indexInto = (loop?.findExpressionAfterToken("INTO") ?? forLoop.findExpressionAfterToken("INTO"))?.concatTokens();
 
     let additions = "";
-    const usingKey = (loop ?? forLoop).findExpressionAfterToken("KEY")?.concatTokens();
+    const usingKey = (loop?.findExpressionAfterToken("KEY") ?? forLoop.findExpressionAfterToken("KEY"))?.concatTokens();
     if (usingKey) {
       additions += " USING KEY " + usingKey;
     }
