@@ -12,6 +12,7 @@ statementType(tests, "SUBTRACT", Statements.Subtract);
 const fail = [
   "SUBTRACT i + 1 FROM i.",
   "SUBTRACT lcl=>get( ) FROM i.",
+  "SUBTRACT - 1 FROM i.",
 ];
 
 statementExpectFail(fail, "SUBTRACT");

@@ -13,6 +13,7 @@ statementType(tests, "MULTIPLY", Statements.Multiply);
 const fail = [
   "MULTIPLY i BY i + 1.",
   "MULTIPLY i BY lcl=>get( ).",
+  "MULTIPLY i BY - 1.",
 ];
 
 statementExpectFail(fail, "MULTIPLY");
