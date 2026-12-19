@@ -46,8 +46,13 @@ export class SwitchBody {
     const then = thenSource;
     const type = runResult(then, lets, input, () => Source.runSyntax(then, input, targetType));
 
+    const operand = node.findDirectExpression(Expressions.Source);
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       if (s === thenSource) {
+        continue;
+      } else if (s === operand) {
+        // the operand gives # no type, "SWITCH #( COND #( ... ) WHEN 5 THEN 1 )"
+        Source.runSyntax(s, input);
         continue;
       }
       runResult(s, lets, input, () => Source.runSyntax(s, input, targetType ?? type));

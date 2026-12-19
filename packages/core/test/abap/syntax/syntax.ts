@@ -9838,6 +9838,21 @@ u = VALUE #( ( LINES OF t STEP notfound ) ).`;
     expect(issues[0]?.getMessage()).to.include("notfound");
   });
 
+  it("FOR field symbol IN with INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 2,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR <a> IN t INDEX INTO i ( a = <a>-a n = i ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR <b> IN t INDEX INTO j NEXT z = z + <b>-n * j ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -9855,6 +9870,69 @@ u = VALUE #( FOR e IN t INDEX INTO j USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k
 DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z = z + m ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key, and FROM, TO or STEP in front of USING KEY or INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA name TYPE string.
+u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).
+u = VALUE #( FOR b IN t INDEX INTO i USING KEY (name) ( k = b-k n = i ) ).
+u = VALUE #( FOR c IN t FROM 1 USING KEY s ( c ) ).
+u = VALUE #( FOR d IN t STEP 2 INDEX INTO j ( k = d-k n = j ) ).
+u = VALUE #( FOR e IN t FROM 1 INDEX INTO m ( k = e-k n = m ) ).
+u = VALUE #( FOR f IN t TO 2 USING KEY (name) FROM 1 INDEX INTO o STEP 1 WHERE ( k = 'a' ) ( k = f-k n = o ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR g IN t FROM 1 INDEX INTO p NEXT z = z + p ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY (notfound) ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
+  it("FOR IN, INDEX INTO twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t INDEX INTO i FROM 1 INDEX INTO j ( k = a-k n = i ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
+  it("FOR IN, USING KEY twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY s FROM 1 USING KEY s ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
   });
 
   it("FOR IN, STEP with unknown variable, error", () => {
@@ -16659,6 +16737,111 @@ DATA(result) = FILTER #( input EXCEPT IN filter WHERE input_key = unknown_filter
     expect(issues[0]?.getMessage()).to.contain("unknown_filter_key");
   });
 
+  it("FILTER, EXCEPT behind USING KEY", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA w TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).
+DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  const filterDeclarations = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         b TYPE c LENGTH 1,
+         n TYPE i,
+         l TYPE c LENGTH 10,
+       END OF ty_row.
+TYPES: BEGIN OF ty_by,
+         x TYPE c LENGTH 1,
+         y TYPE c LENGTH 2,
+       END OF ty_by.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a b.
+DATA h TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a.
+DATA h2 TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a b.
+DATA s TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA w TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY x.
+DATA hw TYPE HASHED TABLE OF ty_by WITH UNIQUE KEY x.
+DATA wy TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY y.
+DATA sw TYPE STANDARD TABLE OF ty_by WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS x.
+DATA ti TYPE SORTED TABLE OF i WITH NON-UNIQUE KEY table_line.
+DATA tn TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY n.
+DATA tl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY l.
+DATA sec TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS b a.
+DATA c1 TYPE c LENGTH 1.
+CONSTANTS co TYPE c LENGTH 1 VALUE 'x'.
+DATA r TYPE REF TO ty_row.`;
+
+  it("FILTER, conditions made of comparisons with the key, joined by AND", () => {
+    const abap = filterDeclarations + `
+DATA(p1) = FILTER #( t WHERE a = 'b' ).
+DATA(p2) = FILTER #( t WHERE b = 'x' AND a = 'y' ).
+DATA(p3) = FILTER #( t WHERE a < 'b' ).
+DATA(p4) = FILTER #( t WHERE a = 'b' AND b > 'c' ).
+DATA(p5) = FILTER #( t WHERE a > 'b' AND b = 'c' ).
+DATA(p6) = FILTER #( t WHERE a IS INITIAL ).
+DATA(p7) = FILTER #( t WHERE a IS NOT INITIAL AND b <> 'c' ).
+DATA(p8) = FILTER #( h WHERE a = 'b' ).
+DATA(p9) = FILTER #( t IN w WHERE a = x ).
+DATA(p10) = FILTER #( t IN w WHERE a <> x ).
+DATA(p11) = FILTER #( ti WHERE table_line = 1 ).
+DATA(p12) = FILTER #( tn WHERE n = 1 ).
+DATA(p13) = FILTER #( sec USING KEY k WHERE b = 'x' ).
+DATA(p14) = FILTER #( t WHERE a = c1 ).
+DATA(p15) = FILTER #( t WHERE a EQ 'b' AND b GE 'c' ).
+DATA(p16) = FILTER #( t EXCEPT WHERE a = 'b' ).
+DATA(p17) = FILTER #( h2 WHERE b = 'c' AND a = 'b' ).
+DATA(p18) = FILTER #( s IN w WHERE a = x ).
+DATA(p19) = FILTER #( s IN hw WHERE b = x ).
+DATA(p20) = FILTER #( t IN sw USING KEY k WHERE a = x ).
+DATA(p21) = FILTER #( h WHERE a IS INITIAL ).
+DATA(p22) = FILTER #( h WHERE a EQ 'x' ).
+DATA(p23) = FILTER #( t WHERE a = co ).
+DATA(p24) = FILTER #( t WHERE a = r->a ).
+DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  for (const code of [
+    `DATA(u) = FILTER #( t WHERE a = 'b' OR a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE NOT a = 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE ( a = 'b' ) ).`,
+    `DATA(u) = FILTER #( t WHERE a BETWEEN 'a' AND 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE a CP 'b*' ).`,
+    `DATA(u) = FILTER #( t IN w WHERE a IS INITIAL ).`,
+    `DATA(u) = FILTER #( t WHERE n = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE b = 'x' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'b' AND a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'x' AND a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h WHERE a > 'b' ).`,
+    `DATA(u) = FILTER #( h WHERE a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h2 WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN hw WHERE b <> x ).`,
+    `DATA(u) = FILTER #( s WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN s WHERE a = a ).`,
+    `DATA(u) = FILTER #( t IN sw WHERE a = x ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'ab' ).`,
+    `DATA(u) = FILTER #( tl WHERE l = 'x' ).`,
+    `DATA(u) = FILTER #( tn WHERE n = '1' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE a = \`x\` ).`,
+    `DATA(u) = FILTER #( tn WHERE n = c1 ).`,
+    `DATA(u) = FILTER #( t IN wy WHERE a = y ).`,
+  ]) {
+    it(`FILTER, condition not possible, ${code}`, () => {
+      const issues = runProgram(filterDeclarations + "\n" + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("FILTER");
+    });
+  }
+
   it("LINES OF must be a table", () => {
     const abap = `
 DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
@@ -22934,6 +23117,53 @@ ENDFORM.`);
     expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
   });
 
+  it("error, INSERT INTO ANY TABLE parameter INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  INSERT 1 INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INTO ANY TABLE without INDEX inside LOOP", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  LOOP AT ct_any ASSIGNING FIELD-SYMBOL(<l>).
+    INSERT <l> INTO ct_any.
+  ENDLOOP.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INITIAL LINE INTO ANY TABLE field symbol INDEX", () => {
+    const issues = runProgram(`
+FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
+INSERT INITIAL LINE INTO <lt_any> INDEX 1 ASSIGNING FIELD-SYMBOL(<lv_any>).`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT LINES OF INTO ANY TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo USING it_std TYPE STANDARD TABLE CHANGING ct_any TYPE ANY TABLE.
+  INSERT LINES OF it_std INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("ok, INSERT INTO TABLE ANY TABLE, INSERT INTO INDEX TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE ct_index TYPE INDEX TABLE.
+  INSERT 1 INTO TABLE ct_any.
+  INSERT INITIAL LINE INTO TABLE ct_any.
+  INSERT 1 INTO ct_index INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(0);
+  });
+
   it("error, APPEND TO ANY TABLE field symbol", () => {
     const issues = runProgram(`
 DATA ls TYPE i.
@@ -24700,6 +24930,56 @@ START-OF-SELECTION.
   DATA res TYPE i.
   res = ref->attr + 1.
   res = 1 - ref->attr.`);
+    expect(issues.length).to.equals(0);
+  });
+});
+
+describe("syntax.ts, ADD, SUBTRACT, MULTIPLY and DIVIDE take data objects", () => {
+  const prefix = `TYPES: BEGIN OF ty_struc,
+         field TYPE i,
+       END OF ty_struc.
+DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA stab TYPE STANDARD TABLE OF ty_struc WITH DEFAULT KEY.
+DATA i TYPE i.
+`;
+
+  const errors: {name: string, code: string}[] = [
+    {name: "ADD source", code: `ADD tab[ 1 ] TO i.`},
+    {name: "ADD source, component", code: `ADD stab[ 1 ]-field TO i.`},
+    {name: "ADD target", code: `ADD 1 TO tab[ 1 ].`},
+    {name: "SUBTRACT target", code: `SUBTRACT 1 FROM tab[ 1 ].`},
+    {name: "MULTIPLY target", code: `MULTIPLY tab[ 1 ] BY 2.`},
+    {name: "DIVIDE target, component", code: `DIVIDE stab[ 1 ]-field BY 2.`},
+  ];
+
+  for (const e of errors) {
+    it("error, table expression, " + e.name, () => {
+      const issues = runProgram(prefix + e.code);
+      expect(issues.length).to.equals(1);
+      expect(issues[0].getMessage()).to.contain("with table expression not possible");
+    });
+  }
+
+  it("ok, data objects", () => {
+    const issues = runProgram(prefix + `DATA c TYPE c LENGTH 4.
+DATA s TYPE string.
+DATA x TYPE x LENGTH 4.
+DATA struc TYPE ty_struc.
+DATA ref TYPE REF TO i.
+FIELD-SYMBOLS <fs> TYPE i.
+ADD 1 TO i.
+ADD -1 TO i.
+ADD '2' TO i.
+ADD s TO i.
+ADD x TO i.
+ADD struc-field TO i.
+ADD ref->* TO i.
+ADD c+1(2) TO i.
+ADD <fs> TO i.
+ADD sy-tabix TO i.
+SUBTRACT c(2) FROM i.
+MULTIPLY i BY struc-field.
+DIVIDE i BY ref->*.`);
     expect(issues.length).to.equals(0);
   });
 });

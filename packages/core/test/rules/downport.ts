@@ -6528,6 +6528,36 @@ u = temp1.`;
     testFix(abap, expected);
   });
 
+  it("FOR FROM TO, USING KEY and INDEX INTO behind them", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR row IN t FROM 2 USING KEY s TO 3 INDEX INTO i ( n = i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(row) USING KEY s FROM 2 TO 3.
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
   it("FOR FROM STEP, field symbol", async () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -7749,7 +7779,7 @@ DATA lv_test TYPE string.
 lv_test = COND #( WHEN 1 = 1 THEN 'AAA' ELSE 'BBB' ) && 'CCC'.`;
     const expected = `
 DATA lv_test TYPE string.
-DATA temp1 TYPE string.
+DATA temp1 LIKE lv_test.
 IF 1 = 1.
   temp1 = 'AAA'.
 ELSE.

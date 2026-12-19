@@ -24,6 +24,8 @@ describe("syntax.ts, REDUCE, INIT with TYPE", () => {
     `x = REDUCE i( INIT s TYPE i FOR i = 1 UNTIL i > 3 NEXT s = s + i ).`,
     `str = REDUCE string( INIT s TYPE i FOR i = 1 UNTIL i > 3 NEXT s = s + i ).`,
     `DATA(y) = REDUCE #( INIT s TYPE i FOR i = 1 UNTIL i > 3 NEXT s = s + i ).`,
+    `x = REDUCE i( INIT s = 0 z TYPE string FOR i = 1 UNTIL i > 3 NEXT z = z && 'a' s = strlen( z ) ).`,
+    `x = REDUCE i( INIT s = 0 z TYPE string FOR r IN t NEXT z = z && r-a s = strlen( z ) ).`,
   ];
   for (const code of valid) {
     it("ok, " + code, () => {

@@ -459,6 +459,10 @@ const versions = [
   {abap: "foo = EXACT #( blah ).", rel: Release.v740sp02},
   {abap: "DATA(lv_end_date) = CONV zcreated( ms_periods-end_d ) + 235959.", rel: Release.v740sp02},
   {abap: "target[] = FILTER #( lt_tab[] IN lt_tab2[] WHERE field = var ).", rel: Release.v740sp08},
+  {abap: "DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).", rel: Release.v740sp08},
+  {abap: "DATA(x) = FILTER #( t EXCEPT USING KEY primary_key WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(y) = FILTER #( t EXCEPT IN w USING KEY primary_key WHERE a = a ).", rel: Release.v740sp08},
   {abap: "lt_result = CORRESPONDING table_type( lt_input DISCARDING DUPLICATES ).", rel: Release.v751},
   {abap: "DATA(result) = REDUCE string(\n" +
     "  INIT text = ``\n" +
@@ -773,6 +777,11 @@ statementType([
   `u = VALUE #( FOR a IN t USING KEY s INDEX INTO i ( k = a-k n = i ) ).`,
   `u = VALUE #( FOR <a> IN t INDEX INTO i USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = <a>-k n = i ) ).`,
   `u = VALUE #( FOR a IN t TO 5 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).`,
+  `u = VALUE #( FOR a IN t INDEX INTO i USING KEY (name) ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 INDEX INTO i ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t TO 2 USING KEY (name) FROM 1 INDEX INTO i WHERE ( n > 1 ) ( k = a-k n = i ) ).`,
 ], "MOVE FOR IN additions", Statements.Move);
 
 statementVersion([
@@ -782,12 +791,17 @@ statementVersion([
   {abap: `u = VALUE #( FOR a IN t STEP 2 FROM 1 ( a ) ).`, rel: Release.v757},
   {abap: `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s STEP 2 ( n = i ) ).`, rel: Release.v757},
   {abap: `r = REDUCE i( INIT z = 0 FOR a IN t INDEX INTO i USING KEY s STEP 2 NEXT z = z + i ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t USING KEY s STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
 ], "MOVE FOR IN STEP", Statements.Move);
 
 statementExpectFail([
   `u = VALUE #( FOR a IN t WHERE ( n > 1 ) STEP 2 ( a ) ).`,
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
+  `u = VALUE #( FOR a IN t WHERE ( n > 1 ) FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s USING KEY s ( a ) ).`,
 ], "MOVE FOR IN additions");
 
 statementExpectFail([
