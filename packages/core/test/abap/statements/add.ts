@@ -1,4 +1,4 @@
-import {statementType} from "../_utils";
+import {statementExpectFail, statementType} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 
 const tests = [
@@ -19,6 +19,28 @@ const tests = [
     GIVING lv_sum.`,
   `ADD row-a THEN row-b UNTIL row-c TO i RANGE row.`,
   `ADD row-a THEN row-b UNTIL row-c GIVING i RANGE row.`,
+  `ADD -1 TO i.`,
+  `ADD '2' TO i.`,
+  `ADD ref->* TO i.`,
+  `ADD c+1(2) TO i.`,
+  `ADD <fs> TO i.`,
+  `ADD text-001 TO i.`,
 ];
 
 statementType(tests, "ADD", Statements.Add);
+
+// the operand is a data object, not an expression or a method call
+const fail = [
+  `ADD i + 1 TO i.`,
+  `ADD - i TO i.`,
+  `ADD ( i ) TO i.`,
+  `ADD abs( i ) TO i.`,
+  `ADD bit-set( 1 ) TO i.`,
+  `ADD lcl=>get( ) TO i.`,
+  `ADD CONV i( c ) TO i.`,
+  `ADD |1| TO i.`,
+  `ADD c && c TO i.`,
+  `ADD BIT-NOT x TO i.`,
+];
+
+statementExpectFail(fail, "ADD");
