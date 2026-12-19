@@ -9838,6 +9838,21 @@ u = VALUE #( ( LINES OF t STEP notfound ) ).`;
     expect(issues[0]?.getMessage()).to.include("notfound");
   });
 
+  it("FOR field symbol IN with INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 2,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR <a> IN t INDEX INTO i ( a = <a>-a n = i ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR <b> IN t INDEX INTO j NEXT z = z + <b>-n * j ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
