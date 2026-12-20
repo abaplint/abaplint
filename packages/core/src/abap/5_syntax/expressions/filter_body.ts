@@ -5,7 +5,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentCond} from "./component_cond";
 import {ComponentCompare} from "./component_compare";
-import {TableType} from "../../types/basic";
+import {StructureType, TableType} from "../../types/basic";
 import {ITableKey, TableAccessType, TableKeyType} from "../../types/basic/table_type";
 import {TypeUtils} from "../_type_utils";
 
@@ -47,8 +47,8 @@ export class FilterBody {
     return types[0] ? types[0] : targetType;
   }
 
-  // with a filter table, the key of ftab is used and the WHERE compares its components,
-  // else the key of itab is used and the WHERE compares the components of itab with operands
+  // with a filter table, the key of ftab is used and the WHERE compares its components, unless USING KEY in front
+  // of IN names a key of itab, else the key of itab is used and the WHERE compares the components of itab with operands
   private static checkCondition(
     node: ExpressionNode,
     compares: readonly ExpressionNode[],
@@ -58,9 +58,10 @@ export class FilterBody {
 
     const sources = node.findDirectExpressions(Expressions.Source);
     const withTable = sources.length > 1;
-    const table = withTable ? types[1] : types[0];
-    const tableName = (withTable ? sources[1] : sources[0]).concatTokens();
-    const key = this.findKey(node, withTable, table);
+    const ftabKey = withTable && this.findKeyName(node, false) === undefined;
+    const table = ftabKey ? types[1] : types[0];
+    const tableName = (ftabKey ? sources[1] : sources[0]).concatTokens();
+    const key = this.findKey(node, ftabKey, table);
 
     const names: string[] = [];
     let onlyEquals = true;
@@ -89,7 +90,7 @@ export class FilterBody {
       if (isInitial === false || compare.findDirectTokenByText("NOT") !== undefined) {
         onlyEquals = onlyEquals && (operator === "=" || operator === "EQ");
       }
-      names.push((withTable ? source!.concatTokens() : chain.concatTokens()).toUpperCase());
+      names.push((ftabKey ? source!.concatTokens() : chain.concatTokens()).toUpperCase());
 
       const {fieldType, sourceType} = operands[i];
       const typeUtils = new TypeUtils(input.scope);
@@ -116,7 +117,10 @@ export class FilterBody {
       return;
     }
 
-    const keyFields = key.keyFields.map(f => f.toUpperCase());
+    const keyFields = this.keyFields(key, table);
+    if (keyFields === undefined) {
+      return;
+    }
     for (let i = 0; i < names.length; i++) {
       if (keyFields.includes(names[i]) === false) {
         const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
@@ -141,22 +145,40 @@ export class FilterBody {
     }
   }
 
-  // the USING KEY in front of IN is for itab, the one behind IN ftab for ftab
-  private static findKey(node: ExpressionNode, withTable: boolean, table: AbstractType | undefined): ITableKey | undefined {
-    if (!(table instanceof TableType)) {
+  // a table_line key of a structured line is made of its components, undefined if they are not flat
+  private static keyFields(key: ITableKey, table: TableType): string[] | undefined {
+    const keyFields = key.keyFields.map(f => f.toUpperCase());
+    const rowType = table.getRowType();
+    if (keyFields.length !== 1 || keyFields[0] !== "TABLE_LINE" || !(rowType instanceof StructureType)) {
+      return keyFields;
+    }
+    const components = rowType.getComponents();
+    if (components.some(c => c.type instanceof StructureType || c.type instanceof TableType)) {
       return undefined;
     }
+    return components.map(c => c.name.toUpperCase());
+  }
 
+  // the USING KEY in front of IN is for itab, the one behind IN for ftab
+  private static findKeyName(node: ExpressionNode, ftab: boolean): string | undefined {
     let name: string | undefined = undefined;
     let afterIn = false;
     for (const child of node.getChildren()) {
       if (child.concatTokens().toUpperCase() === "IN") {
         afterIn = true;
-      } else if (child.get() instanceof Expressions.SimpleName && afterIn === withTable) {
+      } else if (child.get() instanceof Expressions.SimpleName && afterIn === ftab) {
         name = child.concatTokens().toUpperCase();
       }
     }
+    return name;
+  }
 
+  private static findKey(node: ExpressionNode, ftab: boolean, table: AbstractType | undefined): ITableKey | undefined {
+    if (!(table instanceof TableType)) {
+      return undefined;
+    }
+
+    const name = this.findKeyName(node, ftab);
     const primary = table.getOptions().primaryKey;
     if (name === undefined || name === "PRIMARY_KEY" || name === primary?.alias?.toUpperCase()) {
       return primary;

@@ -475,7 +475,8 @@ export class Source {
   }
 
   // without a type from the context, COND # and SWITCH # take the type of their first result, which an arithmetic
-  // expression, "x + 1", "- x" or "( x )", and a numeric built-in function, "strlen( s )", do not give
+  // expression, "x + 1", "- x" or "( x )", and a numeric built-in function, "strlen( s )", do not give,
+  // a bit expression, "x BIT-OR y", does
   private static reportCalculatedFirstResult(node: ExpressionNode, foundType: AbstractType | undefined, input: SyntaxInput): boolean {
     if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#"
         || (foundType !== undefined && foundType.isGeneric() === false)) {
@@ -492,7 +493,8 @@ export class Source {
     }
     const first = result.getFirstChild();
     const call = BuiltInCall.fromSource(result, input);
-    const calculated = result.findDirectExpression(Expressions.ArithOperator) !== undefined
+    const calculated = result.findDirectExpressions(Expressions.ArithOperator)
+      .some(o => o.concatTokens().toUpperCase().startsWith("BIT-") === false)
       || this.isSign(first)
       || (first instanceof TokenNode && first.getFirstToken().getStr() === "(")
       || (call !== undefined && BuiltInCall.isNumeric(call));
