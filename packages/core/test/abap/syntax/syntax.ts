@@ -16776,7 +16776,10 @@ DATA tl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY l.
 DATA sec TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS b a.
 DATA c1 TYPE c LENGTH 1.
 CONSTANTS co TYPE c LENGTH 1 VALUE 'x'.
-DATA r TYPE REF TO ty_row.`;
+DATA r TYPE REF TO ty_row.
+DATA sl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY table_line.
+DATA wi TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA ws TYPE STANDARD TABLE OF ty_by WITH EMPTY KEY.`;
 
   it("FILTER, conditions made of comparisons with the key, joined by AND", () => {
     const abap = filterDeclarations + `
@@ -16804,7 +16807,13 @@ DATA(p21) = FILTER #( h WHERE a IS INITIAL ).
 DATA(p22) = FILTER #( h WHERE a EQ 'x' ).
 DATA(p23) = FILTER #( t WHERE a = co ).
 DATA(p24) = FILTER #( t WHERE a = r->a ).
-DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).`;
+DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).
+DATA(p26) = FILTER #( ti USING KEY primary_key IN wi WHERE table_line = table_line ).
+DATA(p27) = FILTER #( t USING KEY primary_key IN ws WHERE a = x ).
+DATA(p28) = FILTER #( sec USING KEY k IN ws WHERE b >= x ).
+DATA(p29) = FILTER #( sl WHERE a = 'b' ).
+DATA(p30) = FILTER #( sl WHERE a = 'b' AND b = 'c' AND n = 1 ).
+DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -16834,6 +16843,10 @@ DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).`;
     `DATA(u) = FILTER #( t WHERE a = \`x\` ).`,
     `DATA(u) = FILTER #( tn WHERE n = c1 ).`,
     `DATA(u) = FILTER #( t IN wy WHERE a = y ).`,
+    `DATA(u) = FILTER #( s USING KEY primary_key IN ws WHERE a = x ).`,
+    `DATA(u) = FILTER #( sec USING KEY k IN ws WHERE a = x ).`,
+    `DATA(u) = FILTER #( sl WHERE b = 'b' ).`,
+    `DATA(u) = FILTER #( sl USING KEY primary_key IN ws WHERE b = x ).`,
   ]) {
     it(`FILTER, condition not possible, ${code}`, () => {
       const issues = runProgram(filterDeclarations + "\n" + code);
