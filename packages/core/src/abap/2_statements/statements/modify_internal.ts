@@ -16,14 +16,16 @@ export class ModifyInternal implements IStatement {
     const assigning = seq("ASSIGNING", FSTarget, opt(elseUnassign));
     const reference = seq("REFERENCE INTO", Target);
     const using = seq("USING KEY", altPrio(SimpleName, Dynamic));
-    const additions = per(where, alt(assigning, reference), using);
+    const result = alt(assigning, reference);
+    const additions = per(where, using);
 
     const target = alt(Target, Dynamic);
 
     const options = alt(
-      per(index, transporting),
-      seq(from, opt(per(index, transporting, using))),
-      seq(per(index, transporting, using), from, opt(per(index, transporting))));
+      per(index, transporting, result),
+      seq(from, opt(per(index, transporting, using, result))),
+      seq(per(index, transporting, using, result), from, opt(per(index, transporting))),
+      seq(per(index, transporting, using), from, opt(per(index, transporting, result))));
 
     const long = seq("MODIFY", opt("TABLE"), target, opt(options), opt(additions));
 
