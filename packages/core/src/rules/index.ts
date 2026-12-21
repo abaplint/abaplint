@@ -226,6 +226,7 @@ export * from "./sy_tabix_overwritten_in_loop";
 export * from "./tabl_enhancement_category";
 export * from "./tables_declared_locally";
 export * from "./table_expression_after_split";
+export * from "./timestampl_to_timestamp";
 export * from "./try_cast_empty_catch";
 export * from "./try_without_catch";
 export * from "./type_form_parameters";

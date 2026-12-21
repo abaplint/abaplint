@@ -5787,6 +5787,17 @@
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
             },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
+            },
             "try_cast_empty_catch": {
               "anyOf": [
                 {
@@ -8690,6 +8701,17 @@
                 }
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
+            },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -13221,6 +13243,25 @@
       "type": "object"
     },
     "TablesDeclaredLocallyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TimestamplToTimestampConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
