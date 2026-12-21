@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, opt, alt, altPrio, per, plus, ver, AlsoIn} from "../combi";
+import {seq, opt, alt, altPrio, per, plus, ver, AlsoIn, stopBefore, stopBefore1} from "../combi";
 import {Release} from "../../../version";
 import {FSTarget, Target, Source, Dynamic, ComponentCond, ComponentChainSimple, SimpleName} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
@@ -9,7 +9,9 @@ export class ModifyInternal implements IStatement {
   public getMatcher(): IStatementRunnable {
     const index = seq("INDEX", Source);
     const from = seq("FROM", Source);
-    const transporting = seq("TRANSPORTING", plus(alt(ComponentChainSimple, Dynamic)));
+    // ASSIGNING and REFERENCE INTO behind the components are the result, not further components
+    const component = seq(stopBefore1("ASSIGNING"), stopBefore("REFERENCE", "INTO"), alt(ComponentChainSimple, Dynamic));
+    const transporting = seq("TRANSPORTING", plus(component));
 
     const where = seq("WHERE", ComponentCond);
     const elseUnassign = ver(Release.v757, "ELSE UNASSIGN", {also: AlsoIn.OpenABAP});

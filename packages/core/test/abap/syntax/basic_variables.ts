@@ -2380,6 +2380,21 @@ DESCRIBE FIELD lv_x TYPE DATA(lv_type) COMPONENTS DATA(lv_comp) LENGTH DATA(lv_l
     expectInteger(resolveVariable(abap, "lv_len"));
   });
 
+  it("dataset statements, inline declarations", () => {
+    const abap = `
+DATA f TYPE string.
+DATA x TYPE string.
+GET DATASET f POSITION DATA(p) ATTRIBUTES DATA(a).
+OPEN DATASET f FOR INPUT IN TEXT MODE ENCODING UTF-8 MESSAGE DATA(m).
+READ DATASET f INTO x MAXIMUM LENGTH 10 ACTUAL LENGTH DATA(alen).
+READ DATASET f INTO x LENGTH DATA(len).`;
+    expectInteger(resolveVariable(abap, "p"));
+    expectVoid(resolveVariable(abap, "a"));
+    expectString(resolveVariable(abap, "m"));
+    expectInteger(resolveVariable(abap, "alen"));
+    expectInteger(resolveVariable(abap, "len"));
+  });
+
   it("DESCRIBE FIELD, all additions inline, OUTPUT-LENGTH is not LENGTH", () => {
     const abap = `
 DATA lv_x TYPE c LENGTH 10.
