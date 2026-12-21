@@ -61,7 +61,8 @@ export class StringTemplate {
           && !(type instanceof SimpleType)
           && !(type instanceof NumericGenericType)
           && !(type instanceof NumericType)
-          && !(type instanceof AnyType)) {
+          && !(type instanceof AnyType)
+          && !(type instanceof DataType)) {
           const message = `Cannot apply ALPHA to this type (${type.constructor.name})`;
           input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
