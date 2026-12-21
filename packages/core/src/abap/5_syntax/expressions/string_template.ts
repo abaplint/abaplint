@@ -1,6 +1,6 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, EnumType, NumericGenericType, NumericType,
-  PGenericType, PackedType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DateType, DecFloatType, EnumType, NumericGenericType,
+  NumericType, PGenericType, PackedType, SimpleType, StringType, StructureType, TimeType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -83,12 +83,6 @@ export class StringTemplate {
           && !(type instanceof AnyType)
           && !(type instanceof DataType)) {
           const message = `Cannot apply ALPHA to this type (${type.constructor.name})`;
-          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
-          return VoidType.get(CheckSyntaxKey);
-        }
-
-        if (format && this.hasOption(format, "NUMBER") && this.isGenericNotNumeric(type)) {
-          const message = "Format directive \"NUMBER\" cannot be applied to the embedded expression, its static type is generic";
           input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
         }
@@ -271,29 +265,6 @@ export class StringTemplate {
       || type instanceof VoidType;
   }
 
-  private static hasOption(format: ExpressionNode, name: string): boolean {
-    const children = format.getChildren();
-    for (let i = 0; i < children.length - 1; i++) {
-      const c = children[i];
-      if (c instanceof TokenNode
-          && c.concatTokens().toUpperCase() === name
-          && children[i + 1].concatTokens() === "=") {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // NUMBER takes an operand whose static type is numeric, a system refuses a generic one like
-  // any, data, simple, clike or csequence, even when the data object at runtime is numeric
-  private static isGenericNotNumeric(type: AbstractType): boolean {
-    return type instanceof AnyType
-      || type instanceof DataType
-      || type instanceof SimpleType
-      || type instanceof CLikeType
-      || type instanceof CSequenceType;
-  }
-
   private static checkCombinations(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
@@ -335,7 +306,7 @@ export class StringTemplate {
       }
     }
 
-    const notApplicable = this.findNotApplicable(options, type);
+    const notApplicable = this.findNotApplicable(options, type, calculated);
     if (notApplicable !== undefined) {
       return `Cannot apply ${notApplicable} to this type (${type.constructor.name})`;
     }
@@ -351,49 +322,59 @@ export class StringTemplate {
     return undefined;
   }
 
-  // SIGN, ZERO, STYLE and DECIMALS take a numeric operand, DECIMALS also utclong. A generic operand only if every
-  // type it can have is numeric: numeric, p and decfloat, not data, any, simple, clike or csequence.
-  // TIMESTAMP and TIMEZONE do not take i, int8, a floating point number or a packed number of another type than
-  // a time stamp. Returns the option
-  private static findNotApplicable(options: {[name: string]: unknown}, type: AbstractType): string | undefined {
-    if (type instanceof UnknownType || type instanceof VoidType || type instanceof EnumType) {
+  // The options for numbers take a numeric operand, DECIMALS also utclong, COUNTRY also utclong, d and t. A generic
+  // operand only if every type it can have is numeric: numeric, p and decfloat, not data, any, simple, clike or
+  // csequence. DATE takes d, TIME takes t, TIMESTAMP and TIMEZONE take utclong and a packed number of the type of a
+  // time stamp, but not a calculation with one. Returns the option
+  private static findNotApplicable(options: {[name: string]: unknown}, type: AbstractType, calculated: boolean): string | undefined {
+    if (type instanceof UnknownType || type instanceof VoidType) {
       return undefined;
     }
-    const numeric = TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
-    for (const option of ["SIGN", "ZERO", "STYLE", "DECIMALS"]) {
-      if (options[option] !== undefined
-          && numeric === false
-          && !(option === "DECIMALS" && type instanceof UTCLongType)) {
-        return option;
-      }
-    }
-    const notTimestamp = (TypeUtils.isNumeric(type) && !(type instanceof PackedType))
-      || type instanceof DecFloatType
-      || (type instanceof PackedType && !this.isTimestampPacked(type));
-    for (const option of ["TIMESTAMP", "TIMEZONE"]) {
-      if (options[option] !== undefined && notTimestamp) {
-        return option;
-      }
-    }
-    return undefined;
+    const numeric = calculated || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
+    const utclong = type instanceof UTCLongType;
+    const date = type instanceof DateType && calculated === false;
+    const time = type instanceof TimeType && calculated === false;
+    const timestamp = utclong || (calculated === false && this.isTimestamp(type));
+    const applicable: {[name: string]: boolean} = {
+      "SIGN": numeric,
+      "ZERO": numeric,
+      "STYLE": numeric,
+      "NUMBER": numeric,
+      "CURRENCY": numeric,
+      "DECIMALS": numeric || utclong,
+      "COUNTRY": numeric || utclong || date || time,
+      "DATE": date,
+      "TIME": time,
+      "TIMESTAMP": timestamp,
+      "TIMEZONE": timestamp,
+    };
+    return Object.keys(applicable).find(option => options[option] !== undefined && applicable[option] === false);
   }
 
   private static isGenericNumeric(type: AbstractType): boolean {
     return type instanceof NumericGenericType || type instanceof PGenericType || type instanceof DecFloatType;
   }
 
-  // the types of TIMESTAMP and TIMESTAMPL
-  private static isTimestampPacked(type: PackedType): boolean {
-    return (type.getLength() === 8 && type.getDecimals() === 0)
-      || (type.getLength() === 11 && type.getDecimals() === 7);
+  // the types of TIMESTAMP and TIMESTAMPL, and the generic types which can have them
+  private static isTimestamp(type: AbstractType): boolean {
+    return type instanceof NumericGenericType
+      || type instanceof PGenericType
+      || (type instanceof PackedType && type.getLength() === 8 && type.getDecimals() === 0)
+      || (type instanceof PackedType && type.getLength() === 11 && type.getDecimals() === 7);
   }
 
-  // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
+  // an arithmetic expression, "i + 1" or "- i", or a numeric built-in function, "abs( p )", not a data object or a literal
   private static isCalculated(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
     if (source === undefined) {
       return false;
     }
-    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    const operator = source.findDirectExpression(Expressions.ArithOperator);
+    if (operator !== undefined) {
+      // a bit expression gives a byte string
+      return operator.concatTokens().toUpperCase().startsWith("BIT-") === false;
+    }
+    const first = source.getFirstChild();
+    if (first instanceof TokenNode && ["-", "+"].includes(first.concatTokens())) {
       return true;
     }
     const call = BuiltInCall.fromSource(source, input);
