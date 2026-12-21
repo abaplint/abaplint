@@ -172,6 +172,7 @@ import {CommitEntities} from "./statements/commit_entities";
 import {ConvertKey} from "./statements/convert_key";
 import {GetPermissions} from "./statements/get_permissions";
 import {ReadDataset} from "./statements/read_dataset";
+import {GetDataset} from "./statements/get_dataset";
 import {CheckSyntaxKey, SyntaxInput} from "./_syntax_input";
 import {AssertError} from "./assert_error";
 import {FieldGroup} from "./statements/field_group";
@@ -318,6 +319,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new ReadEntities());
   addToMap(new GetPermissions());
   addToMap(new ReadDataset());
+  addToMap(new GetDataset());
   addToMap(new ModifyEntities());
   addToMap(new CommitEntities());
   addToMap(new ConvertKey());
