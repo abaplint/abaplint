@@ -11712,6 +11712,20 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "types": {
+          "description": "Dictionary type names reported, case insensitive, matched against the bare type name only. A quick fix is offered for XFELD, SAP_BOOL, BOOLE_D and FLAG only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "XFELD",
+            "SAP_BOOL",
+            "BOOLE_D",
+            "FLAG"
+          ]
         }
       },
       "type": "object"
