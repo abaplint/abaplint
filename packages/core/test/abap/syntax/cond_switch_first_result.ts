@@ -97,3 +97,46 @@ describe("syntax.ts, COND # and SWITCH # without a type from the context take th
     });
   }
 });
+
+describe("syntax.ts, COND # and SWITCH # as the value of a NEXT assignment in REDUCE take the type of the target", () => {
+  const reduceDeclarations = `
+TYPES: BEGIN OF ty_out, total TYPE p LENGTH 13 DECIMALS 3, END OF ty_out.
+TYPES: BEGIN OF ty_in, menge TYPE p LENGTH 13 DECIMALS 3, fkart TYPE c LENGTH 4, END OF ty_in.
+DATA lt_data TYPE STANDARD TABLE OF ty_in WITH DEFAULT KEY.
+DATA t TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+FIELD-SYMBOLS <g> TYPE any.
+
+START-OF-SELECTION.
+`;
+
+  const invalid: {code: string, keyword: string}[] = [
+    // the target is generic
+    {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT <g> = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).", keyword: "COND"},
+    {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT <g> = SWITCH #( y WHEN 1 THEN y + 1 ELSE 2 ) ).", keyword: "SWITCH"},
+    // an operand of a calculation
+    {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT z = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) + 1 ).", keyword: "COND"},
+  ];
+
+  for (const t of invalid) {
+    it(`${t.code} is an error`, () => {
+      const issues = runProgram(reduceDeclarations + t.code);
+      expect(issues.map(issue => issue.getMessage())).to.deep.equal(
+        [`No type can be derived for "${t.keyword} #", its first result is calculated`]);
+    });
+  }
+
+  const valid = [
+    `DATA(res) = REDUCE ty_out( INIT line TYPE ty_out FOR <m> IN lt_data
+  NEXT line-total = COND #( WHEN <m>-fkart = 'A' THEN line-total + <m>-menge ELSE line-total - <m>-menge ) ).`,
+    "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT z = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).",
+    "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT z = SWITCH #( y WHEN 1 THEN y + 1 ELSE 2 ) ).",
+    "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT z += COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).",
+    "DATA(r) = REDUCE i( INIT z = 0 w = 0 FOR y IN t NEXT z = y w = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).",
+  ];
+
+  for (const code of valid) {
+    it(`${code} is fine`, () => {
+      expect(runProgram(reduceDeclarations + code).map(issue => issue.getMessage())).to.deep.equal([]);
+    });
+  }
+});
