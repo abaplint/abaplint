@@ -6,6 +6,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {InlineData} from "../expressions/inline_data";
 import {AnyType, DataReference} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
 
 export class GetReference implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -23,7 +24,14 @@ export class GetReference implements StatementSyntax {
       }
       InlineData.runSyntax(inline, input, type ? new DataReference(type) : undefined);
     } else if (target) {
-      Target.runSyntax(target, input);
+      const targetType = Target.runSyntax(target, input);
+      // the type of an offset and length access, or of a field symbol TYPE c, is not checked, its length is not known statically
+      if (s !== undefined && type !== undefined
+          && s.findFirstExpression(Expressions.FieldOffset) === undefined
+          && s.findFirstExpression(Expressions.FieldLength) === undefined
+          && hasGenericLengthFieldSymbol(s, input) === false) {
+        checkDataReferenceTyping(target, new DataReference(type), targetType, input);
+      }
     }
   }
 }
