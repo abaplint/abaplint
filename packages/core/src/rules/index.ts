@@ -115,6 +115,7 @@ export * from "./index_completely_contained";
 export * from "./inline_data_old_versions";
 export * from "./inline_generic_source";
 export * from "./inline_packed_computation";
+export * from "./integer_division_rounds";
 export * from "./intf_referencing_clas";
 export * from "./invalid_date_literal";
 export * from "./invalid_table_index";

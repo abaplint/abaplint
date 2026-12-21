@@ -117,6 +117,7 @@ import {IndexCompletelyContainedConf} from "../src/rules/index_completely_contai
 import {InlineDataOldVersionsConf} from "../src/rules/inline_data_old_versions";
 import {InlineGenericSourceConf} from "../src/rules/inline_generic_source";
 import {InlinePackedComputationConf} from "../src/rules/inline_packed_computation";
+import {IntegerDivisionRoundsConf} from "../src/rules/integer_division_rounds";
 import {IntfReferencingClasConf} from "../src/rules/intf_referencing_clas";
 import {InvalidDateLiteralConf} from "../src/rules/invalid_date_literal";
 import {InvalidTableIndexConf} from "../src/rules/invalid_table_index";
@@ -394,6 +395,7 @@ export interface IConfig {
     "inline_data_old_versions"?: InlineDataOldVersionsConf | boolean,
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
+    "integer_division_rounds"?: IntegerDivisionRoundsConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
     "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,
@@ -660,6 +662,7 @@ export interface IConfig {
     "inline_data_old_versions"?: InlineDataOldVersionsConf | boolean,
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
+    "integer_division_rounds"?: IntegerDivisionRoundsConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
     "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,

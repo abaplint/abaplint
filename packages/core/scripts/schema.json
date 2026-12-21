@@ -4555,6 +4555,17 @@
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
             },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
+            },
             "intf_referencing_clas": {
               "anyOf": [
                 {
@@ -7459,6 +7470,17 @@
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
             },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
+            },
             "intf_referencing_clas": {
               "anyOf": [
                 {
@@ -9733,6 +9755,33 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "IntegerDivisionRoundsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allIntegerDivisions": {
+          "description": "Report every \"/\" in an assignment where all operands and the target are integers, not only the ceiling idiom and divisions inside ceil( ), floor( ) and trunc( )",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allIntegerDivisions"
+      ],
       "type": "object"
     },
     "IntfReferencingClasConf": {
