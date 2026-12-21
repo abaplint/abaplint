@@ -3985,6 +3985,38 @@ WRITE s-mvke-matnr->*.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("dashed component names, LIKE", () => {
+    const abap = `
+DATA: BEGIN OF t01 OCCURS 100,
+        bkpf-belnr(10) TYPE c,
+      END OF t01.
+DATA: BEGIN OF t01err OCCURS 10,
+        bkpf-belnr LIKE t01-bkpf-belnr,
+      END OF t01err.
+DATA single LIKE t01-bkpf-belnr.
+t01err-bkpf-belnr = t01-bkpf-belnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, LIKE, nested structure, longest match first", () => {
+    const abap = `
+TYPES: BEGIN OF ty_inner,
+         matnr TYPE c LENGTH 18,
+       END OF ty_inner.
+DATA: BEGIN OF s,
+        mvke TYPE ty_inner,
+        mvke-matnr TYPE REF TO i,
+      END OF s.
+DATA ref LIKE s-mvke-matnr.
+DATA inner LIKE s-mvke.
+ref = s-mvke-matnr.
+WRITE ref->*.
+inner-matnr = 'A'.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("dashed component names, not found", () => {
     const abap = `
 DATA: BEGIN OF s,
