@@ -27,6 +27,27 @@ const tests = [
   {abap: `FIELD-SYMBOLS <fs> TYPE xfeld.`, cnt: 1},
   {abap: `FIELD-SYMBOLS <fs> TYPE abap_bool.`, cnt: 0},
   {abap: `FIELD-SYMBOLS <fs> TYPE flag.`, cnt: 1},
+  // method, event and form parameters
+  {abap: `CLASS lcl DEFINITION. PUBLIC SECTION. METHODS m IMPORTING iv_a TYPE flag. ENDCLASS. CLASS lcl IMPLEMENTATION. ENDCLASS.`, cnt: 1},
+  {abap: `INTERFACE lif. METHODS m EXPORTING ev_a TYPE xfeld. ENDINTERFACE.`, cnt: 1},
+  {abap: `INTERFACE lif. METHODS m CHANGING cv_a TYPE boole_d. ENDINTERFACE.`, cnt: 1},
+  {abap: `INTERFACE lif. CLASS-METHODS s RETURNING VALUE(rv) TYPE xfeld. ENDINTERFACE.`, cnt: 1},
+  {
+    abap: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE flag iv_b TYPE i EXPORTING ev_a TYPE sap_bool
+             CHANGING cv_a TYPE xfeld RETURNING VALUE(rv) TYPE boole_d. ENDINTERFACE.`,
+    cnt: 4,
+  },
+  {abap: `INTERFACE lif. METHODS m IMPORTING VALUE(iv_a) TYPE flag DEFAULT abap_true. ENDINTERFACE.`, cnt: 1},
+  {abap: `INTERFACE lif. EVENTS ev EXPORTING VALUE(ev_a) TYPE flag. ENDINTERFACE.`, cnt: 1},
+  {abap: `INTERFACE lif. CLASS-EVENTS ev EXPORTING VALUE(ev_a) TYPE xfeld OPTIONAL. ENDINTERFACE.`, cnt: 1},
+  {abap: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE flag. ENDINTERFACE.`, cnt: 1},
+  {abap: `FORM foo USING pv_a TYPE flag. ENDFORM.`, cnt: 1},
+  {abap: `FORM foo CHANGING pv_a TYPE xfeld. ENDFORM.`, cnt: 1},
+  {abap: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE abap_bool RETURNING VALUE(rv) TYPE abap_bool. ENDINTERFACE.`, cnt: 0},
+  {abap: `INTERFACE lif. TYPES ty_flag TYPE abap_bool. METHODS m IMPORTING iv_a TYPE ty_flag. ENDINTERFACE.`, cnt: 0},
+  {abap: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE zif_x=>flag. ENDINTERFACE.`, cnt: 0},
+  {abap: `INTERFACE lif. METHODS m IMPORTING iv_flag TYPE i iv_b LIKE flag. ENDINTERFACE.`, cnt: 0},
+  {abap: `FORM foo USING pv_a TYPE abap_bool pv_b TYPE ty_flag. ENDFORM.`, cnt: 0},
 ];
 
 testRule(tests, PreferAbapBool);
@@ -41,6 +62,15 @@ const fixTests = [
   {input: `CONSTANTS c TYPE boole_d VALUE 'X'.`, output: `CONSTANTS c TYPE abap_bool VALUE 'X'.`},
   {input: `TYPES ty TYPE flag.`, output: `TYPES ty TYPE abap_bool.`},
   {input: `FIELD-SYMBOLS <fs> TYPE xfeld.`, output: `FIELD-SYMBOLS <fs> TYPE abap_bool.`},
+  {
+    input: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE flag. ENDINTERFACE.`,
+    output: `INTERFACE lif. METHODS m IMPORTING iv_a TYPE abap_bool. ENDINTERFACE.`,
+  },
+  {
+    input: `INTERFACE lif. CLASS-METHODS s RETURNING VALUE(rv) TYPE xfeld. ENDINTERFACE.`,
+    output: `INTERFACE lif. CLASS-METHODS s RETURNING VALUE(rv) TYPE abap_bool. ENDINTERFACE.`,
+  },
+  {input: `FORM foo USING pv_a TYPE flag. ENDFORM.`, output: `FORM foo USING pv_a TYPE abap_bool. ENDFORM.`},
 ];
 
 testRuleFix(fixTests, PreferAbapBool);

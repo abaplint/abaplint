@@ -12,6 +12,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {LoopGroupBy} from "../expressions/loop_group_by";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping, checkFieldSymbolTyping} from "../_typing_check";
 import {Release, releaseAtLeast} from "../../../version";
 import {isOptimizableForSortedKey} from "../_key_compare";
 
@@ -20,9 +21,7 @@ export class Loop implements StatementSyntax {
     const loopTarget = node.findDirectExpression(Expressions.LoopTarget);
 
     let target = loopTarget?.findDirectExpression(Expressions.Target);
-    if (target) {
-      Target.runSyntax(target, input);
-    }
+    const targetType = target ? Target.runSyntax(target, input) : undefined;
     if (target === undefined) {
       target = node.findDirectExpression(Expressions.FSTarget);
     }
@@ -96,6 +95,9 @@ export class Loop implements StatementSyntax {
       sourceType = rowType;
       if (targetConcat?.startsWith("REFERENCE INTO ")) {
         sourceType = new DataReference(sourceType);
+        if (target && checkDataReferenceTyping(target, sourceType, targetType, input)) {
+          return;
+        }
       }
     }
 
@@ -185,6 +187,9 @@ export class Loop implements StatementSyntax {
       const fstarget = loopTarget?.findDirectExpression(Expressions.FSTarget);
       if (fstarget) {
         FSTarget.runSyntax(fstarget, input, InlineFS.typeForTableRow(sourceType));
+        if (checkFieldSymbolTyping(fstarget, rowType, input)) {
+          return;
+        }
       }
     }
 

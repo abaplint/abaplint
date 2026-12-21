@@ -5,6 +5,7 @@ import {FSTarget} from "../expressions/fstarget";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 import {TableType} from "../../types/basic";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -23,13 +24,15 @@ export class Collect implements StatementSyntax {
       tableType = Target.runSyntax(target, input);
     }
 
+    const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
     if (reference) {
-      referenceInto(reference, tableType instanceof TableType ? tableType.getRowType() : tableType, input);
+      referenceInto(reference, rowType, input);
     }
 
     const fs = node.findDirectExpression(Expressions.FSTarget);
     if (fs) {
       FSTarget.runSyntax(fs, input, undefined);
+      checkFieldSymbolTyping(fs, rowType, input);
     }
   }
 }
