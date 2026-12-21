@@ -10,6 +10,7 @@ import {Cond} from "./cond";
 import {CharacterType, HexType, IntegerType, NumericType, PackedType, TableType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {LoopGroupBy} from "./loop_group_by";
+import {Dynamic} from "./dynamic";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {ReferenceType} from "../_reference";
 import {Let} from "./let";
@@ -34,7 +35,10 @@ export class For {
     }
 
     for (const s of inlineLoop) {
-      InlineLoopDefinition.runSyntax(s, input);
+      if (this.checkTwice(s, node, input) === false) {
+        return scoped;
+      }
+      InlineLoopDefinition.runSyntax(s, input, node instanceof ExpressionNode ? node : undefined);
     }
 
     for (const f of inlineField) {
@@ -46,8 +50,11 @@ export class For {
       if (this.runGroups(node, input) === false) {
         return scoped;
       }
+      for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+        Dynamic.runSyntax(d, input);
+      }
       // the itab and the group key
-      handled.push(node.findExpressionAfterToken("IN"), node.findExpressionAfterToken("BY"));
+      handled.push(this.findGroupsSource(node), node.findExpressionAfterToken("BY"));
     }
 
     // the iteration expression, FOR i = 0 THEN i + 1
@@ -75,17 +82,40 @@ export class For {
     return scoped;
   }
 
-  /** FOR GROUPS [group] OF wa IN itab [INDEX INTO idx] GROUP BY key, returns false if a name cannot be declared */
+  /** INDEX INTO and USING KEY are in InlineLoopDefinition in front of FROM, TO and STEP, and in the For behind them,
+   *  each can be specified only once */
+  private static checkTwice(loop: ExpressionNode, node: ExpressionNode | StatementNode, input: SyntaxInput): boolean {
+    for (const name of ["INDEX", "USING"]) {
+      const token = node.findDirectTokenByText(name);
+      if (token !== undefined && loop.findDirectTokenByText(name) !== undefined) {
+        input.issues.push(syntaxIssue(input, token, name + " specified twice"));
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** the itab of FOR GROUPS, or the group behind IN GROUP */
+  private static findGroupsSource(node: ExpressionNode | StatementNode): ExpressionNode | undefined {
+    return node.findExpressionAfterToken("IN") ?? node.findExpressionAfterToken("GROUP");
+  }
+
+  /** FOR GROUPS [group] OF wa IN [GROUP] itab [INDEX INTO idx] GROUP BY key, returns false if a name cannot be declared */
   private static runGroups(node: ExpressionNode | StatementNode, input: SyntaxInput): boolean {
     const waToken = node.findExpressionAfterToken("OF")?.getFirstToken();
     const groupToken = node.findExpressionAfterToken("GROUPS")?.getFirstToken();
     const indexToken = node.findExpressionAfterToken("INTO")?.getFirstToken();
 
-    const tableSource = node.findExpressionAfterToken("IN");
+    const tableSource = this.findGroupsSource(node);
+    const inGroup = node.findExpressionAfterToken("IN") === undefined;
     let rowType: AbstractType = VoidType.get("ForGroups");
     if (tableSource?.get() instanceof Expressions.Source) {
       const tableType = Source.runSyntax(tableSource, input);
-      if (tableType instanceof TableType) {
+      // IN GROUP, the members have the row type of the grouped table
+      const memberType = inGroup ? LoopGroupBy.findMemberType(tableSource, input) : undefined;
+      if (memberType !== undefined) {
+        rowType = memberType;
+      } else if (tableType instanceof TableType) {
         rowType = tableType.getRowType();
       }
     }
@@ -131,6 +161,9 @@ export class For {
     if (message !== undefined) {
       input.issues.push(syntaxIssue(input, token, message));
       return undefined;
+    }
+    if (compareType !== undefined) {
+      type = input.scope.findLocalNameType(token.getStr()) ?? type;
     }
     const id = new TypedIdentifier(token, input.filename, type, [IdentifierMeta.InlineDefinition]);
     input.scope.addIdentifier(id);

@@ -79,8 +79,8 @@ export class FunctionParameters {
     for (const section of sections) {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
-        const token = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName)?.getFirstToken() : undefined;
-        checkSuppliedOnce(input, token, token?.getStr().toUpperCase(), supplied, "Function module parameter");
+        const name = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName) : undefined;
+        checkSuppliedOnce(input, name?.getFirstToken(), name?.concatTokens().toUpperCase(), supplied, "Function module parameter");
       }
     }
 

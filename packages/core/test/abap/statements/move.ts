@@ -369,6 +369,12 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.`,
   "lv_val = |{ `0`}|.",
   "lv_val = |{ 'a'}x{ 'b' }|.",
+  "x = COND #( WHEN x = 0 THEN LET h = 5 IN h * 2 ELSE 1 ).",
+  "x = COND #( WHEN x = 0 THEN 1 ELSE LET k = 5 IN k * 2 ).",
+  "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
+  "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
+  "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
 statementType(tests, "MOVE", Statements.Move);
@@ -453,6 +459,10 @@ const versions = [
   {abap: "foo = EXACT #( blah ).", rel: Release.v740sp02},
   {abap: "DATA(lv_end_date) = CONV zcreated( ms_periods-end_d ) + 235959.", rel: Release.v740sp02},
   {abap: "target[] = FILTER #( lt_tab[] IN lt_tab2[] WHERE field = var ).", rel: Release.v740sp08},
+  {abap: "DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).", rel: Release.v740sp08},
+  {abap: "DATA(x) = FILTER #( t EXCEPT USING KEY primary_key WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(y) = FILTER #( t EXCEPT IN w USING KEY primary_key WHERE a = a ).", rel: Release.v740sp08},
   {abap: "lt_result = CORRESPONDING table_type( lt_input DISCARDING DUPLICATES ).", rel: Release.v751},
   {abap: "DATA(result) = REDUCE string(\n" +
     "  INIT text = ``\n" +
@@ -603,6 +613,9 @@ statementVersionFail(v757dynFail, "MOVE dynamic access with internal whitespace"
 statementType([
   `x = CONV i( LET s = 1 <s> = t[ 1 ] IN s ).`,
   `x = CONV i( LET type = 1 IN type ).`,
+  `x = EXACT #( LET h = '5' IN h ).`,
+  `x = EXACT i( LET k = 5 IN k ).`,
+  `x = EXACT i( LET a = 1 b = a IN a + b ).`,
   `x = REDUCE i( LET a = 1 IN INIT s TYPE i z = 0 <z> TYPE ty_row FOR j = 0 WHILE j < 3 NEXT s = s + a ).`,
   `t = VALUE #( FOR j = 1 THEN j + 1 UNTIL j > 3 LET s = j IN ( s ) ).`,
 ], "MOVE inline field definitions", Statements.Move);
@@ -629,6 +642,20 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING DEFAULT 'C' ).`,
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
+
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
 
 // CORRESPONDING, EXACT and lookup table
 statementType([
@@ -704,6 +731,16 @@ statementExpectFail([
   `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
 ], "MOVE FOR GROUPS additions");
 
+// FOR GROUPS ... IN GROUP, groups the members of a group again
+statementVersion([
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g GROUP BY b-b ( a = g b = h ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g WHERE ( n > 1 ) GROUP BY b-b FOR c IN GROUP h ( c ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-b ( b ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS IN GROUP", Statements.Move);
+
 // FOR GROUPS, GROUP BY is mandatory
 statementExpectFail([
   `i = VALUE #( FOR GROUPS g OF a IN t ( 1 ) ).`,
@@ -740,6 +777,11 @@ statementType([
   `u = VALUE #( FOR a IN t USING KEY s INDEX INTO i ( k = a-k n = i ) ).`,
   `u = VALUE #( FOR <a> IN t INDEX INTO i USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = <a>-k n = i ) ).`,
   `u = VALUE #( FOR a IN t TO 5 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).`,
+  `u = VALUE #( FOR a IN t INDEX INTO i USING KEY (name) ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 INDEX INTO i ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t TO 2 USING KEY (name) FROM 1 INDEX INTO i WHERE ( n > 1 ) ( k = a-k n = i ) ).`,
 ], "MOVE FOR IN additions", Statements.Move);
 
 statementVersion([
@@ -749,12 +791,17 @@ statementVersion([
   {abap: `u = VALUE #( FOR a IN t STEP 2 FROM 1 ( a ) ).`, rel: Release.v757},
   {abap: `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s STEP 2 ( n = i ) ).`, rel: Release.v757},
   {abap: `r = REDUCE i( INIT z = 0 FOR a IN t INDEX INTO i USING KEY s STEP 2 NEXT z = z + i ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t USING KEY s STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
 ], "MOVE FOR IN STEP", Statements.Move);
 
 statementExpectFail([
   `u = VALUE #( FOR a IN t WHERE ( n > 1 ) STEP 2 ( a ) ).`,
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
+  `u = VALUE #( FOR a IN t WHERE ( n > 1 ) FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s USING KEY s ( a ) ).`,
 ], "MOVE FOR IN additions");
 
 statementExpectFail([

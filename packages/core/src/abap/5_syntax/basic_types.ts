@@ -13,6 +13,7 @@ import {StringToken} from "../1_lexer/tokens/string";
 import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
+import {ComponentName} from "./expressions/component_name";
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
@@ -230,7 +231,15 @@ export class BasicTypes {
             type = type.getRowType();
           }
           if (type instanceof Types.StructureType) {
-            type = type.getComponentByName(child.getFirstToken().getStr());
+            // component names can contain dashes, eg. "bkpf-belnr", longest match first like the field chain
+            const rest = [child, ...children];
+            const dashed = ComponentName.findDashed(type, rest, 0);
+            if (dashed) {
+              type = dashed.type;
+              children = rest.slice(dashed.last + 1);
+            } else {
+              type = type.getComponentByName(child.getFirstToken().getStr());
+            }
             if (type === undefined) {
               return new Types.UnknownType("Type error, field not part of structure " + fullName);
             }
@@ -1165,6 +1174,7 @@ export class BasicTypes {
         }
         return first + result + first;
       } else {
+        Constant.checkNumberLength(constant, this.input);
         return constant.concatTokens();
       }
     }

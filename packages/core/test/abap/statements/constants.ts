@@ -26,4 +26,5 @@ statementType(tests, "CONSTANT", Statements.Constant);
 statementExpectFail([
   "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & lv_text(w01).",
   "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & 'second'(w01.",
+  "CONSTANTS c TYPE i VALUE - 1.",
 ], "CONSTANT");

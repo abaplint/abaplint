@@ -72,6 +72,7 @@ import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
 import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
 import {DynamicCallParameterTypeConf} from "../src/rules/dynamic_call_parameter_type";
+import {DynamicNameExistsConf} from "../src/rules/dynamic_name_exists";
 import {DynamicWhereEmptyConf} from "../src/rules/dynamic_where_empty";
 import {DynproChecksConf} from "../src/rules/dynpro_checks";
 import {EasyToFindMessagesConf} from "../src/rules/easy_to_find_messages";
@@ -225,7 +226,9 @@ import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
 import {SyModificationConf} from "../src/rules/sy_modification";
 import {SyReadRestrictionConf} from "../src/rules/sy_read_restriction";
 import {SyTabixAfterReadConf} from "../src/rules/sy_tabix_after_read";
+import {SyTabixOverwrittenInLoopConf} from "../src/rules/sy_tabix_overwritten_in_loop";
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
+import {TableExpressionAfterSplitConf} from "../src/rules/table_expression_after_split";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
@@ -235,6 +238,7 @@ import {UncatchableDuplicateKeyConf} from "../src/rules/uncatchable_duplicate_ke
 import {UncaughtExceptionConf} from "../src/rules/uncaught_exception";
 import {UnhandledClassicExceptionConf} from "../src/rules/unhandled_classic_exception";
 import {UnitTestAssertionsConf} from "../src/rules/unit_test_assertions";
+import {UnitTestSideEffectsConf} from "../src/rules/unit_test_side_effects";
 import {UnknownTypesConf} from "../src/rules/unknown_types";
 import {UnnecessaryChainingConf} from "../src/rules/unnecessary_chaining";
 import {UnnecessaryContinueConf} from "../src/rules/unnecessary_continue";
@@ -346,6 +350,7 @@ export interface IConfig {
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
     "dynamic_call_parameter_type"?: DynamicCallParameterTypeConf | boolean,
+    "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -499,7 +504,9 @@ export interface IConfig {
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
@@ -509,6 +516,7 @@ export interface IConfig {
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
     "unnecessary_continue"?: UnnecessaryContinueConf | boolean,
@@ -609,6 +617,7 @@ export interface IConfig {
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
     "dynamic_call_parameter_type"?: DynamicCallParameterTypeConf | boolean,
+    "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -762,7 +771,9 @@ export interface IConfig {
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
@@ -772,6 +783,7 @@ export interface IConfig {
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
     "unnecessary_continue"?: UnnecessaryContinueConf | boolean,

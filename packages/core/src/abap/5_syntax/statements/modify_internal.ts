@@ -8,6 +8,7 @@ import {ComponentCond} from "../expressions/component_cond";
 import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 import {usesSecondaryKey} from "../_using_key";
 
 export class ModifyInternal implements StatementSyntax {
@@ -74,13 +75,25 @@ export class ModifyInternal implements StatementSyntax {
       }
     }
 
+    const fstarget = node.findDirectExpression(Expressions.FSTarget);
+    if (node.findDirectTokenByText("WHERE") !== undefined
+        && (fstarget !== undefined || reference !== undefined)) {
+      // the result additions point to one modified row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with WHERE";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (reference) {
       referenceInto(reference, rowType ?? targetType, input);
     }
 
-    const fstarget = node.findDirectExpression(Expressions.FSTarget);
     if (fstarget) {
-      FSTarget.runSyntax(fstarget, input, undefined);
+      // ASSIGNING has the meaning of READ TABLE, FIELD-SYMBOL( ) gets the row type
+      FSTarget.runSyntax(fstarget, input, rowType ?? targetType);
+      if (checkFieldSymbolTyping(fstarget, rowType, input)) {
+        return;
+      }
     }
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {

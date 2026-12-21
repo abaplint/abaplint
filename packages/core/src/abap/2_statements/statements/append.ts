@@ -23,9 +23,9 @@ export class Append implements IStatement {
                altPrio("INITIAL LINE", seq(optPrio("LINES OF"), src)),
                optPrio(fromIndex),
                opt(seq(opt(toIndex), opt(step), opt(usingKey), toTarget)),
+               optPrio(sorted),
                opt(altPrio(assigning, reference)),
-               optPrio("CASTING"),
-               optPrio(sorted));
+               optPrio("CASTING"));
   }
 
 }

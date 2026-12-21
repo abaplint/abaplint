@@ -1031,6 +1031,76 @@ export class TypeUtils {
     return false;
   }
 
+  /** an operand that is used as it is, without conversion, eg. compared with a key component in FILTER, must be
+   * compatible with the target: a data object as in isReferenceCompatibleElementary, a literal by its own type,
+   * c of its length, string or i. Returns false only for a known mismatch, true for other operands */
+  public isCompatibleOperand(source: ExpressionNode, sourceType: AbstractType | undefined,
+                             targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    const constant = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.Constant) : undefined;
+    if (constant !== undefined) {
+      if (constant.findFirstExpression(Expressions.TextElementString) !== undefined) {
+        return true;
+      }
+      const sourceKind = this.elementaryKind(sourceType, true);
+      const targetKind = this.elementaryKind(targetType);
+      return sourceKind === undefined || targetKind === undefined || sourceKind === targetKind;
+    } else if (this.isDataObject(source, input)) {
+      return this.isReferenceCompatibleElementary(sourceType, targetType);
+    }
+    return true;
+  }
+
+  /** a data object assigned to a field symbol with a complete type, by ASSIGN without CASTING or by ASSIGNING of a
+   * table row, must fit its typing: elementary types as in isReferenceCompatibleElementary, a structure only fits a
+   * structure with the same elementary component types, the component names do not matter. Returns false only for a
+   * known mismatch, true whenever this cannot be decided */
+  public isFieldSymbolCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, false);
+  }
+
+  /** the type a data reference points to must fit the static type of the target data reference: elementary types as
+   * in isReferenceCompatibleElementary, structures also with the same component names. A structure of another named
+   * type with the same components does not fit either, but that is not checked here, as the name of an alias,
+   * "TYPES t2 TYPE t1", is not told apart from the name of a new type. Returns false only for a known mismatch */
+  public isDataReferenceTypeCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, true);
+  }
+
+  private isTypingCompatible(source: AbstractType | undefined, target: AbstractType | undefined, names: boolean): boolean {
+    if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
+      return true;
+    } else if (source instanceof StructureType && target instanceof StructureType) {
+      const sourceComponents = source.getComponents();
+      const targetComponents = target.getComponents();
+      if (sourceComponents.length !== targetComponents.length) {
+        // an included or nested structure might be grouped differently, only flat lists of components are compared
+        const nested = (c: {type: AbstractType}) => c.type instanceof StructureType;
+        return sourceComponents.some(nested) || targetComponents.some(nested);
+      }
+      for (let i = 0; i < sourceComponents.length; i++) {
+        if ((names && sourceComponents[i].name.toUpperCase() !== targetComponents[i].name.toUpperCase())
+            || this.isTypingCompatible(sourceComponents[i].type, targetComponents[i].type, names) === false) {
+          return false;
+        }
+      }
+      return true;
+    } else if (source instanceof StructureType) {
+      return this.elementaryKind(target) === undefined;
+    } else if (target instanceof StructureType) {
+      return this.elementaryKind(source) === undefined;
+    }
+    return this.isReferenceCompatibleElementary(source, target);
+  }
+
+  private isUndecidedTyping(type: AbstractType): boolean {
+    return type.isGeneric()
+      || type instanceof VoidType
+      || type instanceof UnknownType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type.containsVoid();
+  }
+
   private isFromDDIC(type: AbstractType): boolean {
     return type.getDDICName() !== undefined
       || type.getDescription() !== undefined
@@ -1038,10 +1108,10 @@ export class TypeUtils {
   }
 
   /** the built-in type with its length and decimals, undefined if not a complete elementary type checked here */
-  private elementaryKind(type: AbstractType | undefined): string | undefined {
+  private elementaryKind(type: AbstractType | undefined, literal = false): string | undefined {
     if (type === undefined
         || type.isGeneric() === true
-        || type.getAbstractTypeData()?.derivedFromConstant === true) {
+        || (literal === false && type.getAbstractTypeData()?.derivedFromConstant === true)) {
       return undefined;
     } else if (type instanceof CharacterType) {
       return "c" + type.getLength();

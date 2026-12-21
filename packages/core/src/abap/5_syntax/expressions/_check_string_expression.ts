@@ -1,6 +1,6 @@
 import {ExpressionNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
-import {NumericGenericType, SimpleType, StringType, VoidType} from "../../types/basic";
+import {NumericGenericType, SimpleType, StringType, VoidType, XSequenceType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -45,10 +45,22 @@ export function checkBuiltinNumericArgument(
   method: BuiltInMethod,
   input: SyntaxInput): boolean {
 
+  if (parameterName === undefined || !(source.get() instanceof Expressions.Source)) {
+    return false;
+  }
+
+  // the argument of xstrlen( ) is byte-like, but the function is numeric, so a bit expression, "x BIT-AND x" or
+  // "bit-set( 1 )", would mix bit operations with a calculation
+  if (parameterType instanceof XSequenceType
+      && BuiltIn.numericKind(method.getName(), input.scope.getRelease()) !== undefined
+      && Compare.isBitExpression(source)) {
+    const message = `A bit expression cannot be the argument of the numeric function "${method.getName().toLowerCase()}"`;
+    input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+    return true;
+  }
+
   // the parameters of type simple are numbers, like occ of repeat( ) or format of escape( )
-  if (parameterName === undefined
-      || !(source.get() instanceof Expressions.Source)
-      || !(TypeUtils.isNumeric(parameterType)
+  if (!(TypeUtils.isNumeric(parameterType)
         || parameterType instanceof NumericGenericType
         || parameterType instanceof SimpleType)) {
     return false;

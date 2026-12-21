@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail, statementVersionOk} from "../_utils";
+import {statementType, statementVersionFail, statementVersionOk, statementExpectFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -35,11 +35,18 @@ const tests = [
   "EXPORT foo TO MEMORY.",
   "export *zfoobar-field to memory.",
   `EXPORT 'BAR' TO MEMORY ID 'FOO'.`,
+  `EXPORT h_sch_pos 'C' TO DATABASE indx(sd) ID h_srtfd.`,
   `EXPORT moo1 FROM lv_moo1 TO DATABASE indx(~a) ID lv_id.`,
   `EXPORT ok-code = ok-code TO MEMORY ID 'OK-CODE'.`,
 ];
 
 statementType(tests, "EXPORT", Statements.Export);
+
+statementExpectFail([
+  `EXPORT 'C' = foo TO MEMORY ID 'FOO'.`,
+  `EXPORT 'C' FROM foo TO MEMORY ID 'FOO'.`,
+  `EXPORT foo 'C' FROM bar TO MEMORY ID 'FOO'.`,
+], "EXPORT, literal as parameter name");
 
 const keyUserFail = [
   {abap: `EXPORT foo TO MEMORY ID 'MOO'.`, rel: Release.Newest, langVer: LanguageVersion.KeyUser},

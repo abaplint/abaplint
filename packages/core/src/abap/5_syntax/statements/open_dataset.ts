@@ -1,5 +1,7 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
+import {InlineData} from "../expressions/inline_data";
+import {StringType} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
@@ -12,8 +14,14 @@ export class OpenDataset implements StatementSyntax {
       Source.runSyntax(s, input);
     }
 
+    // the only target is the one of MESSAGE
     for (const t of node.findDirectExpressions(Expressions.Target)) {
-      Target.runSyntax(t, input);
+      const inline = t.findDirectExpression(Expressions.InlineData);
+      if (inline) {
+        InlineData.runSyntax(inline, input, StringType.get());
+      } else {
+        Target.runSyntax(t, input);
+      }
     }
 
   }

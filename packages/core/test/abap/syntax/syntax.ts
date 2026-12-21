@@ -1692,6 +1692,38 @@ DATA(output) = REDUCE string( INIT result = ||
     expect(issues[0].getMessage()).to.contain("is longer than 255 characters");
   });
 
+  it("number literal of more than 31 digits", () => {
+    const n32 = "12345678901234567890123456789012";
+    const sources = [
+      `d = ${n32}.`,
+      `d = -${n32}.`,
+      `d = 00000000000000000000000000000001.`,
+      `d = 1 + ${n32}.`,
+      `IF d = ${n32}.\nENDIF.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n32}.`,
+      `CONSTANTS c TYPE decfloat34 VALUE ${n32}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(1);
+      expect(issues[0].getMessage(), source).to.contain("has more than 31 digits");
+    }
+  });
+
+  it("number literal of 31 digits, ok", () => {
+    const n31 = "1234567890123456789012345678901";
+    const sources = [
+      `d = ${n31}.`,
+      `d = -${n31}.`,
+      `d = 0000000000000000000000000000001.`,
+      `DATA q TYPE p LENGTH 16 VALUE ${n31}.`,
+    ];
+    for (const source of sources) {
+      const issues = runProgram(`DATA d TYPE decfloat34.\n${source}`);
+      expect(issues.length, source).to.equals(0);
+    }
+  });
+
   it("CONSTANTS, literals joined with & of exactly 255 characters, ok", () => {
     const abap = `CONSTANTS foo TYPE string VALUE
       \`${"a".repeat(100)}\` &
@@ -2590,6 +2622,26 @@ START-OF-SELECTION.
       expect(issues[0].getStart().getRow()).to.equal(12);
       expect(issues[0].getStart().getCol()).to.equal(13);
     });
+
+    it("incompatible parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i second TYPE REF TO object.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            second = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal("Method parameter type not compatible, SECOND");
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
   }
 
   it("error, method importing parameter supplied twice", () => {
@@ -2663,6 +2715,31 @@ CALL FUNCTION 'ZFOO' DESTINATION 'NONE'
       "Function module parameter \"P1\" is supplied more than once",
       "Function module parameter \"P2\" is supplied more than once",
       "Function module parameter \"P3\" is supplied more than once"]);
+  });
+
+  it("function module parameter names with dashes, checked at runtime only", () => {
+    const abap = `
+DATA g_variant TYPE i.
+DATA gx_variant TYPE i.
+CALL FUNCTION 'ANY_FUNCTION'
+  EXPORTING is_variant = g_variant
+  IMPORTING es-variant = gx_variant
+            es-other = gx_variant
+  EXCEPTIONS not_found = 2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, function module parameter with dashes supplied twice", () => {
+    const abap = `
+DATA a TYPE i.
+CALL FUNCTION 'ZFOO'
+  IMPORTING
+    es-variant = a
+    ES-VARIANT = a.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "Function module parameter \"ES-VARIANT\" is supplied more than once"]);
   });
 
   it("error, function module exception supplied twice", () => {
@@ -3949,6 +4026,38 @@ ref = s-mvke-matnr.
 s-mvke-matnr = ref.
 CLEAR s-mvke-matnr.
 WRITE s-mvke-matnr->*.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, LIKE", () => {
+    const abap = `
+DATA: BEGIN OF t01 OCCURS 100,
+        bkpf-belnr(10) TYPE c,
+      END OF t01.
+DATA: BEGIN OF t01err OCCURS 10,
+        bkpf-belnr LIKE t01-bkpf-belnr,
+      END OF t01err.
+DATA single LIKE t01-bkpf-belnr.
+t01err-bkpf-belnr = t01-bkpf-belnr.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("dashed component names, LIKE, nested structure, longest match first", () => {
+    const abap = `
+TYPES: BEGIN OF ty_inner,
+         matnr TYPE c LENGTH 18,
+       END OF ty_inner.
+DATA: BEGIN OF s,
+        mvke TYPE ty_inner,
+        mvke-matnr TYPE REF TO i,
+      END OF s.
+DATA ref LIKE s-mvke-matnr.
+DATA inner LIKE s-mvke.
+ref = s-mvke-matnr.
+WRITE ref->*.
+inner-matnr = 'A'.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -9775,6 +9884,191 @@ DATA(combined_data) = VALUE combined_data(
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("LOOP AT with STEP, LOOP AT t INTO w TO c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w FROM c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w FROM c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO p STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO p STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w STEP c. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w STEP c.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO '3' STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO '3' STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO n STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO n STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO s-c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO s-c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO <c> STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO <c> STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT, FROM, TO and STEP, integral or expressions, ok", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+DATA i1 TYPE int1.
+DATA i2 TYPE int2.
+DATA i8 TYPE int8.
+DATA tc TYPE STANDARD TABLE OF char3 WITH EMPTY KEY.
+FIELD-SYMBOLS <g> TYPE any.
+LOOP AT t INTO w TO c.
+ENDLOOP.
+LOOP AT t INTO w FROM c.
+ENDLOOP.
+LOOP AT t INTO w FROM 1 + 1 TO 3 STEP 1.
+ENDLOOP.
+LOOP AT t INTO w FROM i1 TO i8 STEP i2.
+ENDLOOP.
+LOOP AT t INTO w FROM w STEP -1.
+ENDLOOP.
+LOOP AT t INTO w STEP lines( t ).
+ENDLOOP.
+LOOP AT t INTO w TO c + 0 STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO CONV string( c ) STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO tc[ 1 ] STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO <g> STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("VALUE, LINES OF with STEP and USING KEY, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -9806,6 +10100,21 @@ u = VALUE #( ( LINES OF t STEP notfound ) ).`;
     expect(issues[0]?.getMessage()).to.include("notfound");
   });
 
+  it("FOR field symbol IN with INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 2,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR <a> IN t INDEX INTO i ( a = <a>-a n = i ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR <b> IN t INDEX INTO j NEXT z = z + <b>-n * j ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("FOR IN, STEP, and USING KEY behind INDEX INTO, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -9823,6 +10132,69 @@ u = VALUE #( FOR e IN t INDEX INTO j USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k
 DATA(r) = REDUCE i( INIT z = 0 FOR h IN t INDEX INTO m USING KEY s STEP 2 NEXT z = z + m ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key, and FROM, TO or STEP in front of USING KEY or INDEX INTO, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA name TYPE string.
+u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).
+u = VALUE #( FOR b IN t INDEX INTO i USING KEY (name) ( k = b-k n = i ) ).
+u = VALUE #( FOR c IN t FROM 1 USING KEY s ( c ) ).
+u = VALUE #( FOR d IN t STEP 2 INDEX INTO j ( k = d-k n = j ) ).
+u = VALUE #( FOR e IN t FROM 1 INDEX INTO m ( k = e-k n = m ) ).
+u = VALUE #( FOR f IN t TO 2 USING KEY (name) FROM 1 INDEX INTO o STEP 1 WHERE ( k = 'a' ) ( k = f-k n = o ) ).
+DATA(r) = REDUCE i( INIT z = 0 FOR g IN t FROM 1 INDEX INTO p NEXT z = z + p ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR IN, dynamic key with unknown variable, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY (notfound) ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("notfound");
+  });
+
+  it("FOR IN, INDEX INTO twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t INDEX INTO i FROM 1 INDEX INTO j ( k = a-k n = i ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
+  });
+
+  it("FOR IN, USING KEY twice, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( FOR a IN t USING KEY s FROM 1 USING KEY s ( a ) ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("twice");
   });
 
   it("FOR IN, STEP with unknown variable, error", () => {
@@ -11778,6 +12150,27 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("error, string template alpha, field symbol typed numeric", () => {
+    for (const option of ["IN", "OUT"]) {
+      const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <num> TYPE numeric.
+r = |{ <num> ALPHA = ${option} }|.`;
+      const issues = runProgram(abap);
+      expect(issues.length, option).to.equal(1);
+      expect(issues[0]?.getMessage(), option).to.contain("ALPHA");
+    }
+  });
+
+  it("ok, string template, field symbol typed numeric, WIDTH", () => {
+    const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <num> TYPE numeric.
+r = |{ <num> WIDTH = 10 }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, moves int8 vs i", () => {
     const abap = `
 DATA a TYPE i.
@@ -11853,6 +12246,30 @@ GET BIT 1 OF lv_int INTO DATA(lv_bit).`;
     const abap = `
 DATA country TYPE c LENGTH 3.
 SET COUNTRY country.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CONVERT TEXT, unknown operand", () => {
+    const abap = `
+DATA hex TYPE xstring.
+CONVERT TEXT unknown INTO SORTABLE CODE hex.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, unknown target", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE unknown.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, inline declarations", () => {
+    const abap = `
+CONVERT TEXT 'a' INTO SORTABLE CODE DATA(ax).
+CONVERT TEXT 'Z' INTO SORTABLE CODE FINAL(zx).
+IF ax > zx.
+ENDIF.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
   });
@@ -16626,6 +17043,124 @@ DATA(result) = FILTER #( input EXCEPT IN filter WHERE input_key = unknown_filter
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.contain("unknown_filter_key");
   });
+
+  it("FILTER, EXCEPT behind USING KEY", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA w TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a.
+DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).
+DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  const filterDeclarations = `
+TYPES: BEGIN OF ty_row,
+         a TYPE c LENGTH 1,
+         b TYPE c LENGTH 1,
+         n TYPE i,
+         l TYPE c LENGTH 10,
+       END OF ty_row.
+TYPES: BEGIN OF ty_by,
+         x TYPE c LENGTH 1,
+         y TYPE c LENGTH 2,
+       END OF ty_by.
+DATA t TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY a b.
+DATA h TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a.
+DATA h2 TYPE HASHED TABLE OF ty_row WITH UNIQUE KEY a b.
+DATA s TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+DATA w TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY x.
+DATA hw TYPE HASHED TABLE OF ty_by WITH UNIQUE KEY x.
+DATA wy TYPE SORTED TABLE OF ty_by WITH NON-UNIQUE KEY y.
+DATA sw TYPE STANDARD TABLE OF ty_by WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS x.
+DATA ti TYPE SORTED TABLE OF i WITH NON-UNIQUE KEY table_line.
+DATA tn TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY n.
+DATA tl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY l.
+DATA sec TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY k COMPONENTS b a.
+DATA c1 TYPE c LENGTH 1.
+CONSTANTS co TYPE c LENGTH 1 VALUE 'x'.
+DATA r TYPE REF TO ty_row.
+DATA sl TYPE SORTED TABLE OF ty_row WITH NON-UNIQUE KEY table_line.
+DATA wi TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA ws TYPE STANDARD TABLE OF ty_by WITH EMPTY KEY.`;
+
+  it("FILTER, conditions made of comparisons with the key, joined by AND", () => {
+    const abap = filterDeclarations + `
+DATA(p1) = FILTER #( t WHERE a = 'b' ).
+DATA(p2) = FILTER #( t WHERE b = 'x' AND a = 'y' ).
+DATA(p3) = FILTER #( t WHERE a < 'b' ).
+DATA(p4) = FILTER #( t WHERE a = 'b' AND b > 'c' ).
+DATA(p5) = FILTER #( t WHERE a > 'b' AND b = 'c' ).
+DATA(p6) = FILTER #( t WHERE a IS INITIAL ).
+DATA(p7) = FILTER #( t WHERE a IS NOT INITIAL AND b <> 'c' ).
+DATA(p8) = FILTER #( h WHERE a = 'b' ).
+DATA(p9) = FILTER #( t IN w WHERE a = x ).
+DATA(p10) = FILTER #( t IN w WHERE a <> x ).
+DATA(p11) = FILTER #( ti WHERE table_line = 1 ).
+DATA(p12) = FILTER #( tn WHERE n = 1 ).
+DATA(p13) = FILTER #( sec USING KEY k WHERE b = 'x' ).
+DATA(p14) = FILTER #( t WHERE a = c1 ).
+DATA(p15) = FILTER #( t WHERE a EQ 'b' AND b GE 'c' ).
+DATA(p16) = FILTER #( t EXCEPT WHERE a = 'b' ).
+DATA(p17) = FILTER #( h2 WHERE b = 'c' AND a = 'b' ).
+DATA(p18) = FILTER #( s IN w WHERE a = x ).
+DATA(p19) = FILTER #( s IN hw WHERE b = x ).
+DATA(p20) = FILTER #( t IN sw USING KEY k WHERE a = x ).
+DATA(p21) = FILTER #( h WHERE a IS INITIAL ).
+DATA(p22) = FILTER #( h WHERE a EQ 'x' ).
+DATA(p23) = FILTER #( t WHERE a = co ).
+DATA(p24) = FILTER #( t WHERE a = r->a ).
+DATA(p25) = FILTER #( tl WHERE l = CONV #( 'x' ) ).
+DATA(p26) = FILTER #( ti USING KEY primary_key IN wi WHERE table_line = table_line ).
+DATA(p27) = FILTER #( t USING KEY primary_key IN ws WHERE a = x ).
+DATA(p28) = FILTER #( sec USING KEY k IN ws WHERE b >= x ).
+DATA(p29) = FILTER #( sl WHERE a = 'b' ).
+DATA(p30) = FILTER #( sl WHERE a = 'b' AND b = 'c' AND n = 1 ).
+DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  for (const code of [
+    `DATA(u) = FILTER #( t WHERE a = 'b' OR a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE NOT a = 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE ( a = 'b' ) ).`,
+    `DATA(u) = FILTER #( t WHERE a BETWEEN 'a' AND 'b' ).`,
+    `DATA(u) = FILTER #( t WHERE a CP 'b*' ).`,
+    `DATA(u) = FILTER #( t IN w WHERE a IS INITIAL ).`,
+    `DATA(u) = FILTER #( t WHERE n = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE b = 'x' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'b' AND a = 'c' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'x' AND a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h WHERE a > 'b' ).`,
+    `DATA(u) = FILTER #( h WHERE a IS NOT INITIAL ).`,
+    `DATA(u) = FILTER #( h2 WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN hw WHERE b <> x ).`,
+    `DATA(u) = FILTER #( s WHERE a = 'b' ).`,
+    `DATA(u) = FILTER #( s IN s WHERE a = a ).`,
+    `DATA(u) = FILTER #( t IN sw WHERE a = x ).`,
+    `DATA(u) = FILTER #( t WHERE a = 'ab' ).`,
+    `DATA(u) = FILTER #( tl WHERE l = 'x' ).`,
+    `DATA(u) = FILTER #( tn WHERE n = '1' ).`,
+    `DATA(u) = FILTER #( t WHERE a = 1 ).`,
+    `DATA(u) = FILTER #( t WHERE a = \`x\` ).`,
+    `DATA(u) = FILTER #( tn WHERE n = c1 ).`,
+    `DATA(u) = FILTER #( t IN wy WHERE a = y ).`,
+    `DATA(u) = FILTER #( s USING KEY primary_key IN ws WHERE a = x ).`,
+    `DATA(u) = FILTER #( sec USING KEY k IN ws WHERE a = x ).`,
+    `DATA(u) = FILTER #( sl WHERE b = 'b' ).`,
+    `DATA(u) = FILTER #( sl USING KEY primary_key IN ws WHERE b = x ).`,
+  ]) {
+    it(`FILTER, condition not possible, ${code}`, () => {
+      const issues = runProgram(filterDeclarations + "\n" + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("FILTER");
+    });
+  }
 
   it("LINES OF must be a table", () => {
     const abap = `
@@ -22902,6 +23437,53 @@ ENDFORM.`);
     expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
   });
 
+  it("error, INSERT INTO ANY TABLE parameter INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  INSERT 1 INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INTO ANY TABLE without INDEX inside LOOP", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE.
+  LOOP AT ct_any ASSIGNING FIELD-SYMBOL(<l>).
+    INSERT <l> INTO ct_any.
+  ENDLOOP.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT INITIAL LINE INTO ANY TABLE field symbol INDEX", () => {
+    const issues = runProgram(`
+FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
+INSERT INITIAL LINE INTO <lt_any> INDEX 1 ASSIGNING FIELD-SYMBOL(<lv_any>).`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("error, INSERT LINES OF INTO ANY TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo USING it_std TYPE STANDARD TABLE CHANGING ct_any TYPE ANY TABLE.
+  INSERT LINES OF it_std INTO ct_any INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.include("index operations cannot be used");
+  });
+
+  it("ok, INSERT INTO TABLE ANY TABLE, INSERT INTO INDEX TABLE INDEX", () => {
+    const issues = runProgram(`
+FORM foo CHANGING ct_any TYPE ANY TABLE ct_index TYPE INDEX TABLE.
+  INSERT 1 INTO TABLE ct_any.
+  INSERT INITIAL LINE INTO TABLE ct_any.
+  INSERT 1 INTO ct_index INDEX 1.
+ENDFORM.`);
+    expect(issues.length).to.equal(0);
+  });
+
   it("error, APPEND TO ANY TABLE field symbol", () => {
     const issues = runProgram(`
 DATA ls TYPE i.
@@ -24668,6 +25250,56 @@ START-OF-SELECTION.
   DATA res TYPE i.
   res = ref->attr + 1.
   res = 1 - ref->attr.`);
+    expect(issues.length).to.equals(0);
+  });
+});
+
+describe("syntax.ts, ADD, SUBTRACT, MULTIPLY and DIVIDE take data objects", () => {
+  const prefix = `TYPES: BEGIN OF ty_struc,
+         field TYPE i,
+       END OF ty_struc.
+DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA stab TYPE STANDARD TABLE OF ty_struc WITH DEFAULT KEY.
+DATA i TYPE i.
+`;
+
+  const errors: {name: string, code: string}[] = [
+    {name: "ADD source", code: `ADD tab[ 1 ] TO i.`},
+    {name: "ADD source, component", code: `ADD stab[ 1 ]-field TO i.`},
+    {name: "ADD target", code: `ADD 1 TO tab[ 1 ].`},
+    {name: "SUBTRACT target", code: `SUBTRACT 1 FROM tab[ 1 ].`},
+    {name: "MULTIPLY target", code: `MULTIPLY tab[ 1 ] BY 2.`},
+    {name: "DIVIDE target, component", code: `DIVIDE stab[ 1 ]-field BY 2.`},
+  ];
+
+  for (const e of errors) {
+    it("error, table expression, " + e.name, () => {
+      const issues = runProgram(prefix + e.code);
+      expect(issues.length).to.equals(1);
+      expect(issues[0].getMessage()).to.contain("with table expression not possible");
+    });
+  }
+
+  it("ok, data objects", () => {
+    const issues = runProgram(prefix + `DATA c TYPE c LENGTH 4.
+DATA s TYPE string.
+DATA x TYPE x LENGTH 4.
+DATA struc TYPE ty_struc.
+DATA ref TYPE REF TO i.
+FIELD-SYMBOLS <fs> TYPE i.
+ADD 1 TO i.
+ADD -1 TO i.
+ADD '2' TO i.
+ADD s TO i.
+ADD x TO i.
+ADD struc-field TO i.
+ADD ref->* TO i.
+ADD c+1(2) TO i.
+ADD <fs> TO i.
+ADD sy-tabix TO i.
+SUBTRACT c(2) FROM i.
+MULTIPLY i BY struc-field.
+DIVIDE i BY ref->*.`);
     expect(issues.length).to.equals(0);
   });
 });
@@ -26744,6 +27376,19 @@ lv_text = |{ lv_void NUMBER = USER }|.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
+
+  it("ALPHA on field symbols typed data, simple and csequence, ok", () => {
+    const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <data> TYPE data.
+FIELD-SYMBOLS <simple> TYPE simple.
+FIELD-SYMBOLS <csequence> TYPE csequence.
+r = |{ <data> ALPHA = IN }|.
+r = |{ <simple> ALPHA = OUT }|.
+r = |{ <csequence> ALPHA = OUT }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });
 
 describe("syntax.ts, LINES OF with STEP and USING KEY in APPEND and INSERT", () => {
@@ -27014,5 +27659,51 @@ ENDCLASS.`;
     CALL METHOD lo->prot.
     CALL METHOD zcl_callm=>stat_priv.
     CALL METHOD lo->priv_alias.`)).to.deep.equal([]);
+  });
+});
+
+describe("syntax.ts, # of COND and SWITCH as the table of LOOP AT and LINES OF", () => {
+  const prefix = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA x TYPE i.
+DATA w TYPE i.
+`;
+
+  it("ok, LOOP AT COND #, inline work area", () => {
+    const issues = runProgram(prefix + `LOOP AT COND #( WHEN x = 0 THEN t ) INTO DATA(u).
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, LOOP AT SWITCH #, typed work area", () => {
+    const issues = runProgram(prefix + `LOOP AT SWITCH #( x WHEN 0 THEN t ) INTO w.
+ENDLOOP.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, APPEND LINES OF COND #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN t ELSE t ) TO t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("ok, INSERT LINES OF COND #", () => {
+    const issues = runProgram(prefix + `INSERT LINES OF COND #( WHEN x = 0 THEN t ) INTO TABLE t.`);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("error, APPEND LINES OF COND # with a first result that is not a table", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF COND #( WHEN x = 0 THEN 5 ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, APPEND LINES OF VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `APPEND LINES OF VALUE #( ( 1 ) ) TO t.`);
+    expect(issues.length).to.equal(1);
+  });
+
+  it("error, LOOP AT VALUE #, no type for #", () => {
+    const issues = runProgram(prefix + `LOOP AT VALUE #( ( 1 ) ) INTO w.
+ENDLOOP.`);
+    expect(issues.length).to.equal(1);
   });
 });

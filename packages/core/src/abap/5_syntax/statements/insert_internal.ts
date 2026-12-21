@@ -12,6 +12,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 
 export class InsertInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -69,12 +70,25 @@ export class InsertInternal implements StatementSyntax {
     }
 
     const afterAssigning = node.findExpressionAfterToken("ASSIGNING");
+    if (node.findDirectTokenByText("LINES") !== undefined
+        && (afterAssigning !== undefined || reference !== undefined)) {
+      // the result additions point to one inserted row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with LINES OF";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    // ASSIGNING and REFERENCE INTO point to the inserted row, of the row type of the table
+    const tableRowType = tableType instanceof TableType ? tableType.getRowType() : undefined;
     if (afterAssigning?.get() instanceof Expressions.FSTarget) {
       const inlinefs = afterAssigning?.findDirectExpression(Expressions.InlineFS);
       if (inlinefs) {
-        InlineFS.runSyntax(inlinefs, input, sourceType);
+        InlineFS.runSyntax(inlinefs, input, tableRowType ?? sourceType);
       } else {
-        FSTarget.runSyntax(afterAssigning, input, sourceType);
+        FSTarget.runSyntax(afterAssigning, input, undefined);
+        if (checkFieldSymbolTyping(afterAssigning, tableRowType, input)) {
+          return;
+        }
       }
     }
 
@@ -124,10 +138,16 @@ export class InsertInternal implements StatementSyntax {
       const message = "Implicit or explicit index operation on hashed table is not possible";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
+    } else if (t !== undefined && node.findExpressionAfterToken("INTO") === t
+        && tableType instanceof TableType && tableType.getAccessType() === TableAccessType.any) {
+      // ANY TABLE might be hashed
+      const message = "Explicit or implicit index operations cannot be used on tables with types \"HASHED TABLE\" or \"ANY TABLE\"";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     if (reference) {
-      referenceInto(reference, sourceType, input);
+      referenceInto(reference, sourceType, input, tableRowType);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {

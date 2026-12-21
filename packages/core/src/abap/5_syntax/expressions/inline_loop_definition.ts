@@ -8,22 +8,29 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {LoopGroupBy} from "./loop_group_by";
+import {Dynamic} from "./dynamic";
 
 export class InlineLoopDefinition {
-  public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput): void {
+  /** parent is the For, which has INDEX INTO and USING KEY when they are behind FROM, TO or STEP */
+  public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput, parent?: ExpressionNode): void {
     if (node === undefined) {
       return;
     }
 
-    let target = node.findDirectExpression(Expressions.TargetField);
-    if (target === undefined) {
-      target = node.findDirectExpression(Expressions.TargetFieldSymbol);
-    }
+    // the first child is the row target, a TargetField behind INTO is the index
+    const first = node.getFirstChild();
+    const target = first instanceof ExpressionNode
+      && (first.get() instanceof Expressions.TargetField || first.get() instanceof Expressions.TargetFieldSymbol)
+      ? first : undefined;
     const source = node.findDirectExpression(Expressions.Source);
 
     if (source && target) {
       checkParenthesizedOperand(source, input);
       const sourceType = Source.runSyntax(source, input);
+      // a dynamic key name is read before the row is declared
+      for (const d of [node, parent].flatMap(n => n?.findDirectExpressions(Expressions.Dynamic) ?? [])) {
+        Dynamic.runSyntax(d, input);
+      }
       const inGroup = node.concatTokens().toUpperCase().includes(" IN GROUP ");
       let rowType: AbstractType | undefined = inGroup ? LoopGroupBy.findMemberType(source, input) : undefined;
       if (rowType !== undefined) {
@@ -51,13 +58,14 @@ export class InlineLoopDefinition {
         input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
         return;
       }
+      rowType = input.scope.findLocalNameType(target.getFirstToken().getStr()) ?? rowType;
       const identifier = new TypedIdentifier(target.getFirstToken(), input.filename, rowType, [IdentifierMeta.InlineDefinition]);
       input.scope.addReference(target.getFirstToken(), identifier, ReferenceType.DataWriteReference, input.filename);
       input.scope.addReference(target.getFirstToken(), identifier, ReferenceType.DataReadReference, input.filename);
       input.scope.addIdentifier(identifier);
     }
 
-    const index = node.findExpressionAfterToken("INTO");
+    const index = node.findExpressionAfterToken("INTO") ?? parent?.findExpressionAfterToken("INTO");
     if (index && index.get() instanceof Expressions.TargetField) {
       const message = input.scope.checkLocalName(index.getFirstToken().getStr(), IntegerType.get());
       if (message !== undefined) {

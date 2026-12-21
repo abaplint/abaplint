@@ -2046,6 +2046,33 @@
       },
       "type": "object"
     },
+    "DynamicNameExistsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowGuarded": {
+          "description": "Skip a statement guarded against the name not existing: describe_by_name with EXCEPTIONS, CREATE OBJECT, CREATE DATA or CALL METHOD inside TRY with a CATCH of the corresponding exception",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allowGuarded"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -2712,7 +2739,8 @@
         },
         "checkTypes": {
           "description": "Add check for implicit type definition, require full typing.",
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
         },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
@@ -4051,6 +4079,17 @@
               ],
               "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -5734,6 +5773,17 @@
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -5744,6 +5794,17 @@
                 }
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
+            },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
             },
             "tables_declared_locally": {
               "anyOf": [
@@ -5843,6 +5904,17 @@
                 }
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -6922,6 +6994,17 @@
               ],
               "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -8605,6 +8688,17 @@
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -8615,6 +8709,17 @@
                 }
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
+            },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
             },
             "tables_declared_locally": {
               "anyOf": [
@@ -8714,6 +8819,17 @@
                 }
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -9103,6 +9219,10 @@
           "type": "array",
           "uniqueItems": true,
           "default": []
+        },
+        "ruleOptionDefaults": {
+          "description": "A rule given as a config object keeps the default of every option the object leaves out, default false: an option left out is undefined, which most rules read as off. Becomes the default behaviour in 3.0.0, see #543",
+          "type": "boolean"
         },
         "skipDependencyProcedures": {
           "description": "Skip parsing the statements in METHOD, FORM and FUNCTION bodies of dependencies, default true. Set it to false for tools that need the dependencies in full, eg. the transpiler. Dependencies are assumed to be without syntax errors. Project rules do not see the bodies in dependency includes that project programs INCLUDE",
@@ -9982,8 +10102,16 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "variables": {
+          "description": "Also report a variable of type c or n assigned to a shorter target of the same type, the value is truncated",
+          "type": "boolean",
+          "default": false
         }
       },
+      "required": [
+        "variables"
+      ],
       "type": "object"
     },
     "LocalClassNamingConf": {
@@ -10049,6 +10177,11 @@
     "LocalTestclassConsistencyConf": {
       "additionalProperties": false,
       "properties": {
+        "checkFixtureMethods": {
+          "description": "Reports ABAP Unit fixture methods declared FOR TESTING",
+          "type": "boolean",
+          "default": true
+        },
         "checkTestMethods": {
           "description": "Checks that a local test class with DURATION or RISK LEVEL, which is not ABSTRACT, has a method FOR TESTING, own or inherited from a local superclass. Off by default, as a test double or helper class that carries DURATION or RISK LEVEL is reported too",
           "type": "boolean",
@@ -10069,7 +10202,8 @@
         }
       },
       "required": [
-        "checkTestMethods"
+        "checkTestMethods",
+        "checkFixtureMethods"
       ],
       "type": "object"
     },
@@ -11671,6 +11805,20 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "types": {
+          "description": "Dictionary type names reported, case insensitive, matched against the bare type name only. A quick fix is offered for XFELD, SAP_BOOL, BOOLE_D and FLAG only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "XFELD",
+            "SAP_BOOL",
+            "BOOLE_D",
+            "FLAG"
+          ]
         }
       },
       "type": "object"
@@ -13064,7 +13212,45 @@
       },
       "type": "object"
     },
+    "SyTabixOverwrittenInLoopConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "TABLEnhancementCategoryConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TableExpressionAfterSplitConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -13311,6 +13497,39 @@
       "required": [
         "cannotFail",
         "assertStatement"
+      ],
+      "type": "object"
+    },
+    "UnitTestSideEffectsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "onlyRiskLevelHarmless": {
+          "description": "Only check FOR TESTING classes with RISK LEVEL HARMLESS or without RISK LEVEL, classes declared RISK LEVEL CRITICAL or DANGEROUS are not checked",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Warning"
+        },
+        "submitAndRfc": {
+          "description": "Report SUBMIT, CALL TRANSACTION and CALL FUNCTION ... DESTINATION in FOR TESTING classes",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "submitAndRfc",
+        "onlyRiskLevelHarmless"
       ],
       "type": "object"
     },
