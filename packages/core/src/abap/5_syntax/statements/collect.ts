@@ -9,6 +9,7 @@ import {checkFieldSymbolTyping} from "../_typing_check";
 import {TableType} from "../../types/basic";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {InlineFS} from "../expressions/inline_fs";
 
 export class Collect implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -31,8 +32,10 @@ export class Collect implements StatementSyntax {
 
     const fs = node.findDirectExpression(Expressions.FSTarget);
     if (fs) {
-      FSTarget.runSyntax(fs, input, undefined);
-      checkFieldSymbolTyping(fs, rowType, input);
+      FSTarget.runSyntax(fs, input, InlineFS.typeForTableRow(rowType));
+      if (node.findDirectTokenByText("CASTING") === undefined) {
+        checkFieldSymbolTyping(fs, rowType, input);
+      }
     }
   }
 }
