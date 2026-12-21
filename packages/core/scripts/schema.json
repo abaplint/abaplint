@@ -5815,6 +5815,17 @@
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
             },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
+            },
             "unknown_types": {
               "anyOf": [
                 {
@@ -8674,6 +8685,17 @@
                 }
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -13281,6 +13303,39 @@
       "required": [
         "cannotFail",
         "assertStatement"
+      ],
+      "type": "object"
+    },
+    "UnitTestSideEffectsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "onlyRiskLevelHarmless": {
+          "description": "Only check FOR TESTING classes with RISK LEVEL HARMLESS or without RISK LEVEL, classes declared RISK LEVEL CRITICAL or DANGEROUS are not checked",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Warning"
+        },
+        "submitAndRfc": {
+          "description": "Report SUBMIT, CALL TRANSACTION and CALL FUNCTION ... DESTINATION in FOR TESTING classes",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "submitAndRfc",
+        "onlyRiskLevelHarmless"
       ],
       "type": "object"
     },
