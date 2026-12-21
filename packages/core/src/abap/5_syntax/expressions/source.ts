@@ -34,6 +34,7 @@ import {AssertError} from "../assert_error";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {checkBuiltinNumericArgument} from "./_check_string_expression";
+import {checkRefOperandTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
 
 /*
 * Type interference, valid scenarios:
@@ -230,6 +231,16 @@ export class Source {
             }
           } else if (foundType && targetType === undefined) {
             foundType = new DataReference(foundType);
+          }
+
+          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it
+          if (s !== undefined
+              && foundType instanceof DataReference
+              && sources[0] !== undefined
+              && node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
+              && hasGenericLengthFieldSymbol(sources[0], input) === false
+              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
           }
 
           this.addIfInferred(node, input, foundType);

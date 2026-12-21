@@ -11,6 +11,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 
 // todo: issue error for short APPEND if the source is without header line
 export class Append implements StatementSyntax {
@@ -55,6 +56,9 @@ export class Append implements StatementSyntax {
       const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       if (assigning) {
         FSTarget.runSyntax(assigning, input, InlineFS.typeForTableRow(rowType));
+        if (checkFieldSymbolTyping(assigning, rowType, input)) {
+          return;
+        }
       } else if (reference) {
         referenceInto(reference, rowType, input);
       }
