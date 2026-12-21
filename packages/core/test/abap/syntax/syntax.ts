@@ -2697,6 +2697,31 @@ CALL FUNCTION 'ZFOO' DESTINATION 'NONE'
       "Function module parameter \"P3\" is supplied more than once"]);
   });
 
+  it("function module parameter names with dashes, checked at runtime only", () => {
+    const abap = `
+DATA g_variant TYPE i.
+DATA gx_variant TYPE i.
+CALL FUNCTION 'ANY_FUNCTION'
+  EXPORTING is_variant = g_variant
+  IMPORTING es-variant = gx_variant
+            es-other = gx_variant
+  EXCEPTIONS not_found = 2.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("error, function module parameter with dashes supplied twice", () => {
+    const abap = `
+DATA a TYPE i.
+CALL FUNCTION 'ZFOO'
+  IMPORTING
+    es-variant = a
+    ES-VARIANT = a.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "Function module parameter \"ES-VARIANT\" is supplied more than once"]);
+  });
+
   it("error, function module exception supplied twice", () => {
     const abap = `
 CALL FUNCTION 'ZFOO'
