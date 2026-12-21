@@ -8,6 +8,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {Dynamic} from "../expressions/dynamic";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {allowEmptySubstring} from "../expressions/_substring";
 
@@ -73,6 +74,9 @@ export class Assign implements StatementSyntax {
         FSTarget.runSyntax(target, input, AnyType.get());
       } else {
         FSTarget.runSyntax(target, input, sourceType);
+        if (Assign.isTypingChecked(node, assignSource, input) && checkFieldSymbolTyping(target, sourceType, input)) {
+          return;
+        }
       }
     }
 
@@ -83,5 +87,27 @@ export class Assign implements StatementSyntax {
       Source.runSyntax(s, input);
     }
 
+  }
+
+  /** "ASSIGN dobj TO <fs> [ELSE UNASSIGN].", without CASTING, TYPE, RANGE or INCREMENT, and with a static data object,
+   * no dynamic name, component, offset or length, assigns a data object that must fit the typing of the field symbol */
+  private static isTypingChecked(node: StatementNode, assignSource: ExpressionNode | undefined, input: SyntaxInput): boolean {
+    if (assignSource === undefined
+        || assignSource.findFirstExpression(Expressions.Dynamic) !== undefined
+        || assignSource.findFirstExpression(Expressions.FieldOffset) !== undefined
+        || assignSource.findFirstExpression(Expressions.FieldLength) !== undefined
+        || hasGenericLengthFieldSymbol(assignSource, input)) {
+      return false;
+    }
+    for (const child of node.getChildren()) {
+      if (child === assignSource || child.get() instanceof Expressions.FSTarget) {
+        continue;
+      }
+      const text = child.concatTokens().toUpperCase();
+      if (text !== "ASSIGN" && text !== "TO" && text !== "ELSE" && text !== "UNASSIGN" && text !== ".") {
+        return false;
+      }
+    }
+    return true;
   }
 }

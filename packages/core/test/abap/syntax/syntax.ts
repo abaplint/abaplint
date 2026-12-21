@@ -2622,6 +2622,26 @@ START-OF-SELECTION.
       expect(issues[0].getStart().getRow()).to.equal(12);
       expect(issues[0].getStart().getCol()).to.equal(13);
     });
+
+    it("incompatible parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i second TYPE REF TO object.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            second = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal("Method parameter type not compatible, SECOND");
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
   }
 
   it("error, method importing parameter supplied twice", () => {
@@ -11963,6 +11983,30 @@ GET BIT 1 OF lv_int INTO DATA(lv_bit).`;
     const abap = `
 DATA country TYPE c LENGTH 3.
 SET COUNTRY country.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CONVERT TEXT, unknown operand", () => {
+    const abap = `
+DATA hex TYPE xstring.
+CONVERT TEXT unknown INTO SORTABLE CODE hex.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, unknown target", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE unknown.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, inline declarations", () => {
+    const abap = `
+CONVERT TEXT 'a' INTO SORTABLE CODE DATA(ax).
+CONVERT TEXT 'Z' INTO SORTABLE CODE FINAL(zx).
+IF ax > zx.
+ENDIF.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
   });
