@@ -226,6 +226,7 @@ import {SyModificationConf} from "../src/rules/sy_modification";
 import {SyReadRestrictionConf} from "../src/rules/sy_read_restriction";
 import {SyTabixAfterReadConf} from "../src/rules/sy_tabix_after_read";
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
+import {TableExpressionAfterSplitConf} from "../src/rules/table_expression_after_split";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
@@ -501,6 +502,7 @@ export interface IConfig {
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
@@ -765,6 +767,7 @@ export interface IConfig {
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,

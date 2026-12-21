@@ -224,6 +224,7 @@ export * from "./sy_read_restriction";
 export * from "./sy_tabix_after_read";
 export * from "./tabl_enhancement_category";
 export * from "./tables_declared_locally";
+export * from "./table_expression_after_split";
 export * from "./try_cast_empty_catch";
 export * from "./try_without_catch";
 export * from "./type_form_parameters";
