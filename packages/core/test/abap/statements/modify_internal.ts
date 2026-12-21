@@ -49,6 +49,8 @@ const tests = [
   "MODIFY itab INDEX 1 FROM wa ASSIGNING <fs>.",
   "MODIFY TABLE itab FROM wa ASSIGNING <fs> TRANSPORTING n.",
   "MODIFY TABLE itab FROM wa REFERENCE INTO ref TRANSPORTING n.",
+  "MODIFY itab FROM wa TRANSPORTING n ASSIGNING FIELD-SYMBOL(<fs>) WHERE n > 0.",
+  "MODIFY itab FROM wa TRANSPORTING n m REFERENCE INTO ref WHERE n > 0.",
 ];
 
 statementType(tests, "MODIFY", Statements.ModifyInternal);

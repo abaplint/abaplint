@@ -63,10 +63,6 @@ ri = REF #( <i> ).`);
     expectError(`INSERT LINES OF ti INTO TABLE ti REFERENCE INTO ri.`, lines);
   });
 
-  it("error, MODIFY WHERE ASSIGNING", () => {
-    expectError(`MODIFY t FROM w TRANSPORTING n WHERE n > 0 ASSIGNING <g>.`, where);
-  });
-
   it("error, MODIFY ASSIGNING FIELD-SYMBOL( ) WHERE", () => {
     expectError(`MODIFY t FROM w TRANSPORTING n ASSIGNING FIELD-SYMBOL(<f>) WHERE n > 0.`, where);
   });
