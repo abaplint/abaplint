@@ -192,3 +192,49 @@ describe("syntax.ts, EXACT, lossless assignments and calculations", () => {
     });
   }
 });
+
+describe("syntax.ts, EXACT, operands and targets of a generic type or of unknown length", () => {
+  const generic = `
+FIELD-SYMBOLS <c> TYPE c.
+FIELD-SYMBOLS <n> TYPE n.
+FIELD-SYMBOLS <x> TYPE x.
+FIELD-SYMBOLS <any> TYPE any.
+FIELD-SYMBOLS <simple> TYPE simple.
+DATA void TYPE zcl_void=>ty.
+`;
+
+  const valid = [
+    "d = EXACT #( <c> ).",
+    "d = EXACT #( <c>(3) ).",
+    "d = EXACT #( <n> ).",
+    "x2 = EXACT #( <x> ).",
+    "x2 = EXACT #( <c> ).",
+    "ts = EXACT #( <c> ).",
+    "ts = EXACT #( <any> ).",
+    "ts = EXACT #( <simple> ).",
+    "ts = EXACT #( void ).",
+    "<any> = EXACT #( ts ).",
+    "d = EXACT #( 'text'(001) ).",
+  ];
+
+  for (const code of valid) {
+    it(`ok, ${code}`, () => {
+      expect(runProgram(declarations + generic + code).map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  const errors = [
+    "i = EXACT #( <x> ).",
+    "x2 = EXACT #( <n> ).",
+    "ts = EXACT #( <n> ).",
+    "ts = EXACT #( <x> ).",
+  ];
+
+  for (const code of errors) {
+    it(`error, ${code}`, () => {
+      const issues = runProgram(declarations + generic + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("cannot be converted losslessly");
+    });
+  }
+});

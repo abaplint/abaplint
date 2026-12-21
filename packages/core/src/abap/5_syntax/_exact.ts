@@ -1,12 +1,16 @@
+import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {CharacterType, DateType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, FloatingPointType, HexType,
-  Integer8Type, IntegerType, NumericType, PackedType, TimeType, UTCLongType, XStringType, StringType} from "../types/basic";
+import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType, DateType, DecFloat16Type, DecFloat34Type,
+  DecFloatType, FloatType, FloatingPointType, HexType, Integer8Type, IntegerType, NGenericType, NumericGenericType, NumericType,
+  PackedType, PGenericType, SimpleType, StringType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType,
+  XStringType} from "../types/basic";
 import {calculationOf} from "./_bit_arithmetic";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {hasGenericLengthFieldSymbol} from "./_typing_check";
 
 function isHex(type: AbstractType): boolean {
-  return type instanceof HexType || type instanceof XStringType;
+  return type instanceof HexType || type instanceof XStringType || type instanceof XGenericType || type instanceof XSequenceType;
 }
 
 function isNumber(type: AbstractType): boolean {
@@ -17,7 +21,24 @@ function isNumber(type: AbstractType): boolean {
     || type instanceof FloatingPointType
     || type instanceof DecFloatType
     || type instanceof DecFloat16Type
-    || type instanceof DecFloat34Type;
+    || type instanceof DecFloat34Type
+    || type instanceof PGenericType
+    || type instanceof NumericGenericType;
+}
+
+/** the types utclong can be converted to and from losslessly, and the types that can stand for them */
+function isUTCLongPartner(type: AbstractType): boolean {
+  return type instanceof UTCLongType
+    || type instanceof CharacterType
+    || type instanceof StringType
+    || type instanceof CGenericType
+    || type instanceof CSequenceType
+    || type instanceof CLikeType
+    || type instanceof SimpleType
+    || type instanceof DataType
+    || type instanceof AnyType
+    || type instanceof VoidType
+    || type instanceof UnknownType;
 }
 
 function isFloat(type: AbstractType | undefined): boolean {
@@ -42,9 +63,12 @@ function forbidden(source: AbstractType, target: AbstractType): boolean {
     return true;
   }
   // utclong with every type but c and string
-  const utclongPartner = (t: AbstractType) => t instanceof UTCLongType || t instanceof CharacterType || t instanceof StringType;
-  if ((source instanceof UTCLongType && !utclongPartner(target)) || (target instanceof UTCLongType && !utclongPartner(source))) {
+  if ((source instanceof UTCLongType && !isUTCLongPartner(target)) || (target instanceof UTCLongType && !isUTCLongPartner(source))) {
     return true;
+  }
+  // the length of a generic n is not known, the other generic types are not part of the pairs below
+  if (source instanceof NGenericType || target instanceof NGenericType) {
+    return false;
   }
   if (source instanceof UTCLongType && target instanceof CharacterType) {
     return target.getLength() < 27;
@@ -90,6 +114,24 @@ function forbidden(source: AbstractType, target: AbstractType): boolean {
   return false;
 }
 
+/** the generic type of an operand whose length is not known statically: a field symbol typed c, n, x or p, or a literal
+ * with a text symbol, "'text'(001)". Other operands keep their type */
+function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, input: SyntaxInput): AbstractType {
+  if (operand.findFirstExpression(Expressions.TextElementString) === undefined
+      && hasGenericLengthFieldSymbol(operand, input) === false) {
+    return type;
+  } else if (type instanceof CharacterType) {
+    return CGenericType.get();
+  } else if (type instanceof HexType) {
+    return XGenericType.get();
+  } else if (type instanceof PackedType) {
+    return PGenericType.get();
+  } else if (type instanceof NumericType) {
+    return NGenericType.get();
+  }
+  return type;
+}
+
 /** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
  * is a syntax error whatever the value, returns true if reported */
 export function checkExact(node: ExpressionNode, argument: ExpressionNode | undefined, argumentType: AbstractType | undefined,
@@ -117,7 +159,7 @@ export function checkExact(node: ExpressionNode, argument: ExpressionNode | unde
     return false;
   }
 
-  if (forbidden(argumentType, targetType)) {
+  if (forbidden(genericIfLengthUnknown(argumentType, argument, input), targetType)) {
     const message = `EXACT, ${describe(argumentType)} cannot be converted losslessly to ${describe(targetType)}`;
     input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     return true;
