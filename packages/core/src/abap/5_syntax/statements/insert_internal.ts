@@ -69,15 +69,23 @@ export class InsertInternal implements StatementSyntax {
       return;
     }
 
+    const afterAssigning = node.findExpressionAfterToken("ASSIGNING");
+    if (node.findDirectTokenByText("LINES") !== undefined
+        && (afterAssigning !== undefined || reference !== undefined)) {
+      // the result additions point to one inserted row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with LINES OF";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     // ASSIGNING and REFERENCE INTO point to the inserted row, of the row type of the table
     const tableRowType = tableType instanceof TableType ? tableType.getRowType() : undefined;
-    const afterAssigning = node.findExpressionAfterToken("ASSIGNING");
     if (afterAssigning?.get() instanceof Expressions.FSTarget) {
       const inlinefs = afterAssigning?.findDirectExpression(Expressions.InlineFS);
       if (inlinefs) {
-        InlineFS.runSyntax(inlinefs, input, sourceType);
+        InlineFS.runSyntax(inlinefs, input, tableRowType ?? sourceType);
       } else {
-        FSTarget.runSyntax(afterAssigning, input, sourceType);
+        FSTarget.runSyntax(afterAssigning, input, undefined);
         if (checkFieldSymbolTyping(afterAssigning, tableRowType, input)) {
           return;
         }
