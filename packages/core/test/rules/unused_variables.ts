@@ -1022,6 +1022,15 @@ ENDFORM.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("CONVERT TEXT", async () => {
+    const abap = `
+    DATA text TYPE string.
+    DATA hex TYPE xstring.
+    CONVERT TEXT text INTO SORTABLE CODE hex.`;
+    const issues = await runSingle(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("LOOP with GROUP", async () => {
     const abap = `
 TYPES: BEGIN OF ty_line,
