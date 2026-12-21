@@ -202,7 +202,7 @@ export class MethodParameters {
         return;
       } else if (item.targetType && new TypeUtils(input.scope).isAssignableStrict(parameterType, item.targetType) === false) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
@@ -237,7 +237,7 @@ export class MethodParameters {
           || (parameterType instanceof DataReference && item.targetType instanceof DataReference
             && typeUtils.isAssignableStrict(item.targetType, parameterType) === false))) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
@@ -287,7 +287,7 @@ export class MethodParameters {
           || isNotConvertibleToNumber(method, item.sourceType)
           || isNotFixedLengthCase(method, item.name, item.source, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       } else if (new TypeUtils(input.scope).checkReferenceCompatible(item.source, item.sourceType, parameter, method, input)) {
         return;

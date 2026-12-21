@@ -2622,6 +2622,26 @@ START-OF-SELECTION.
       expect(issues[0].getStart().getRow()).to.equal(12);
       expect(issues[0].getStart().getCol()).to.equal(13);
     });
+
+    it("incompatible parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i second TYPE REF TO object.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            second = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal("Method parameter type not compatible, SECOND");
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
   }
 
   it("error, method importing parameter supplied twice", () => {
