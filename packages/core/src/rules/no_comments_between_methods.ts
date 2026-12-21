@@ -57,6 +57,7 @@ ENDCLASS.`,
 
     let inMethod = false;
     let inClassImpl = false;
+    let endMethodRow: number | undefined = undefined;
     for (const statement of file.getStatements()) {
       const statementType = statement.get();
       if (statementType instanceof Statements.ClassImplementation) {
@@ -67,9 +68,16 @@ ENDCLASS.`,
         inMethod = true;
       } else if (statementType instanceof Statements.EndMethod) {
         inMethod = false;
+        endMethodRow = statement.getEnd().getRow();
+        continue;
       } else if (inClassImpl === true && inMethod === false && statementType instanceof Comment) {
+        if (statement.getStart().getRow() === endMethodRow) {
+          // trailing comment on the ENDMETHOD line, eg. from the old pretty printer, is kept in the method include
+          continue;
+        }
         issues.push(Issue.atStatement(file, statement, "Comment between methods in global class implementation", this.getMetadata().key, this.conf.severity));
       }
+      endMethodRow = undefined;
     }
 
     return issues;

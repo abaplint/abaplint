@@ -29,7 +29,9 @@ export class Export implements IStatement {
 
     const left = alt(FieldSub, FieldSymbol);
 
-    const source = alt(plus(altPrio(seq(left, from), left)),
+    // a literal as last item of the obsolete short form, eg. "EXPORT h_sch_pos 'C' TO DATABASE ...",
+    // is not documented, but it is active in SAP standard code
+    const source = alt(seq(plus(altPrio(seq(left, from), left)), opt(Constant)),
                        Dynamic, Constant);
 
     const compression = seq("COMPRESSION", alt("ON", "OFF"));

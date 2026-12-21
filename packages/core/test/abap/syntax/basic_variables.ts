@@ -2696,6 +2696,23 @@ ENDCASE.`;
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
   });
 
+  it("DATA BEGIN OF OCCURS, LIKE component with dash in its name", () => {
+    const abap = `
+DATA: BEGIN OF t01 OCCURS 100,
+        bkpf-belnr(10) TYPE c,
+      END OF t01.
+DATA: BEGIN OF t01err OCCURS 10,
+        bkpf-belnr LIKE t01-bkpf-belnr,
+      END OF t01err.`;
+    const identifier = resolveVariable(abap, "t01err");
+    expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
+    const row = (identifier!.getType() as Basic.TableType).getRowType();
+    expect(row).to.be.instanceof(Basic.StructureType);
+    const component = (row as Basic.StructureType).getComponentByName("bkpf-belnr");
+    expect(component).to.be.instanceof(Basic.CharacterType);
+    expect((component as Basic.CharacterType).getLength()).to.equal(10);
+  });
+
   it("DATA BEGIN OF OCCURS, INCLUDE voided structure", () => {
     const abap = `DATA BEGIN OF tables_tab OCCURS 10.
     INCLUDE STRUCTURE something_void.

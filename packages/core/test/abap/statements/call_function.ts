@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementType, statementVersionFail, statementExpectFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -348,3 +348,21 @@ statementType([
 statementVersionFail([
   {abap: "CALL FUNCTION 'Z_SOMETHING' EXCEPTIONS 01 = 1.", rel: Release.Newest, langVer: LanguageVersion.Cloud},
 ], "CALL FUNCTION, numeric exception names");
+
+// the syntax check does not check the formal parameters of CALL FUNCTION, a name with dashes fails at runtime only
+statementType([
+  `CALL FUNCTION 'ANY_FUNCTION'
+  EXPORTING is_variant = g_variant
+  IMPORTING es-variant = gx_variant
+  EXCEPTIONS not_found = 2.`,
+  "CALL FUNCTION 'ANY_FUNCTION' EXPORTING is-variant = g_variant.",
+  "CALL FUNCTION 'ANY_FUNCTION' CHANGING cs-variant-x = g_variant.",
+  "CALL FUNCTION 'ANY_FUNCTION' TABLES t-tab = gt_tab.",
+], "CALL FUNCTION, formal parameter name with dash", Statements.CallFunction);
+
+statementExpectFail([
+  "CALL METHOD lo_obj->meth IMPORTING es-variant = gx_variant.",
+  "lo_obj->meth( IMPORTING es-variant = gx_variant ).",
+  "lo_obj->meth( EXPORTING is-variant = g_variant ).",
+  "RECEIVE RESULTS FROM FUNCTION 'ANY_FUNCTION' IMPORTING es-variant = gx_variant.",
+], "formal parameter name with dash, not CALL FUNCTION");
