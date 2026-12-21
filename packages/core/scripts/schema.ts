@@ -225,6 +225,7 @@ import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
 import {SyModificationConf} from "../src/rules/sy_modification";
 import {SyReadRestrictionConf} from "../src/rules/sy_read_restriction";
 import {SyTabixAfterReadConf} from "../src/rules/sy_tabix_after_read";
+import {SyTabixOverwrittenInLoopConf} from "../src/rules/sy_tabix_overwritten_in_loop";
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
@@ -500,6 +501,7 @@ export interface IConfig {
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
@@ -764,6 +766,7 @@ export interface IConfig {
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
     "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,

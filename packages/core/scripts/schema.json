@@ -5743,6 +5743,17 @@
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -8624,6 +8635,17 @@
                 }
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
+            },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
             },
             "tabl_enhancement_category": {
               "anyOf": [
@@ -13101,6 +13123,25 @@
       "type": "object"
     },
     "SyTabixAfterReadConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "SyTabixOverwrittenInLoopConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

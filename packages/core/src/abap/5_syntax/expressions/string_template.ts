@@ -60,7 +60,8 @@ export class StringTemplate {
           && !(type instanceof CSequenceType)
           && !(type instanceof SimpleType)
           && !(type instanceof NumericType)
-          && !(type instanceof AnyType)) {
+          && !(type instanceof AnyType)
+          && !(type instanceof DataType)) {
           const message = `Cannot apply ALPHA to this type (${type.constructor.name})`;
           input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
@@ -109,6 +110,9 @@ export class StringTemplate {
           && child.concatTokens() === "#"
           && previous instanceof TokenNode
           && ["CONV", "VALUE"].includes(previous.concatTokens().toUpperCase())) {
+        if (previous.concatTokens().toUpperCase() === "VALUE" && this.isTableExpressionBody(children[i + 2])) {
+          continue;
+        }
         return previous;
       } else if (child instanceof ExpressionNode
           && child.get() instanceof Expressions.Source
@@ -118,6 +122,21 @@ export class StringTemplate {
       }
     }
     return undefined;
+  }
+
+  // "VALUE #( itab[ 1 ]-comp OPTIONAL )", with a single table expression VALUE takes the row type of the
+  // table, or of the chaining, when the operand position gives no type
+  private static isTableExpressionBody(body: ExpressionNode | TokenNode | undefined): boolean {
+    if (!(body instanceof ExpressionNode) || !(body.get() instanceof Expressions.ValueBody)) {
+      return false;
+    }
+    const first = body.getFirstChild();
+    if (!(first instanceof ExpressionNode)
+        || !(first.get() instanceof Expressions.Source)
+        || first.getChildren().length !== 1) {
+      return false;
+    }
+    return first.findDirectExpression(Expressions.FieldChain)?.findDirectExpression(Expressions.TableExpression) !== undefined;
   }
 
   private static hasOption(format: ExpressionNode, name: string): boolean {

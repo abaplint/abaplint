@@ -27376,6 +27376,19 @@ lv_text = |{ lv_void NUMBER = USER }|.`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
+
+  it("ALPHA on field symbols typed data, simple and csequence, ok", () => {
+    const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <data> TYPE data.
+FIELD-SYMBOLS <simple> TYPE simple.
+FIELD-SYMBOLS <csequence> TYPE csequence.
+r = |{ <data> ALPHA = IN }|.
+r = |{ <simple> ALPHA = OUT }|.
+r = |{ <csequence> ALPHA = OUT }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
 });
 
 describe("syntax.ts, LINES OF with STEP and USING KEY in APPEND and INSERT", () => {
