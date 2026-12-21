@@ -2027,6 +2027,33 @@
       ],
       "type": "object"
     },
+    "DynamicNameExistsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowGuarded": {
+          "description": "Skip a statement guarded against the name not existing: describe_by_name with EXCEPTIONS, CREATE OBJECT, CREATE DATA or CALL METHOD inside TRY with a CATCH of the corresponding exception",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allowGuarded"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -4021,6 +4048,17 @@
                 }
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
             },
             "dynamic_where_empty": {
               "anyOf": [
@@ -6892,6 +6930,17 @@
                 }
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
+            },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
             },
             "dynamic_where_empty": {
               "anyOf": [
