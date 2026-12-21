@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
-import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType} from "../../types/basic";
+import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType, IntegerType, Integer8Type} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
@@ -173,11 +173,15 @@ export class Loop implements StatementSyntax {
       InlineData.runSyntax(inline, input, sourceType);
     }
 
+    const withStep = node.findDirectTokenByText("STEP") !== undefined;
     for (const s of sources) {
       if (s === firstSource) {
         continue;
       }
-      Source.runSyntax(s, input);
+      const type = Source.runSyntax(s, input);
+      if (withStep && Loop.checkIntegral(s, type, input) === true) {
+        return;
+      }
     }
 
     const inlinefs = target?.findDirectExpression(Expressions.InlineFS);
@@ -202,6 +206,26 @@ export class Loop implements StatementSyntax {
       LoopGroupBy.runSyntax(group, input, rowType, LoopGroupBy.findRepresentative(node));
     }
 
+  }
+
+  /** with STEP, a data object or literal after FROM, TO or STEP is expected to have an integral type,
+   * an expression is converted to i */
+  private static checkIntegral(source: ExpressionNode, type: AbstractType | undefined, input: SyntaxInput): boolean {
+    const children = source.getChildren();
+    if (children.length !== 1
+        || !(children[0].get() instanceof Expressions.FieldChain || children[0].get() instanceof Expressions.Constant)
+        || (children[0] instanceof ExpressionNode && children[0].findFirstExpression(Expressions.TableExpression) !== undefined)
+        || type === undefined
+        || type.isGeneric() === true
+        || type instanceof VoidType
+        || type instanceof UnknownType
+        || type instanceof IntegerType
+        || type instanceof Integer8Type) {
+      return false;
+    }
+    const message = "Loop, " + source.concatTokens() + " is expected to be of an integral type (int1, int2, i or int8) when STEP is given";
+    input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+    return true;
   }
 
   /** returns the error message, the rule for WHERE is opposite for LOOP AT itab and LOOP AT GROUP */
