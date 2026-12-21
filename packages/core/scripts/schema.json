@@ -10061,8 +10061,16 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "variables": {
+          "description": "Also report a variable of type c or n assigned to a shorter target of the same type, the value is truncated",
+          "type": "boolean",
+          "default": false
         }
       },
+      "required": [
+        "variables"
+      ],
       "type": "object"
     },
     "LocalClassNamingConf": {

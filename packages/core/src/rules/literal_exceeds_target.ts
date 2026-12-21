@@ -12,6 +12,7 @@ import {IRegistry} from "../_iregistry";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
 import {assignedValue, constructorType, ILiteral, literalToken, literalValue} from "./_literal";
+import {nodeChainType, operandChain} from "./_type_lookup";
 
 const INTEGER_RANGES: {[bytes: number]: [number, number, string]} = {
   1: [0, 255, "int1"],
@@ -20,6 +21,8 @@ const INTEGER_RANGES: {[bytes: number]: [number, number, string]} = {
 };
 
 export class LiteralExceedsTargetConf extends BasicRuleConfig {
+  /** Also report a variable of type c or n assigned to a shorter target of the same type, the value is truncated */
+  public variables: boolean = false;
 }
 
 export class LiteralExceedsTarget implements IRule {
@@ -47,8 +50,13 @@ Reported:
 * a character literal that is not eight characters long for a target of type d, or six for type t, the empty
 literal included
 
+With the option variables, also reported: a variable, a component or a field symbol of type c or n, as a
+whole, in target = source and VALUE ( comp = source ), longer than a target of the same type c or n. The value is
+cut, the extended program check says "Truncate in Conversion to ABAP Type C". c into n and n into c are converted,
+not only cut, and are left out, as are offsets and lengths, generic, variable length and void types.
+
 Not reported: targets of type string, xstring, p, f, decfloat and generic types, values from variables,
-constants or expressions, and comparisons.`,
+constants or expressions unless the option variables is set, and comparisons.`,
       tags: [RuleTag.Syntax],
       badExample: `DATA lv_flag TYPE c LENGTH 1.
 lv_flag = 'XX'.
@@ -87,7 +95,7 @@ DATA lv_count TYPE n LENGTH 10 VALUE '0'.`,
       for (const statement of file.getStatements()) {
         const assigned = assignedValue(statement, file, syntax.spaghetti, true);
         if (assigned !== undefined) {
-          issues.push(...this.check(file, assigned.node, assigned.type));
+          issues.push(...this.check(file, assigned.node, assigned.type, syntax.spaghetti));
         }
 
         for (const source of statement.findAllExpressionsRecursive(Expressions.Source)) {
@@ -114,7 +122,7 @@ DATA lv_count TYPE n LENGTH 10 VALUE '0'.`,
     const issues: Issue[] = [];
     if (type instanceof StructureType) {
       for (const assignment of body.findDirectExpressions(Expressions.FieldAssignment)) {
-        issues.push(...this.checkAssignment(file, assignment, type));
+        issues.push(...this.checkAssignment(file, assignment, type, spaghetti));
       }
     } else if (type instanceof TableType && type.getRowType() instanceof StructureType) {
       const row = type.getRowType() as StructureType;
@@ -122,10 +130,10 @@ DATA lv_count TYPE n LENGTH 10 VALUE '0'.`,
         if (!(child instanceof ExpressionNode)) {
           continue;
         } else if (child.get() instanceof Expressions.FieldAssignment) {
-          issues.push(...this.checkAssignment(file, child, row));
+          issues.push(...this.checkAssignment(file, child, row, spaghetti));
         } else if (child.get() instanceof Expressions.ValueBodyLine) {
           for (const assignment of child.findDirectExpressions(Expressions.FieldAssignment)) {
-            issues.push(...this.checkAssignment(file, assignment, row));
+            issues.push(...this.checkAssignment(file, assignment, row, spaghetti));
           }
         }
       }
@@ -133,29 +141,52 @@ DATA lv_count TYPE n LENGTH 10 VALUE '0'.`,
     return issues;
   }
 
-  private checkAssignment(file: ABAPFile, assignment: ExpressionNode, structure: StructureType): Issue[] {
+  private checkAssignment(file: ABAPFile, assignment: ExpressionNode, structure: StructureType,
+                          spaghetti: ISpaghettiScope): Issue[] {
     const name = assignment.findDirectExpression(Expressions.FieldSub);
     const source = assignment.findDirectExpression(Expressions.Source);
     // a component chain like comp-sub is left out
     if (name === undefined || source === undefined || name.getChildren().length !== 1) {
       return [];
     }
-    return this.check(file, source, structure.getComponentByName(name.concatTokens()));
+    return this.check(file, source, structure.getComponentByName(name.concatTokens()), spaghetti);
   }
 
-  private check(file: ABAPFile, node: ExpressionNode, type: AbstractType | undefined): Issue[] {
+  private check(file: ABAPFile, node: ExpressionNode, type: AbstractType | undefined, spaghetti: ISpaghettiScope): Issue[] {
     if (type === undefined) {
       return [];
     }
     const literal = literalValue(node);
     if (literal === undefined) {
-      return [];
+      return this.conf.variables === true ? this.checkVariable(file, node, type, spaghetti) : [];
     }
     const message = this.problem(literal, type);
     if (message === undefined) {
       return [];
     }
     return [Issue.atToken(file, literalToken(node), message, this.getMetadata().key, this.conf.severity)];
+  }
+
+  /** a variable of type c or n, as a whole, longer than a target of the same type */
+  private checkVariable(file: ABAPFile, node: ExpressionNode, type: AbstractType, spaghetti: ISpaghettiScope): Issue[] {
+    if (!(node.get() instanceof Expressions.Source)) {
+      return [];
+    }
+    const chain = operandChain(node);
+    if (chain === undefined) {
+      return [];
+    }
+    const source = nodeChainType(chain, spaghetti, file);
+    let message: string | undefined = undefined;
+    if (type instanceof CharacterType && source instanceof CharacterType && source.getLength() > type.getLength()) {
+      message = `${chain.concatTokens()} of type c LENGTH ${source.getLength()} is truncated to c LENGTH ${type.getLength()}`;
+    } else if (type instanceof NumericType && source instanceof NumericType && source.getLength() > type.getLength()) {
+      message = `${chain.concatTokens()} of type n LENGTH ${source.getLength()} is truncated to n LENGTH ${type.getLength()}`;
+    }
+    if (message === undefined) {
+      return [];
+    }
+    return [Issue.atToken(file, node.getFirstToken(), message, this.getMetadata().key, this.conf.severity)];
   }
 
   /** the finding for a literal and a target type, undefined if the literal fits */
