@@ -7,6 +7,7 @@ const tests = [
   "collect foo into bar-moo assigning field-symbol(<foo>).",
   "COLLECT wa INTO itab REFERENCE INTO ref.",
   "COLLECT wa INTO itab REFERENCE INTO DATA(ref).",
+  "COLLECT wa INTO itab ASSIGNING <fs> CASTING.",
 ];
 
 statementType(tests, "COLLECT", Statements.Collect);
