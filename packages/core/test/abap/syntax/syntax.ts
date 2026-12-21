@@ -2622,6 +2622,26 @@ START-OF-SELECTION.
       expect(issues[0].getStart().getRow()).to.equal(12);
       expect(issues[0].getStart().getCol()).to.equal(13);
     });
+
+    it("incompatible parameter highlights its own name, " + actual, () => {
+      const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run ${formal} first TYPE i second TYPE REF TO object.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+START-OF-SELECTION.
+  DATA n TYPE i.
+  lcl=>run( ${actual} first = n
+            second = n ).`;
+      const issues = runProgram(abap);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.equal("Method parameter type not compatible, SECOND");
+      expect(issues[0].getStart().getRow()).to.equal(12);
+      expect(issues[0].getStart().getCol()).to.equal(13);
+    });
   }
 
   it("error, method importing parameter supplied twice", () => {
@@ -9807,6 +9827,191 @@ DATA(combined_data) = VALUE combined_data(
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("LOOP AT with STEP, LOOP AT t INTO w TO c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w FROM c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w FROM c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO p STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO p STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w STEP c. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w STEP c.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO '3' STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO '3' STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO n STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO n STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO s-c STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO s-c STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT with STEP, LOOP AT t INTO w TO <c> STEP 1. not integral, error", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+LOOP AT t INTO w TO <c> STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("integral type");
+  });
+
+  it("LOOP AT, FROM, TO and STEP, integral or expressions, ok", () => {
+    const abap = `
+DATA t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA w TYPE i.
+DATA c TYPE c LENGTH 3.
+DATA p TYPE p LENGTH 4 DECIMALS 1.
+DATA n TYPE n LENGTH 3.
+TYPES: BEGIN OF ty_s,
+         c TYPE c LENGTH 3,
+       END OF ty_s.
+DATA s TYPE ty_s.
+FIELD-SYMBOLS <c> TYPE c.
+DATA i1 TYPE int1.
+DATA i2 TYPE int2.
+DATA i8 TYPE int8.
+DATA tc TYPE STANDARD TABLE OF char3 WITH EMPTY KEY.
+FIELD-SYMBOLS <g> TYPE any.
+LOOP AT t INTO w TO c.
+ENDLOOP.
+LOOP AT t INTO w FROM c.
+ENDLOOP.
+LOOP AT t INTO w FROM 1 + 1 TO 3 STEP 1.
+ENDLOOP.
+LOOP AT t INTO w FROM i1 TO i8 STEP i2.
+ENDLOOP.
+LOOP AT t INTO w FROM w STEP -1.
+ENDLOOP.
+LOOP AT t INTO w STEP lines( t ).
+ENDLOOP.
+LOOP AT t INTO w TO c + 0 STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO CONV string( c ) STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO tc[ 1 ] STEP 1.
+ENDLOOP.
+LOOP AT t INTO w TO <g> STEP 1.
+ENDLOOP.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("VALUE, LINES OF with STEP and USING KEY, ok", () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
@@ -11963,6 +12168,30 @@ GET BIT 1 OF lv_int INTO DATA(lv_bit).`;
     const abap = `
 DATA country TYPE c LENGTH 3.
 SET COUNTRY country.`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CONVERT TEXT, unknown operand", () => {
+    const abap = `
+DATA hex TYPE xstring.
+CONVERT TEXT unknown INTO SORTABLE CODE hex.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, unknown target", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE unknown.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.contain("not found");
+  });
+
+  it("CONVERT TEXT, inline declarations", () => {
+    const abap = `
+CONVERT TEXT 'a' INTO SORTABLE CODE DATA(ax).
+CONVERT TEXT 'Z' INTO SORTABLE CODE FINAL(zx).
+IF ax > zx.
+ENDIF.`;
     const issues = runProgram(abap);
     expect(issues.length).to.equal(0);
   });

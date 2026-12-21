@@ -4,6 +4,7 @@ import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
+import {DataReference, UnknownType, VoidType} from "../abap/types/basic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Issue} from "../issue";
@@ -86,7 +87,7 @@ when all of the following hold:
   and exactly one read after it
 * the read is one of
   * the complete source of y = v.
-  * the receiver of a method call or attribute access: v->m( ), v->attr
+  * the receiver of a method call or attribute access: v->m( ), v->attr, where v is not a data reference
   * an actual parameter for an importing parameter: m( v ), m( p = v ), CALL METHOD m EXPORTING p = v,
     NEW c( p = v ) or CREATE OBJECT o EXPORTING p = v
   * APPEND v TO itab.
@@ -104,6 +105,8 @@ when all of the following hold:
 * for DATA v TYPE t. and DATA(v) = VALUE t( )., the static type of the expression is identical to t. Into y = v. also a reference whose
   static type is a subtype of t, unless y is an inline declaration, and an expression whose type depends on the
   target, like arithmetic, if y has a type identical to t
+* for v = m( ). and y = v., y is not generic and not of another known type than v, unless v is a reference: the returning
+  value would be converted into y in the called method, where the caller cannot catch a conversion error
 * VALUE, CORRESPONDING, COND, SWITCH, REDUCE and FILTER can build their result directly in the target,
   they are only moved into a new variable, or a local variable that they do not read and whose address
   is never taken
@@ -304,7 +307,9 @@ lo_meta = NEW zcl_meta( iv_key = |abapdoc| ).`,
 
     if (!this.typeMatches(procedure, temp, statement, placement)) {
       return false;
-    } else if (placement === Placement.Receiver && !this.chainable(temp.source)) {
+    } else if (placement === Placement.Receiver
+        && (!this.chainable(temp.source) || temp.variable.identifier.getType() instanceof DataReference)) {
+      // only object references can be followed by -> after a method call
       return false;
     }
 
@@ -537,6 +542,8 @@ lo_meta = NEW zcl_meta( iv_key = |abapdoc| ).`,
     const use = placement === Placement.Move ? plainMove(statement)! : undefined;
     if (use !== undefined && !this.noAliasing(procedure, temp.source, use.target)) {
       return false;
+    } else if (use !== undefined && this.convertsReturnValue(procedure, temp, use.target)) {
+      return false;
     } else if (!temp.typed) {
       // the variable has the type of the expression
       return true;
@@ -562,6 +569,29 @@ lo_meta = NEW zcl_meta( iv_key = |abapdoc| ).`,
     // the type of the expression follows the target
     const target = inline ? undefined : targetType(procedure, use.target);
     return target !== undefined && identicalTypes(target, type);
+  }
+
+  /** v = m( ). y = v. with y generic or of another type than v: inlined, the returning value of m( ) is converted
+   * into y in the callee, where a conversion error can no longer be caught by the caller */
+  private convertsReturnValue(procedure: Procedure, temp: ITemp, target: ExpressionNode): boolean {
+    const children = temp.source.getChildren();
+    const chain = children.length === 1 ? children[0] : undefined;
+    const last = chain instanceof ExpressionNode && chain.get() instanceof Expressions.MethodCallChain
+      ? chain.getChildren()[chain.getChildren().length - 1] : undefined;
+    if (!(last instanceof ExpressionNode) || !(last.get() instanceof Expressions.MethodCall)
+        || procedure.isBuiltinCall(last)
+        || target.findFirstExpression(Expressions.InlineData) !== undefined) {
+      return false;
+    }
+    const type = temp.variable.identifier.getType();
+    const into = targetType(procedure, target);
+    if (isReferenceType(type) || into === undefined) {
+      return false;
+    } else if (into.isGeneric()) {
+      return true;
+    }
+    const known = (t: AbstractType) => !(t instanceof VoidType) && !(t instanceof UnknownType);
+    return known(type) && known(into) && !identicalTypes(type, into);
   }
 
   /** the expression has exactly the type of the declaration DATA v TYPE t. */

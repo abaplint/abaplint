@@ -2212,6 +2212,13 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
   });
 
+  it("inline CONVERT TEXT, xstring", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE DATA(lv_hex).`;
+    const identifier = resolveVariable(abap, "lv_hex");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
   it("SPLIT INTO TABLE inline", () => {
     const abap = `DATA lv_field TYPE string.
     SPLIT lv_field AT 'abc' INTO TABLE DATA(lt_field).`;
@@ -2371,6 +2378,21 @@ DESCRIBE FIELD lv_x TYPE DATA(lv_type) COMPONENTS DATA(lv_comp) LENGTH DATA(lv_l
     expectCharacter(resolveVariable(abap, "lv_type"), 1);
     expectInteger(resolveVariable(abap, "lv_comp"));
     expectInteger(resolveVariable(abap, "lv_len"));
+  });
+
+  it("dataset statements, inline declarations", () => {
+    const abap = `
+DATA f TYPE string.
+DATA x TYPE string.
+GET DATASET f POSITION DATA(p) ATTRIBUTES DATA(a).
+OPEN DATASET f FOR INPUT IN TEXT MODE ENCODING UTF-8 MESSAGE DATA(m).
+READ DATASET f INTO x MAXIMUM LENGTH 10 ACTUAL LENGTH DATA(alen).
+READ DATASET f INTO x LENGTH DATA(len).`;
+    expectInteger(resolveVariable(abap, "p"));
+    expectVoid(resolveVariable(abap, "a"));
+    expectString(resolveVariable(abap, "m"));
+    expectInteger(resolveVariable(abap, "alen"));
+    expectInteger(resolveVariable(abap, "len"));
   });
 
   it("DESCRIBE FIELD, all additions inline, OUTPUT-LENGTH is not LENGTH", () => {
