@@ -222,6 +222,7 @@ export * from "./suspicious_loop";
 export * from "./sy_modification";
 export * from "./sy_read_restriction";
 export * from "./sy_tabix_after_read";
+export * from "./sy_tabix_overwritten_in_loop";
 export * from "./tabl_enhancement_category";
 export * from "./tables_declared_locally";
 export * from "./table_expression_after_split";
