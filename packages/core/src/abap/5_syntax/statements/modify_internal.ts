@@ -75,13 +75,22 @@ export class ModifyInternal implements StatementSyntax {
       }
     }
 
+    const fstarget = node.findDirectExpression(Expressions.FSTarget);
+    if (node.findDirectTokenByText("WHERE") !== undefined
+        && (fstarget !== undefined || reference !== undefined)) {
+      // the result additions point to one modified row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with WHERE";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (reference) {
       referenceInto(reference, rowType ?? targetType, input);
     }
 
-    const fstarget = node.findDirectExpression(Expressions.FSTarget);
     if (fstarget) {
-      FSTarget.runSyntax(fstarget, input, undefined);
+      // ASSIGNING has the meaning of READ TABLE, FIELD-SYMBOL( ) gets the row type
+      FSTarget.runSyntax(fstarget, input, rowType ?? targetType);
       if (checkFieldSymbolTyping(fstarget, rowType, input)) {
         return;
       }
