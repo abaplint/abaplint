@@ -32,8 +32,14 @@ export class UnsecureFAE implements IRule {
     return {
       key: "unsecure_fae",
       title: "Unsecure FAE",
-      shortDescription: `Checks for unsecure FAE`,
+      shortDescription: `Checks for FOR ALL ENTRIES with a driver table that may be empty`,
       extendedInformation: `Issues from rule check_syntax must be fixed before this rule takes effect
+
+If the driver table of FOR ALL ENTRIES is empty, the WHERE conditions referring to it are ignored and the
+SELECT reads every row. There are two remedies, and they are different queries:
+* guard the SELECT with "IF itab IS NOT INITIAL", when an empty driver table means that no row is wanted
+* select without FOR ALL ENTRIES, or handle the empty case explicitly, when an empty driver table means that
+  every row is wanted, for example for a count, an existence check or a filter where nothing selected means all
 
 The driver table of FOR ALL ENTRIES is considered checked, and no issue is reported, if
 * the SELECT is in the IF or ELSEIF branch of a condition "itab IS NOT INITIAL", "NOT itab IS INITIAL"
@@ -47,9 +53,18 @@ between also invalidates the check.`,
       tags: [RuleTag.Experimental, RuleTag.Performance],
       badExample: `SELECT * FROM t000 FOR ALL ENTRIES IN @lt_list
   WHERE mandt = @lt_list-table_line INTO TABLE @DATA(lt_t000).`,
-      goodExample: `IF lt_list IS NOT INITIAL.
+      goodExample: `" no row is wanted for an empty driver table
+IF lt_list IS NOT INITIAL.
   SELECT * FROM t000 FOR ALL ENTRIES IN @lt_list
     WHERE mandt = @lt_list-table_line INTO TABLE @DATA(lt_t000).
+ENDIF.
+
+" every row is wanted for an empty driver table
+IF lt_filter IS INITIAL.
+  SELECT * FROM t000 INTO TABLE @DATA(lt_all).
+ELSE.
+  SELECT * FROM t000 FOR ALL ENTRIES IN @lt_filter
+    WHERE mandt = @lt_filter-table_line INTO TABLE @lt_all.
 ENDIF.`,
     };
   }
@@ -89,7 +104,7 @@ ENDIF.`,
             continue;
           }
           const token = e.getFirstToken();
-          const message = "Unsecure FAE";
+          const message = "Unsecure FAE, an empty driver table selects every row";
           issues.push(Issue.atToken(f, token, message, this.getMetadata().key, this.getConfig().severity));
         }
       }
