@@ -58,6 +58,11 @@ export class IncludeType {
           components.push({...c, suffix: suffix, asInclude: c.asInclude});
           continue;
         }
+        if (c.asInclude === true) {
+          // a group of the included type is renamed too, and stays a group
+          components.push({...c, name: c.name + suffix, suffix: (c.suffix ?? "") + suffix});
+          continue;
+        }
         components.push({
           name: c.name + suffix,
           type: c.type,
