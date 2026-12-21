@@ -26,6 +26,46 @@ START-OF-SELECTION.
   DATA(target) = CONV string( lo->attr ).`, cnt: 1},
   {abap: `FIELD-SYMBOLS <source> TYPE any.
 DATA(target) = CONV string( <source> ).`, cnt: 0},
+  // the source is a component reached through a data reference
+  {abap: `TYPES: BEGIN OF ty_structure,
+         name TYPE string,
+         text TYPE c LENGTH 10,
+       END OF ty_structure.
+DATA rows TYPE STANDARD TABLE OF ty_structure WITH EMPTY KEY.
+LOOP AT rows REFERENCE INTO DATA(row).
+  DATA(target) = CONV string( row->name ).
+ENDLOOP.`, cnt: 1},
+  {abap: `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING value TYPE string.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+TYPES: BEGIN OF ty_structure,
+         name TYPE string,
+       END OF ty_structure.
+DATA rows TYPE STANDARD TABLE OF ty_structure WITH EMPTY KEY.
+LOOP AT rows REFERENCE INTO DATA(row).
+  lcl=>run( value = CONV string( row->name ) ).
+ENDLOOP.`, cnt: 1},
+  {abap: `TYPES: BEGIN OF ty_structure,
+         name TYPE string,
+         text TYPE c LENGTH 10,
+       END OF ty_structure.
+DATA rows TYPE STANDARD TABLE OF ty_structure WITH EMPTY KEY.
+LOOP AT rows REFERENCE INTO DATA(row).
+  DATA(target) = CONV string( row->text ).
+ENDLOOP.`, cnt: 0},
+  {abap: `TYPES ty_text TYPE c LENGTH 20.
+TYPES: BEGIN OF ty_structure,
+         text TYPE c LENGTH 10,
+       END OF ty_structure.
+DATA rows TYPE STANDARD TABLE OF ty_structure WITH EMPTY KEY.
+LOOP AT rows REFERENCE INTO DATA(row).
+  DATA(target) = CONV ty_text( row->text ).
+ENDLOOP.`, cnt: 0},
   {abap: `DATA source TYPE i.
 DATA target TYPE string.
 target = CONV string( source ).`, cnt: 1}, // the target already has the type, see assignmentTarget below

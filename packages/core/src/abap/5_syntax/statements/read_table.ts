@@ -14,6 +14,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping, checkFieldSymbolTyping} from "../_typing_check";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {Release, releaseAtLeast} from "../../../version";
@@ -111,6 +112,7 @@ export class ReadTable implements StatementSyntax {
 
     const target = node.findDirectExpression(Expressions.ReadTableTarget);
     if (target) {
+      const tableRowType = rowType;
       if (concat.includes(" REFERENCE INTO ")) {
         rowType = new DataReference(rowType);
       }
@@ -122,11 +124,16 @@ export class ReadTable implements StatementSyntax {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
         FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
+        if (checkFieldSymbolTyping(fst, tableRowType, input)) {
+          return;
+        }
       } else if (t) {
         const targetType = Target.runSyntax(t, input);
         if (new TypeUtils(input.scope).isAssignable(rowType, targetType) === false) {
           const message = "Incompatible types";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          return;
+        } else if (concat.includes(" REFERENCE INTO ") && checkDataReferenceTyping(t, rowType, targetType, input)) {
           return;
         }
       }

@@ -7,6 +7,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {StatementSyntax} from "../_statement_syntax";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping} from "../_typing_check";
 import {Dereference} from "../expressions/dereference";
 import {AnyType, DataType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
@@ -96,6 +97,14 @@ export class Move implements StatementSyntax {
         && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    // a data reference takes only a reference to its static type, without a down cast
+    if (inline === undefined
+        && targets.length === 1
+        && node.findDirectTokenByText("=") !== undefined
+        && checkDataReferenceTyping(lastTarget, sourceType, targetType, input)) {
       return;
     }
 

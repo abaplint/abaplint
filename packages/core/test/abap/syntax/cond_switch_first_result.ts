@@ -27,6 +27,7 @@ ENDCLASS.
 DATA x TYPE i.
 DATA s TYPE string.
 DATA t TYPE string_table.
+DATA h TYPE x LENGTH 2.
 
 START-OF-SELECTION.
 `;
@@ -46,6 +47,7 @@ describe("syntax.ts, COND # and SWITCH # without a type from the context take th
     {code: "DATA(v) = SWITCH #( x WHEN 1 THEN strlen( `a` ) ELSE 5 ).", keyword: "SWITCH"},
     {code: "lcl=>generic( COND #( WHEN x = 2 THEN x + 1 ELSE 5 ) ).", keyword: "COND"},
     {code: "IF x = COND #( WHEN x = 2 THEN x + 1 ELSE 5 ). ENDIF.", keyword: "COND"},
+    {code: "DATA(v) = COND #( WHEN x = 2 THEN x + 1 BIT-OR h ).", keyword: "COND"},
   ];
 
   for (const t of invalid) {
@@ -69,6 +71,8 @@ describe("syntax.ts, COND # and SWITCH # without a type from the context take th
     "DATA(v) = COND #( WHEN x = 2 THEN lcl=>m( ) ELSE 5 ).",
     "DATA(v) = COND #( WHEN x = 2 THEN CONV i( 1 ) ELSE 5 ).",
     "lcl=>typed( COND #( WHEN x = 2 THEN x + 1 ELSE 5 ) ).",
+    "DATA(v) = COND #( WHEN x = 2 THEN h BIT-OR h ).",
+    "DATA(v) = SWITCH #( x WHEN 1 THEN h BIT-AND h BIT-XOR h ).",
   ];
 
   for (const code of valid) {

@@ -2247,6 +2247,26 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
   });
 
+  it("REPLACE ALL OCCURRENCES RESULTS inline, a standard table with the default key", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE ALL OCCURRENCES OF 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const tt = resolveVariable(abap, "d")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getQualifiedName()).to.equal("REPL_RESULT_TAB");
+    expect(tt.getRowType()).to.be.instanceof(Basic.StructureType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+  });
+
+  it("REPLACE RESULTS inline without ALL OCCURRENCES, a structure", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const type = resolveVariable(abap, "d")?.getType();
+    expect(type).to.be.instanceof(Basic.StructureType);
+    expect(type?.getQualifiedName()).to.equal("REPL_RESULT");
+  });
+
   it("inline CORRESPONDING", () => {
     const abap = `
 TYPES: BEGIN OF ty_path,
@@ -2584,6 +2604,39 @@ ENDCASE.`;
     const identifier = resolveVariable(abap, "blanks");
     expect(identifier).to.not.equal(undefined);
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
+  });
+
+  it("FIND RESULTS inline, ALL OCCURRENCES, a standard table with the default key", () => {
+    const abap = `
+    DATA lv_string TYPE string.
+    FIND ALL OCCURRENCES OF 'bar' IN lv_string RESULTS DATA(results).`;
+    const tt = resolveVariable(abap, "results")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+    const row = tt.getRowType() as Basic.StructureType;
+    expect(row).to.be.instanceof(Basic.StructureType);
+    const submatches = row.getComponentByName("SUBMATCHES") as Basic.TableType;
+    expect(submatches).to.be.instanceof(Basic.TableType);
+    expect(submatches.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(submatches.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("FIND RESULTS inline, without FIRST OCCURRENCE or ALL OCCURRENCES, a structure", () => {
+    const abap = `
+    DATA lv_string TYPE string.
+    FIND 'bar' IN lv_string RESULTS DATA(result).`;
+    const identifier = resolveVariable(abap, "result");
+    expect(identifier?.getType()).to.be.instanceof(Basic.StructureType);
+  });
+
+  it("FIND IN TABLE RESULTS inline, FIRST OCCURRENCE, a structure", () => {
+    const abap = `
+    DATA lt_strings TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    FIND FIRST OCCURRENCE OF 'bar' IN TABLE lt_strings RESULTS FINAL(result).`;
+    const identifier = resolveVariable(abap, "result");
+    expect(identifier?.getType()).to.be.instanceof(Basic.StructureType);
   });
 
   it("VALUE with FOR inline", () => {
