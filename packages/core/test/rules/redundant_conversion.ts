@@ -225,7 +225,7 @@ ENDCLASS.`, cnt: 0},
   {abap: `DATA(t2) = CONV string( |hello world| ).`, cnt: 1},
   {abap: `DATA(t5) = CONV i( strlen( |sdf| ) ).`, cnt: 1},
   {abap: `DATA t30 TYPE f.
-DATA(t31) = CONV f( t30 / 2 ).`, cnt: 0},
+DATA(t31) = CONV f( t30 / 2 ).`, cnt: 1}, // the calculation type is f already
   // #4254, without the CONV the inline declaration gets the calculation type instead of ty_p
   {abap: `TYPES ty_p TYPE p LENGTH 5 DECIMALS 2.
 DATA x TYPE ty_p VALUE '4.1'.
@@ -254,6 +254,50 @@ DATA(lv_tab) = COND tabname(
   WHEN iv_tablename IS NOT INITIAL THEN iv_tablename
   ELSE CONV tabname( iv_objectname ) ).`, cnt: 1},
   {abap: `DATA(lv) = CONV string( TEXT-dev ).`, cnt: 0}, // "DATA(lv) = TEXT-dev." does not compile
+  // an inline declaration of an arithmetic expression whose calculation type is the conversion type already
+  {abap: `DATA a TYPE f.
+DATA b TYPE f.
+DATA share TYPE f.
+DATA(lv_x) = CONV f( a + ( b - a ) * share ).`, cnt: 1},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n / 52 ).`, cnt: 1},
+  {abap: `DATA n TYPE i.
+DATA m TYPE i.
+FINAL(lv_w) = CONV i( - n DIV m ).`, cnt: 1},
+  {abap: `DATA a TYPE f.
+DATA n TYPE i.
+DATA(lv_x) = CONV f( a * n / 2 ).`, cnt: 1},
+  // the calculation type differs, the CONV sets it
+  {abap: `DATA p TYPE p LENGTH 10 DECIMALS 2.
+DATA(lv_w) = CONV i( p / 2 ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_x) = CONV f( n / 52 ).`, cnt: 0},
+  {abap: `DATA n TYPE int8.
+DATA(lv_w) = CONV i( n / 52 ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n / 3000000000 ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n * '2.5' ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n ** 2 ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( abs( n ) / 2 ).`, cnt: 0},
+  {abap: `DATA n TYPE string.
+DATA(lv_w) = CONV i( n / 2 ).`, cnt: 0},
+  {abap: `DATA a TYPE f.
+DATA(lv_w) = CONV i( a / 2 ).`, cnt: 0},
+  {abap: `FIELD-SYMBOLS <n> TYPE any.
+DATA(lv_w) = CONV i( <n> / 2 ).`, cnt: 0},
+  {abap: `TYPES ty_count TYPE p LENGTH 8 DECIMALS 0.
+DATA n TYPE ty_count.
+DATA(lv_w) = CONV ty_count( n / 2 ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n / 52 ) * 2.`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA(lv_w) = CONV i( LET d = 52 IN n / d ).`, cnt: 0},
+  {abap: `DATA n TYPE i.
+DATA lv_p TYPE p LENGTH 10 DECIMALS 2.
+lv_p = CONV i( n / 52 ).`, cnt: 0},
 ];
 
 testRule(tests, RedundantConversion);
@@ -459,6 +503,9 @@ DATA target TYPE i.
 target = 2 * CONV i( source + 1 ).`, output: `DATA source TYPE i.
 DATA target TYPE i.
 target = 2 * (source + 1).`},
+  {input: `DATA n TYPE i.
+DATA(lv_w) = CONV i( n / 52 ).`, output: `DATA n TYPE i.
+DATA(lv_w) = n / 52.`},
 ];
 
 testRuleFix(fixes, RedundantConversion);
