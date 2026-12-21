@@ -59,7 +59,6 @@ export class StringTemplate {
           && !(type instanceof CGenericType)
           && !(type instanceof CSequenceType)
           && !(type instanceof SimpleType)
-          && !(type instanceof NumericGenericType)
           && !(type instanceof NumericType)
           && !(type instanceof AnyType)
           && !(type instanceof DataType)) {

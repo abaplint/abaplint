@@ -12150,6 +12150,27 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("error, string template alpha, field symbol typed numeric", () => {
+    for (const option of ["IN", "OUT"]) {
+      const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <num> TYPE numeric.
+r = |{ <num> ALPHA = ${option} }|.`;
+      const issues = runProgram(abap);
+      expect(issues.length, option).to.equal(1);
+      expect(issues[0]?.getMessage(), option).to.contain("ALPHA");
+    }
+  });
+
+  it("ok, string template, field symbol typed numeric, WIDTH", () => {
+    const abap = `
+DATA r TYPE string.
+FIELD-SYMBOLS <num> TYPE numeric.
+r = |{ <num> WIDTH = 10 }|.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("ok, moves int8 vs i", () => {
     const abap = `
 DATA a TYPE i.
