@@ -1050,6 +1050,57 @@ export class TypeUtils {
     return true;
   }
 
+  /** a data object assigned to a field symbol with a complete type, by ASSIGN without CASTING or by ASSIGNING of a
+   * table row, must fit its typing: elementary types as in isReferenceCompatibleElementary, a structure only fits a
+   * structure with the same elementary component types, the component names do not matter. Returns false only for a
+   * known mismatch, true whenever this cannot be decided */
+  public isFieldSymbolCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, false);
+  }
+
+  /** the type a data reference points to must fit the static type of the target data reference: elementary types as
+   * in isReferenceCompatibleElementary, structures also with the same component names. A structure of another named
+   * type with the same components does not fit either, but that is not checked here, as the name of an alias,
+   * "TYPES t2 TYPE t1", is not told apart from the name of a new type. Returns false only for a known mismatch */
+  public isDataReferenceTypeCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, true);
+  }
+
+  private isTypingCompatible(source: AbstractType | undefined, target: AbstractType | undefined, names: boolean): boolean {
+    if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
+      return true;
+    } else if (source instanceof StructureType && target instanceof StructureType) {
+      const sourceComponents = source.getComponents();
+      const targetComponents = target.getComponents();
+      if (sourceComponents.length !== targetComponents.length) {
+        // an included or nested structure might be grouped differently, only flat lists of components are compared
+        const nested = (c: {type: AbstractType}) => c.type instanceof StructureType;
+        return sourceComponents.some(nested) || targetComponents.some(nested);
+      }
+      for (let i = 0; i < sourceComponents.length; i++) {
+        if ((names && sourceComponents[i].name.toUpperCase() !== targetComponents[i].name.toUpperCase())
+            || this.isTypingCompatible(sourceComponents[i].type, targetComponents[i].type, names) === false) {
+          return false;
+        }
+      }
+      return true;
+    } else if (source instanceof StructureType) {
+      return this.elementaryKind(target) === undefined;
+    } else if (target instanceof StructureType) {
+      return this.elementaryKind(source) === undefined;
+    }
+    return this.isReferenceCompatibleElementary(source, target);
+  }
+
+  private isUndecidedTyping(type: AbstractType): boolean {
+    return type.isGeneric()
+      || type instanceof VoidType
+      || type instanceof UnknownType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type.containsVoid();
+  }
+
   private isFromDDIC(type: AbstractType): boolean {
     return type.getDDICName() !== undefined
       || type.getDescription() !== undefined

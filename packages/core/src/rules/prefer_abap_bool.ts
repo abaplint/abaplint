@@ -6,6 +6,7 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {EditHelper} from "../edit_helper";
 import {ABAPFile} from "../abap/abap_file";
+import {ExpressionNode} from "../abap/nodes";
 
 const FORBIDDEN_TYPES = new Set(["XFELD", "SAP_BOOL", "BOOLE_D", "FLAG"]);
 
@@ -51,8 +52,25 @@ export class PreferAbapBool extends ABAPRule {
       ...structure.findAllStatements(Statements.FieldSymbol),
     ];
 
+    const typeNames: (ExpressionNode | undefined)[] = [];
     for (const stat of statements) {
-      const typeNameExpr = stat.findFirstExpression(Expressions.TypeName);
+      typeNames.push(stat.findFirstExpression(Expressions.TypeName));
+    }
+
+    // parameters of METHODS, CLASS-METHODS, EVENTS, CLASS-EVENTS and FORM
+    const parameterTypes = [
+      ...structure.findAllStatements(Statements.MethodDef),
+      ...structure.findAllStatements(Statements.Events),
+      ...structure.findAllStatements(Statements.Form),
+    ].flatMap(s => [
+      ...s.findAllExpressions(Expressions.TypeParam),
+      ...s.findAllExpressions(Expressions.FormParamType),
+    ]);
+    for (const param of parameterTypes) {
+      typeNames.push(param.findFirstExpression(Expressions.TypeName));
+    }
+
+    for (const typeNameExpr of typeNames) {
       if (typeNameExpr === undefined) {
         continue;
       }

@@ -12,6 +12,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 
 export class InsertInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -68,6 +69,8 @@ export class InsertInternal implements StatementSyntax {
       return;
     }
 
+    // ASSIGNING and REFERENCE INTO point to the inserted row, of the row type of the table
+    const tableRowType = tableType instanceof TableType ? tableType.getRowType() : undefined;
     const afterAssigning = node.findExpressionAfterToken("ASSIGNING");
     if (afterAssigning?.get() instanceof Expressions.FSTarget) {
       const inlinefs = afterAssigning?.findDirectExpression(Expressions.InlineFS);
@@ -75,6 +78,9 @@ export class InsertInternal implements StatementSyntax {
         InlineFS.runSyntax(inlinefs, input, sourceType);
       } else {
         FSTarget.runSyntax(afterAssigning, input, sourceType);
+        if (checkFieldSymbolTyping(afterAssigning, tableRowType, input)) {
+          return;
+        }
       }
     }
 
@@ -133,7 +139,7 @@ export class InsertInternal implements StatementSyntax {
     }
 
     if (reference) {
-      referenceInto(reference, sourceType, input);
+      referenceInto(reference, sourceType, input, tableRowType);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
