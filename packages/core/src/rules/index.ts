@@ -232,6 +232,7 @@ export * from "./uncatchable_duplicate_key";
 export * from "./uncaught_exception";
 export * from "./unhandled_classic_exception";
 export * from "./unit_test_assertions";
+export * from "./unit_test_side_effects";
 export * from "./unknown_types";
 export * from "./unnecessary_chaining";
 export * from "./unnecessary_continue";
