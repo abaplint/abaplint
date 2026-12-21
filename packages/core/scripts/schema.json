@@ -5765,6 +5765,17 @@
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
             },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
+            },
             "tables_declared_locally": {
               "anyOf": [
                 {
@@ -8657,6 +8668,17 @@
                 }
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
+            },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
             },
             "tables_declared_locally": {
               "anyOf": [
@@ -13161,6 +13183,25 @@
       "type": "object"
     },
     "TABLEnhancementCategoryConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TableExpressionAfterSplitConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
