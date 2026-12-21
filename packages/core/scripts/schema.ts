@@ -234,6 +234,7 @@ import {UncatchableDuplicateKeyConf} from "../src/rules/uncatchable_duplicate_ke
 import {UncaughtExceptionConf} from "../src/rules/uncaught_exception";
 import {UnhandledClassicExceptionConf} from "../src/rules/unhandled_classic_exception";
 import {UnitTestAssertionsConf} from "../src/rules/unit_test_assertions";
+import {UnitTestSideEffectsConf} from "../src/rules/unit_test_side_effects";
 import {UnknownTypesConf} from "../src/rules/unknown_types";
 import {UnnecessaryChainingConf} from "../src/rules/unnecessary_chaining";
 import {UnnecessaryContinueConf} from "../src/rules/unnecessary_continue";
@@ -507,6 +508,7 @@ export interface IConfig {
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
     "unnecessary_continue"?: UnnecessaryContinueConf | boolean,
@@ -769,6 +771,7 @@ export interface IConfig {
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
     "unnecessary_continue"?: UnnecessaryContinueConf | boolean,
