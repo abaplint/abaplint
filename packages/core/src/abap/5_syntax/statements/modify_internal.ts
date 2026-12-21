@@ -8,6 +8,7 @@ import {ComponentCond} from "../expressions/component_cond";
 import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 import {usesSecondaryKey} from "../_using_key";
 
 export class ModifyInternal implements StatementSyntax {
@@ -81,6 +82,9 @@ export class ModifyInternal implements StatementSyntax {
     const fstarget = node.findDirectExpression(Expressions.FSTarget);
     if (fstarget) {
       FSTarget.runSyntax(fstarget, input, undefined);
+      if (checkFieldSymbolTyping(fstarget, rowType, input)) {
+        return;
+      }
     }
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
