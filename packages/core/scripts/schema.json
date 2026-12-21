@@ -2027,6 +2027,33 @@
       ],
       "type": "object"
     },
+    "DynamicNameExistsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowGuarded": {
+          "description": "Skip a statement guarded against the name not existing: describe_by_name with EXCEPTIONS, CREATE OBJECT, CREATE DATA or CALL METHOD inside TRY with a CATCH of the corresponding exception",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allowGuarded"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -4022,6 +4049,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -5814,6 +5852,17 @@
                 }
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -6882,6 +6931,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -8674,6 +8734,17 @@
                 }
               ],
               "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -11641,6 +11712,20 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "types": {
+          "description": "Dictionary type names reported, case insensitive, matched against the bare type name only. A quick fix is offered for XFELD, SAP_BOOL, BOOLE_D and FLAG only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "XFELD",
+            "SAP_BOOL",
+            "BOOLE_D",
+            "FLAG"
+          ]
         }
       },
       "type": "object"
@@ -13281,6 +13366,39 @@
       "required": [
         "cannotFail",
         "assertStatement"
+      ],
+      "type": "object"
+    },
+    "UnitTestSideEffectsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "onlyRiskLevelHarmless": {
+          "description": "Only check FOR TESTING classes with RISK LEVEL HARMLESS or without RISK LEVEL, classes declared RISK LEVEL CRITICAL or DANGEROUS are not checked",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Warning"
+        },
+        "submitAndRfc": {
+          "description": "Report SUBMIT, CALL TRANSACTION and CALL FUNCTION ... DESTINATION in FOR TESTING classes",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "submitAndRfc",
+        "onlyRiskLevelHarmless"
       ],
       "type": "object"
     },
