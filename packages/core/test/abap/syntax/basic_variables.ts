@@ -2212,6 +2212,13 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
   });
 
+  it("inline CONVERT TEXT, xstring", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE DATA(lv_hex).`;
+    const identifier = resolveVariable(abap, "lv_hex");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
   it("SPLIT INTO TABLE inline", () => {
     const abap = `DATA lv_field TYPE string.
     SPLIT lv_field AT 'abc' INTO TABLE DATA(lt_field).`;
@@ -2238,6 +2245,26 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(tt.getRowType()).to.be.instanceof(Basic.XStringType);
     expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
     expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("REPLACE ALL OCCURRENCES RESULTS inline, a standard table with the default key", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE ALL OCCURRENCES OF 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const tt = resolveVariable(abap, "d")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getQualifiedName()).to.equal("REPL_RESULT_TAB");
+    expect(tt.getRowType()).to.be.instanceof(Basic.StructureType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+  });
+
+  it("REPLACE RESULTS inline without ALL OCCURRENCES, a structure", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const type = resolveVariable(abap, "d")?.getType();
+    expect(type).to.be.instanceof(Basic.StructureType);
+    expect(type?.getQualifiedName()).to.equal("REPL_RESULT");
   });
 
   it("inline CORRESPONDING", () => {
