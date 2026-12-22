@@ -10,6 +10,7 @@ import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCompareSimple} from "../expressions/component_compare_simple";
 import {StatementSyntax} from "../_statement_syntax";
+import {checkDynamicKeyNames} from "../_using_key";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
@@ -23,6 +24,10 @@ import {FieldOffset} from "../expressions/field_offset";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
     const concat = node.concatTokens().toUpperCase();
     const sources = node.findDirectExpressionsMulti([Expressions.Source, Expressions.SimpleSource2]);
 
