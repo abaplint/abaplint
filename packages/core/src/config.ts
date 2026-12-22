@@ -97,6 +97,13 @@ export class Config implements IConfiguration {
     return rules;
   }
 
+  /** Names in "rules" which are not a rule, these are ignored. A name set to false is not returned, nothing is lost */
+  public getUnknownRules(): string[] {
+    const known = new Set(ArtifactsRules.getRules().map(r => r.getMetadata().key));
+    const rules: {[key: string]: unknown} = this.config["rules"] ?? {};
+    return Object.keys(rules).filter(key => rules[key] !== false && known.has(key) === false);
+  }
+
   /** Options in the rule config objects which the rule does not have, these are ignored.
    * "optionOf" is the only rule which has an option of that name, if there is exactly one */
   public getUnknownRuleOptions(): {rule: string, option: string, optionOf?: string}[] {
