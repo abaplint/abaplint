@@ -15667,6 +15667,45 @@ stru = VALUE #(
     expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
   });
 
+  it("Field defined twice in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW ty( f = 1 f = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("Field defined twice in NEW #, other case, after LET, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` F = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("ok, each field once in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` ).
+stref = NEW ty( f = 1 s = \`a\` ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("Field defined twice in inline table value", () => {
     const abap = `
 TYPES: BEGIN OF ty_probe,
@@ -17120,7 +17159,9 @@ DATA(p27) = FILTER #( t USING KEY primary_key IN ws WHERE a = x ).
 DATA(p28) = FILTER #( sec USING KEY k IN ws WHERE b >= x ).
 DATA(p29) = FILTER #( sl WHERE a = 'b' ).
 DATA(p30) = FILTER #( sl WHERE a = 'b' AND b = 'c' AND n = 1 ).
-DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
+DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).
+DATA(p32) = FILTER #( sec USING KEY k EXCEPT IN ws WHERE b = x ).
+DATA(p33) = FILTER #( t EXCEPT IN sw USING KEY k WHERE a = x ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -17154,6 +17195,8 @@ DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
     `DATA(u) = FILTER #( sec USING KEY k IN ws WHERE a = x ).`,
     `DATA(u) = FILTER #( sl WHERE b = 'b' ).`,
     `DATA(u) = FILTER #( sl USING KEY primary_key IN ws WHERE b = x ).`,
+    `DATA(u) = FILTER #( sec USING KEY k IN sw USING KEY k WHERE b = x ).`,
+    `DATA(u) = FILTER #( t USING KEY primary_key EXCEPT IN w USING KEY primary_key WHERE a = x ).`,
   ]) {
     it(`FILTER, condition not possible, ${code}`, () => {
       const issues = runProgram(filterDeclarations + "\n" + code);
