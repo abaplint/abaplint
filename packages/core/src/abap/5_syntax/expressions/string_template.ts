@@ -9,6 +9,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import * as Tokens from "../../1_lexer/tokens";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {BuiltInCall} from "../_builtin_call";
+import {EnumType} from "../../types/basic/enum_type";
 
 // options with keywords, "ALIGN = LEFT", their value can also be given dynamically
 const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
@@ -58,6 +59,13 @@ export class StringTemplate {
         if (blankParen) {
           const message = "Dynamic format option, no blanks inside the parentheses: \"(dobj)\"";
           input.issues.push(syntaxIssue(input, blankParen, message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+
+        // an enumerated type has no asXML representation
+        if (format?.findDirectTokenByText("XSD") && type instanceof EnumType) {
+          const message = `Cannot apply XSD to this type (${type.constructor.name})`;
+          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
         }
 
