@@ -5,6 +5,7 @@ import {StructureNode, StatementNode, ExpressionNode} from "../nodes";
 import {Identifier} from "./_identifier";
 import * as Tokens from "../1_lexer/tokens";
 import {Visibility} from "./visibility";
+import {IStatementRunnable} from "../2_statements/statement_runnable";
 import {ParsedFileInformation} from "./parsed_file_information";
 import {InfoClassImplementation, InfoClassDefinition, InfoMethodDefinition, InfoInterfaceDefinition, InfoAttribute, InfoAlias, AttributeLevel, InfoMethodParameter, MethodParameterDirection, InfoFormDefinition, InfoImplementing, InfoConstant, Duration, RiskLevel} from "./_abap_file_information";
 
@@ -368,10 +369,15 @@ export class ABAPFileInformationParser {
         isEventHandler: def.findDirectExpression(Expressions.EventHandler) !== undefined,
         visibility,
         parameters,
-        exceptions: [], // todo
+        raising: this.names(def.findDirectExpression(Expressions.MethodDefRaising), Expressions.ClassName),
+        exceptions: this.names(def.findDirectExpression(Expressions.MethodDefExceptions), Expressions.NamespaceSimpleName),
       });
     }
     return methods;
+  }
+
+  private names(node: ExpressionNode | undefined, type: new () => IStatementRunnable): string[] {
+    return (node?.findAllExpressions(type) || []).map(n => n.concatTokens());
   }
 
   // todo, refactor this method, it is too long
