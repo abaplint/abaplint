@@ -229,6 +229,7 @@ import {SyTabixOverwrittenInLoopConf} from "../src/rules/sy_tabix_overwritten_in
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
 import {TableExpressionAfterSplitConf} from "../src/rules/table_expression_after_split";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
+import {TimestamplToTimestampConf} from "../src/rules/timestampl_to_timestamp";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
 import {TypeFormParametersConf} from "../src/rules/type_form_parameters";
@@ -506,6 +507,7 @@ export interface IConfig {
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
+    "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
@@ -772,6 +774,7 @@ export interface IConfig {
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
     "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
+    "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
