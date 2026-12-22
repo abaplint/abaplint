@@ -2,8 +2,9 @@ import {ExpressionNode} from "../../nodes";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {INode} from "../../nodes/_inode";
 import * as Expressions from "../../2_statements/expressions";
-import {Dash, DashW, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
-import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, UnknownType, GenericObjectReferenceType} from "../../types/basic";
+import {Dash, DashW, InstanceArrow, ParenLeft, Plus} from "../../1_lexer/tokens";
+import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, UnknownType, GenericObjectReferenceType,
+  IntegerType} from "../../types/basic";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
@@ -40,9 +41,18 @@ export class FieldChain {
       }
     }
 
+    const extractField = this.extractField(node, input);
+    if (extractField !== undefined) {
+      return extractField;
+    }
+
     let context: AbstractType | undefined;
     const children = node.getChildren();
     context = this.findTop(children[0], input, refType);
+
+    if (TableExpression.checkOffsetAfter(input, children)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
 
     let prev = children[0].concatTokens();
     let afterTableExpression = false;
@@ -146,6 +156,33 @@ export class FieldChain {
   }
 
   ////////////////
+
+  // In a LOOP over the extract dataset, "sum(field)" and "cnt(field)" without an offset are the fields the
+  // extract dataset has for the field at the control level: "sum" the total, it has the type of the field,
+  // "cnt" the number of different values, type i. This also applies when a data object named "sum" or "cnt"
+  // exists, outside of such a LOOP it is a substring of that data object. Returns undefined for any other chain
+  private static extractField(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+    if (input.inExtractLoop !== true) {
+      return undefined;
+    }
+    const children = node.getChildren();
+    const [name, length] = children;
+    const upper = name?.getFirstToken().getStr().toUpperCase();
+    if (children.length !== 2
+        || !(name.get() instanceof Expressions.SourceField)
+        || (upper !== "SUM" && upper !== "CNT")
+        || !(length instanceof ExpressionNode)
+        || !(length.get() instanceof Expressions.FieldLength)
+        || length.getChildren().some(c => c.get() instanceof Plus)) {
+      return undefined;
+    }
+    const field = length.findDirectExpression(Expressions.SimpleFieldChain2);
+    if (field === undefined) {
+      return undefined;
+    }
+    const type = FieldChain.runSyntax(field, input, ReferenceType.DataReadReference);
+    return upper === "CNT" ? IntegerType.get() : type;
+  }
 
   private static findTop(
     node: INode | undefined,

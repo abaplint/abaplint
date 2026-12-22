@@ -1,11 +1,12 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {TableExpression} from "./table_expression";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType} from "../../types/basic";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
@@ -213,6 +214,9 @@ export class Source {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const sources = node.findDirectExpressions(Expressions.Source);
+          if (TableExpression.checkOffsetInChain(input, sources[0], "REF")) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const s = Source.runSyntax(sources[0], input);
           if (sources[1]) {
             // DEFAULT value
@@ -360,7 +364,16 @@ export class Source {
     let bit = false;
     // the expressions of the operand in front of the next arithmetic operator
     let operand: ExpressionNode[] = [];
+    // "&&" has been seen, its right operand is the following Source
+    let concatenated = false;
     while (children.length >= 0) {
+      if (first instanceof TokenNode && first.getFirstToken().getStr() === "&&") {
+        // the left operand is the start of the source, "a && b && c" is parsed as "a && ( b && c )"
+        if (this.reportStructuredConcatOperand(context, node.getFirstChild(), input)) {
+          return VoidType.get(CheckSyntaxKey);
+        }
+        concatenated = true;
+      }
       if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
@@ -396,6 +409,8 @@ export class Source {
           // "( VALUE #( ) )", an operand in parentheses that is the whole source takes the target type
           const found = Source.runSyntax(first, input, this.isParenthesizedOnly(node) ? targetType : undefined);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          } else if (concatenated === true && this.reportStructuredConcatOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
           context = this.infer(context, found, arithmetic && bit === false);
@@ -562,6 +577,19 @@ export class Source {
     }
     const name = `${keyword.concatTokens()} ${typeName.concatTokens()}( )`;
     return this.reportNonNumeric(type, name, keyword.getFirstToken(), input);
+  }
+
+  /** an operand of "&&" is converted to a character-like value, which is not possible for a structure, also not
+   * for a flat one with only character-like components, "chars && c". Returns true if reported */
+  private static reportStructuredConcatOperand(type: AbstractType | undefined,
+                                               operand: ExpressionNode | TokenNode | undefined,
+                                               input: SyntaxInput): boolean {
+    if (!(type instanceof StructureType) || operand === undefined) {
+      return false;
+    }
+    const message = "A structure cannot be an operand of \"&&\"";
+    input.issues.push(syntaxIssue(input, operand.getFirstToken(), message));
+    return true;
   }
 
   /** an operand of an arithmetic calculation is converted into a number, which is not possible for a

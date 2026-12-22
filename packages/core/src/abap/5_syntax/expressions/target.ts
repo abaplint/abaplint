@@ -12,6 +12,7 @@ import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
+import {NewObject} from "./new_object";
 import {checkMeInStaticMethod} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {inlineAsSubstring} from "../_inline_substring";
@@ -75,6 +76,10 @@ export class Target {
     const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, top.variable);
     if (readOnlyMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    if (TableExpression.checkOffsetAfter(input, children)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -265,6 +270,9 @@ export class Target {
         return VoidType.get(CheckSyntaxKey);
       }
       return ret;
+    } else if (node.get() instanceof Expressions.NewObject && node instanceof ExpressionNode) {
+      // NEW lcl( )->attr = 1, the attribute of the new instance is written
+      return NewObject.runSyntax(node, input, undefined);
     }
 
     return new UnknownType("unknown target type");
