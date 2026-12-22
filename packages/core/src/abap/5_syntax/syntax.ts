@@ -360,6 +360,7 @@ export class SyntaxLogic {
   private loopTables: LoopTableChange;
   private loopDepth: number;
   private anyLoopDepth: number;
+  private extractLoopDepth: number;
   private inCatch: boolean;
   private currentMethod: StructureNode | undefined;
   private sortedLines: SortedKeyWrite;
@@ -396,6 +397,7 @@ export class SyntaxLogic {
     this.loopTables = new LoopTableChange();
     this.loopDepth = 0;
     this.anyLoopDepth = 0;
+    this.extractLoopDepth = 0;
     this.inCatch = false;
     this.incomplete = false;
     this.sortedLines = new SortedKeyWrite();
@@ -519,6 +521,10 @@ export class SyntaxLogic {
     if (isAnyLoop) {
       this.anyLoopDepth++;
     }
+    const isExtractLoop = node instanceof StructureNode && node.get() instanceof Structures.LoopExtract;
+    if (isExtractLoop) {
+      this.extractLoopDepth++;
+    }
     if (node instanceof StructureNode) {
       this.sortedLines.enter(node, this.currentFile.getFilename());
     }
@@ -585,6 +591,9 @@ export class SyntaxLogic {
     }
     if (isAnyLoop) {
       this.anyLoopDepth--;
+    }
+    if (isExtractLoop) {
+      this.extractLoopDepth--;
     }
     if (node instanceof StructureNode && node.get() instanceof Structures.Loop) {
       const loopStatement = node.findDirectStatement(Statements.Loop);
@@ -676,6 +685,7 @@ export class SyntaxLogic {
       deferred: this.deferred,
       inLoop: this.loopDepth > 0,
       inAnyLoop: this.anyLoopDepth > 0,
+      inExtractLoop: this.extractLoopDepth > 0,
       inCatch: this.inCatch,
     };
 
