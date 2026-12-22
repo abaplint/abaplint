@@ -10,7 +10,6 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import * as Tokens from "../../1_lexer/tokens";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {BuiltInCall} from "../_builtin_call";
-import {EnumType} from "../../types/basic/enum_type";
 
 // options with keywords, "ALIGN = LEFT", their value can also be given dynamically
 const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
