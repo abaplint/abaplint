@@ -4585,6 +4585,17 @@
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
             },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
+            },
             "intf_referencing_clas": {
               "anyOf": [
                 {
@@ -5914,7 +5925,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -6024,7 +6035,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -7511,6 +7522,17 @@
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
             },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
+            },
             "intf_referencing_clas": {
               "anyOf": [
                 {
@@ -8840,7 +8862,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -8950,7 +8972,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -9796,6 +9818,33 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "IntegerDivisionRoundsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allIntegerDivisions": {
+          "description": "Report every \"/\" in an assignment where all operands and the target are integers, not only the ceiling idiom and divisions inside ceil( ), floor( ) and trunc( )",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allIntegerDivisions"
+      ],
       "type": "object"
     },
     "IntfReferencingClasConf": {
@@ -13529,6 +13578,11 @@
           "type": "array",
           "default": []
         },
+        "missingAssertion": {
+          "description": "Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -13537,7 +13591,8 @@
       },
       "required": [
         "cannotFail",
-        "assertStatement"
+        "assertStatement",
+        "missingAssertion"
       ],
       "type": "object"
     },
