@@ -25,6 +25,9 @@ const CHARACTER_OPERATORS = ["CO", "CN", "CA", "NA", "CS", "NS", "CP", "NP"];
 // the comparison operators for byte-like operands, and those for bit patterns
 const BYTE_OPERATORS = ["BYTE-CO", "BYTE-CN", "BYTE-CA", "BYTE-NA", "BYTE-CS", "BYTE-NS", "O", "Z", "M"];
 
+// their argument is a logical expression, "xsdbool( a = 1 )", which is parsed as a parameter "a" in a method call
+const LOGICAL_ARGUMENT_FUNCTIONS = ["BOOLC", "XSDBOOL"];
+
 export class Compare {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
 
@@ -49,6 +52,15 @@ export class Compare {
     }
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
+      const valueFunction = this.valueFunctionName(t, input);
+      if (valueFunction !== undefined) {
+        const message = `Built-in function "${valueFunction}" is not a predicate function and cannot be a condition by itself`;
+        input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
+        if (LOGICAL_ARGUMENT_FUNCTIONS.includes(valueFunction.toUpperCase()) === false) {
+          MethodCallChain.runSyntax(t, input);
+        }
+        continue;
+      }
       checkFunctionalCallParameters(t, input);
       MethodCallChain.runSyntax(t, input);
       const message = this.predicativeCallMessage(t, input);
@@ -179,6 +191,17 @@ export class Compare {
     }
     const source = node.findDirectExpression(Expressions.Source);
     return source === undefined ? undefined : InitialOperand.check(source, input);
+  }
+
+  // a built-in function that returns a value, "IF strlen( s ).", is not a condition, unlike a predicate function,
+  // "IF contains( ... ).", and a method of the class with the same name. Returns the name of the function
+  private static valueFunctionName(chain: ExpressionNode, input: SyntaxInput): string | undefined {
+    if (input.scope.getOpenABAP() || chain.getChildren().length !== 1) {
+      return undefined;
+    }
+    const call = BuiltInCall.fromChain(chain, input);
+    const name = call === undefined ? undefined : BuiltInCall.callName(call);
+    return BuiltIn.isPredicate(name) === true ? undefined : name;
   }
 
   // a method call as a condition, "IF foo( ).", is a predicative method call from 7.40 SP08, a predicate function
