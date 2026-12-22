@@ -15,6 +15,9 @@ const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA
 const CONSTRUCTOR_KEYWORDS = ["CONV", "VALUE", "COND", "SWITCH", "REF", "EXACT", "CAST", "NEW", "CORRESPONDING", "REDUCE", "FILTER"];
 
 export class StringTemplate {
+  private static readonly XSD_EXCLUDES = ["SIGN", "EXPONENT", "STYLE", "CURRENCY", "NUMBER", "DECIMALS", "COUNTRY",
+    "ALPHA", "DATE", "TIME", "TIMESTAMP", "TIMEZONE"];
+
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
     const typeUtils = new TypeUtils(input.scope);
     const ret = StringType.get();
@@ -83,7 +86,7 @@ export class StringTemplate {
         }
 
         if (format) {
-          const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
+          const message = this.checkCombinations(format, type, this.isCalculated(s, input));
           if (message) {
             input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
@@ -283,7 +286,7 @@ export class StringTemplate {
       || type instanceof CSequenceType;
   }
 
-  private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
+  private static checkCombinations(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
     const options: {[name: string]: ExpressionNode | TokenNode | undefined} = {};
@@ -291,6 +294,14 @@ export class StringTemplate {
       const c = children[i];
       if (c instanceof TokenNode && children[i + 1].concatTokens() === "=") {
         options[c.concatTokens().toUpperCase()] = children[i + 2];
+      }
+    }
+
+    // XSD excludes these whatever its value, also XSD = NO and a dynamic value
+    if (options["XSD"] !== undefined) {
+      const excluded = StringTemplate.XSD_EXCLUDES.find(o => options[o] !== undefined);
+      if (excluded !== undefined) {
+        return `XSD cannot be combined with ${excluded}`;
       }
     }
 
