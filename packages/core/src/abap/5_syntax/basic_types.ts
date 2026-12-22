@@ -14,6 +14,7 @@ import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
 import {ComponentName} from "./expressions/component_name";
+import {offsetLengthType} from "./expressions/_substring";
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
@@ -207,25 +208,10 @@ export class BasicTypes {
           if (type instanceof Types.TableType) {
             type = new TableType(type.getRowType(), {withHeader: false, keyType: Types.TableKeyType.default});
           }
-        } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.FieldLength) {
-          const len = parseInt(child.concatTokens().replace("(", "").replace(")", ""), 10);
-          if (isNaN(len)) {
-            type = new Types.UnknownType("Type error, invalid field length");
-          } else {
-            if (type instanceof Types.DateType) {
-              if (len > 8) {
-                type = new Types.UnknownType("Type error, offset too long");
-              } else {
-                type = new Types.CharacterType(len);
-              }
-            } else if (type instanceof Types.CharacterType) {
-              if (len <= type.getLength()) {
-                type = new Types.CharacterType(len);
-              } else {
-                type = new Types.UnknownType("Type error, offset too long");
-              }
-            }
-          }
+        } else if (child instanceof ExpressionNode
+            && (child.get() instanceof Expressions.FieldOffset || child.get() instanceof Expressions.FieldLength)) {
+          // a substring, eg. "SELECT-OPTIONS s FOR wa-field+3(5)", the same checks as for an operand
+          type = offsetLengthType(type, child, chain.getChildren(), this.input);
         } else { // field name
           if (type instanceof Types.TableType) {
             type = type.getRowType();

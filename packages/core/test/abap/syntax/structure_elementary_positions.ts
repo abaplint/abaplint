@@ -9,6 +9,11 @@ TYPES: BEGIN OF ty_chars,
 DATA chars TYPE ty_chars.
 DATA: BEGIN OF bytes, a TYPE x LENGTH 4, b TYPE x LENGTH 2, END OF bytes.
 DATA: BEGIN OF mix, a TYPE c LENGTH 4, i TYPE i, END OF mix.
+DATA: BEGIN OF deep, a TYPE c LENGTH 4, s TYPE string, END OF deep.
+DATA: BEGIN OF nest, a TYPE c LENGTH 4, BEGIN OF sub, n TYPE n LENGTH 2, d TYPE d, t TYPE t, END OF sub, END OF nest.
+DATA tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA ref TYPE REF TO string.
+DATA obj TYPE REF TO object.
 DATA field TYPE c LENGTH 20.
 DATA text TYPE string.
 DATA len TYPE i.
@@ -52,6 +57,11 @@ describe("syntax.ts, a structure as operand of && and assigned to an elementary 
     `IF chars CO 'AB'. ENDIF.`,
     `IF chars CP 'A*'. ENDIF.`,
     `SPLIT chars AT ' ' INTO field text.`,
+    `text = 'a' && ref->*.`,
+    `ASSIGN nest TO <cl>.`,
+    `ASSIGN nest TO <s>.`,
+    `ASSIGN mix TO <d>.`,
+    `ASSIGN deep TO <d>.`,
   ];
   for (const code of valid) {
     it("ok, " + code, () => {
@@ -77,6 +87,13 @@ describe("syntax.ts, a structure as operand of && and assigned to an elementary 
     `ASSIGN <st> TO <seq>.`,
     `len = xstrlen( chars ).`,
     `len = xstrlen( bytes ).`,
+    `text = tab && 'a'.`,
+    `text = 'a' && ref.`,
+    `text = obj && 'a'.`,
+    `ASSIGN mix TO <cl>.`,
+    `ASSIGN mix TO <s>.`,
+    `ASSIGN deep TO <cl>.`,
+    `ASSIGN deep TO <s>.`,
   ];
   for (const code of invalid) {
     it("error, " + code, () => {

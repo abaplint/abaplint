@@ -1,4 +1,7 @@
+import * as fs from "fs";
+import * as path from "path";
 import {expect} from "chai";
+import {ArtifactsRules} from "../src/artifacts_rules";
 import {Config} from "../src/config";
 import {IConfig} from "../src/_config";
 import {Version} from "../src/version";
@@ -146,6 +149,45 @@ WRITE lv_i.`;
       expect(ruleConf.exclude).to.deep.equal(["/src/legacy/"]);
       expect(ruleConf.readTable).to.equal(undefined);
     }
+  });
+
+  it("unknown rule options, not found in the rule", () => {
+    const conf = new Config(JSON.stringify(getConfig({
+      "avoid_use": {"exclude": [], "severity": "Error", "define": true, "execSQL": true, "typoOption": 1, "check": true},
+      "check_subrc": {"readTable": false},
+      "dangerous_statement": true,
+      "obsolete_statement": false,
+    })));
+    expect(conf.getUnknownRuleOptions()).to.deep.equal([
+      {rule: "avoid_use", option: "execSQL", optionOf: "dangerous_statement"},
+      {rule: "avoid_use", option: "typoOption", optionOf: undefined},
+      {rule: "avoid_use", option: "check", optionOf: undefined}, // several rules have this option
+    ]);
+  });
+
+  it("unknown rule options, none in the default configuration", () => {
+    expect(Config.getDefault().getUnknownRuleOptions()).to.deep.equal([]);
+  });
+
+  it("unknown rule options, no rules in the configuration", () => {
+    expect(new Config("{}").getUnknownRuleOptions()).to.deep.equal([]);
+  });
+
+  it("every option in the schema is initialized in the rule, else it is reported as unknown", () => {
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, "../../scripts/schema.json"), "utf8"));
+    const rules = schema.definitions.IConfig.properties.rules.properties;
+    const missing: string[] = [];
+    for (const rule of ArtifactsRules.getRules()) {
+      const key = rule.getMetadata().key;
+      const options = Object.keys(rule.getConfig() as unknown as object);
+      const name = rules[key]?.anyOf[0]["$ref"].split("/")[2]; // undefined for a new rule, "npm run schema" adds it
+      for (const option of Object.keys(schema.definitions[name]?.properties ?? {})) {
+        if (options.includes(option) === false) {
+          missing.push(key + "." + option);
+        }
+      }
+    }
+    expect(missing).to.deep.equal([]);
   });
 
 });
