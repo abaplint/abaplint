@@ -24,6 +24,7 @@ import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
+import {checkExact} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -285,10 +286,14 @@ export class Source {
           const foundType = this.determineType(node, input, targetType);
           const letNode = node.findDirectExpression(Expressions.Let);
           const scoped = letNode ? Let.runSyntax(letNode, input) : false;
-          checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
-          const argumentType = Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
+          const argument = node.findDirectExpression(Expressions.Source);
+          checkParenthesizedOperand(argument, input);
+          const argumentType = Source.runSyntax(argument, input, foundType);
           if (scoped === true) {
             input.scope.pop(node.getLastToken().getEnd());
+          }
+          if (checkExact(node, argument, argumentType, foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
           }
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;

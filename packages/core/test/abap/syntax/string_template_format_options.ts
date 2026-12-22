@@ -63,6 +63,8 @@ const valid = [
   `p * 2 EXPONENT = 2`,
   `strlen( s ) EXPONENT = 2`,
   `abs( p ) EXPONENT = 2`,
+  `c WIDTH = ( i ) ALIGN = (c+1(1))`,
+  `c PAD = 'x' WIDTH = ( i + 1 ) ALIGN = (k)`,
 ];
 
 const exponentErrors = [
@@ -106,6 +108,20 @@ describe("syntax.ts, string template format options", () => {
       expect(issues[0].getMessage()).to.contain(`"nonexisting" not found`);
     });
   }
+
+  for (const option of dynamic) {
+    it(`error, blanks inside the parentheses of dynamic ${option}`, () => {
+      const issues = runProgram(declarations + `r = |{ c ${option} = ( k ) }|.`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("no blanks inside the parentheses");
+    });
+  }
+
+  it("error, blanks inside the parentheses around a subfield", () => {
+    const issues = runProgram(declarations + `r = |{ i WIDTH = 5 ALIGN = ( c+1(1) ) }|.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("no blanks inside the parentheses");
+  });
 
   it("data object used only in a dynamic option is not unused", async () => {
     const abap = `

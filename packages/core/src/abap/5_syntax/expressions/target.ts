@@ -19,6 +19,14 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class Target {
+  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+
+  /** the type of the substring the target with an offset or length, "x4(2)", stands for, as found by runSyntax, which
+   * returns the type of the whole field */
+  public static substringType(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node);
+  }
+
   /**
    * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
    * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
@@ -171,6 +179,9 @@ export class Target {
     }
     for (const part of parts) {
       substring = offsetLengthType(substring, part, children, input);
+    }
+    if (parts.length > 0 && substring !== undefined) {
+      this.substrings.set(node, substring);
     }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
       return substring;
