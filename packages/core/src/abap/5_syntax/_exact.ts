@@ -8,6 +8,9 @@ import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType
 import {calculationOf} from "./_bit_arithmetic";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {hasGenericLengthFieldSymbol} from "./_typing_check";
+import {constantNumber} from "./_constant_operand";
+import {FieldLength} from "./expressions/field_length";
+import {Target} from "./expressions/target";
 
 function isHex(type: AbstractType): boolean {
   return type instanceof HexType || type instanceof XStringType || type instanceof XGenericType || type instanceof XSequenceType;
@@ -114,22 +117,74 @@ function forbidden(source: AbstractType, target: AbstractType): boolean {
   return false;
 }
 
-/** the generic type of an operand whose length is not known statically: a field symbol typed c, n, x or p, or a literal
- * with a text symbol, "'text'(001)". Other operands keep their type */
-function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, input: SyntaxInput): AbstractType {
-  if (operand.findFirstExpression(Expressions.TextElementString) === undefined
-      && hasGenericLengthFieldSymbol(operand, input) === false) {
-    return type;
-  } else if (type instanceof CharacterType) {
+/** the generic type of a type whose length is not known statically. A substring of d or t, "d(len)", has type n */
+function genericOfLength(type: AbstractType): AbstractType {
+  if (type instanceof CharacterType) {
     return CGenericType.get();
   } else if (type instanceof HexType) {
     return XGenericType.get();
   } else if (type instanceof PackedType) {
     return PGenericType.get();
-  } else if (type instanceof NumericType) {
+  } else if (type instanceof NumericType || type instanceof DateType || type instanceof TimeType) {
     return NGenericType.get();
   }
   return type;
+}
+
+/** the chain an offset or length of the operand or target belongs to: the target itself, or a single field chain */
+function substringChain(node: ExpressionNode): ExpressionNode | undefined {
+  if (node.get() instanceof Expressions.Target) {
+    return node;
+  }
+  const children = node.getChildren();
+  const chain = children.length === 1 ? children[0] : undefined;
+  return chain instanceof ExpressionNode && chain.get() instanceof Expressions.FieldChain ? chain : undefined;
+}
+
+/** "foo+off(len)" or "foo(len)" with a variable "len", or "foo+off" with a variable "off": the length of the substring
+ * is only known at runtime. A constant counts as known, "foo+off(2)" has the length 2 */
+function hasVariableLength(node: ExpressionNode, input: SyntaxInput): boolean {
+  const chain = substringChain(node);
+  const offset = chain?.findDirectExpression(Expressions.FieldOffset);
+  const length = chain?.findDirectExpression(Expressions.FieldLength);
+  const variable = (part: ExpressionNode | undefined) => {
+    const field = part?.findDirectExpression(Expressions.SimpleFieldChain2);
+    return field !== undefined && constantNumber(field, input) === undefined;
+  };
+  if (length !== undefined && FieldLength.isFull(length) === false) {
+    return variable(length);
+  }
+  return variable(offset);
+}
+
+/** the generic type of an operand or target whose length is not known statically: a field symbol typed c, n, x or p,
+ * a substring of variable length, "foo(len)", or a literal with a text symbol, "'text'(001)". Other operands keep
+ * their type */
+function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, input: SyntaxInput): AbstractType {
+  if (operand.findFirstExpression(Expressions.TextElementString) === undefined
+      && hasVariableLength(operand, input) === false
+      && hasGenericLengthFieldSymbol(operand, input) === false) {
+    return type;
+  }
+  return genericOfLength(type);
+}
+
+/** the type the target gives "EXACT #( )", see setTargetOfExact */
+const targetsOfExact = new WeakMap<ExpressionNode, AbstractType>();
+
+/** "x4(2) = source." or "<c> = source.", the target passes the type of the whole field, or of the field symbol's
+ * typing, to the source. "EXACT #( )" is checked against the substring, "x LENGTH 2", or against a generic type if the
+ * length is not known statically. Call before the source is checked */
+export function setTargetOfExact(source: ExpressionNode | undefined, target: ExpressionNode | undefined,
+                                 targetType: AbstractType | undefined, input: SyntaxInput): void {
+  if (source === undefined || target === undefined || targetType === undefined) {
+    return;
+  }
+  const substring = Target.substringType(target);
+  const type = genericIfLengthUnknown(substring ?? targetType, target, input);
+  if (type !== targetType) {
+    targetsOfExact.set(source, type);
+  }
 }
 
 /** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
@@ -159,8 +214,10 @@ export function checkExact(node: ExpressionNode, argument: ExpressionNode | unde
     return false;
   }
 
-  if (forbidden(genericIfLengthUnknown(argumentType, argument, input), targetType)) {
-    const message = `EXACT, ${describe(argumentType)} cannot be converted losslessly to ${describe(targetType)}`;
+  const target = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
+    ? targetsOfExact.get(node) ?? targetType : targetType;
+  if (forbidden(genericIfLengthUnknown(argumentType, argument, input), target)) {
+    const message = `EXACT, ${describe(argumentType)} cannot be converted losslessly to ${describe(target)}`;
     input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     return true;
   }

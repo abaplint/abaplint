@@ -201,6 +201,8 @@ FIELD-SYMBOLS <x> TYPE x.
 FIELD-SYMBOLS <any> TYPE any.
 FIELD-SYMBOLS <simple> TYPE simple.
 DATA void TYPE zcl_void=>ty.
+DATA x4 TYPE x LENGTH 4.
+DATA len TYPE i VALUE 2.
 `;
 
   const valid = [
@@ -215,6 +217,24 @@ DATA void TYPE zcl_void=>ty.
     "ts = EXACT #( void ).",
     "<any> = EXACT #( ts ).",
     "d = EXACT #( 'text'(001) ).",
+    "x2 = EXACT #( x4(2) ).",
+    "c3 = EXACT #( x4+2(1) ).",
+    "x4(2) = EXACT #( x2 ).",
+    "x4+1(1) = EXACT #( x1 ).",
+    "d(6) = EXACT #( t ).",
+    "x4+2 = EXACT #( x2 ).",
+    "x4(len) = EXACT #( x2 ).",
+    "x4+len(2) = EXACT #( x2 ).",
+    "x2 = EXACT #( x4(len) ).",
+    "d(6) = EXACT #( c3 ).",
+    "d(len) = EXACT #( t ).",
+    "t = EXACT #( d(6) ).",
+    "<c> = EXACT #( d ).",
+    "<c> = EXACT #( x2 ).",
+    "<n> = EXACT #( d ).",
+    "<n> = EXACT #( c3 ).",
+    "<x> = EXACT #( x2 ).",
+    "<x>(1) = EXACT #( x2 ).",
   ];
 
   for (const code of valid) {
@@ -228,6 +248,18 @@ DATA void TYPE zcl_void=>ty.
     "x2 = EXACT #( <n> ).",
     "ts = EXACT #( <n> ).",
     "ts = EXACT #( <x> ).",
+    "<x> = EXACT #( d ).",
+    "<x> = EXACT #( i ).",
+    "x4(2) = EXACT #( n6 ).",
+    "c10(3) = EXACT #( n6 ).",
+    "c10+len(3) = EXACT #( n6 ).",
+    "x4(2) = EXACT #( x1 ).",
+    "d(6) = EXACT #( x2 ).",
+    "d(4) = EXACT #( t ).",
+    "d(6) = EXACT #( ts ).",
+    "n6(3) = EXACT #( d ).",
+    "t(2) = EXACT #( x2 ).",
+    "x2 = EXACT #( d(4) ).",
   ];
 
   for (const code of errors) {
