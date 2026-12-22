@@ -10,6 +10,10 @@ import * as Tokens from "../../1_lexer/tokens";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {BuiltInCall} from "../_builtin_call";
 
+// options with keywords, "ALIGN = LEFT", their value can also be given dynamically
+const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
+const CONSTRUCTOR_KEYWORDS = ["CONV", "VALUE", "COND", "SWITCH", "REF", "EXACT", "CAST", "NEW", "CORRESPONDING", "REDUCE", "FILTER"];
+
 export class StringTemplate {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
     const typeUtils = new TypeUtils(input.scope);
@@ -42,11 +46,10 @@ export class StringTemplate {
 
         const format = child.findDirectExpression(Expressions.StringTemplateFormatting);
         const formatConcat = format?.concatTokens();
-        for (const formatSource of format?.findDirectExpressions(Expressions.Source) || []) {
-          Source.runSyntax(formatSource, input);
-        }
-        for (const dynamic of format?.findDirectExpressions(Expressions.Dynamic) || []) {
-          Dynamic.runSyntax(dynamic, input);
+        const valueIssue = format ? this.checkOptionValues(format, input) : undefined;
+        if (valueIssue) {
+          input.issues.push(syntaxIssue(input, valueIssue.node.getFirstToken(), valueIssue.message));
+          return VoidType.get(CheckSyntaxKey);
         }
         const blankParen = format ? this.findBlankDynamic(format) : undefined;
         if (blankParen) {
@@ -149,19 +152,112 @@ export class StringTemplate {
   // directly around the data object, "ALIGN = ( c )" is expected to be a syntax error. Options without
   // keywords, like WIDTH, take a numeric or character expression, where "( n )" is fine
   private static findBlankDynamic(format: ExpressionNode) {
-    const keywordOptions = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
     const children = format.getChildren();
     for (let i = 2; i < children.length; i++) {
       const c = children[i];
       if (c instanceof ExpressionNode
           && c.get() instanceof Expressions.Source
           && children[i - 1].concatTokens() === "="
-          && keywordOptions.includes(children[i - 2].concatTokens().toUpperCase())
+          && KEYWORD_OPTIONS.includes(children[i - 2].concatTokens().toUpperCase())
           && c.getFirstToken() instanceof Tokens.WParenLeftW) {
         return c.getFirstToken();
       }
     }
     return undefined;
+  }
+
+  // runs the syntax of the option values and checks them, returns the first problem
+  private static checkOptionValues(format: ExpressionNode, input: SyntaxInput): {node: ExpressionNode, message: string} | undefined {
+    let issue: {node: ExpressionNode, message: string} | undefined = undefined;
+    const children = format.getChildren();
+    for (let i = 2; i < children.length; i++) {
+      const value = children[i];
+      if (!(value instanceof ExpressionNode) || children[i - 1].concatTokens() !== "=") {
+        continue;
+      }
+      const option = children[i - 2].concatTokens().toUpperCase();
+      let type: AbstractType | undefined = undefined;
+      if (value.get() instanceof Expressions.Dynamic) {
+        type = Dynamic.runSyntax(value, input);
+      } else if (value.get() instanceof Expressions.Source) {
+        type = Source.runSyntax(value, input);
+        // "ALIGN = ( dobj )" with blanks is reported by findBlankDynamic
+        if (issue === undefined
+            && KEYWORD_OPTIONS.includes(option)
+            && !(value.getFirstToken() instanceof Tokens.WParenLeftW)
+            && !this.isKeywordOptionSource(value, input)) {
+          issue = {node: value, message: this.keywordOptionMessage(option, value)};
+        } else if (issue === undefined && option === "PAD" && !this.isPadDataObject(value, type)) {
+          issue = {node: value, message: "PAD takes a data object of type c or string"};
+        }
+      }
+      // the value is converted to a number
+      if (issue === undefined
+          && type instanceof UTCLongType
+          && (KEYWORD_OPTIONS.includes(option) || ["WIDTH", "DECIMALS", "EXPONENT"].includes(option))) {
+        issue = {node: value, message: `The value of ${option} cannot be converted to a number, ${type.constructor.name}`};
+      }
+    }
+    return issue;
+  }
+
+  // after an option with keywords, like ALIGN, a data object without parentheses is taken for an unknown keyword,
+  // only a functional method call, a constructor expression or a table expression is evaluated.
+  // Not a built-in function or an arithmetic expression
+  private static isKeywordOptionSource(source: ExpressionNode, input: SyntaxInput): boolean {
+    const children = source.getChildren();
+    const first = children[0];
+    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined
+        || source.findDirectTokenByText("&&") !== undefined) {
+      return false;
+    } else if (first instanceof TokenNode) {
+      return CONSTRUCTOR_KEYWORDS.includes(first.concatTokens().toUpperCase());
+    } else if (first.get() instanceof Expressions.MethodCallChain) {
+      return BuiltInCall.fromChain(first as ExpressionNode, input) === undefined;
+    } else if (first.get() instanceof Expressions.FieldChain) {
+      return (first as ExpressionNode).findDirectExpression(Expressions.TableExpression) !== undefined;
+    }
+    return false;
+  }
+
+  private static keywordOptionMessage(option: string, source: ExpressionNode): string {
+    const first = source.getFirstChild()?.get();
+    if (source.getChildren().length === 1
+        && (first instanceof Expressions.FieldChain || first instanceof Expressions.Constant)) {
+      return `Unknown format "${source.concatTokens().toUpperCase()}" for ${option}, a data object goes in parentheses, "(dobj)"`;
+    }
+    return `${option} takes a keyword, "(dobj)", a functional method call, a constructor expression or a table expression`;
+  }
+
+  // PAD takes a data object, a literal, a text symbol, a field or a field symbol, of type c or string
+  private static isPadDataObject(source: ExpressionNode, type: AbstractType | undefined): boolean {
+    // a dereference, "ref->*", is a sibling of the field chain
+    const children = source.getChildren().filter(c => !(c.get() instanceof Expressions.Dereference));
+    const first = children[0];
+    if (children.length !== 1 || !(first instanceof ExpressionNode)) {
+      return false;
+    } else if (first.get() instanceof Expressions.FieldChain
+        && first.findDirectExpression(Expressions.TableExpression) !== undefined) {
+      return false;
+    } else if (first.get() instanceof Expressions.Constant
+        && first.findDirectExpression(Expressions.Integer) !== undefined) {
+      return false;
+    } else if (!(first.get() instanceof Expressions.FieldChain)
+        && !(first.get() instanceof Expressions.Constant)
+        && !(first.get() instanceof Expressions.TextElement)) {
+      return false;
+    }
+    return type === undefined
+      || type instanceof CharacterType
+      || type instanceof StringType
+      || type instanceof CLikeType
+      || type instanceof CSequenceType
+      || type instanceof CGenericType
+      || type instanceof SimpleType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type instanceof UnknownType
+      || type instanceof VoidType;
   }
 
   private static hasOption(format: ExpressionNode, name: string): boolean {

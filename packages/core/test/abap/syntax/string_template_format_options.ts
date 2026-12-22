@@ -77,6 +77,110 @@ const exponentErrors = [
   `d STYLE = SCIENTIFIC EXPONENT = 2`,
 ];
 
+const valueDeclarations = `
+DATA i TYPE i VALUE -7.
+DATA c TYPE c LENGTH 5 VALUE 'ab'.
+DATA c1 TYPE c LENGTH 1 VALUE '*'.
+DATA n TYPE n LENGTH 5.
+DATA d TYPE d.
+DATA t TYPE t.
+DATA x TYPE x LENGTH 2.
+DATA u TYPE utclong.
+DATA df TYPE decfloat34.
+DATA s TYPE string.
+DATA r TYPE string.
+DATA itab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA ctab TYPE STANDARD TABLE OF c WITH EMPTY KEY.
+DATA ut TYPE STANDARD TABLE OF utclong WITH EMPTY KEY.
+TYPES ty_c1 TYPE c LENGTH 1.
+DATA ref TYPE REF TO ty_c1.
+CONSTANTS k TYPE c LENGTH 1 VALUE '#'.
+FIELD-SYMBOLS <c> TYPE c.
+FIELD-SYMBOLS <st> TYPE string.
+FIELD-SYMBOLS <any> TYPE any.
+FIELD-SYMBOLS <cs> TYPE csequence.
+FIELD-SYMBOLS <cl> TYPE clike.
+FIELD-SYMBOLS <sm> TYPE simple.
+FIELD-SYMBOLS <dt> TYPE data.
+`;
+
+const validValues = [
+  `i WIDTH = 6 ALIGN = (i)`,
+  `i ALIGN = CONV i( 2 )`,
+  `i ALIGN = itab[ 1 ]`,
+  `i WIDTH = d`,
+  `i WIDTH = 9 PAD = c1`,
+  `i WIDTH = 9 PAD = \`ab\``,
+  `i WIDTH = 9 PAD = 'ab'`,
+  `i WIDTH = 9 PAD = 'a' & 'b'`,
+  `i WIDTH = 9 PAD = 'x'(001)`,
+  `i WIDTH = 9 PAD = text-001`,
+  `i WIDTH = 9 PAD = s`,
+  `i WIDTH = 9 PAD = c+1(1)`,
+  `i WIDTH = 9 PAD = k`,
+  `i WIDTH = 9 PAD = sy-abcde`,
+  `i WIDTH = 9 PAD = cl_abap_char_utilities=>horizontal_tab`,
+  `i WIDTH = 9 PAD = ref->*`,
+  `i WIDTH = 9 PAD = <c>`,
+  `i WIDTH = 9 PAD = <st>`,
+  `i WIDTH = 9 PAD = <any>`,
+  `i WIDTH = 9 PAD = <cs>`,
+  `i WIDTH = 9 PAD = <cl>`,
+  `i WIDTH = 9 PAD = <sm>`,
+  `i WIDTH = 9 PAD = <dt>`,
+];
+
+const valueErrors = [
+  `i ALIGN = c`,
+  `i ALIGN = 1`,
+  `i ALIGN = -1`,
+  `i ALIGN = '1'`,
+  `i ALIGN = cl_abap_format=>a_left`,
+  `i ZERO = abap_true`,
+  `i CASE = c`,
+  `i SIGN = c`,
+  `i NUMBER = c`,
+  `d DATE = c`,
+  `t TIME = c`,
+  `u TIMESTAMP = c`,
+  `i ALIGN = abs( i )`,
+  `i ALIGN = lines( itab )`,
+  `i ALIGN = ( i + 1 )`,
+  `i ALIGN = i + 1`,
+  `i ALIGN = (u)`,
+  `i ALIGN = CONV utclong( u )`,
+  `i ALIGN = ut[ 1 ]`,
+  `i WIDTH = u`,
+  `i WIDTH = CONV utclong( u )`,
+  `i DECIMALS = CONV utclong( u )`,
+  `i WIDTH = 9 PAD = n`,
+  `i WIDTH = 9 PAD = d`,
+  `i WIDTH = 9 PAD = t`,
+  `i WIDTH = 9 PAD = i`,
+  `i WIDTH = 9 PAD = x`,
+  `i WIDTH = 9 PAD = 1`,
+  `i WIDTH = 9 PAD = -1`,
+  `i WIDTH = 9 PAD = to_upper( c1 )`,
+  `i WIDTH = 9 PAD = c1 && c1`,
+  `i WIDTH = 9 PAD = |a|`,
+  `i WIDTH = 9 PAD = ( c )`,
+  `i WIDTH = 9 PAD = ctab[ 1 ]`,
+  `df DECIMALS = u`,
+  `df EXPONENT = u`,
+  `df STYLE = (u)`,
+  `df STYLE = c`,
+  `df STYLE = 1`,
+  `df STYLE = i`,
+  `df STYLE = abs( i )`,
+  `df STYLE = ( i + 1 )`,
+  `c XSD = c`,
+  `c XSD = 1`,
+  `c ALPHA = abs( i )`,
+  `c ALPHA = ( i + 1 )`,
+  `c XSD = (u)`,
+  `c ALPHA = (u)`,
+];
+
 // unlike runProgram, also reports statements which do not parse
 async function run(abap: string, keys = ["parser_error", "check_syntax"]) {
   const reg = new Registry(Config.getDefault()).addFile(new MemoryFile("zfoobar.prog.abap", abap));
@@ -98,6 +202,21 @@ describe("syntax.ts, string template format options", () => {
     it(`error, ${code}`, () => {
       const issues = runProgram(declarations + `r = |{ ${code} }|.`);
       expect(issues[0]?.getMessage()).to.contain("Cannot apply EXPONENT to this type");
+    });
+  }
+
+  for (const code of validValues) {
+    it(`ok, option value, ${code}`, async () => {
+      const issues = await run(valueDeclarations + `r = |{ ${code} }|.`);
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  for (const code of valueErrors) {
+    it(`error, option value, ${code}`, async () => {
+      const issues = await run(valueDeclarations + `r = |{ ${code} }|.`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getKey()).to.equal("check_syntax");
     });
   }
 
