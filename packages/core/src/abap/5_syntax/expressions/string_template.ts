@@ -1,5 +1,6 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, EnumType, NumericGenericType, NumericType,
+  PGenericType, PackedType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -315,11 +316,8 @@ export class StringTemplate {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
       const floating = TypeUtils.isFloatingPoint(type) || type instanceof DecFloatType;
-      const generic = type instanceof UnknownType
-        || type instanceof VoidType
-        || type instanceof AnyType
-        || type instanceof NumericGenericType;
-      const numeric = floating || TypeUtils.isNumeric(type);
+      const generic = type instanceof UnknownType || type instanceof VoidType;
+      const numeric = floating || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
       // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
       // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
       const ok = generic || floating
@@ -330,7 +328,57 @@ export class StringTemplate {
       }
     }
 
+    const notApplicable = this.findNotApplicable(options, type);
+    if (notApplicable !== undefined) {
+      return `Cannot apply ${notApplicable} to this type (${type.constructor.name})`;
+    }
+
+    // ALPHA goes only with WIDTH and CASE
+    if (options["ALPHA"] !== undefined) {
+      const other = Object.keys(options).find(o => !["ALPHA", "WIDTH", "CASE"].includes(o));
+      if (other !== undefined) {
+        return `ALPHA cannot be combined with ${other}`;
+      }
+    }
+
     return undefined;
+  }
+
+  // SIGN, ZERO, STYLE and DECIMALS take a numeric operand, DECIMALS also utclong. A generic operand only if every
+  // type it can have is numeric: numeric, p and decfloat, not data, any, simple, clike or csequence.
+  // TIMESTAMP and TIMEZONE do not take i, int8, a floating point number or a packed number of another type than
+  // a time stamp. Returns the option
+  private static findNotApplicable(options: {[name: string]: unknown}, type: AbstractType): string | undefined {
+    if (type instanceof UnknownType || type instanceof VoidType || type instanceof EnumType) {
+      return undefined;
+    }
+    const numeric = TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
+    for (const option of ["SIGN", "ZERO", "STYLE", "DECIMALS"]) {
+      if (options[option] !== undefined
+          && numeric === false
+          && !(option === "DECIMALS" && type instanceof UTCLongType)) {
+        return option;
+      }
+    }
+    const notTimestamp = (TypeUtils.isNumeric(type) && !(type instanceof PackedType))
+      || type instanceof DecFloatType
+      || (type instanceof PackedType && !this.isTimestampPacked(type));
+    for (const option of ["TIMESTAMP", "TIMEZONE"]) {
+      if (options[option] !== undefined && notTimestamp) {
+        return option;
+      }
+    }
+    return undefined;
+  }
+
+  private static isGenericNumeric(type: AbstractType): boolean {
+    return type instanceof NumericGenericType || type instanceof PGenericType || type instanceof DecFloatType;
+  }
+
+  // the types of TIMESTAMP and TIMESTAMPL
+  private static isTimestampPacked(type: PackedType): boolean {
+    return (type.getLength() === 8 && type.getDecimals() === 0)
+      || (type.getLength() === 11 && type.getDecimals() === 7);
   }
 
   // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
