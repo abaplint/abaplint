@@ -32,7 +32,7 @@ export class CondBody {
     const lets = resultLets(node);
 
     for (const s of node.findDirectExpressions(Expressions.Cond)) {
-      Cond.runSyntax(s, input);
+      Cond.runSyntax(s, input, true);
     }
 
     // the results after THEN and ELSE, possibly behind a LET expression
