@@ -14,6 +14,7 @@ import {ExpressionNode, TokenNode} from "../../nodes";
 import {declaredType} from "../_calculation_result";
 import {checkBitCalculationAssignment} from "../_bit_arithmetic";
 import {inlineAsSubstring} from "../_inline_substring";
+import {setTargetOfExact} from "../_exact";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -36,6 +37,9 @@ export class Move implements StatementSyntax {
     }
 
     const source = node.findDirectExpression(Expressions.Source);
+    if (inline === undefined) {
+      setTargetOfExact(source, lastTarget, targetType, input);
+    }
     let sourceType = source ? Source.runSyntax(source, input, targetType) : undefined;
     if (sourceType === undefined) {
       const message = "No source type determined";
