@@ -104,15 +104,14 @@ TYPES: BEGIN OF ty_out, total TYPE p LENGTH 13 DECIMALS 3, END OF ty_out.
 TYPES: BEGIN OF ty_in, menge TYPE p LENGTH 13 DECIMALS 3, fkart TYPE c LENGTH 4, END OF ty_in.
 DATA lt_data TYPE STANDARD TABLE OF ty_in WITH DEFAULT KEY.
 DATA t TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
-FIELD-SYMBOLS <g> TYPE any.
 
 START-OF-SELECTION.
 `;
 
   const invalid: {code: string, keyword: string}[] = [
     // the target is generic
-    {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT <g> = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).", keyword: "COND"},
-    {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT <g> = SWITCH #( y WHEN 1 THEN y + 1 ELSE 2 ) ).", keyword: "SWITCH"},
+    {code: "DATA(r) = REDUCE i( INIT z = 0 <g> TYPE any FOR y IN t NEXT z = z <g> = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) ).", keyword: "COND"},
+    {code: "DATA(r) = REDUCE i( INIT z = 0 <g> TYPE any FOR y IN t NEXT z = z <g> = SWITCH #( y WHEN 1 THEN y + 1 ELSE 2 ) ).", keyword: "SWITCH"},
     // an operand of a calculation
     {code: "DATA(r) = REDUCE i( INIT z = 0 FOR y IN t NEXT z = COND #( WHEN y = 1 THEN y + 1 ELSE 2 ) + 1 ).", keyword: "COND"},
   ];
