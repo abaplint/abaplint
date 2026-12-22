@@ -50,6 +50,10 @@ export class FieldChain {
     const children = node.getChildren();
     context = this.findTop(children[0], input, refType);
 
+    if (TableExpression.checkOffsetAfter(input, children)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
     let prev = children[0].concatTokens();
     let afterTableExpression = false;
     for (let i = 1; i < children.length; i++) {
