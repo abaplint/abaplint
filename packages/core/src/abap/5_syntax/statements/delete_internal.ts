@@ -10,6 +10,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {usesSecondaryKey} from "../_using_key";
+import {TableExpression} from "../expressions/table_expression";
 
 export class DeleteInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -21,6 +22,9 @@ export class DeleteInternal implements StatementSyntax {
     let targetType: AbstractType | undefined = undefined;
     const target = node.findDirectExpression(Expressions.Target);
     if (target) {
+      if (TableExpression.checkNotTable(input, target, "DELETE")) {
+        return;
+      }
       const targetName = target.concatTokens();
       let tabl: ILookupResult | undefined = undefined;
       const localVariable = input.scope.findVariable(targetName);

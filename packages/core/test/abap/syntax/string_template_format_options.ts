@@ -181,6 +181,35 @@ const valueErrors = [
   `c ALPHA = (u)`,
 ];
 
+// XSD excludes these options whatever its value
+const xsdErrors: [string, string][] = [
+  [`f XSD = YES SIGN = LEFT`, "SIGN"],
+  [`f XSD = YES EXPONENT = 2`, "EXPONENT"],
+  [`f XSD = YES STYLE = SCIENTIFIC`, "STYLE"],
+  [`f XSD = YES CURRENCY = 'EUR'`, "CURRENCY"],
+  [`f XSD = YES NUMBER = RAW`, "NUMBER"],
+  [`f XSD = YES DECIMALS = 2`, "DECIMALS"],
+  [`f XSD = YES COUNTRY = 'DE '`, "COUNTRY"],
+  [`f XSD = NO SIGN = LEFT`, "SIGN"],
+  [`f XSD = (k) SIGN = LEFT`, "SIGN"],
+  [`d XSD = YES DATE = ISO`, "DATE"],
+  [`t XSD = YES TIME = ISO`, "TIME"],
+  [`u XSD = YES TIMESTAMP = ISO`, "TIMESTAMP"],
+  [`u XSD = YES TIMEZONE = 'UTC'`, "TIMEZONE"],
+  [`c XSD = YES ALPHA = OUT`, "ALPHA"],
+  [`c XSD = YES SIGN = LEFT`, "SIGN"],
+  [`s XSD = NO DECIMALS = 2`, "DECIMALS"],
+  [`i XSD = (i) TIME = ISO`, "TIME"],
+  [`p XSD = YES TIMESTAMP = ISO`, "TIMESTAMP"],
+  [`d XSD = YES CURRENCY = 'EUR'`, "CURRENCY"],
+  [`f SIGN = LEFT ZERO = NO XSD = YES`, "SIGN"],
+];
+
+const xsdValid = [
+  `f XSD = YES ZERO = NO`,
+  `f XSD = YES WIDTH = 30 ALIGN = RIGHT PAD = 'x' CASE = UPPER`,
+];
+
 // unlike runProgram, also reports statements which do not parse
 async function run(abap: string, keys = ["parser_error", "check_syntax"]) {
   const reg = new Registry(Config.getDefault()).addFile(new MemoryFile("zfoobar.prog.abap", abap));
@@ -208,6 +237,21 @@ describe("syntax.ts, string template format options", () => {
   for (const code of validValues) {
     it(`ok, option value, ${code}`, async () => {
       const issues = await run(valueDeclarations + `r = |{ ${code} }|.`);
+      expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+
+  for (const [code, option] of xsdErrors) {
+    it(`error, ${code}`, async () => {
+      const issues = await run(declarations + `r = |{ ${code} }|.`);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain(`XSD cannot be combined with ${option}`);
+    });
+  }
+
+  for (const code of xsdValid) {
+    it(`ok, ${code}`, async () => {
+      const issues = await run(declarations + `r = |{ ${code} }|.`);
       expect(issues[0]?.getMessage()).to.equal(undefined);
     });
   }

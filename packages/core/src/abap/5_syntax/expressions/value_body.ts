@@ -87,6 +87,19 @@ export class ValueBody {
       checkParenthesizedOperand(operand, input);
     }
 
+    if (node.findDirectTokenByText("OPTIONAL") || node.findDirectTokenByText("DEFAULT")) {
+      // the additions take a table expression as the only argument, not a calculation with one
+      const argument = node.findDirectExpression(Expressions.Source);
+      const chain = argument?.getChildren().length === 1 ? argument.findDirectExpression(Expressions.FieldChain) : undefined;
+      if (argument !== undefined
+          && (argument.getChildren().length > 1
+          || (chain !== undefined && chain.findDirectExpression(Expressions.TableExpression) === undefined))) {
+        const message = "OPTIONAL and DEFAULT require a table expression as the argument";
+        input.issues.push(syntaxIssue(input, argument.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
+    }
+
     let type: AbstractType | undefined = undefined; // todo, this is only correct if there is a single source in the body
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       type = Source.runSyntax(s, input, type);
