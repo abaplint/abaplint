@@ -2,7 +2,7 @@ import * as Expressions from "../../2_statements/expressions";
 import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
-import {IntegerType, IStructureComponent, StructureType} from "../../types/basic";
+import {IStructureComponent, StructureType} from "../../types/basic";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {ReferenceType} from "../_reference";
 import {EnumType} from "../../types/basic/enum_type";
@@ -24,14 +24,23 @@ export class TypeEnum {
       throw new AssertError("TypeEnum, unexpected type, begin");
     }
 
+    const name = begin.findFirstExpression(Expressions.NamespaceSimpleName);
+    let qualifiedName = name?.concatTokens();
+    if (qualifiedName !== undefined
+        && (input.scope.getType() === ScopeType.ClassDefinition
+          || input.scope.getType() === ScopeType.Interface)) {
+      qualifiedName = input.scope.getName() + "=>" + qualifiedName;
+    }
+    // the enumerated constants have the enumerated type, not its base type
+    const etype = new EnumType({qualifiedName: qualifiedName});
+
     for (const type of node.findDirectStatements(Statements.Type)) {
       const expr = type.findFirstExpression(Expressions.NamespaceSimpleName);
       if (expr === undefined) {
         continue;
       }
       const token = expr.getFirstToken();
-      // integer is default if BASE TYPE is not specified
-      values.push(new TypedIdentifier(token, input.filename, IntegerType.get()));
+      values.push(new TypedIdentifier(token, input.filename, etype));
     }
     for (const type of node.findDirectStatements(Statements.TypeEnum)) {
       const expr = type.findFirstExpression(Expressions.NamespaceSimpleName);
@@ -39,8 +48,7 @@ export class TypeEnum {
         continue;
       }
       const token = expr.getFirstToken();
-      // integer is default if BASE TYPE is not specified
-      values.push(new TypedIdentifier(token, input.filename, IntegerType.get()));
+      values.push(new TypedIdentifier(token, input.filename, etype));
     }
 
     const baseType = begin.findExpressionAfterToken("TYPE")?.getFirstToken();
@@ -52,14 +60,7 @@ export class TypeEnum {
       }
     }
 
-    const name = begin.findFirstExpression(Expressions.NamespaceSimpleName);
     if (name) {
-      let qualifiedName = name.concatTokens();
-      if (input.scope.getType() === ScopeType.ClassDefinition
-          || input.scope.getType() === ScopeType.Interface) {
-        qualifiedName = input.scope.getName() + "=>" + qualifiedName;
-      }
-      const etype = new EnumType({qualifiedName: qualifiedName});
       const id = new TypedIdentifier(name.getFirstToken(), input.filename, etype, [IdentifierMeta.Enum]);
       input.scope.addType(id);
       types.push(id);

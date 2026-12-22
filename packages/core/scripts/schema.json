@@ -2329,6 +2329,25 @@
       ],
       "type": "object"
     },
+    "ExceptionCauseInlinedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "ExitOrCheckConf": {
       "additionalProperties": false,
       "properties": {
@@ -4148,6 +4167,17 @@
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
             },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
+            },
             "exit_or_check": {
               "anyOf": [
                 {
@@ -5895,7 +5925,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -6005,7 +6035,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -7074,6 +7104,17 @@
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
             },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
+            },
             "exit_or_check": {
               "anyOf": [
                 {
@@ -8821,7 +8862,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -8931,7 +8972,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -13537,6 +13578,11 @@
           "type": "array",
           "default": []
         },
+        "missingAssertion": {
+          "description": "Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -13545,7 +13591,8 @@
       },
       "required": [
         "cannotFail",
-        "assertStatement"
+        "assertStatement",
+        "missingAssertion"
       ],
       "type": "object"
     },

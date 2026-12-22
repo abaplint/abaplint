@@ -97,6 +97,211 @@ testRule([
   {abap: testClass(`ASSERT lv_count = 2.`), cnt: 0},
 ], UnitTestAssertions, assertStatementOff, "unit_test_assertions, assertStatement off");
 
+function missing(body: string, helpers = "", inheriting = "", before = ""): string {
+  return `${before}
+CLASS ltcl_test DEFINITION ${inheriting} FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mo_foo TYPE REF TO zcl_foo.
+    METHODS setup.
+    METHODS test FOR TESTING RAISING cx_static_check.
+    METHODS helper RETURNING VALUE(rv_value) TYPE i.
+    METHODS nested.
+    CLASS-METHODS static_helper.
+ENDCLASS.
+
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD setup.
+    mo_foo = NEW #( ).
+  ENDMETHOD.
+  METHOD test.
+    ${body}
+  ENDMETHOD.
+  ${helpers}
+ENDCLASS.`;
+}
+
+const ASSERTING_HELPER = `METHOD helper.
+    cl_abap_unit_assert=>assert_bound( mo_foo ).
+  ENDMETHOD.`;
+const SILENT_HELPER = `METHOD helper.
+    rv_value = mo_foo->run( ).
+  ENDMETHOD.`;
+
+function localClass(name: string, definition: string, body: string): string {
+  return `CLASS ${name} DEFINITION ${definition}.
+  PUBLIC SECTION.
+    CLASS-METHODS check.
+    METHODS base_helper.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+  METHOD check.
+    ${body}
+  ENDMETHOD.
+  METHOD base_helper.
+    ${body}
+  ENDMETHOD.
+ENDCLASS.`;
+}
+
+const UNIT_ASSERT = `cl_abap_unit_assert=>assert_equals( act = 1 exp = sy-tabix ).`;
+
+const missingAssertionOn = new UnitTestAssertionsConf();
+missingAssertionOn.missingAssertion = true;
+missingAssertionOn.cannotFail = false;
+missingAssertionOn.assertStatement = false;
+
+testRule([
+  {abap: "parser error", cnt: 0},
+
+  // reported
+  {abap: missing(`DATA(lo_app) = zcl_foo=>factory( ) ##NEEDED.`), cnt: 1},
+  {abap: missing(``), cnt: 1},
+  {abap: missing(`" cl_abap_unit_assert=>fail( ).`), cnt: 1},
+  {abap: missing(`DATA(lv_text) = |cl_abap_unit_assert=>fail( )|.`), cnt: 1},
+  {abap: missing(`mo_foo->run( ).`), cnt: 1},
+  {abap: missing(`mo_foo->check_authority( ).`), cnt: 1},
+  {abap: missing(`IF zcl_foo=>check_is_number( '1' ) = abap_true.
+    ENDIF.`), cnt: 1},
+  {abap: missing(`DATA(lv_count) = lines( mo_foo->get_rows( ) ).`), cnt: 1},
+  {abap: missing(`mo_foo->set_value( iv_assert = abap_true ).`), cnt: 1},
+  {abap: missing(`TRY.
+        mo_foo->run( ).
+      CATCH cx_root.
+    ENDTRY.`), cnt: 1},
+  {abap: missing(`helper( ).`, SILENT_HELPER), cnt: 1},
+  {abap: missing(`me->helper( ).`, SILENT_HELPER), cnt: 1},
+  {abap: missing(`CALL METHOD helper.`, SILENT_HELPER), cnt: 1},
+  {abap: missing(`ltcl_test=>static_helper( ).`, `METHOD static_helper.
+  ENDMETHOD.`), cnt: 1},
+  {abap: missing(`nested( ).`, `METHOD nested.
+    helper( ).
+  ENDMETHOD.
+  METHOD helper.
+    nested( ).
+  ENDMETHOD.`), cnt: 1},
+  {abap: missing(`base_helper( ).`, "", "INHERITING FROM ltcl_base", localClass("ltcl_base", "FOR TESTING", "RETURN.")), cnt: 1},
+  {abap: missing(`super->base_helper( ).`, "", "INHERITING FROM ltcl_base", localClass("ltcl_base", "FOR TESTING", "RETURN.")), cnt: 1},
+  {abap: missing(`lcl_other=>check( ).`, "", "", localClass("lcl_other", "", "RETURN.")), cnt: 1},
+  // not FOR TESTING, so it is code under test
+  {abap: missing(`lcl_other=>check( ).`, "", "", localClass("lcl_other", "", "RAISE EXCEPTION TYPE cx_foo.")), cnt: 1},
+  {abap: missing(`lcl_other=>check( ).`, "", "", localClass("lcl_other", "", "ASSERT 1 = 2.")), cnt: 1},
+
+  // direct assertions
+  {abap: missing(`cl_abap_unit_assert=>assert_bound( mo_foo ).`), cnt: 0},
+  {abap: missing(`cl_abap_unit_assert=>fail( ).`), cnt: 0},
+  {abap: missing(`cl_abap_unit_assert=>abort( ).`), cnt: 0},
+  {abap: missing(`cl_abap_unit_assert=>skip( 'not here' ).`), cnt: 0},
+  {abap: missing(`cl_aunit_assert=>assert_bound( mo_foo ).`), cnt: 0},
+  {abap: missing(`CALL METHOD cl_abap_unit_assert=>assert_bound EXPORTING act = mo_foo.`), cnt: 0},
+  {abap: missing(`DATA(lv_failed) = cl_abap_unit_assert=>assert_bound( act = mo_foo quit = 0 ).`), cnt: 0},
+  {abap: missing(`TRY.
+        mo_foo->run( ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH cx_root.
+    ENDTRY.`), cnt: 0},
+  {abap: missing(`RAISE EXCEPTION TYPE cx_foo.`), cnt: 0},
+  {abap: missing(`DATA(lv_value) = COND i( WHEN mo_foo IS BOUND THEN 1 ELSE THROW cx_foo( ) ).`), cnt: 0},
+  {abap: missing(`ASSERT mo_foo IS BOUND.`), cnt: 0},
+  {abap: missing(`cl_abap_testdouble=>verify_expectations( mo_foo ).`), cnt: 0},
+
+  // helpers
+  {abap: missing(`helper( ).`, ASSERTING_HELPER), cnt: 0},
+  {abap: missing(`me->helper( ).`, ASSERTING_HELPER), cnt: 0},
+  {abap: missing(`CALL METHOD helper.`, ASSERTING_HELPER), cnt: 0},
+  {abap: missing(`CALL METHOD me->helper.`, ASSERTING_HELPER), cnt: 0},
+  {abap: missing(`DATA(lv_value) = mo_foo->run( helper( ) ).`, ASSERTING_HELPER), cnt: 0},
+  {abap: missing(`ltcl_test=>static_helper( ).`, `METHOD static_helper.
+    cl_abap_unit_assert=>fail( ).
+  ENDMETHOD.`), cnt: 0},
+  {abap: missing(`nested( ).`, `METHOD nested.
+    helper( ).
+  ENDMETHOD.
+  ${ASSERTING_HELPER}`), cnt: 0},
+  {abap: missing(`base_helper( ).`, "", "INHERITING FROM ltcl_base", localClass("ltcl_base", "", UNIT_ASSERT)), cnt: 0},
+  {abap: missing(`super->base_helper( ).`, "", "INHERITING FROM ltcl_base", localClass("ltcl_base", "", UNIT_ASSERT)), cnt: 0},
+  // unknown on the own class
+  {abap: missing(`unknown( ).`, "", "INHERITING FROM zcl_void"), cnt: 0},
+  {abap: missing(`me->unknown( ).`, "", "INHERITING FROM zcl_void"), cnt: 0},
+  {abap: missing(`super->unknown( ).`, "", "INHERITING FROM zcl_void"), cnt: 0},
+  {abap: missing(`CALL METHOD me->('HELPER').`, SILENT_HELPER), cnt: 0},
+
+  // other classes
+  {abap: missing(`zcl_test_assert=>equals( act = 1 exp = 2 ).`), cnt: 0},
+  {abap: missing(`zcl_test_util=>assert_result( mo_foo ).`), cnt: 0},
+  {abap: missing(`mo_foo->verify_calls( ).`), cnt: 0},
+  {abap: missing(`helper( )->verify( ).`, SILENT_HELPER), cnt: 0},
+  {abap: missing(`NEW zcl_assertion( mo_foo )->is_bound( ).`), cnt: 0},
+  {abap: missing(`lcl_other=>check( ).`, "", "", localClass("lcl_other", "", UNIT_ASSERT)), cnt: 0},
+  {abap: missing(`ltcl_other=>check( ).`, "", "", localClass("ltcl_other", "FOR TESTING", "RAISE EXCEPTION TYPE cx_foo.")), cnt: 0},
+
+  // not tests
+  {abap: missing(`cl_abap_unit_assert=>fail( ).`, SILENT_HELPER), cnt: 0},
+  {abap: `CLASS ltcl_test DEFINITION ABSTRACT FOR TESTING.
+  PRIVATE SECTION.
+    METHODS test ABSTRACT FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+ENDCLASS.`, cnt: 0},
+], UnitTestAssertions, missingAssertionOn, "unit_test_assertions, missingAssertion on");
+
+testRule([
+  {abap: missing(`mo_foo->run( ).`), cnt: 0},
+], UnitTestAssertions, undefined, "unit_test_assertions, missingAssertion is off by default");
+
+describe("unit_test_assertions, missingAssertion with several objects", () => {
+  function run(superBody: string, dependency: boolean) {
+    const base = new MemoryFile("zcl_test_base.clas.abap", `CLASS zcl_test_base DEFINITION PUBLIC ABSTRACT FOR TESTING.
+  PROTECTED SECTION.
+    METHODS check.
+ENDCLASS.
+CLASS zcl_test_base IMPLEMENTATION.
+  METHOD check.
+    ${superBody}
+  ENDMETHOD.
+ENDCLASS.`);
+    const cut = new MemoryFile("zcl_cut.clas.abap", `CLASS zcl_cut DEFINITION PUBLIC.
+ENDCLASS.
+CLASS zcl_cut IMPLEMENTATION.
+ENDCLASS.`);
+    const testclasses = new MemoryFile("zcl_cut.clas.testclasses.abap", `CLASS ltcl_test DEFINITION INHERITING FROM zcl_test_base FOR TESTING.
+  PRIVATE SECTION.
+    METHODS test_first FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test_first.
+    check( ).
+  ENDMETHOD.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([cut, testclasses]);
+    if (dependency) {
+      reg.addDependency(base);
+    } else {
+      reg.addFile(base);
+    }
+    reg.parse();
+    const rule = new UnitTestAssertions();
+    rule.setConfig(missingAssertionOn);
+    return rule.initialize(reg).run(reg.getObject("CLAS", "ZCL_CUT")!);
+  }
+
+  it("global superclass, helper asserts", () => {
+    expect(run("cl_abap_unit_assert=>fail( ).", false).length).to.equal(0);
+  });
+
+  it("global superclass, helper asserts nothing, message and position", () => {
+    const issues = run("RETURN.", false);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Test method test_first asserts nothing");
+    expect(issues[0].getFilename()).to.equal("zcl_cut.clas.testclasses.abap");
+    expect(issues[0].getStart().getRow()).to.equal(6);
+  });
+
+  it("global superclass in a dependency, the method bodies are skipped, so the helper is unknown", () => {
+    expect(run("", true).length).to.equal(0);
+    expect(run("RETURN.", true).length).to.equal(0);
+  });
+});
+
 describe("unit_test_assertions, global class", () => {
   const main = `CLASS zcl_cut DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
