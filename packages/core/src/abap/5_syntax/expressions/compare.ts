@@ -13,7 +13,8 @@ import {EnumType} from "../../types/basic/enum_type";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltinNumericKind} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
-import {checkOperandParentheses, isArithmetic, parenthesized, withoutParentheses} from "../_parenthesized_operand";
+import {checkOperandParentheses, isArithmetic, parenthesized, startsWithParenthesis,
+  withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {ReferenceType} from "../_reference";
@@ -63,6 +64,13 @@ export class Compare {
     }
 
     checkOperandParentheses(sources, input);
+
+    const parenthesesMessage = this.checkCharacterExpressionParentheses(node, sources, input);
+    if (parenthesesMessage !== undefined) {
+      input.issues.push(syntaxIssue(input, parenthesesMessage.getFirstToken(),
+                                    "Parentheses not allowed in an operand compared with a character-like expression"));
+      return;
+    }
 
     const functionMessage = this.checkNumericFunctionOperand(node, sources, input);
     if (functionMessage !== undefined) {
@@ -259,6 +267,28 @@ export class Compare {
       return false;
     }
     return typeUtils.isElementaryForCompare(type);
+  }
+
+  // when an operand is a character-like expression, "s && s", "|a|" or "to_upper( s )", no other operand of the
+  // comparison can start with parentheses, "s && s = ( c )", "s && s = ( i + 1 )" or "s && s = ( i ) + 1", also for CO
+  // and the other operators for character-like data and in BETWEEN. An operand of "&&" in parentheses is reported by
+  // the string expression. Returns the operand to report
+  private static checkCharacterExpressionParentheses(node: ExpressionNode, sources: readonly ExpressionNode[],
+                                                     input: SyntaxInput): ExpressionNode | undefined {
+    const operator = node.findDirectExpression(Expressions.CompareOperator)?.concatTokens().toUpperCase();
+    const comparison = operator !== undefined
+      && (COMPARISON_OPERATORS.includes(operator) || CHARACTER_OPERATORS.includes(operator));
+    if (comparison === false && node.findDirectTokenByText("BETWEEN") === undefined) {
+      return undefined;
+    }
+
+    const expression = sources.find(s => startsWithParenthesis(s) === false && this.isCharacterExpression(s, input));
+    if (expression === undefined) {
+      return undefined;
+    }
+    return sources.find(s => s !== expression
+      && startsWithParenthesis(s)
+      && s.findDirectTokenByText("&&") === undefined);
   }
 
   // the left operand when the right one is a numeric built-in function, "i CO strlen( s )": elementary, but not a time
