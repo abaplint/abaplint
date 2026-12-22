@@ -1,4 +1,5 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {TableExpression} from "./table_expression";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
@@ -213,6 +214,9 @@ export class Source {
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const sources = node.findDirectExpressions(Expressions.Source);
+          if (TableExpression.checkOffsetInChain(input, sources[0], "REF")) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const s = Source.runSyntax(sources[0], input);
           if (sources[1]) {
             // DEFAULT value
