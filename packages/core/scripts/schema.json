@@ -2348,6 +2348,25 @@
       ],
       "type": "object"
     },
+    "ExceptionCauseInlinedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "ExitOrCheckConf": {
       "additionalProperties": false,
       "properties": {
@@ -4177,6 +4196,17 @@
                 }
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
+            },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
             },
             "exit_or_check": {
               "anyOf": [
@@ -7103,6 +7133,17 @@
                 }
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
+            },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
             },
             "exit_or_check": {
               "anyOf": [

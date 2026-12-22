@@ -79,6 +79,7 @@ export * from "./empty_line_in_statement";
 export * from "./empty_statement";
 export * from "./empty_structure";
 export * from "./else_after_all_returns";
+export * from "./exception_cause_inlined";
 export * from "./exit_or_check";
 export * from "./expand_macros";
 export * from "./exporting";
