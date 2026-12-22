@@ -37,6 +37,11 @@ export class FileOperations {
     return files;
   }
 
+  /** the absolute name of a folder, in the same form as the filenames from loadFileNames, on windows "//?/C:/foo" */
+  public static absoluteFolder(folder: string): string {
+    return glob.sync(folder, {absolute: true, posix: true})[0] ?? folder;
+  }
+
   private static async readFile(filename: string, compress: boolean | undefined): Promise<IFile> {
     const raw = await fsPromises.readFile(filename, {encoding: "utf8"});
     if (compress === true) {
