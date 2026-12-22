@@ -1,6 +1,6 @@
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
-import {CGenericType, CSequenceType, DataReference, NGenericType, NumericGenericType, PGenericType, StructureType, XGenericType, XSequenceType} from "../types/basic";
+import {CGenericType, CLikeType, CSequenceType, DataReference, NGenericType, NumericGenericType, PGenericType, SimpleType, StructureType, XGenericType, XSequenceType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {TypeUtils} from "./_type_utils";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
@@ -31,6 +31,13 @@ export function checkFieldSymbolTyping(fsTarget: ExpressionNode | undefined,
   if (sourceType instanceof StructureType
       && (isElementaryGeneric(fieldSymbolType) || fieldSymbol?.getMeta().includes(IdentifierMeta.GenericLength))) {
     const message = `A structure does not fit the generic elementary typing of field symbol "${name}"`;
+    input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
+    return true;
+  } else if (sourceType instanceof StructureType
+      && (fieldSymbolType instanceof CLikeType || fieldSymbolType instanceof SimpleType)
+      && new TypeUtils(input.scope).isFlatCharLike(sourceType) === false) {
+    // clike and simple take a structure only if it is flat with character-like components only
+    const message = `The structure does not fit the typing of field symbol "${name}", it is not flat character-like`;
     input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
     return true;
   }
