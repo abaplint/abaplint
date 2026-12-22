@@ -1,5 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
+import {Dynamic} from "../expressions/dynamic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {ComponentCompare} from "../expressions/component_compare";
@@ -80,6 +81,10 @@ export class DeleteInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input, targetType);
+    }
+
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
   }

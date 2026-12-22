@@ -301,6 +301,40 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  // the name in parentheses is read, whatever the statement does with it
+  const dynamicNames = [
+    "DELETE tab WHERE (name).",
+    "DELETE <tab> WHERE (name).",
+    "DELETE tab USING KEY (name) WHERE field = 'A'.",
+    "DELETE ADJACENT DUPLICATES FROM tab COMPARING (name).",
+    "MODIFY tab FROM row TRANSPORTING field WHERE (name).",
+    "MODIFY tab FROM row INDEX 1 TRANSPORTING (name).",
+    "MODIFY tab FROM row USING KEY (name) INDEX 1.",
+    "INSERT LINES OF tab USING KEY (name) INTO TABLE tab.",
+    "APPEND LINES OF tab USING KEY (name) TO tab.",
+    "READ TABLE tab INTO row WITH KEY (name) = 'A'.",
+    "READ TABLE tab INTO row INDEX 1 USING KEY (name).",
+    "READ TABLE tab INTO row INDEX 1 COMPARING (name).",
+    "READ TABLE tab INTO row INDEX 1 TRANSPORTING (name).",
+  ];
+  for (const statement of dynamicNames) {
+    it("dynamic, internal table, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+ASSIGN tab TO <tab>.
+WRITE row-field.
+DATA(name) = \`FIELD\`.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
   it("CALL FUNCTION with dynamic DESTINATION", async () => {
     const abap = `
 DATA rfc_dest TYPE string VALUE 'SOME_NAME'.

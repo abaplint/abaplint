@@ -1,5 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
+import {Dynamic} from "../expressions/dynamic";
 import {Source} from "../expressions/source";
 import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
@@ -102,6 +103,10 @@ export class ModifyInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input);
+    }
+
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
   }

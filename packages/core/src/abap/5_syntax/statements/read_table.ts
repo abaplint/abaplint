@@ -5,6 +5,7 @@ import {
   ObjectReferenceType, StringType, TableAccessType, TableKeyType, CharacterType, HexType,
 } from "../../types/basic";
 import {Source} from "../expressions/source";
+import {Dynamic} from "../expressions/dynamic";
 import {InlineData} from "../expressions/inline_data";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
@@ -172,6 +173,12 @@ export class ReadTable implements StatementSyntax {
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
         }
+      }
+    }
+
+    for (const n of transporting ? [node, transporting] : [node]) {
+      for (const d of n.findDirectExpressions(Expressions.Dynamic)) {
+        Dynamic.runSyntax(d, input);
       }
     }
 
