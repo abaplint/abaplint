@@ -48,6 +48,12 @@ export class StringTemplate {
         for (const dynamic of format?.findDirectExpressions(Expressions.Dynamic) || []) {
           Dynamic.runSyntax(dynamic, input);
         }
+        const blankParen = format ? this.findBlankDynamic(format) : undefined;
+        if (blankParen) {
+          const message = "Dynamic format option, no blanks inside the parentheses: \"(dobj)\"";
+          input.issues.push(syntaxIssue(input, blankParen, message));
+          return VoidType.get(CheckSyntaxKey);
+        }
 
         if (format
           && formatConcat?.includes("ALPHA = ")
@@ -137,6 +143,25 @@ export class StringTemplate {
       return false;
     }
     return first.findDirectExpression(Expressions.FieldChain)?.findDirectExpression(Expressions.TableExpression) !== undefined;
+  }
+
+  // an option with keywords, like ALIGN or CASE, takes the value dynamically as "(dobj)", with the parenthesis
+  // directly around the data object, "ALIGN = ( c )" is expected to be a syntax error. Options without
+  // keywords, like WIDTH, take a numeric or character expression, where "( n )" is fine
+  private static findBlankDynamic(format: ExpressionNode) {
+    const keywordOptions = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
+    const children = format.getChildren();
+    for (let i = 2; i < children.length; i++) {
+      const c = children[i];
+      if (c instanceof ExpressionNode
+          && c.get() instanceof Expressions.Source
+          && children[i - 1].concatTokens() === "="
+          && keywordOptions.includes(children[i - 2].concatTokens().toUpperCase())
+          && c.getFirstToken() instanceof Tokens.WParenLeftW) {
+        return c.getFirstToken();
+      }
+    }
+    return undefined;
   }
 
   private static hasOption(format: ExpressionNode, name: string): boolean {
