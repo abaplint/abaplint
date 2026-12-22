@@ -62,6 +62,13 @@ export class StringTemplate {
           return VoidType.get(CheckSyntaxKey);
         }
 
+        // an enumerated type has no asXML representation
+        if (format?.findDirectTokenByText("XSD") && type instanceof EnumType) {
+          const message = `Cannot apply XSD to this type (${type.constructor.name})`;
+          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+
         if (format
           && formatConcat?.includes("ALPHA = ")
           && !(type instanceof UnknownType)

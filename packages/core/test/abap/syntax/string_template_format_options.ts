@@ -392,6 +392,71 @@ WRITE r.`;
     expect(issues.length).to.equal(0);
   });
 
+  describe("XSD on an enumerated type", () => {
+    const enums = `
+DATA r TYPE string.
+DATA k TYPE i.
+DATA d TYPE d.
+DATA u TYPE utclong.
+TYPES: BEGIN OF ENUM en, e1, e2, END OF ENUM en.
+TYPES bt TYPE c LENGTH 2.
+TYPES: BEGIN OF ENUM bn BASE TYPE bt, b1 VALUE IS INITIAL, b2 VALUE 'AA', END OF ENUM bn.
+DATA e TYPE en.
+DATA b TYPE bn.
+DATA: BEGIN OF ls, e TYPE en, END OF ls.
+DATA tab TYPE STANDARD TABLE OF en WITH EMPTY KEY.
+DATA ref TYPE REF TO en.
+DATA x TYPE x LENGTH 2.
+FIELD-SYMBOLS <e> TYPE en.
+FIELD-SYMBOLS <any> TYPE any.
+FIELD-SYMBOLS <simple> TYPE simple.
+`;
+    const errors = [
+      `e XSD = YES`,
+      `e XSD = NO`,
+      `e XSD = (1)`,
+      `e XSD = (k)`,
+      `e WIDTH = 10 XSD = YES`,
+      `e XSD = YES CASE = LOWER`,
+      `b XSD = YES`,
+      `ls-e XSD = YES`,
+      `<e> XSD = YES`,
+      `tab[ 1 ] XSD = YES`,
+      `ref->* XSD = YES`,
+      `CONV en( 1 ) XSD = YES`,
+      `VALUE en( ) XSD = YES`,
+      `COND #( WHEN k = 1 THEN e ) XSD = YES`,
+    ];
+    const fine = [
+      `e`,
+      `e CASE = LOWER WIDTH = 10 ALIGN = RIGHT PAD = 'x'`,
+      `e WIDTH = 10 PAD = 'XSD = '`,
+      `e && e XSD = YES`,
+      `CONV string( e ) XSD = YES`,
+      `CONV i( e ) XSD = YES`,
+      `d XSD = YES`,
+      `u XSD = YES`,
+      `x XSD = YES`,
+      `<any> XSD = YES`,
+      `<simple> XSD = YES`,
+    ];
+
+    for (const code of errors) {
+      it(`error, ${code}`, async () => {
+        const issues = await run(enums + `r = |{ ${code} }|.`);
+        expect(issues.length).to.equal(1);
+        expect(issues[0].getMessage()).to.contain("Cannot apply XSD to this type");
+      });
+    }
+
+    for (const code of fine) {
+      it(`ok, ${code}`, async () => {
+        const issues = await run(enums + `r = |{ ${code} }|.`);
+        expect(issues[0]?.getMessage()).to.equal(undefined);
+      });
+    }
+  });
+
   it("error, option given twice", async () => {
     const issues = await run(declarations + `r = |{ i ZERO = NO ZERO = YES }|.`);
     expect(issues[0]?.getKey()).to.equal("parser_error");
