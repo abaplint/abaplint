@@ -15667,6 +15667,45 @@ stru = VALUE #(
     expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
   });
 
+  it("Field defined twice in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW ty( f = 1 f = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("Field defined twice in NEW #, other case, after LET, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` F = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("ok, each field once in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` ).
+stref = NEW ty( f = 1 s = \`a\` ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("Field defined twice in inline table value", () => {
     const abap = `
 TYPES: BEGIN OF ty_probe,
@@ -17161,6 +17200,70 @@ DATA(p33) = FILTER #( t EXCEPT IN sw USING KEY k WHERE a = x ).`;
   ]) {
     it(`FILTER, condition not possible, ${code}`, () => {
       const issues = runProgram(filterDeclarations + "\n" + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("FILTER");
+    });
+  }
+
+  const filterStructuredKey = `
+TYPES: BEGIN OF ty_i,
+         x TYPE c LENGTH 1,
+         y TYPE c LENGTH 1,
+       END OF ty_i.
+TYPES: BEGIN OF ty_s,
+         a TYPE c LENGTH 1,
+         b TYPE i,
+       END OF ty_s.
+TYPES: BEGIN OF ty_n,
+         a TYPE c LENGTH 1,
+         n TYPE ty_i,
+       END OF ty_n.
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 2,
+         s TYPE ty_s,
+       END OF ty_row.
+TYPES: BEGIN OF ty_nrow,
+         k TYPE c LENGTH 2,
+         s TYPE ty_n,
+       END OF ty_nrow.
+DATA t TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s.
+DATA tk TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s k.
+DATA ta TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s-a s-b.
+DATA t1 TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s-a.
+DATA h TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH UNIQUE HASHED KEY s COMPONENTS s.
+DATA tn TYPE STANDARD TABLE OF ty_nrow WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s.
+DATA hn TYPE STANDARD TABLE OF ty_nrow WITH EMPTY KEY WITH UNIQUE HASHED KEY s COMPONENTS s.
+DATA f TYPE STANDARD TABLE OF ty_s WITH EMPTY KEY.
+DATA w TYPE ty_s.
+DATA wi TYPE ty_i.`;
+
+  it("FILTER, WHERE with the components of a structured key component", () => {
+    const abap = filterStructuredKey + `
+DATA(p1) = FILTER #( t USING KEY s WHERE s-a = 'b' ).
+DATA(p2) = FILTER #( t USING KEY s WHERE s = w ).
+DATA(p3) = FILTER #( h USING KEY s WHERE s-a = 'b' AND s-b = 1 ).
+DATA(p4) = FILTER #( tk USING KEY s WHERE s-b = 1 AND s-a = 'x' AND k = 'bb' ).
+DATA(p5) = FILTER #( tk USING KEY s WHERE s = w AND k = 'bb' ).
+DATA(p6) = FILTER #( hn USING KEY s WHERE s-a = 'x' AND s-n = wi ).
+DATA(p7) = FILTER #( hn USING KEY s WHERE s-a = 'x' AND s-n-x = 'a' AND s-n-y = 'b' ).
+DATA(p8) = FILTER #( tn USING KEY s WHERE s-a = 'x' AND s-n-x = 'a' ).
+DATA(p9) = FILTER #( t USING KEY s IN f WHERE s-a = a ).
+DATA(p10) = FILTER #( ta USING KEY s WHERE s = w ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  for (const code of [
+    `DATA(u) = FILTER #( t USING KEY s WHERE s-b = 1 ).`,
+    `DATA(u) = FILTER #( h USING KEY s WHERE s-a = 'b' ).`,
+    `DATA(u) = FILTER #( tk USING KEY s WHERE s-a = 'x' AND k = 'bb' ).`,
+    `DATA(u) = FILTER #( t USING KEY s WHERE s = w AND s-a = 'x' ).`,
+    `DATA(u) = FILTER #( t USING KEY s WHERE s-a = 'x' AND s-a = 'y' ).`,
+    `DATA(u) = FILTER #( tn USING KEY s WHERE s-n = wi ).`,
+    `DATA(u) = FILTER #( t1 USING KEY s WHERE s = w ).`,
+  ]) {
+    it(`FILTER, structured key component, condition not possible, ${code}`, () => {
+      const issues = runProgram(filterStructuredKey + "\n" + code);
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.contain("FILTER");
     });

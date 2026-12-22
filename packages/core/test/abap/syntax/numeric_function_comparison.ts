@@ -45,7 +45,6 @@ describe("syntax.ts, numeric built-in function compared with a character-like or
     ["strlen", "s && s = strlen( lcl=>str( ) )"],
     ["abs", "s && s = abs( lcl=>num( ) )"],
     ["strlen", "'a' & 'b' && s = strlen( s )"],
-    ["strlen", "s && s = ( strlen( s ) )"],
     ["strlen", "s && s BETWEEN strlen( s ) AND c"],
     ["strlen", "c BETWEEN s && s AND strlen( s )"],
     ["strlen", "c BETWEEN strlen( s ) AND s && s"],

@@ -5914,7 +5914,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -6024,7 +6024,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -8840,7 +8840,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
             },
             "unit_test_side_effects": {
               "anyOf": [
@@ -8950,7 +8950,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -13529,6 +13529,11 @@
           "type": "array",
           "default": []
         },
+        "missingAssertion": {
+          "description": "Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -13537,7 +13542,8 @@
       },
       "required": [
         "cannotFail",
-        "assertStatement"
+        "assertStatement",
+        "missingAssertion"
       ],
       "type": "object"
     },

@@ -128,21 +128,27 @@ export class FilterBody {
     if (keyFields === undefined) {
       return;
     }
+    // a structured component stands for its elementary components, in key and condition alike
+    const rowType = table.getRowType();
+    const keyLeaves = keyFields.flatMap(f => this.leaves(f, rowType));
+    const covered: string[] = [];
     for (let i = 0; i < names.length; i++) {
-      if (keyFields.includes(names[i]) === false) {
+      const leaves = this.leaves(names[i], rowType);
+      if (leaves.some(l => keyLeaves.includes(l) === false)) {
         const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
-      } else if (names.indexOf(names[i]) !== i) {
+      } else if (leaves.some(l => covered.includes(l))) {
         const message = `FILTER, key component "${names[i].toLowerCase()}" is specified twice`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
       }
+      covered.push(...leaves);
     }
 
     // a sorted key from its first component on, a hashed key in full and only with =
-    const needed = key.type === TableAccessType.hashed ? keyFields : keyFields.slice(0, names.length);
-    const missing = needed.find(f => names.includes(f) === false);
+    const needed = key.type === TableAccessType.hashed ? keyLeaves : keyLeaves.slice(0, covered.length);
+    const missing = needed.find(f => covered.includes(f) === false);
     if (missing !== undefined) {
       const message = `FILTER, component "${missing.toLowerCase()}" of key "${key.name}" of "${tableName}" is missing`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -150,6 +156,22 @@ export class FilterBody {
       const message = `FILTER, the hashed key "${key.name}" of "${tableName}" is only possible with =`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
+  }
+
+  // the elementary components of a component of the row, "S" of a structure with A and B is "S-A" and "S-B"
+  private static leaves(name: string, rowType: AbstractType): string[] {
+    let type: AbstractType | undefined = rowType;
+    for (const part of name.split("-")) {
+      type = type instanceof StructureType ? type.getComponentByName(part) : undefined;
+    }
+    return type instanceof StructureType ? this.expand(name, type) : [name];
+  }
+
+  private static expand(name: string, type: StructureType): string[] {
+    return type.getComponents().flatMap(c => {
+      const sub = name + "-" + c.name.toUpperCase();
+      return c.type instanceof StructureType ? this.expand(sub, c.type) : [sub];
+    });
   }
 
   // a table_line key of a structured line is made of its components, undefined if they are not flat

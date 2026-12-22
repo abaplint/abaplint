@@ -7,9 +7,12 @@ import {ABAPRule} from "./_abap_rule";
 import {IRuleMetadata} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ABAPObject} from "../objects/_abap_object";
-import {ExpressionNode, StatementNode} from "../abap/nodes";
+import {ExpressionNode, StatementNode, StructureNode} from "../abap/nodes";
 import {Severity} from "../severity";
 import {hasCall, normalizedTokens} from "./_compare";
+import {Unknown} from "../abap/2_statements/statements/_statement";
+import {BuiltIn} from "../abap/5_syntax/_builtin";
+import {InfoClassDefinition} from "../abap/4_file_information/_abap_file_information";
 
 export class UnitTestAssertionsConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -18,9 +21,32 @@ export class UnitTestAssertionsConf extends BasicRuleConfig {
   public cannotFail: boolean = true;
   /** Report the ASSERT statement in FOR TESTING classes */
   public assertStatement: boolean = true;
+  /** Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method */
+  public missingAssertion: boolean = false;
 }
 
 const ASSERT_CLASSES = ["CL_ABAP_UNIT_ASSERT", "CL_AUNIT_ASSERT"];
+
+/** a class, or a method in the path of a call to another class, that asserts according to its name */
+const ASSERTING_NAME = /ASSERT|VERIFY/;
+
+interface IClass {
+  /** the object the class is found in, its local classes are visible to the class */
+  obj: ABAPObject;
+  definition: InfoClassDefinition;
+  /** the method implementations by upper case name */
+  methods: Map<string, StructureNode>;
+}
+
+/** what is known when following the calls of one test method */
+interface ITrace {
+  /** the class of the test method, me-> calls start here */
+  self: IClass;
+  /** also RAISE, ASSERT, names and unknown methods count as asserting. False in classes that are not FOR TESTING,
+   * where these belong to the code under test, there only cl_abap_unit_assert and cl_aunit_assert count */
+  testCode: boolean;
+  visited: Set<StructureNode>;
+}
 
 export class UnitTestAssertions extends ABAPRule {
   private conf = new UnitTestAssertionsConf();
@@ -29,7 +55,7 @@ export class UnitTestAssertions extends ABAPRule {
     return {
       key: "unit_test_assertions",
       title: "Unit test assertions",
-      shortDescription: `Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes`,
+      shortDescription: `Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions`,
       extendedInformation: `Only code in FOR TESTING classes is checked. Each check has its own option.
 
 cannotFail: an assertion of cl_abap_unit_assert or cl_aunit_assert that passes whatever the code under test does.
@@ -39,7 +65,18 @@ can return different values; two different literals or constants; assertions tha
 
 assertStatement: the ASSERT statement. A failing ASSERT ends in the runtime error ASSERTION_FAILED, so the test
 run shows a short dump instead of a failed test with act, exp and a message. Use cl_abap_unit_assert instead.
-Not reported: ASSERT in classes that are not FOR TESTING.`,
+Not reported: ASSERT in classes that are not FOR TESTING.
+
+missingAssertion, off by default: a method declared FOR TESTING that asserts nothing, also when it is empty. Such a
+test passes as long as the code under test does not dump. These count as asserting: cl_abap_unit_assert and
+cl_aunit_assert, RAISE EXCEPTION, THROW, ASSERT, and calls of methods that assert. Methods of the test class, its
+superclasses, and static methods of other classes are followed; a method of the test class or its superclasses that
+cannot be resolved counts as asserting. A call to another class also counts when the called class, object or method has
+"assert" or "verify" in its name, e.g. cl_abap_testdouble=>verify_expectations. Names with "check" or "fail" do not
+count, they are common in the code under test. Instance methods of other classes, and methods of classes in
+dependencies, are not followed.
+Known case: a test that only expects that no exception is raised is reported, add an explicit assertion, or exclude
+the file in the configuration of the rule.`,
       tags: [],
       badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
@@ -109,9 +146,158 @@ ENDCLASS.`,
           }
         }
       }
+
+      if (this.conf.missingAssertion === true) {
+        issues.push(...this.missingAssertion(file, obj, name));
+      }
     }
 
     return issues;
+  }
+
+  private missingAssertion(file: ABAPFile, obj: ABAPObject, className: string): Issue[] {
+    const issues: Issue[] = [];
+    const self = this.findClass(className, obj);
+    for (const method of self?.definition.methods || []) {
+      const implementation = self?.methods.get(method.name.toUpperCase());
+      if (self === undefined || method.isForTesting === false || implementation === undefined) {
+        continue;
+      }
+      if (this.asserts(implementation, self, {self, testCode: true, visited: new Set()}) === false) {
+        const message = `Test method ${method.name} asserts nothing`;
+        issues.push(Issue.atStatement(file, implementation.getFirstStatement()!, message, this.getMetadata().key, this.conf.severity));
+      }
+    }
+    return issues;
+  }
+
+  /** the method implementation, which is in the class, asserts something, directly or via the methods it calls */
+  private asserts(implementation: StructureNode, clas: IClass, trace: ITrace): boolean {
+    if (trace.visited.has(implementation)) {
+      return false;
+    }
+    trace.visited.add(implementation);
+
+    for (const statement of implementation.findAllStatementNodes()) {
+      const type = statement.get();
+      if (trace.testCode === true
+          && (type instanceof Statements.Raise
+          || type instanceof Statements.Assert
+          || type instanceof Unknown
+          || statement.findFirstExpression(Expressions.Throw) !== undefined)) {
+        return true;
+      }
+      for (const call of statement.findAllExpressionsMulti([Expressions.MethodCallChain, Expressions.MethodSource], true)) {
+        if (this.callAsserts(call, clas, trace)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** call is a MethodCallChain or a MethodSource */
+  private callAsserts(call: ExpressionNode, clas: IClass, trace: ITrace): boolean {
+    const path = this.callPath(call);
+    // a method of the class itself, or a static method, anything behind it is called on the result
+    const match = /^(?:(ME|SUPER)->|([\w/]+)=>)?([\w~/]+|\(\))(?:\(\)(.*))?$/.exec(path);
+    const [, reference, className, method, rest] = match || [];
+    const isOwn = match !== null && (className === undefined || className === trace.self.definition.name.toUpperCase());
+
+    if (trace.testCode === true && ASSERTING_NAME.test((isOwn ? rest : path) || "")) {
+      return true;
+    } else if (match === null) {
+      return false;
+    } else if (isOwn === false) {
+      if (ASSERT_CLASSES.includes(className)) {
+        return true;
+      }
+      const other = this.findClass(className, clas.obj);
+      const found = this.findImplementation(method, other);
+      if (other === undefined || found === undefined) {
+        return false;
+      }
+      const testCode = trace.testCode && other.definition.isForTesting;
+      const visited = testCode === trace.testCode ? trace.visited : new Set<StructureNode>();
+      return this.asserts(found.implementation, found.clas, {self: other, testCode, visited});
+    }
+
+    const start = reference === "SUPER" ? this.findSuperClass(clas) : trace.self;
+    const found = this.findImplementation(method, start);
+    if (found !== undefined) {
+      return this.asserts(found.implementation, found.clas, trace);
+    } else if (reference === undefined && BuiltIn.methods[method] !== undefined) {
+      return false;
+    }
+    // unknown, eg. the superclass is not part of the registry, this is not proof of a missing assertion
+    return trace.testCode;
+  }
+
+  /** the called names in upper case without parameters, eg. ME->GET_HELPER()->CHECK(), a dynamic name is "()" */
+  private callPath(call: ExpressionNode): string {
+    return call.getChildren().map(child => {
+      const type = child.get();
+      if (type instanceof Expressions.MethodCall) {
+        return child.getFirstToken().getStr() + "()";
+      } else if (type instanceof Expressions.Dynamic) {
+        return "()";
+      } else if (child instanceof ExpressionNode && (type instanceof Expressions.NewObject || type instanceof Expressions.Cast)) {
+        return "NEW " + child.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
+      }
+      return child.concatTokens();
+    }).join("").toUpperCase();
+  }
+
+  /** the implementation of the method in the class or the nearest superclass, undefined if unknown */
+  private findImplementation(method: string, start: IClass | undefined): {implementation: StructureNode, clas: IClass} | undefined {
+    const seen = new Set<InfoClassDefinition>();
+    let clas = start;
+    while (clas !== undefined && seen.has(clas.definition) === false) {
+      seen.add(clas.definition);
+      const implementation = clas.methods.get(method);
+      if (implementation !== undefined) {
+        // the method bodies of dependencies are skipped by default, and can be stubs without code
+        const isStub = this.reg.isDependency(clas.obj) && implementation.findAllStatementNodes().length === 2;
+        return isStub ? undefined : {implementation, clas};
+      }
+      clas = this.findSuperClass(clas);
+    }
+    return undefined;
+  }
+
+  private findSuperClass(clas: IClass): IClass | undefined {
+    const name = clas.definition.superClassName;
+    return name === undefined ? undefined : this.findClass(name, clas.obj);
+  }
+
+  /** the local class of the object, or else the global class */
+  private findClass(name: string, obj: ABAPObject): IClass | undefined {
+    const global = this.reg.getObject("CLAS", name);
+    for (const o of global instanceof ABAPObject && global !== obj ? [obj, global] : [obj]) {
+      const definition = o.getABAPFiles().map(f => f.getInfo().getClassDefinitionByName(name)).find(d => d !== undefined);
+      if (definition !== undefined) {
+        return {obj: o, definition, methods: this.findMethods(name, o)};
+      }
+    }
+    return undefined;
+  }
+
+  private findMethods(className: string, obj: ABAPObject): Map<string, StructureNode> {
+    const ret = new Map<string, StructureNode>();
+    for (const file of obj.getABAPFiles()) {
+      for (const implementation of file.getStructure()?.findAllStructures(Structures.ClassImplementation) || []) {
+        if (implementation.findFirstExpression(Expressions.ClassName)?.concatTokens().toUpperCase() !== className.toUpperCase()) {
+          continue;
+        }
+        for (const method of implementation.findAllStructures(Structures.Method)) {
+          const name = method.findFirstExpression(Expressions.MethodName)?.concatTokens().toUpperCase();
+          if (name !== undefined) {
+            ret.set(name, method);
+          }
+        }
+      }
+    }
+    return ret;
   }
 
   /** names of the FOR TESTING classes defined in any file of the object, upper case */
