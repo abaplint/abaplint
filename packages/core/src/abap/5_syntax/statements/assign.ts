@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
 import {Source} from "../expressions/source";
 import {FSTarget} from "../expressions/fstarget";
 import {AnyType, CharacterType, DataReference, GenericObjectReferenceType, ObjectReferenceType, VoidType} from "../../types/basic";
@@ -11,8 +11,25 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {allowEmptySubstring} from "../expressions/_substring";
+import {TableExpression} from "../expressions/table_expression";
 
 export class Assign implements StatementSyntax {
+  // writable expressions only, of the constructor operators CAST with "->*", and no offset/length after a table expression
+  private static checkMemoryArea(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
+    const first = source?.getFirstChild();
+    if (!(first instanceof TokenNode)) {
+      return TableExpression.checkOffsetInChain(input, source, "ASSIGN");
+    }
+    const operator = first.concatTokens().toUpperCase();
+    if (["VALUE", "REF", "CONV", "COND", "SWITCH", "EXACT", "CORRESPONDING", "REDUCE", "FILTER"].includes(operator)
+        && source?.findDirectExpression(Expressions.TypeNameOrInfer) !== undefined) {
+      const message = "ASSIGN, constructor operator " + operator + " not possible as memory area";
+      input.issues.push(syntaxIssue(input, first.getFirstToken(), message));
+      return true;
+    }
+    return false;
+  }
+
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const assignSource = node.findDirectExpression(Expressions.AssignSource);
     const isComponent = assignSource?.getFirstChild()?.concatTokens().toUpperCase() === "COMPONENT";
@@ -33,6 +50,9 @@ export class Assign implements StatementSyntax {
       }
       sourceType = VoidType.get("Dynamic");
     } else {
+      if (isComponent === false && Assign.checkMemoryArea(theSource, input)) {
+        return;
+      }
       const sourceInput = theSource && isComponent === false ? allowEmptySubstring(input, theSource) : input;
       sourceType = Source.runSyntax(theSource, sourceInput, undefined, false, isComponent === false);
       if (secondAssign?.concatTokens() === "->"
