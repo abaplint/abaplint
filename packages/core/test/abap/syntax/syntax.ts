@@ -15667,6 +15667,45 @@ stru = VALUE #(
     expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
   });
 
+  it("Field defined twice in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW ty( f = 1 f = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("Field defined twice in NEW #, other case, after LET, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` F = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("ok, each field once in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` ).
+stref = NEW ty( f = 1 s = \`a\` ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
   it("Field defined twice in inline table value", () => {
     const abap = `
 TYPES: BEGIN OF ty_probe,
