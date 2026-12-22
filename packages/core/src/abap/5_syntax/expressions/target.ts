@@ -78,6 +78,10 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
+    if (TableExpression.checkOffsetAfter(input, children)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
     let currentIndex = 1;
     let afterTableExpression = false;
     while (currentIndex <= children.length) {
