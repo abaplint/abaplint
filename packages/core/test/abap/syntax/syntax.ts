@@ -17120,7 +17120,9 @@ DATA(p27) = FILTER #( t USING KEY primary_key IN ws WHERE a = x ).
 DATA(p28) = FILTER #( sec USING KEY k IN ws WHERE b >= x ).
 DATA(p29) = FILTER #( sl WHERE a = 'b' ).
 DATA(p30) = FILTER #( sl WHERE a = 'b' AND b = 'c' AND n = 1 ).
-DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
+DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).
+DATA(p32) = FILTER #( sec USING KEY k EXCEPT IN ws WHERE b = x ).
+DATA(p33) = FILTER #( t EXCEPT IN sw USING KEY k WHERE a = x ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -17154,6 +17156,8 @@ DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
     `DATA(u) = FILTER #( sec USING KEY k IN ws WHERE a = x ).`,
     `DATA(u) = FILTER #( sl WHERE b = 'b' ).`,
     `DATA(u) = FILTER #( sl USING KEY primary_key IN ws WHERE b = x ).`,
+    `DATA(u) = FILTER #( sec USING KEY k IN sw USING KEY k WHERE b = x ).`,
+    `DATA(u) = FILTER #( t USING KEY primary_key EXCEPT IN w USING KEY primary_key WHERE a = x ).`,
   ]) {
     it(`FILTER, condition not possible, ${code}`, () => {
       const issues = runProgram(filterDeclarations + "\n" + code);

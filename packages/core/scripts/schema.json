@@ -2329,6 +2329,25 @@
       ],
       "type": "object"
     },
+    "ExceptionCauseInlinedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "ExitOrCheckConf": {
       "additionalProperties": false,
       "properties": {
@@ -4148,6 +4167,17 @@
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
             },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
+            },
             "exit_or_check": {
               "anyOf": [
                 {
@@ -5786,6 +5816,17 @@
                 }
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
+            },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -7052,6 +7093,17 @@
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
             },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
+            },
             "exit_or_check": {
               "anyOf": [
                 {
@@ -8690,6 +8742,17 @@
                 }
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
+            },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -13229,6 +13292,25 @@
       "type": "object"
     },
     "TablesDeclaredLocallyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TimestamplToTimestampConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
