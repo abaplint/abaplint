@@ -10,6 +10,7 @@ import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
 import {usesSecondaryKey} from "../_using_key";
+import {TableExpression} from "../expressions/table_expression";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -18,6 +19,9 @@ export class ModifyInternal implements StatementSyntax {
     // the table, unless it is dynamic
     const first = node.findFirstExpression(Expressions.Target);
     const target = first === reference ? undefined : first;
+    if (TableExpression.checkNotTable(input, target, "MODIFY")) {
+      return;
+    }
     // it might be a dynamic target
     const targetType = target ? Target.runSyntax(target, input) : undefined;
 
