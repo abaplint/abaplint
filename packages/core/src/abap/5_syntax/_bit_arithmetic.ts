@@ -6,11 +6,13 @@ import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 
 /** what is used in a calculation, including its operands in parentheses, but not the arguments of functions, methods
  * and constructor expressions, which are calculations of their own */
-type Calculation = {
+export type Calculation = {
   /** a bit operator, BIT-NOT, bit-set( ) or boolx( ) */
   bit: boolean,
   /** an arithmetic operator or a leading sign */
   arithmetic: boolean,
+  /** the arithmetic operators of the calculation, upper case */
+  operators: string[],
   /** the sources that are part of the calculation */
   sources: ExpressionNode[],
 };
@@ -57,10 +59,12 @@ function collect(source: ExpressionNode, input: SyntaxInput, result: Calculation
     leading = false;
     const get = child.get();
     if (get instanceof Expressions.ArithOperator) {
-      if (child.concatTokens().toUpperCase().startsWith("BIT-")) {
+      const operator = child.concatTokens().toUpperCase();
+      if (operator.startsWith("BIT-")) {
         result.bit = true;
       } else {
         result.arithmetic = true;
+        result.operators.push(operator);
       }
     } else if (get instanceof Expressions.Source) {
       collect(child, input, result);
@@ -74,8 +78,8 @@ function collect(source: ExpressionNode, input: SyntaxInput, result: Calculation
   }
 }
 
-function calculationOf(source: ExpressionNode, input: SyntaxInput): Calculation {
-  const calculation: Calculation = {bit: false, arithmetic: false, sources: []};
+export function calculationOf(source: ExpressionNode, input: SyntaxInput): Calculation {
+  const calculation: Calculation = {bit: false, arithmetic: false, operators: [], sources: []};
   collect(source, input, calculation);
   return calculation;
 }
