@@ -25,6 +25,13 @@ export class FilterBody {
       types.push(Source.runSyntax(s, input));
     }
 
+    // one key is used, either of itab in front of IN or of ftab behind it
+    if (node.findDirectExpressions(Expressions.SimpleName).length > 1) {
+      const message = "FILTER, USING KEY can only be used once, for itab or for the filter table";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return types[0] ? types[0] : targetType;
+    }
+
     const inputRowType = types[0] instanceof TableType ? types[0].getRowType() : undefined;
     const filterRowType = types[1] instanceof TableType ? types[1].getRowType() : undefined;
     const cond = node.findDirectExpression(Expressions.ComponentCond)!;
