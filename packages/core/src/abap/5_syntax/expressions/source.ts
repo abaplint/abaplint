@@ -369,7 +369,7 @@ export class Source {
     while (children.length >= 0) {
       if (first instanceof TokenNode && first.getFirstToken().getStr() === "&&") {
         // the left operand is the start of the source, "a && b && c" is parsed as "a && ( b && c )"
-        if (this.reportStructuredConcatOperand(context, node.getFirstChild(), input)) {
+        if (this.reportNonCharacterConcatOperand(context, node.getFirstChild(), input)) {
           return VoidType.get(CheckSyntaxKey);
         }
         concatenated = true;
@@ -410,7 +410,7 @@ export class Source {
           const found = Source.runSyntax(first, input, this.isParenthesizedOnly(node) ? targetType : undefined);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
-          } else if (concatenated === true && this.reportStructuredConcatOperand(found, first, input)) {
+          } else if (concatenated === true && this.reportNonCharacterConcatOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
           context = this.infer(context, found, arithmetic && bit === false);
@@ -580,14 +580,25 @@ export class Source {
   }
 
   /** an operand of "&&" is converted to a character-like value, which is not possible for a structure, also not
-   * for a flat one with only character-like components, "chars && c". Returns true if reported */
-  private static reportStructuredConcatOperand(type: AbstractType | undefined,
-                                               operand: ExpressionNode | TokenNode | undefined,
-                                               input: SyntaxInput): boolean {
-    if (!(type instanceof StructureType) || operand === undefined) {
+   * for a flat one with only character-like components, "chars && c", for an internal table, or for a data or object
+   * reference; a dereferenced "ref->* && c" is fine. Returns true if reported */
+  private static reportNonCharacterConcatOperand(type: AbstractType | undefined,
+                                                 operand: ExpressionNode | TokenNode | undefined,
+                                                 input: SyntaxInput): boolean {
+    if (operand === undefined) {
       return false;
     }
-    const message = "A structure cannot be an operand of \"&&\"";
+    let kind: string;
+    if (type instanceof StructureType) {
+      kind = "A structure";
+    } else if (type instanceof TableType && type.isWithHeader() === false) {
+      kind = "An internal table";
+    } else if (TypeUtils.isReference(type)) {
+      kind = "A reference";
+    } else {
+      return false;
+    }
+    const message = kind + " cannot be an operand of \"&&\"";
     input.issues.push(syntaxIssue(input, operand.getFirstToken(), message));
     return true;
   }

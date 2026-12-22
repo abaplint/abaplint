@@ -248,7 +248,7 @@ export class TypeUtils {
 
   // a structure is character-like only when all its components are, down to the last substructure, a string
   // component makes it deep
-  private isFlatCharLike(type: AbstractType): boolean {
+  public isFlatCharLike(type: AbstractType): boolean {
     if (type instanceof StructureType) {
       return type.getComponents().every(c => this.isFlatCharLike(c.type));
     }
