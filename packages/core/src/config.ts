@@ -97,6 +97,30 @@ export class Config implements IConfiguration {
     return rules;
   }
 
+  /** Options in the rule config objects which the rule does not have, these are ignored.
+   * "optionOf" is the only rule which has an option of that name, if there is exactly one */
+  public getUnknownRuleOptions(): {rule: string, option: string, optionOf?: string}[] {
+    const ret: {rule: string, option: string, optionOf?: string}[] = [];
+    const known = ArtifactsRules.getRules().map(r => {
+      return {key: r.getMetadata().key, options: Object.keys(r.getConfig() as unknown as object)};
+    });
+
+    for (const rule of known) {
+      const ruleConfig = this.config["rules"]?.[rule.key];
+      if (typeof ruleConfig !== "object" || ruleConfig === null) {
+        continue;
+      }
+      for (const option of Object.keys(ruleConfig)) {
+        if (rule.options.includes(option) === false) {
+          const others = known.filter(k => k.options.includes(option));
+          ret.push({rule: rule.key, option, optionOf: others.length === 1 ? others[0].key : undefined});
+        }
+      }
+    }
+
+    return ret;
+  }
+
   public constructor(json: string) {
     // huh, hack
     if (JSON5.parse === undefined) {
