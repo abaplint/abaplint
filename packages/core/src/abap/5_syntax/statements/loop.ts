@@ -14,6 +14,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkDataReferenceTyping, checkFieldSymbolTyping} from "../_typing_check";
 import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
+import {checkDynamicKeyNames, findDynamicKeyNames} from "../_using_key";
 
 export class Loop implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -156,8 +157,12 @@ export class Loop implements StatementSyntax {
       }
     }
 
+    const keyNames = findDynamicKeyNames(node);
+    checkDynamicKeyNames(node, input);
     for (const t of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(t, input);
+      if (keyNames.includes(t) === false) {
+        Dynamic.runSyntax(t, input);
+      }
     }
 
     const group = node.findDirectExpression(Expressions.LoopGroupBy);

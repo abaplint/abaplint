@@ -311,6 +311,35 @@ export class ObjectOriented {
     return message;
   }
 
+  /** can the class enclosing change a READ-ONLY attribute reached via def, the static type of the reference or the class
+   * in front of "=>"? Only if def is the class itself or one of its super classes, or grants it friendship. An attribute
+   * reached via a subclass, a class that only inherits the friendship, or an interface reference cannot be changed */
+  public canChangeReadOnly(def: IClassDefinition | IInterfaceDefinition, enclosing: string | undefined): boolean {
+    if (enclosing === undefined) {
+      return this.scope.isOutsideOO() === false;
+    } else if (!(def instanceof ClassDefinition)) {
+      return false;
+    }
+
+    const name = def.getName().toUpperCase();
+    const visited = new Set<string>();
+    let current: string | undefined = enclosing.toUpperCase();
+    while (current !== undefined && visited.has(current) === false) {
+      if (current === name) {
+        return true;
+      }
+      visited.add(current);
+      const cdef = this.scope.findClassDefinition(current);
+      if (cdef === undefined) {
+        // an unknown super class, it might inherit from def
+        return true;
+      }
+      current = cdef.getSuperClass()?.toUpperCase();
+    }
+
+    return this.hasFriendship(def, enclosing);
+  }
+
   // the class declaring the attribute or constant, searched from def up through the super classes
   public findAttributeOwner(
     def: IClassDefinition | IInterfaceDefinition | undefined,
