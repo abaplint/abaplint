@@ -9,6 +9,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {FSTarget} from "../expressions/fstarget";
 import {StatementSyntax} from "../_statement_syntax";
+import {checkDynamicKeyNames} from "../_using_key";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -17,6 +18,10 @@ import {checkFieldSymbolTyping} from "../_typing_check";
 // todo: issue error for short APPEND if the source is without header line
 export class Append implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     let targetType: AbstractType | undefined = undefined;
 
@@ -57,7 +62,9 @@ export class Append implements StatementSyntax {
       const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       if (assigning) {
         FSTarget.runSyntax(assigning, input, InlineFS.typeForTableRow(rowType));
-        if (checkFieldSymbolTyping(assigning, rowType, input)) {
+        // with CASTING the row takes the type of the field symbol
+        const casting = node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(assigning, rowType, input)) {
           return;
         }
       } else if (reference) {

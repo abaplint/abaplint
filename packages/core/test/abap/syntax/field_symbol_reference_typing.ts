@@ -36,6 +36,7 @@ DATA itab TYPE STANDARD TABLE OF r WITH HEADER LINE.
 FIELD-SYMBOLS <f> TYPE i.
 FIELD-SYMBOLS <g> TYPE c2.
 FIELD-SYMBOLS <c> TYPE c.
+FIELD-SYMBOLS <x> TYPE x.
 FIELD-SYMBOLS <any> TYPE any.
 FIELD-SYMBOLS <ss> TYPE r.
 FIELD-SYMBOLS <s2> TYPE r2.
@@ -117,6 +118,30 @@ LOOP AT tr ASSIGNING <any>. ENDLOOP.`);
     expectOk(`ASSIGN w TO <f> CASTING.
 ASSIGN ('C3') TO <f>.
 ASSIGN COMPONENT 'K' OF STRUCTURE w TO <f>.`);
+  });
+
+  for (const fs of ["<x>", "<c>", "<f>", "<r4>"]) {
+    it("LOOP, READ TABLE and APPEND, a structured row to " + fs + ", only ok with CASTING", () => {
+      expectOk(`LOOP AT tr ASSIGNING ${fs} CASTING. ENDLOOP.`);
+      expectOk(`READ TABLE tr INDEX 1 ASSIGNING ${fs} CASTING.`);
+      expectOk(`READ TABLE tr ASSIGNING ${fs} INDEX 1 CASTING.`);
+      expectOk(`APPEND w TO tr ASSIGNING ${fs} CASTING.`);
+      expectOk(`APPEND INITIAL LINE TO tr ASSIGNING ${fs} CASTING.`);
+      expectReported(`LOOP AT tr ASSIGNING ${fs}. ENDLOOP.`, fieldSymbol);
+      expectReported(`READ TABLE tr INDEX 1 ASSIGNING ${fs}.`, fieldSymbol);
+      expectReported(`APPEND w TO tr ASSIGNING ${fs}.`, fieldSymbol);
+    });
+  }
+
+  it("LOOP and READ TABLE, a variable or component named casting is not the addition", () => {
+    const casting = `
+TYPES: BEGIN OF rc,
+         casting TYPE i,
+       END OF rc.
+DATA casting TYPE STANDARD TABLE OF rc WITH DEFAULT KEY.
+`;
+    expectReported(casting + `LOOP AT casting ASSIGNING <x> WHERE casting = 1. ENDLOOP.`, fieldSymbol);
+    expectReported(casting + `READ TABLE casting ASSIGNING <x> WITH KEY casting = 1.`, fieldSymbol);
   });
 
   it("ok, a table with header line stands for its header line", () => {

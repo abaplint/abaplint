@@ -10,11 +10,15 @@ import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidTyp
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
-import {usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, usesSecondaryKey} from "../_using_key";
 import {TableExpression} from "../expressions/table_expression";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     const reference = referenceIntoTarget(node);
     // the table, unless it is dynamic

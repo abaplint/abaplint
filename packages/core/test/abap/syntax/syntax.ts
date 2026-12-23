@@ -27423,7 +27423,7 @@ ENDCLASS.`;
 });
 
 describe("syntax.ts, string template NUMBER on a generic operand", () => {
-  const msg = "Format directive \"NUMBER\" cannot be applied to the embedded expression";
+  const msg = "Cannot apply NUMBER to this type";
 
   it("field symbol TYPE any, error", () => {
     const abap = `

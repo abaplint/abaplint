@@ -23,7 +23,7 @@ export class Help {
 
     const file = reg.getFileByName(textDocument.uri);
     if (file === undefined) {
-      return "File not found: " + textDocument.uri;
+      return "File not found: " + this.escape(textDocument.uri);
     }
 
     const obj = reg.findObjectForFile(file) as IObject;
@@ -38,15 +38,16 @@ export class Help {
 
   private static dumpDDLS(obj: DataDefinition, reg: IRegistry): string {
     let content = "";
-    content += "<h1>" + obj.getType() + " " + obj.getName() + "</h1>\n";
-    content += obj.getDescription() + "\n";
-    content += obj.getParsingIssues().map(i => i.getMessage()).join("<br>\n");
+    content += "<h1>" + obj.getType() + " " + this.escape(obj.getName()) + "</h1>\n";
+    content += this.escape(obj.getDescription() || "") + "\n";
+    content += obj.getParsingIssues().map(i => this.escape(i.getMessage())).join("<br>\n");
     content += `<hr>\n`;
     // a copy without the tree, the parsed data is cached in the object
     const parsed = obj.getParsedData();
-    content += `<pre>` + JSON.stringify(parsed === undefined ? undefined : {...parsed, tree: undefined}, null, 2) + "</pre>\n";
+    const json = parsed === undefined ? "undefined" : JSON.stringify({...parsed, tree: undefined}, null, 2);
+    content += `<pre>` + this.escape(json) + "</pre>\n";
     content += `<hr>\n`;
-    content += `<pre>` + obj.parseType(reg).toText(0) + "</pre>\n";
+    content += `<pre>` + this.escape(obj.parseType(reg).toText(0)) + "</pre>\n";
     content += `<hr>\n`;
 
     const file = obj.findSourceFile();
@@ -54,7 +55,7 @@ export class Help {
       const tokens = CDSLexer.run(file);
       content += `<h3>Tokens</h3>\n<pre>\n`;
       for (const t of tokens) {
-        content += JSON.stringify(t) + " " + t.constructor.name + "\n";
+        content += this.escape(JSON.stringify(t)) + " " + t.constructor.name + "\n";
       }
       content += `</pre>\n`;
     }
@@ -75,7 +76,7 @@ export class Help {
     <a href="#_info" rel="no-refresh">Info Dump</a>
     <hr>
     ` +
-      "<tt>" + textDocument.uri + " (" +
+      "<tt>" + this.escape(textDocument.uri) + " (" +
       (position.line + 1) + ", " +
       (position.character + 1) + ")</tt>";
 
@@ -102,7 +103,7 @@ export class Help {
 
     const text = JSON.stringify(dump, null, 2);
 
-    return `<h3 id="_info">Info Dump</h3><pre>` + text + "</pre>";
+    return `<h3 id="_info">Info Dump</h3><pre>` + this.escape(text) + "</pre>";
   }
 
   private static cursorInformation(reg: IRegistry,
@@ -130,7 +131,7 @@ export class Help {
         const lookup = spaghetti.lookupPosition(found.token.getStart(), textDocument.uri);
         if (lookup) {
           const identifier = lookup.getIdentifier();
-          ret = ret + "<u>" + identifier.stype + ", <tt>" + identifier.sname + "</tt>, " + identifier.filename;
+          ret = ret + "<u>" + identifier.stype + ", <tt>" + this.escape(identifier.sname) + "</tt>, " + this.escape(identifier.filename);
           ret = ret + ", (" + identifier.start.getRow() + ", " + identifier.start.getCol() + ")</u><br>";
         } else {
           ret = ret + "Not found";
@@ -240,7 +241,7 @@ export class Help {
         case "TokenNode":
         case "TokenNodeRegex":
           // @ts-ignore
-          extra = node.get().constructor.name + ", \"" + node.get().getStr() + "\"";
+          extra = node.get().constructor.name + ", \"" + this.escape(node.get().getStr()) + "\"";
           break;
         case "ExpressionNode":
           extra = this.linkToExpression(node.get()) + this.outputNodes(node.getChildren());
@@ -313,9 +314,9 @@ export class Help {
       if (reg.isDependency(o) === true) {
         continue;
       }
-      output = output + "<tr><td valign=\"top\">" + o.getType() + " " + o.getName() + "</td><td>";
+      output = output + "<tr><td valign=\"top\">" + o.getType() + " " + this.escape(o.getName()) + "</td><td>";
       for (const f of o.getFiles()) {
-        output = output + f.getFilename() + "<br>";
+        output = output + this.escape(f.getFilename()) + "<br>";
       }
       output = output + "</td></tr>\n";
     }

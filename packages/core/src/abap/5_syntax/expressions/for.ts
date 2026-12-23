@@ -10,7 +10,7 @@ import {Cond} from "./cond";
 import {CharacterType, HexType, IntegerType, NumericType, PackedType, TableType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {LoopGroupBy} from "./loop_group_by";
-import {Dynamic} from "./dynamic";
+import {checkDynamicKeyNames} from "../_using_key";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {ReferenceType} from "../_reference";
 import {Let} from "./let";
@@ -50,9 +50,7 @@ export class For {
       if (this.runGroups(node, input) === false) {
         return scoped;
       }
-      for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-        Dynamic.runSyntax(d, input);
-      }
+      checkDynamicKeyNames(node, input);
       // the itab and the group key
       handled.push(this.findGroupsSource(node), node.findExpressionAfterToken("BY"));
     }

@@ -29,6 +29,9 @@ FIELD-SYMBOLS <clike> TYPE clike.
 FIELD-SYMBOLS <numeric> TYPE numeric.
 FIELD-SYMBOLS <decfloat> TYPE decfloat.
 FIELD-SYMBOLS <n> TYPE n.
+TYPES: BEGIN OF ENUM en, e1, e2, END OF ENUM en.
+DATA e TYPE en.
+DATA v TYPE zvoided_type.
 `;
 
 const valid = [
@@ -95,6 +98,35 @@ const valid = [
   `<p> TIMESTAMP = ISO`,
   `c WIDTH = 9 ALPHA = OUT`,
   `c WIDTH = 9 CASE = UPPER ALPHA = OUT`,
+  `- i EXPONENT = 2`,
+];
+
+// the options which depend on the type of the operand
+const allOptions: {[name: string]: string} = {
+  "SIGN": "LEFT",
+  "ZERO": "NO",
+  "STYLE": "SIMPLE",
+  "NUMBER": "RAW",
+  "CURRENCY": "'EUR'",
+  "DECIMALS": "2",
+  "COUNTRY": "'DE '",
+  "DATE": "RAW",
+  "TIME": "RAW",
+  "TIMESTAMP": "SPACE",
+  "TIMEZONE": "'UTC'",
+};
+const numberOptions = ["SIGN", "ZERO", "STYLE", "NUMBER", "CURRENCY", "DECIMALS", "COUNTRY"];
+// operands and exactly the options which they take
+const operands: {takes: string[], codes: string[]}[] = [
+  {takes: [], codes: ["c", "n", "s", "x", "e", "'5'", "<data>", "<any>", "<simple>", "<clike>", "<n>", "d+0(4)",
+    "to_upper( s )", "s && c", "x BIT-AND x"]},
+  {takes: ["COUNTRY", "DATE"], codes: ["d", "sy-datum", "CONV d( s )", "COND #( WHEN i = 1 THEN d )"]},
+  {takes: ["COUNTRY", "TIME"], codes: ["t", "sy-uzeit"]},
+  {takes: ["COUNTRY", "DECIMALS", "TIMESTAMP", "TIMEZONE"], codes: ["u", "utclong_current( )"]},
+  {takes: numberOptions, codes: ["i", "i8", "f", "df", "p", "<decfloat>", "5", "i + 1", "d + 1", "t - 1", "ts + 1", "- ts",
+    "abs( ts )", "strlen( s )"]},
+  {takes: [...numberOptions, "TIMESTAMP", "TIMEZONE"], codes: ["ts", "tl", "<numeric>", "<p>"]},
+  {takes: Object.keys(allOptions), codes: ["v"]},
 ];
 
 // an option on an operand type it does not take
@@ -135,14 +167,14 @@ const typeErrors: [string, string][] = [
   [`p TIMESTAMP = ISO`, "TIMESTAMP"],
   [`p TIMEZONE = 'UTC'`, "TIMEZONE"],
   [`c ALPHA = OUT DECIMALS = 2`, "DECIMALS"],
+  [`c ALPHA = OUT DATE = ISO`, "DATE"],
+  [`s ALPHA = IN NUMBER = USER`, "NUMBER"],
 ];
 
 // ALPHA goes only with WIDTH and CASE
 const alphaErrors: [string, string][] = [
   [`c WIDTH = 9 ALIGN = RIGHT ALPHA = OUT`, "ALIGN"],
   [`c WIDTH = 9 PAD = '0' ALPHA = OUT`, "PAD"],
-  [`c ALPHA = OUT DATE = ISO`, "DATE"],
-  [`s ALPHA = IN NUMBER = USER`, "NUMBER"],
 ];
 
 const exponentErrors = [
@@ -313,6 +345,22 @@ describe("syntax.ts, string template format options", () => {
     });
   }
 
+  for (const {takes, codes} of operands) {
+    for (const code of codes) {
+      it(`options which can be applied to ${code}`, () => {
+        for (const option of Object.keys(allOptions)) {
+          const issues = runProgram(declarations + `r = |{ ${code} ${option} = ${allOptions[option]} }|.`);
+          if (takes.includes(option)) {
+            expect(issues[0]?.getMessage(), option).to.equal(undefined);
+          } else {
+            expect(issues.length, option).to.equal(1);
+            expect(issues[0].getMessage()).to.contain(`Cannot apply ${option} to this type`);
+          }
+        }
+      });
+    }
+  }
+
   for (const [code, option] of alphaErrors) {
     it(`error, ${code}`, async () => {
       const issues = await run(declarations + `r = |{ ${code} }|.`);
@@ -360,9 +408,8 @@ describe("syntax.ts, string template format options", () => {
 
   for (const option of dynamic) {
     it(`error, unknown data object in dynamic ${option}`, () => {
-      // SIGN, ZERO and STYLE take a numeric operand
-      const operand = ["SIGN", "ZERO", "STYLE"].includes(option) ? "i" : "c";
-      const issues = runProgram(declarations + `r = |{ ${operand} ${option} = (nonexisting) }|.`);
+      // an operand of a void type takes every option
+      const issues = runProgram(declarations + `r = |{ v ${option} = (nonexisting) }|.`);
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.contain(`"nonexisting" not found`);
     });
