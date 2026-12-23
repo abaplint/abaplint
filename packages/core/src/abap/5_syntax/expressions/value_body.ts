@@ -9,6 +9,7 @@ import {FieldAssignment} from "./field_assignment";
 import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
+import {checkDynamicKeyNames} from "../_using_key";
 
 export class ValueBody {
   public static runSyntax(
@@ -124,6 +125,7 @@ export class ValueBody {
       }
 
       for (const l of foo.findDirectExpressions(Expressions.ValueBodyLines)) {
+        checkDynamicKeyNames(l, input);
         for (const s of l.findDirectExpressions(Expressions.Source)) {
 // LINES OF ?? todo, pass type,
           Source.runSyntax(s, input);
