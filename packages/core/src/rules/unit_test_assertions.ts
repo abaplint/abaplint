@@ -23,12 +23,22 @@ export class UnitTestAssertionsConf extends BasicRuleConfig {
   public assertStatement: boolean = true;
   /** Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method */
   public missingAssertion: boolean = false;
+  /** Report a CATCH with assertions when the test also passes if the exception is not raised, eg. cl_abap_unit_assert=>fail( )
+   * is missing at the end of the TRY block */
+  public missingFail: boolean = false;
 }
 
 const ASSERT_CLASSES = ["CL_ABAP_UNIT_ASSERT", "CL_AUNIT_ASSERT"];
 
 /** a class, or a method in the path of a call to another class, that asserts according to its name */
 const ASSERTING_NAME = /ASSERT|VERIFY/;
+
+/** a literal or a boolean constant */
+const CONSTANT = /^('.*'|`.*`|(- )?\d+|ABAP_TRUE|ABAP_FALSE|SPACE)$/;
+
+/** the statements behind these in the method are not reached */
+const LEAVES = [Statements.Return, Statements.Exit, Statements.Continue, Statements.Check, Statements.Raise,
+  Statements.Retry, Statements.Resume];
 
 interface IClass {
   /** the object the class is found in, its local classes are visible to the class */
@@ -76,7 +86,13 @@ cannot be resolved counts as asserting. A call to another class also counts when
 count, they are common in the code under test. Instance methods of other classes, and methods of classes in
 dependencies, are not followed.
 Known case: a test that only expects that no exception is raised is reported, add an explicit assertion, or exclude
-the file in the configuration of the rule.`,
+the file in the configuration of the rule.
+
+missingFail, off by default: a CATCH block with an assertion, where nothing notices that the exception is not raised. The
+assertion is then skipped and the test passes. Call cl_abap_unit_assert=>fail( ) at the end of the TRY block.
+Not reported: a TRY block that asserts something, directly or via a method; a CATCH block that always fails, as the
+exception is not expected; a CATCH block with a RETURN or similar; when the statements after ENDTRY use the variable of
+CATCH ... INTO, or assert something and the CATCH block has other statements than assertions, eg. sets a flag.`,
       tags: [],
       badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
@@ -150,6 +166,9 @@ ENDCLASS.`,
       if (this.conf.missingAssertion === true) {
         issues.push(...this.missingAssertion(file, obj, name));
       }
+      if (this.conf.missingFail === true) {
+        issues.push(...this.missingFail(file, obj, name, implementation));
+      }
     }
 
     return issues;
@@ -171,14 +190,92 @@ ENDCLASS.`,
     return issues;
   }
 
+  private missingFail(file: ABAPFile, obj: ABAPObject, className: string, implementation: StructureNode): Issue[] {
+    const self = this.findClass(className, obj);
+    if (self === undefined) {
+      return [];
+    }
+
+    const issues: Issue[] = [];
+    for (const method of implementation.findAllStructures(Structures.Method)) {
+      const all = method.findAllStatementNodes();
+      for (const node of method.findAllStructuresRecursive(Structures.Try)) {
+        const body = node.findDirectStructure(Structures.Body)?.findAllStatementNodes() || [];
+        const end = all.indexOf(node.getLastChild() as StatementNode);
+        const after = all.slice(end + 1);
+        const asserts = (statements: readonly StatementNode[]) =>
+          this.statementsAssert(statements, self, {self, testCode: true, visited: new Set()});
+        if (asserts(body)) {
+          continue;
+        }
+
+        for (const block of node.findDirectStructures(Structures.Catch)) {
+          const [statement, ...handler] = block.findAllStatementNodes();
+          const variable = statement.findFirstExpression(Expressions.TargetField)?.concatTokens();
+          const assertions = handler.filter(s => this.assertMethod(s) !== undefined);
+          if (assertions.length === 0
+              || handler.some(s => LEAVES.some(l => s.get() instanceof l))
+              || assertions.some(s => this.alwaysFails(s, variable))
+              || (variable !== undefined && this.reads(after, variable))
+              || (handler.length > assertions.length && asserts(after))) {
+            continue;
+          }
+          const message = "The test passes if the exception is not raised, call cl_abap_unit_assert=>fail( ) at the end of the TRY block";
+          issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity));
+        }
+      }
+    }
+    return issues;
+  }
+
+  /** the first statement with the variable is not a CLEAR or the next CATCH ... INTO */
+  private reads(statements: readonly StatementNode[], variable: string): boolean {
+    const first = statements.find(s => s.getTokens().some(t => t.getStr().toUpperCase() === variable.toUpperCase()));
+    return first !== undefined && !(first.get() instanceof Statements.Catch) && !(first.get() instanceof Statements.Clear);
+  }
+
+  /** the name of the called method of cl_abap_unit_assert or cl_aunit_assert, upper case */
+  private assertMethod(statement: StatementNode): string | undefined {
+    return /^(?:CALL METHOD )?(?:CL_ABAP_UNIT_ASSERT|CL_AUNIT_ASSERT)=>(\w+)/.exec(statement.concatTokens().toUpperCase())?.[1];
+  }
+
+  /** fail( ), or an assertion that says that the exception is not expected, eg. assert_not_bound( lx_error ) */
+  private alwaysFails(statement: StatementNode, variable: string | undefined): boolean {
+    const method = this.assertMethod(statement);
+    if (method?.startsWith("ASSERT_") !== true) {
+      return true;
+    }
+    const parameters = this.assertCall(statement)?.parameters;
+    const act = parameters?.get("ACT");
+    const exp = parameters?.get("EXP");
+    const value = act ? normalizedTokens(act) : undefined;
+    switch (method) {
+      case "ASSERT_NOT_BOUND":
+      case "ASSERT_INITIAL":
+        return value !== undefined && value === variable?.toUpperCase();
+      case "ASSERT_TRUE":
+        return value === "ABAP_FALSE" || value === "SPACE" || value === "''" || value === "' '";
+      case "ASSERT_FALSE":
+        return value === "ABAP_TRUE" || value === "'X'";
+      case "ASSERT_EQUALS":
+        return act !== undefined && exp !== undefined && CONSTANT.test(value!) && CONSTANT.test(normalizedTokens(exp))
+          && value !== normalizedTokens(exp);
+      default:
+        return false;
+    }
+  }
+
   /** the method implementation, which is in the class, asserts something, directly or via the methods it calls */
   private asserts(implementation: StructureNode, clas: IClass, trace: ITrace): boolean {
     if (trace.visited.has(implementation)) {
       return false;
     }
     trace.visited.add(implementation);
+    return this.statementsAssert(implementation.findAllStatementNodes(), clas, trace);
+  }
 
-    for (const statement of implementation.findAllStatementNodes()) {
+  private statementsAssert(statements: readonly StatementNode[], clas: IClass, trace: ITrace): boolean {
+    for (const statement of statements) {
       const type = statement.get();
       if (trace.testCode === true
           && (type instanceof Statements.Raise

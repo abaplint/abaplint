@@ -248,6 +248,79 @@ testRule([
   {abap: missing(`mo_foo->run( ).`), cnt: 0},
 ], UnitTestAssertions, undefined, "unit_test_assertions, missingAssertion is off by default");
 
+const missingFailOn = new UnitTestAssertionsConf();
+missingFailOn.missingFail = true;
+
+function expectException(tryBody: string, handler: string, after = "", into = " INTO lx_error"): string {
+  return `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+    METHODS assert_text IMPORTING ix_error TYPE REF TO cx_root.
+    METHODS no_exception.
+ENDCLASS.
+
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test.
+    DATA lx_error TYPE REF TO zcx_error.
+    DATA lv_raised TYPE abap_bool.
+    TRY.
+        ${tryBody}
+      CATCH zcx_error${into}.
+        ${handler}
+    ENDTRY.
+    ${after}
+  ENDMETHOD.
+  METHOD assert_text.
+    cl_abap_unit_assert=>assert_bound( ix_error ).
+  ENDMETHOD.
+  METHOD no_exception.
+    cl_abap_unit_assert=>fail( ).
+  ENDMETHOD.
+ENDCLASS.`;
+}
+
+const RUN = "zcl_foo=>run( ).";
+const ASSERT_TEXT = "cl_abap_unit_assert=>assert_equals( act = lx_error->get_text( ) exp = `Error` ).";
+
+testRule([
+  // the test passes if the exception is not raised
+  {abap: expectException(RUN, ASSERT_TEXT), cnt: 1},
+  {abap: expectException(RUN, "CALL METHOD cl_abap_unit_assert=>assert_bound EXPORTING act = lx_error."), cnt: 1},
+  {abap: expectException(RUN, "cl_aunit_assert=>assert_bound( lx_error )."), cnt: 1},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_bound( lx_new ).", "", " INTO DATA(lx_new)"), cnt: 1},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_true( zcl_foo=>is_reset( ) ).", "", ""), cnt: 1},
+  {abap: expectException(RUN, "DATA(lv_text) = lx_error->get_text( ).\ncl_abap_unit_assert=>assert_equals( act = lv_text exp = `Error` )."), cnt: 1},
+  // only assertions in the CATCH, the ones after ENDTRY are about something else
+  {abap: expectException(RUN, ASSERT_TEXT, "cl_abap_unit_assert=>assert_equals( act = zcl_foo=>count( ) exp = 2 )."), cnt: 1},
+  // the variable is only set again
+  {abap: expectException(RUN, ASSERT_TEXT, `CLEAR lx_error.`), cnt: 1},
+  {abap: expectException(RUN, ASSERT_TEXT, `TRY.\n${RUN}\nCATCH zcx_error INTO lx_error.\n${ASSERT_TEXT}\nENDTRY.`), cnt: 2},
+
+  // the TRY block asserts
+  {abap: expectException(`${RUN}\ncl_abap_unit_assert=>fail( ).`, ASSERT_TEXT), cnt: 0},
+  {abap: expectException(`${RUN}\nno_exception( ).`, ASSERT_TEXT), cnt: 0},
+  {abap: expectException("RAISE EXCEPTION TYPE zcx_error.", ASSERT_TEXT), cnt: 0},
+  // the exception is not expected
+  {abap: expectException(RUN, "cl_abap_unit_assert=>fail( lx_error->get_text( ) )."), cnt: 0},
+  {abap: expectException(RUN, `${ASSERT_TEXT}\ncl_abap_unit_assert=>fail( ).`), cnt: 0},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_not_bound( lx_error )."), cnt: 0},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_initial( lx_error )."), cnt: 0},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_true( abap_false )."), cnt: 0},
+  {abap: expectException(RUN, "cl_abap_unit_assert=>assert_equals( act = 1 exp = 2 )."), cnt: 0},
+  // checked after ENDTRY
+  {abap: expectException(RUN, ASSERT_TEXT, "cl_abap_unit_assert=>assert_bound( lx_error )."), cnt: 0},
+  {abap: expectException(RUN, `${ASSERT_TEXT}\nlv_raised = abap_true.`, "cl_abap_unit_assert=>assert_true( lv_raised )."), cnt: 0},
+  {abap: expectException(RUN, `${ASSERT_TEXT}\nRETURN.`, "cl_abap_unit_assert=>fail( )."), cnt: 0},
+  // no assertion, or not known what the method does with the exception
+  {abap: expectException(RUN, ""), cnt: 0},
+  {abap: expectException(RUN, "assert_text( lx_error )."), cnt: 0},
+  // not a test class
+  {abap: expectException(RUN, ASSERT_TEXT).replace(" FOR TESTING DURATION SHORT RISK LEVEL HARMLESS", ""), cnt: 0},
+], UnitTestAssertions, missingFailOn, "unit_test_assertions, missingFail on");
+
+// off by default
+testRule([{abap: expectException(RUN, ASSERT_TEXT), cnt: 0}], UnitTestAssertions, undefined, "unit_test_assertions, missingFail is off by default");
+
 describe("unit_test_assertions, missingAssertion with several objects", () => {
   function run(superBody: string, dependency: boolean) {
     const base = new MemoryFile("zcl_test_base.clas.abap", `CLASS zcl_test_base DEFINITION PUBLIC ABSTRACT FOR TESTING.

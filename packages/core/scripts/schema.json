@@ -13583,6 +13583,11 @@
           "type": "boolean",
           "default": false
         },
+        "missingFail": {
+          "description": "Report a CATCH with assertions when the test also passes if the exception is not raised, eg. cl_abap_unit_assert=>fail( ) is missing at the end of the TRY block",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -13592,7 +13597,8 @@
       "required": [
         "cannotFail",
         "assertStatement",
-        "missingAssertion"
+        "missingAssertion",
+        "missingFail"
       ],
       "type": "object"
     },
