@@ -89,6 +89,10 @@ const tests = [
   {n: "per9", c: per(str("FOO"), str("BAR")),          t: "FOO BAR FOO",    e: false},
   {n: "per9", c: per(str("FOO"), str("BAR")),          t: "FOO FOO",        e: false},
   {n: "perA", c: per(str("FOO"), str("BAR")),          t: "BAR BAR",        e: false},
+  // two elements match FOO, each of them continues with all of the others
+  {n: "perC", c: per(str("FOO"), seq(str("FOO"), str("BAR")), str("MOO")), t: "FOO BAR FOO MOO", e: true},
+  {n: "perD", c: per(alt(str("FOO"), str("BAR")), str("FOO"), str("MOO")), t: "FOO MOO BAR",     e: true},
+  {n: "perE", c: per(alt(str("FOO"), str("BAR")), str("FOO"), str("MOO")), t: "FOO MOO MOO",     e: false},
   {n: "perB", c: seq(per(str("A"), str("B")), str("M")), t: "M",            e: false},
   {n: "tok1", c: tok(Identifier),                      t: "FOO",            e: true},
   {n: "tok2", c: seq(str("A"), tok(WPlusW), str("B")), t: "A + B",          e: true},

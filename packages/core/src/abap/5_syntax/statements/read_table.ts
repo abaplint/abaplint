@@ -54,6 +54,14 @@ export class ReadTable implements StatementSyntax {
       rowType = rowType.getRowType();
     }
 
+    // TRANSPORTING NO FIELDS is a ReadTableTarget, next to it the statement can take another TRANSPORTING
+    if (node.findDirectExpression(Expressions.ReadTableTarget)?.findDirectTokenByText("TRANSPORTING") !== undefined
+        && node.findDirectTokenByText("TRANSPORTING") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING can only be specified once";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     const components = node.findDirectExpression(Expressions.ComponentCompareSimple);
     if (components !== undefined) {
       ComponentCompareSimple.runSyntax(components, input, rowType);
@@ -167,6 +175,14 @@ export class ReadTable implements StatementSyntax {
           return;
         }
       }
+    }
+
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS next to another target
+    const targetKind = target?.getFirstToken().getStr().toUpperCase();
+    if ((targetKind === "ASSIGNING" || targetKind === "REFERENCE") && node.findDirectTokenByText("NO") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     if (target === undefined && concat.includes(" TRANSPORTING NO FIELDS ") === false) {
