@@ -1,4 +1,5 @@
-import {seq, Expression, plus, ver, optPrio, opt, alt} from "../combi";
+import {seq, Expression, plus, ver, optPrio, opt, alt, starPrio, tok} from "../combi";
+import {Dash} from "../../1_lexer/tokens";
 import {Source, Field, CorrespondingBodyBase, CorrespondingBodyMapping, SimpleName, ComponentName, ComponentChain} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -10,10 +11,13 @@ export class CorrespondingBody extends Expression {
     // "EXACT DEEP" and "DEEP EXACT" are both allowed, not prioritized as the source might be named exact or deep
     const exactDeep = alt(seq("EXACT", optPrio("DEEP")), seq("DEEP", optPrio("EXACT")));
 
+    // a key component of the lookup table, can be a component of a nested structure, "s-a"
+    const keyComponent = seq(ComponentName, starPrio(seq(tok(Dash), ComponentName)));
+
     // lookup table, "itab FROM lookup_tab USING [KEY key_name] s1 = t1 s2 = t2 ..."
     const lookup = seq("FROM", Source, "USING",
                        optPrio(seq("KEY", SimpleName)),
-                       plus(seq(ComponentName, "=", ComponentChain)));
+                       plus(seq(keyComponent, "=", ComponentChain)));
 
     return seq(
       opt(exactDeep),
