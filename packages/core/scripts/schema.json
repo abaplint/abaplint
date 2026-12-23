@@ -5278,6 +5278,17 @@
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
             },
+            "prefer_length_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer the LENGTH addition over parenthesized length specifications in declarations\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_length_addition"
+            },
             "prefer_pragmas": {
               "anyOf": [
                 {
@@ -8214,6 +8225,17 @@
                 }
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
+            },
+            "prefer_length_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer the LENGTH addition over parenthesized length specifications in declarations\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_length_addition"
             },
             "prefer_pragmas": {
               "anyOf": [
@@ -11990,6 +12012,25 @@
       "type": "object"
     },
     "PreferIsNotConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "PreferLengthAdditionConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
