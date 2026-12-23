@@ -1,11 +1,13 @@
 import * as Expressions from "../2_statements/expressions";
-import {ExpressionNode} from "../nodes";
+import {ExpressionNode, TokenNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType, DateType, DecFloat16Type, DecFloat34Type,
   DecFloatType, FloatType, FloatingPointType, HexType, Integer8Type, IntegerType, NGenericType, NumericGenericType, NumericType,
   PackedType, PGenericType, SimpleType, StringType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType,
   XStringType} from "../types/basic";
 import {calculationOf} from "./_bit_arithmetic";
+import {BuiltInCall} from "./_builtin_call";
+import {constructors} from "./_parenthesized_operand";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {hasGenericLengthFieldSymbol} from "./_typing_check";
 import {constantNumber} from "./_constant_operand";
@@ -46,6 +48,11 @@ function isUTCLongPartner(type: AbstractType): boolean {
 
 function isFloat(type: AbstractType | undefined): boolean {
   return type instanceof FloatType || type instanceof FloatingPointType;
+}
+
+/** x and the generic byte-like types. The documentation excludes xstring too, but it is expected to be accepted */
+function isFixedHex(type: AbstractType | undefined): boolean {
+  return type instanceof HexType || type instanceof XGenericType || type instanceof XSequenceType;
 }
 
 function isDateOrTime(type: AbstractType): boolean {
@@ -187,30 +194,137 @@ export function setTargetOfExact(source: ExpressionNode | undefined, target: Exp
   }
 }
 
-/** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
- * is a syntax error whatever the value, returns true if reported */
-export function checkExact(node: ExpressionNode, argument: ExpressionNode | undefined, argumentType: AbstractType | undefined,
-                           targetType: AbstractType | undefined, input: SyntaxInput): boolean {
-  if (argument === undefined) {
-    return false;
+/** the numeric functions a lossless calculation can use. The documentation leaves out nmax and nmin, they are expected to
+ * be possible too */
+const losslessFunctions = new Set(["ABS", "SIGN", "CEIL", "FLOOR", "TRUNC", "FRAC", "ROUND", "RESCALE", "NMAX", "NMIN"]);
+
+/** parameters of the functions above that control the function, their type is not part of the calculation */
+const controlParameters = new Set(["DEC", "PREC", "MODE"]);
+
+/** built-in functions that are parsed as part of a source, "bit-set" starts with the token "BIT" */
+const sourceFunctions = new Map([["BIT", "bit-set"], ["BOOLX", "boolx"], ["BOOLC", "boolc"], ["XSDBOOL", "xsdbool"]]);
+
+/** the types of the operands of lossless calculations, only filled for the sources registered by prepareExact */
+const operandTypes = new WeakMap<ExpressionNode, AbstractType | undefined>();
+
+/** called by Source with the type of the first operand of the source, before anything is calculated with it */
+export function recordOperandType(source: ExpressionNode, type: AbstractType | undefined): void {
+  if (operandTypes.has(source)) {
+    operandTypes.set(source, type);
+  }
+}
+
+type LosslessCalculation = {
+  /** the sources whose operands determine the type of the calculation */
+  sources: ExpressionNode[],
+  /** the first operator or operand the calculation does not allow */
+  notAllowed: string | undefined,
+};
+
+/** collects the operands of a lossless calculation, including the arguments of its functions */
+function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, result: LosslessCalculation): void {
+  if (typed === true) {
+    result.sources.push(source);
   }
 
-  const calculation = calculationOf(argument, input);
-  if (calculation.arithmetic === true) {
-    const operator = calculation.operators.find(o => o === "DIV" || o === "MOD" || o === "**");
-    if (operator !== undefined) {
-      const message = `EXACT, operator ${operator} cannot be used in a lossless calculation`;
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return true;
+  const children = source.getChildren();
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child instanceof TokenNode) {
+      const text = child.getFirstToken().getStr().toUpperCase();
+      if (constructors.has(text)) {
+        result.notAllowed ??= `constructor expression ${text}`;
+      } else if (sourceFunctions.has(text) && children[i + 2]?.concatTokens().toUpperCase() !== "NOT") {
+        result.notAllowed ??= `function ${sourceFunctions.get(text)}( )`;
+      } else {
+        continue;
+      }
+      // the arguments are calculations of their own
+      while (i < children.length - 1 && children[i].concatTokens() !== ")") {
+        i++;
+      }
+      continue;
     }
-    // the calculation type is f if an operand is f, unless a decimal floating point operand is involved
-    if (isFloat(argumentType) || isFloat(targetType)) {
-      const message = "EXACT, type f cannot be used in a lossless calculation, neither as operand nor as target";
+
+    const get = child.get();
+    if (get instanceof Expressions.ArithOperator) {
+      const operator = child.concatTokens().toUpperCase();
+      if (operator === "DIV" || operator === "MOD" || operator === "**") {
+        result.notAllowed ??= `operator ${operator}`;
+      }
+    } else if (get instanceof Expressions.Source) {
+      collect(child, typed, input, result);
+    } else if (get instanceof Expressions.MethodCallChain) {
+      const call = BuiltInCall.fromChain(child, input);
+      const name = call === undefined ? undefined : BuiltInCall.callName(call);
+      if (call === undefined || name === undefined) {
+        result.notAllowed ??= `method call ${child.concatTokens()}`;
+      } else if (losslessFunctions.has(name.toUpperCase()) === false) {
+        result.notAllowed ??= `function ${name.toLowerCase()}( )`;
+      } else {
+        for (const argument of BuiltInCall.callArguments(call)) {
+          const control = argument.name !== undefined && controlParameters.has(argument.name.toUpperCase());
+          collect(argument.source, typed && control === false, input, result);
+        }
+      }
+    } else if (get instanceof Expressions.Cast) {
+      result.notAllowed ??= "constructor expression CAST";
+    } else if (get instanceof Expressions.FieldChain && child.findFirstExpression(Expressions.TableExpression) !== undefined) {
+      result.notAllowed ??= `table expression ${child.concatTokens()}`;
+    }
+  }
+}
+
+/** the argument of EXACT is a calculation: it has an arithmetic operator or a sign, or it is a numeric function.
+ * Undefined if it is a single operand or a bit expression */
+function losslessCalculation(argument: ExpressionNode, input: SyntaxInput): LosslessCalculation | undefined {
+  const calculation = calculationOf(argument, input);
+  const call = BuiltInCall.fromSource(argument, input);
+  if (calculation.arithmetic === false && (call === undefined || BuiltInCall.isNumeric(call) === false)) {
+    return undefined;
+  }
+  const result: LosslessCalculation = {sources: [], notAllowed: undefined};
+  collect(argument, true, input, result);
+  return result;
+}
+
+/** to be called before the syntax of the argument is checked, returns the check to be called after it */
+export function prepareExact(node: ExpressionNode, argument: ExpressionNode | undefined, input: SyntaxInput):
+(argumentType: AbstractType | undefined, targetType: AbstractType | undefined) => boolean {
+
+  const calculation = argument === undefined ? undefined : losslessCalculation(argument, input);
+  calculation?.sources.forEach(s => operandTypes.set(s, undefined));
+  const before = input.issues.length;
+
+  return (argumentType, targetType) => {
+    if (argument === undefined || input.issues.length > before) {
+      // the argument has errors of its own
+      return false;
+    }
+    return checkExact(node, argument, calculation, argumentType, targetType, input);
+  };
+}
+
+/** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
+ * is a syntax error whatever the value, returns true if reported */
+function checkExact(node: ExpressionNode, argument: ExpressionNode, calculation: LosslessCalculation | undefined,
+                    argumentType: AbstractType | undefined, targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+  if (calculation !== undefined) {
+    let message: string | undefined = undefined;
+    const types = [...calculation.sources.map(s => operandTypes.get(s)), targetType];
+    if (calculation.notAllowed !== undefined) {
+      message = `EXACT, ${calculation.notAllowed} cannot be used in a lossless calculation`;
+    } else if (types.some(isFloat)) {
+      message = "EXACT, type f cannot be used in a lossless calculation, neither as operand nor as target";
+    } else if (types.some(isFixedHex)) {
+      message = "EXACT, type x cannot be used in a lossless calculation, neither as operand nor as target";
+    }
+    if (message !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return true;
     }
     return false;
-  } else if (calculation.bit === true || argumentType === undefined || targetType === undefined) {
+  } else if (calculationOf(argument, input).bit === true || argumentType === undefined || targetType === undefined) {
     return false;
   }
 
