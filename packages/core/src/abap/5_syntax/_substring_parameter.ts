@@ -1,28 +1,40 @@
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
 import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType, DateType, HexType, NGenericType, NumericType,
-  SimpleType, StructureType, TableType, TimeType, UnknownType, VoidType, XGenericType, XSequenceType} from "../types/basic";
+  SimpleType, StringType, StructureType, TableType, TimeType, UnknownType, VoidType, XGenericType, XSequenceType,
+  XStringType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {IdentifierMeta} from "../types/_typed_identifier";
 import {characterLikeLength, characterStartLength} from "./_character_start";
 import {SyntaxInput} from "./_syntax_input";
+import {TypeUtils} from "./_type_utils";
+import {FieldChain} from "./expressions/field_chain";
 import {FieldLength} from "./expressions/field_length";
 import {FieldOffset} from "./expressions/field_offset";
 import {Target} from "./expressions/target";
 
-/** The substring "txt+2(3)" passed to an EXPORTING or CHANGING parameter of a method has to have the type and the length
+/** true if the actual parameter fits the typing of an IMPORTING parameter: a substring is compared as in isSubstringCompatible,
+ * any other source by its type. Call after the syntax of the source has run, which gives the sourceType */
+export function isSourceCompatible(source: ExpressionNode, sourceType: AbstractType | undefined,
+                                   parameter: AbstractType | undefined, input: SyntaxInput): boolean {
+  const chain = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.FieldChain) : undefined;
+  const substring = chain === undefined ? undefined : isSubstringCompatible(parameter, chain, input);
+  return substring ?? new TypeUtils(input.scope).isAssignableStrict(sourceType, parameter, source);
+}
+
+/** The substring "txt+2(3)" passed to a parameter of a method, given as a Target or a FieldChain, has to have the type and the length
  * of the parameter, or fit its generic type. A substring whose length is only known at runtime, "txt+2(len)", fits every
- * length. Returns undefined if the target is the whole field, or if the type of the field is not c, n, d, t or x, or a
- * structure starting with such fields: then the type of the target decides. Call after the syntax of the target has run */
-export function isSubstringCompatible(parameter: AbstractType | undefined, target: ExpressionNode,
+ * length. Returns undefined if the node is the whole field, or if the type of the field is not c, n, d, t or x, or a
+ * structure starting with such fields: then the type of the node decides. Call after the syntax of the node has run */
+export function isSubstringCompatible(parameter: AbstractType | undefined, node: ExpressionNode,
                                       input: SyntaxInput): boolean | undefined {
-  const type = Target.fieldOfSubstring(target);
+  const type = node.get() instanceof Expressions.FieldChain ? FieldChain.fieldOfSubstring(node) : Target.fieldOfSubstring(node);
   const field = type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
   const fieldLength = lengthOf(field);
   if (field === undefined || (fieldLength === undefined && isGenericLength(field) === false)) {
     return undefined;
   }
-  const {length, whole} = extentOf(target, field, fieldLength, input);
+  const {length, whole} = extentOf(node, field, fieldLength, input);
   if (whole) {
     return undefined;
   }
@@ -41,13 +53,17 @@ export function isSubstringCompatible(parameter: AbstractType | undefined, targe
   if (field instanceof HexType || field instanceof XGenericType || field instanceof XSequenceType) {
     return (parameter instanceof HexType && fits(parameter))
       || parameter instanceof XGenericType
-      || parameter instanceof XSequenceType;
+      || parameter instanceof XSequenceType
+      // "<xseq>+1(2)" can be a part of an xstring
+      || (field instanceof XSequenceType && parameter instanceof XStringType);
   } else if (parameter instanceof CLikeType) {
     return true;
-  } else if (field instanceof CharacterType || field instanceof CGenericType || field instanceof StructureType) {
+  } else if (field instanceof CharacterType || field instanceof CGenericType || field instanceof CSequenceType
+      || field instanceof StructureType) {
     return (parameter instanceof CharacterType && fits(parameter))
       || parameter instanceof CGenericType
-      || parameter instanceof CSequenceType;
+      || parameter instanceof CSequenceType
+      || (field instanceof CSequenceType && parameter instanceof StringType);
   }
   // a part of a date, time or numeric text field has type n
   return (parameter instanceof NumericType && fits(parameter))
@@ -56,7 +72,7 @@ export function isSubstringCompatible(parameter: AbstractType | undefined, targe
 
 function isGenericLength(field: AbstractType): boolean {
   return field instanceof CGenericType || field instanceof NGenericType || field instanceof XGenericType
-    || field instanceof XSequenceType;
+    || field instanceof CSequenceType || field instanceof XSequenceType;
 }
 
 /** the length of the field an offset or length can access */
@@ -74,21 +90,22 @@ function lengthOf(field: AbstractType | undefined): number | undefined {
 }
 
 /** "<c>+1(3)" with "FIELD-SYMBOLS <c> TYPE c.", the substring is generic too, also with a static length */
-function hasGenericLength(target: ExpressionNode, input: SyntaxInput): boolean {
-  const symbol = target.findDirectExpression(Expressions.TargetFieldSymbol);
+function hasGenericLength(node: ExpressionNode, input: SyntaxInput): boolean {
+  const symbol = node.findDirectExpression(Expressions.TargetFieldSymbol)
+    ?? node.findDirectExpression(Expressions.SourceFieldSymbol);
   return symbol !== undefined
     && input.scope.findVariable(symbol.concatTokens())?.getMeta().includes(IdentifierMeta.GenericLength) === true;
 }
 
 /** length: undefined if it is only known at runtime, whole: a date, time or structure which is taken completely, "dat(8)",
  * keeps its type */
-function extentOf(target: ExpressionNode, field: AbstractType, fieldLength: number | undefined,
+function extentOf(node: ExpressionNode, field: AbstractType, fieldLength: number | undefined,
                   input: SyntaxInput): {length: number | undefined, whole: boolean} {
-  if (hasGenericLength(target, input)) {
+  if (field instanceof CSequenceType || field instanceof XSequenceType || hasGenericLength(node, input)) {
     return {length: undefined, whole: false};
   }
-  const offsetNode = target.findDirectExpression(Expressions.FieldOffset);
-  const lengthNode = target.findDirectExpression(Expressions.FieldLength);
+  const offsetNode = node.findDirectExpression(Expressions.FieldOffset);
+  const lengthNode = node.findDirectExpression(Expressions.FieldLength);
   const offset = offsetNode === undefined ? 0 : FieldOffset.value(offsetNode, input);
   const isRest = lengthNode === undefined || FieldLength.isFull(lengthNode);
   const rest = offset === undefined || fieldLength === undefined ? undefined : fieldLength - offset;

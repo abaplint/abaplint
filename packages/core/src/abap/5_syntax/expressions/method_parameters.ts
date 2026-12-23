@@ -17,7 +17,7 @@ import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
 import {checkStringExpression} from "./_check_string_expression";
-import {isSubstringCompatible} from "../_substring_parameter";
+import {isSourceCompatible, isSubstringCompatible} from "../_substring_parameter";
 import {BuiltInMethod} from "../_builtin";
 import {UTCLongType} from "../../types/basic/utc_long_type";
 
@@ -267,9 +267,10 @@ export class MethodParameters {
 
     const typeUtils = new TypeUtils(input.scope);
     const assignable = method instanceof BuiltInMethod
-      ? (source: AbstractType | undefined, target: AbstractType | undefined, node?: ExpressionNode) =>
+      ? (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
         typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure())
-      : typeUtils.isAssignableStrict.bind(typeUtils);
+      : (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
+        isSourceCompatible(node, source, target, input);
     for (const item of items) {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
       if (parameter === undefined) {

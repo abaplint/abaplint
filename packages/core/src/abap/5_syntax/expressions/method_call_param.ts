@@ -12,6 +12,7 @@ import {Constant} from "./constant";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
+import {isSourceCompatible} from "../_substring_parameter";
 import {checkStringExpression} from "./_check_string_expression";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {TypedIdentifier} from "../../types/_typed_identifier";
@@ -138,9 +139,8 @@ export class MethodCallParam {
 
   private static isAssignable(sourceType: AbstractType, targetType: AbstractType | undefined, child: ExpressionNode,
                               method: IMethodDefinition | VoidType, input: SyntaxInput): boolean {
-    const typeUtils = new TypeUtils(input.scope);
     return method instanceof BuiltInMethod
-      ? typeUtils.isAssignableBuiltin(sourceType, targetType, child, method.acceptsCharacterLikeStructure())
-      : typeUtils.isAssignableStrict(sourceType, targetType, child);
+      ? new TypeUtils(input.scope).isAssignableBuiltin(sourceType, targetType, child, method.acceptsCharacterLikeStructure())
+      : isSourceCompatible(child, sourceType, targetType, input);
   }
 }
