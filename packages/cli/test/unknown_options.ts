@@ -47,9 +47,17 @@ describe("unknown rule options", () => {
     expect(JSON.parse(output)).to.deep.equal([]);
   });
 
+  it("an unknown rule is named on stderr, without an issue and not in the output", async () => {
+    const {output, issues} = await lint({"avoid_use": true, "typo_rule": true, "removed_rule": false});
+    expect(stderr).to.include(`Unknown rule "typo_rule" in the configuration is ignored\n`);
+    expect(stderr).to.not.include("removed_rule");
+    expect(issues.length).to.equal(0);
+    expect(JSON.parse(output)).to.deep.equal([]);
+  });
+
   it("nothing is written when all options are known", async () => {
     await lint({"avoid_use": {"define": true, "exclude": [], "severity": "Error"}});
     expect(stderr).to.include("Using config");
-    expect(stderr).to.not.include("Unknown option");
+    expect(stderr).to.not.include("Unknown");
   });
 });
