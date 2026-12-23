@@ -13,6 +13,7 @@ import {SQLCompare} from "./sql_compare";
 import {DatabaseTableSource} from "./database_table";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SQLOrderBy} from "./sql_order_by";
+import {SQLHostVariables} from "./sql_host_variables";
 import {Dynamic} from "./dynamic";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -50,7 +51,7 @@ export class Select {
       return;
     }
 
-    const fields = this.findFields(node, input);
+    const fields = this.findFields(node);
     if (fields.length === 0
         && node.findDirectExpression(Expressions.SQLFieldListLoop) === undefined
         && node.findDirectExpression(Expressions.SQLAggregation) === undefined) {
@@ -144,6 +145,22 @@ export class Select {
 
     for (const s of node.findAllExpressions(Expressions.SQLCompare)) {
       SQLCompare.runSyntax(s, input, dbSources);
+    }
+
+    // "GROUP BY (name)", "CLIENT SPECIFIED (name)" and "CONNECTION (name)"
+    const options = node.findDirectExpressions(Expressions.SQLOptions)
+      .flatMap(o => o.findDirectExpressions(Expressions.DatabaseConnection));
+    for (const o of [...options,
+      ...node.findDirectExpressionsMulti([Expressions.SQLGroupBy, Expressions.SQLClient, Expressions.DatabaseConnection])]) {
+      for (const d of o.findDirectExpressions(Expressions.Dynamic)) {
+        Dynamic.runSyntax(d, input);
+      }
+    }
+    // the field list and the select behind UNION, their conditions are part of the loop over SQLCompare above
+    const others = [Expressions.SQLFieldList, Expressions.SQLFieldListLoop, Expressions.SQLFields,
+      Expressions.SQLFieldsLoop, Expressions.SQLSetOp];
+    for (const s of node.findDirectExpressionsMulti(others)) {
+      SQLHostVariables.runSyntax(s, input, Expressions.SQLCompare);
     }
 
     const orderBy = node.findDirectExpression(Expressions.SQLOrderBy);
@@ -836,17 +853,13 @@ export class Select {
     return undefined;
   }
 
-  private static findFields(node: ExpressionNode, input: SyntaxInput): FieldList {
+  private static findFields(node: ExpressionNode): FieldList {
     let expr = node.findFirstExpression(Expressions.SQLFieldList);
     // a single field can be wrapped in a nested SQLFieldList
     while (expr && expr.getChildren().length === 1 && expr.getFirstChild()?.get() instanceof Expressions.SQLFieldList) {
       expr = expr.getFirstChild() as ExpressionNode;
     }
     const ret = [];
-    if (expr?.getFirstChild()?.get() instanceof Expressions.Dynamic) {
-      Dynamic.runSyntax(expr.getFirstChild() as ExpressionNode, input);
-    }
-
     // eslint-disable-next-line max-len
     for (const field of expr?.findDirectExpressionsMulti([Expressions.SQLField, Expressions.SQLFieldName, Expressions.SQLAggregation]) || []) {
       let code = field.concatTokens().toUpperCase();
