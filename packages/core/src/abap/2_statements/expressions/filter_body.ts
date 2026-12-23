@@ -1,4 +1,4 @@
-import {Expression, seq, per, optPrio} from "../combi";
+import {Expression, seq, altPrio, optPrio} from "../combi";
 import {Source, SimpleName, ComponentCond} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -10,7 +10,8 @@ export class FilterBody extends Expression {
       Source,
       optPrio(using),
       optPrio("EXCEPT"),
-      optPrio(per(inn, using)),
+      // USING KEY for itab is not possible between EXCEPT and IN
+      optPrio(altPrio(seq(inn, optPrio(using)), using)),
       seq("WHERE", ComponentCond));
   }
 }
