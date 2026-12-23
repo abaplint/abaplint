@@ -1092,6 +1092,48 @@ export class TypeUtils {
     return this.isTypingCompatible(source, target, true);
   }
 
+  /** two components that are compared without conversion, eg. in USING of CORRESPONDING, must be compatible:
+   * the same built-in type, length and decimals, structures of the same elementary component types whatever their
+   * names, references of the same static type, no up or down cast. Returns false only for a known mismatch */
+  public isComponentCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    const sourceCategory = this.typeCategory(source);
+    const targetCategory = this.typeCategory(target);
+    if (sourceCategory === undefined || targetCategory === undefined) {
+      return true;
+    } else if (sourceCategory !== targetCategory) {
+      return false;
+    } else if (source instanceof DataReference && target instanceof DataReference) {
+      const isGeneric = (t: DataReference) => t.getType() instanceof DataType || t.getType() instanceof AnyType;
+      const isOpen = (t: DataReference) => t.getType() instanceof VoidType || t.getType() instanceof UnknownType;
+      if (isOpen(source) || isOpen(target)) {
+        return true;
+      } else if (isGeneric(source) || isGeneric(target)) {
+        return isGeneric(source) === isGeneric(target);
+      }
+      return this.isDataReferenceTypeCompatible(source.getType(), target.getType());
+    } else if (sourceCategory === "object reference") {
+      const name = (t: AbstractType | undefined) =>
+        t instanceof ObjectReferenceType ? t.getIdentifierName().toUpperCase() : "OBJECT";
+      return name(source) === name(target);
+    } else if (source instanceof IntegerType && target instanceof IntegerType) {
+      return source.getBytes() === target.getBytes();
+    }
+    return this.isTypingCompatible(source, target, false);
+  }
+
+  private typeCategory(type: AbstractType | undefined): string | undefined {
+    if (type instanceof DataReference) {
+      return "data reference";
+    } else if (type instanceof ObjectReferenceType || type instanceof GenericObjectReferenceType) {
+      return "object reference";
+    } else if (type instanceof StructureType) {
+      return "structure";
+    } else if (type instanceof TableType) {
+      return "table";
+    }
+    return this.elementaryKind(type) === undefined ? undefined : "elementary";
+  }
+
   private isTypingCompatible(source: AbstractType | undefined, target: AbstractType | undefined, names: boolean): boolean {
     if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
       return true;
