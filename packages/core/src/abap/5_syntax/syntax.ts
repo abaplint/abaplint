@@ -185,6 +185,7 @@ import {LoopTableChange} from "./_loop_table_change";
 import {SortedKeyWrite} from "./_sorted_key_write";
 import {SuperConstructorCall} from "./_super_constructor_call";
 import {SpaghettiScope} from "./spaghetti_scope";
+import {readVariables} from "./_read_variables";
 import {checkMathFunctions} from "./expressions/_check_math_functions";
 
 // -----------------------------------
@@ -736,6 +737,10 @@ export class SyntaxLogic {
         SuperConstructorCall.check(this.currentMethod, popped.getTop(), input);
       }
       this.currentMethod = undefined;
+
+    } else {
+      // no syntax check for this statement, the variables are used
+      readVariables(node, input);
     }
   }
 
