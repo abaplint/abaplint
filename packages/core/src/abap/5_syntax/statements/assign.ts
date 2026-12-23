@@ -87,6 +87,10 @@ export class Assign implements StatementSyntax {
     for (const d of assignSource?.findAllExpressions(Expressions.Dynamic) || []) {
       Dynamic.runSyntax(d, input);
     }
+    // CASTING TYPE (name) and CASTING LIKE (name)
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
+    }
 
     const target = node.findDirectExpression(Expressions.FSTarget);
     if (target) {

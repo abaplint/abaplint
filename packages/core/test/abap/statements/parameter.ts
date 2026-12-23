@@ -23,6 +23,9 @@ const tests = [
   "PARAMETERS p_aid LIKE toaom-archiv_id OBLIGATORY.",
   "PARAMETERS p_file(128) TYPE c LOWER CASE OBLIGATORY DEFAULT 'C:\\filename.xls'.",
   "PARAMETERS p_mail TYPE c LENGTH 40 LOWER CASE.",
+  "PARAMETERS p1 TYPE c LENGTH k3.",
+  "PARAMETERS p2 TYPE c LENGTH cs-i LOWER CASE.",
+  "PARAMETERS p3 TYPE c LENGTH lif=>gc_len.",
   "PARAMETERS moo-boo LIKE foo-bar.",
   "parameters foo radiobutton group 123.",
   "PARAMETERS foo TYPE bar-moo VALUE CHECK DEFAULT '*'.",
@@ -61,4 +64,6 @@ statementVersionFail(versionsFail, "PARAMETER");
 
 statementExpectFail([
   "PARAMETERS p TYPE i DEFAULT - 1.",
+  "PARAMETERS p TYPE c LENGTH k3 + 1.",
+  "PARAMETERS p TYPE c LENGTH 9 VISIBLE LENGTH k3.",
 ], "PARAMETER");

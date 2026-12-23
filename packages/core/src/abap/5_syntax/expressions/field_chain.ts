@@ -147,6 +147,13 @@ export class FieldChain {
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
         context = offsetLengthType(context, current, children, input);
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
 
       prev = current.concatTokens();
