@@ -151,7 +151,9 @@ export class Loop implements StatementSyntax {
       const fstarget = loopTarget?.findDirectExpression(Expressions.FSTarget);
       if (fstarget) {
         FSTarget.runSyntax(fstarget, input, InlineFS.typeForTableRow(sourceType));
-        if (checkFieldSymbolTyping(fstarget, rowType, input)) {
+        // with CASTING the row takes the type of the field symbol
+        const casting = loopTarget?.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(fstarget, rowType, input)) {
           return;
         }
       }
