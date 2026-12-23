@@ -59,9 +59,7 @@ describe("syntax.ts, the operand of BIT-NOT and the argument of xstrlen( ) are b
     "<clike>", "<numeric>", "sy-datum", "sy-tabix", "chars-a", "'AB'", "`AB`", "1", "CONV string( x )", "lcl=>text( )"];
   for (const operand of invalid) {
     it(`error, BIT-NOT ${operand}`, () => {
-      // the parser only takes a constructor expression behind BIT-NOT in parentheses
-      const code = operand.startsWith("CONV") ? `( ${operand} )` : operand;
-      expect(messages(`x = BIT-NOT ${code}.`)).to.deep.equal([BIT_NOT]);
+      expect(messages(`x = BIT-NOT ${operand}.`)).to.deep.equal([BIT_NOT]);
     });
     it(`error, xstrlen( ${operand} )`, () => {
       expect(messages(`i = xstrlen( ${operand} ).`)).to.deep.equal([XSTRLEN]);

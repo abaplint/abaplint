@@ -100,11 +100,15 @@ export class Source {
       }
     }
 
-    const bitNots = this.bitNotsOfBuiltinCall(first, children);
+    const bitNots = this.bitNotsOfTokenOperand(first, children);
     if (bitNots > 0) {
       // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
       children.splice(0, bitNots * 3 - 1);
       first = children.shift();
+      if (this.isConstructor(first)) {
+        // "BIT-NOT CONV xstring( foo )", the type of # is not derived from the target
+        targetType = undefined;
+      }
     }
 
     if (first instanceof TokenNode) {
@@ -333,6 +337,9 @@ export class Source {
 
     if (constructed !== undefined) {
       if (signed === true && this.reportNonNumericConstructor(constructed.type, node, first, input)) {
+        return VoidType.get(CheckSyntaxKey);
+      } else if (bitNots > 0 && bitArithmetic === false
+          && (this.reportUnderivableBitNot(node, first, input) || this.reportNonByteLike(constructed.type, node, input))) {
         return VoidType.get(CheckSyntaxKey);
       }
       const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
@@ -666,10 +673,25 @@ export class Source {
     return true;
   }
 
-  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of
-  // BIT-NOT in front of a bit-set( ) or boolx( ) call, 0 if there is none or no such call follows
-  private static bitNotsOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
-                                      children: (ExpressionNode | TokenNode)[]): number {
+  // "BIT-NOT CONV #( foo )", the operand of BIT-NOT gives # no type, while COND, SWITCH, REDUCE and EXACT take the
+  // type of their own operands. Returns true if reported
+  private static reportUnderivableBitNot(node: ExpressionNode, keyword: ExpressionNode | TokenNode | undefined,
+                                         input: SyntaxInput): boolean {
+    const name = keyword?.concatTokens().toUpperCase();
+    if (name === undefined
+        || ["CONV", "VALUE", "CORRESPONDING"].includes(name) === false
+        || node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#") {
+      return false;
+    }
+    const message = `No type can be derived for "${name} #" as the operand of BIT-NOT`;
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of BIT-NOT
+  // in front of a bit-set( ) or boolx( ) call or a constructor expression, 0 if there is none or none of these follows
+  private static bitNotsOfTokenOperand(first: ExpressionNode | TokenNode | undefined,
+                                       children: (ExpressionNode | TokenNode)[]): number {
     if (!(first instanceof TokenNode)) {
       return 0;
     }
@@ -680,7 +702,7 @@ export class Source {
       count++;
     }
     const call = count * 3;
-    if (count > 0 && (text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+    if (count > 0 && (this.isConstructor(nodes[call]) || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
       return count;
     }
     return 0;
