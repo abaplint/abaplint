@@ -56,6 +56,7 @@ const versions = [
   {abap: "LOOP AT itab ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
   {abap: "LOOP AT itab ASSIGNING <fs> ELSE UNASSIGN WHERE k = 1.", rel: Release.v757},
   {abap: "LOOP AT itab ASSIGNING <fs> CASTING ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "LOOP AT itab INTO wa WHERE k = 1 EQUIV n = 2.", rel: Release.v702},
 ];
 
 statementVersion(versions, "LOOP", Statements.Loop);
@@ -73,4 +74,6 @@ statementVersionFail([
 statementExpectFail([
   "LOOP AT itab ASSIGNING <fs> WHERE k = 1 ELSE UNASSIGN.",
   "LOOP AT itab INTO wa ELSE UNASSIGN.",
+  "LOOP AT itab INTO wa WHERE k = 1 EQUIV n = 2 EQUIV n = 3.",
+  "LOOP AT itab INTO wa WHERE k = 1 EQUIV.",
 ], "LOOP");

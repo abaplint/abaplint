@@ -28,12 +28,18 @@ import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 export type AllowReadOnly = "none" | "variables" | "all";
 
 export class Target {
-  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+  private static readonly substrings = new WeakMap<ExpressionNode, {field: AbstractType, substring: AbstractType}>();
 
   /** the type of the substring the target with an offset or length, "x4(2)", stands for, as found by runSyntax, which
    * returns the type of the whole field */
   public static substringType(node: ExpressionNode): AbstractType | undefined {
-    return this.substrings.get(node);
+    return this.substrings.get(node)?.substring;
+  }
+
+  /** the type of the whole field the offset or length of the target belongs to, as found by runSyntax, undefined for a
+   * target without an offset or length. For a structure runSyntax can return the type of the substring instead */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node)?.field;
   }
 
   /**
@@ -217,8 +223,8 @@ export class Target {
     for (const part of parts) {
       substring = offsetLengthType(substring, part, children, input);
     }
-    if (parts.length > 0 && substring !== undefined) {
-      this.substrings.set(node, substring);
+    if (parts.length > 0 && context !== undefined && substring !== undefined) {
+      this.substrings.set(node, {field: context, substring});
     }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
       return substring;

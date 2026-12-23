@@ -14,6 +14,7 @@ export class Constant {
     const found = basic.simpleType(node);
     if (found) {
       const val = basic.findValue(node) ?? this.initialNumber(node, found.getType());
+      basic.checkEnumValue(node, found.getType());
       const meta = [IdentifierMeta.ReadOnly, IdentifierMeta.Static];
       if (this.isOnlyDigits(found.getName()) && this.allowOnlyDigitsName(node, input) === false) {
         const message = "not possible to have a name with only digits";
