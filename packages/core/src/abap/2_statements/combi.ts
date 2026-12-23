@@ -843,19 +843,18 @@ class Permutation implements IStatementRunnable {
 
   public run(r: Result[]): Result[] {
     let result: Result[] | undefined = undefined;
-    let copy: IStatementRunnable[] | undefined = undefined;
 
     for (let index = 0; index < this.list.length; index++) {
       const temp = this.list[index].run(r);
       if (temp.length !== 0) {
 // match
-        if (result === undefined || copy === undefined) {
+        if (result === undefined) {
           result = [];
-          copy = this.list.slice();
         }
         result.push(...temp);
 
-        const left = copy;
+// more than one element can match here, each match continues with all of the other elements
+        const left = this.list.slice();
         left.splice(index, 1);
         if (left.length === 1) {
           result.push(...left[0].run(temp));

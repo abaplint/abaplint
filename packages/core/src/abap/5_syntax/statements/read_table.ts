@@ -166,6 +166,14 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS next to another target
+    const targetKind = target?.getFirstToken().getStr().toUpperCase();
+    if ((targetKind === "ASSIGNING" || targetKind === "REFERENCE") && node.findDirectTokenByText("NO") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (target === undefined && concat.includes(" TRANSPORTING NO FIELDS ") === false) {
       // if sourceType is void, assume its with header
       if (sourceType instanceof TableType && sourceType.isWithHeader() === false) {
