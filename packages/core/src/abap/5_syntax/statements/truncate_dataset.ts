@@ -11,5 +11,9 @@ export class TruncateDataset implements StatementSyntax {
       Source.runSyntax(s, input);
     }
 
+    for (const s of node.findDirectExpressions(Expressions.SimpleSource3)) {
+      Source.runSyntax(s, input);
+    }
+
   }
 }

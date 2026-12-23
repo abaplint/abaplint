@@ -7,9 +7,10 @@ import {IStatementRunnable} from "../statement_runnable";
 export class OpenDataset implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const mode = seq("IN",
-                     opt("LEGACY"),
-                     altPrio("BINARY MODE", "TEXT MODE"));
+    const binaryOrText = altPrio("BINARY MODE", "TEXT MODE");
+    // the byte order is only possible for the legacy modes, directly after MODE
+    const legacy = seq("LEGACY", binaryOrText, opt(altPrio("BIG ENDIAN", "LITTLE ENDIAN")));
+    const mode = seq("IN", altPrio(legacy, binaryOrText));
 
     const code = seq("CODE PAGE", Source);
 
