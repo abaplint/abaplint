@@ -10,6 +10,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {IClassDefinition} from "../../types/_class_definition";
 import {ObjectOriented} from "../_object_oriented";
 import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Visibility} from "../../4_file_information/visibility";
 
@@ -187,7 +188,7 @@ export class CreateObject implements StatementSyntax {
         const message = `constructor parameter "${name}" does not exist`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (new TypeUtils(input.scope).isAssignableStrict(sourceType, found.getType(), source) === false) {
+      } else if (source && isSourceCompatible(source, sourceType, found.getType(), input) === false) {
         const message = `constructor parameter "${name}" type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

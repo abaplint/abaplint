@@ -6,7 +6,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ObjectOriented} from "../_object_oriented";
 import {IEventDefinition} from "../../types/_event_definition";
-import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {IClassDefinition} from "../../types/_class_definition";
 import {superClassChain} from "../_super_classes";
 
@@ -62,7 +62,6 @@ export class RaiseEvent implements StatementSyntax {
 
   // the EXPORTING parameters are passed by value, the actual parameter must be compatible with the typing
   private checkParameters(parameterList: ExpressionNode, event: IEventDefinition, input: SyntaxInput, node: StatementNode) {
-    const typeUtils = new TypeUtils(input.scope);
     for (const p of parameterList.findDirectExpressions(Expressions.ParameterS)) {
       const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().replace(/^!/, "").toUpperCase();
       const source = p.findDirectExpression(Expressions.Source);
@@ -77,7 +76,7 @@ export class RaiseEvent implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       } else if (sourceType !== undefined
-          && typeUtils.isAssignableStrict(sourceType, parameter.getType(), source) === false) {
+          && isSourceCompatible(source, sourceType, parameter.getType(), input) === false) {
         const message = `"${source.concatTokens().toUpperCase()}" is not type-compatible with formal parameter "${name}"`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

@@ -18,6 +18,13 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class FieldChain {
+  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+
+  /** the type of the whole field the offset or length at the end of the chain belongs to, as found by runSyntax, undefined
+   * for a chain without an offset or length, or if the offset or length is reported as an error */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node);
+  }
 
   public static runSyntax(
     node: ExpressionNode,
@@ -56,6 +63,7 @@ export class FieldChain {
 
     let prev = children[0].concatTokens();
     let afterTableExpression = false;
+    let whole: AbstractType | undefined = undefined;
     for (let i = 1; i < children.length; i++) {
       const current = children[i];
       if (current === undefined) {
@@ -146,6 +154,7 @@ export class FieldChain {
         context = AttributeName.runSyntax(context, current, input, refType);
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
+        whole = whole ?? context;
         context = offsetLengthType(context, current, children, input);
       } else if (current instanceof ExpressionNode
           && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
@@ -157,6 +166,10 @@ export class FieldChain {
       }
 
       prev = current.concatTokens();
+    }
+
+    if (whole !== undefined && !(context instanceof VoidType)) {
+      this.substrings.set(node, whole);
     }
 
     return context;
