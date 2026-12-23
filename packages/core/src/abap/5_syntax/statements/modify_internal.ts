@@ -1,6 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {Dynamic} from "../expressions/dynamic";
 import {Source} from "../expressions/source";
 import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
@@ -10,7 +9,7 @@ import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidTyp
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
-import {checkDynamicKeyNames, usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
 import {TableExpression} from "../expressions/table_expression";
 
 export class ModifyInternal implements StatementSyntax {
@@ -109,9 +108,7 @@ export class ModifyInternal implements StatementSyntax {
       ComponentCond.runSyntax(t, input);
     }
 
-    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
-    }
+    readDynamicNames(node, input);
 
   }
 }

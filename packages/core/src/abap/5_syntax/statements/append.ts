@@ -1,6 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode, TokenNode} from "../../nodes";
-import {Dynamic} from "../expressions/dynamic";
 import {Source} from "../expressions/source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
@@ -150,10 +149,6 @@ export class Append implements StatementSyntax {
     const step = node.findExpressionAfterToken("STEP");
     if (step && step.get() instanceof Expressions.Source) {
       Source.runSyntax(step, input);
-    }
-
-    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
     }
 
   }

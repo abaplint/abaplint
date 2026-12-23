@@ -1,6 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {Dynamic} from "../expressions/dynamic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {ComponentCompare} from "../expressions/component_compare";
@@ -10,7 +9,7 @@ import {ILookupResult} from "../../../ddic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {checkDynamicKeyNames, usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
 import {TableExpression} from "../expressions/table_expression";
 
 export class DeleteInternal implements StatementSyntax {
@@ -87,9 +86,7 @@ export class DeleteInternal implements StatementSyntax {
       ComponentCond.runSyntax(t, input, targetType);
     }
 
-    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
-    }
+    readDynamicNames(node, input);
 
   }
 

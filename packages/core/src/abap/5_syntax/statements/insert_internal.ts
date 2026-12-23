@@ -1,6 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {Dynamic} from "../expressions/dynamic";
 import {InlineFS} from "../expressions/inline_fs";
 import {Source} from "../expressions/source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
@@ -161,10 +160,6 @@ export class InsertInternal implements StatementSyntax {
         continue;
       }
       Source.runSyntax(s, input, targetType);
-    }
-
-    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
     }
 
   }

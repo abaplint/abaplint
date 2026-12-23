@@ -44,3 +44,14 @@ export function checkDynamicKeyNames(node: StatementNode | ExpressionNode, input
   }
   return ok;
 }
+
+/** the data objects in the other parentheses, eg. "WHERE (name)", "COMPARING (name)" and "TRANSPORTING (name)",
+ * the key names are read in checkDynamicKeyNames */
+export function readDynamicNames(node: StatementNode | ExpressionNode, input: SyntaxInput): void {
+  const keyNames = findDynamicKeyNames(node);
+  for (const name of node.findDirectExpressions(Expressions.Dynamic)) {
+    if (keyNames.includes(name) === false) {
+      Dynamic.runSyntax(name, input);
+    }
+  }
+}
