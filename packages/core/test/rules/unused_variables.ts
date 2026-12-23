@@ -624,8 +624,7 @@ EXPORT name = row TO MEMORY ID 'X'.`;
     expect(issues.length).to.equal(1);
   });
 
-  // statements, and additions of WRITE, without a syntax check
-  const uncheckedStatements = [
+  const listAndScreenStatements = [
     "SKIP name.",
     "CALL SCREEN name.",
     "CALL SCREEN 100 STARTING AT name name.",
@@ -652,8 +651,8 @@ EXPORT name = row TO MEMORY ID 'X'.`;
     "WRITE row-field COLOR = name.",
     "WRITE row-field INTENSIFIED = name.",
   ];
-  for (const statement of uncheckedStatements) {
-    it("statement without syntax check, " + statement, async () => {
+  for (const statement of listAndScreenStatements) {
+    it("list and screen statement, " + statement, async () => {
       const abap = `
 TYPES: BEGIN OF ty_row,
          field TYPE c LENGTH 1,
@@ -672,7 +671,7 @@ ${statement}`;
     });
   }
 
-  it("statement without syntax check, a user name and a component are not variables", async () => {
+  it("a user name and a component are not variables", async () => {
     const abap = `
 TYPES: BEGIN OF ty_row,
          field TYPE c LENGTH 1,

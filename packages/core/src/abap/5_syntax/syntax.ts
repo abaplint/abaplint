@@ -178,6 +178,59 @@ import {SetDataset} from "./statements/set_dataset";
 import {CheckSyntaxKey, SyntaxInput} from "./_syntax_input";
 import {AssertError} from "./assert_error";
 import {FieldGroup} from "./statements/field_group";
+import {Position as PositionStatement} from "./statements/position";
+import {Uline} from "./statements/uline";
+import {AssignLocalCopy} from "./statements/assign_local_copy";
+import {At} from "./statements/at";
+import {Break} from "./statements/break";
+import {CallDatabase} from "./statements/call_database";
+import {CallDialog} from "./statements/call_dialog";
+import {CallOLE} from "./statements/call_ole";
+import {CallScreen} from "./statements/call_screen";
+import {CallSelectionScreen} from "./statements/call_selection_screen";
+import {CatchSystemExceptions} from "./statements/catch_system_exceptions";
+import {Commit} from "./statements/commit";
+import {Communication} from "./statements/communication";
+import {CreateOLE} from "./statements/create_ole";
+import {DeleteDynpro} from "./statements/delete_dynpro";
+import {DeleteTextpool} from "./statements/delete_textpool";
+import {Demand} from "./statements/demand";
+import {ExportDynpro} from "./statements/export_dynpro";
+import {FreeMemory} from "./statements/free_memory";
+import {FreeObject} from "./statements/free_object";
+import {GenerateDynpro} from "./statements/generate_dynpro";
+import {GenerateReport} from "./statements/generate_report";
+import {GenerateSubroutine} from "./statements/generate_subroutine";
+import {GetProperty} from "./statements/get_property";
+import {ImportNametab} from "./statements/import_nametab";
+import {Leave} from "./statements/leave";
+import {LoadReport} from "./statements/load_report";
+import {Local} from "./statements/local";
+import {ModifyLine} from "./statements/modify_line";
+import {NewPage} from "./statements/new_page";
+import {OnChange} from "./statements/on_change";
+import {PrintControl} from "./statements/print_control";
+import {Provide} from "./statements/provide";
+import {RaiseEntityEvent} from "./statements/raise_entity_event";
+import {ReadLine} from "./statements/read_line";
+import {RefreshControl} from "./statements/refresh_control";
+import {Reject} from "./statements/reject";
+import {Reserve} from "./statements/reserve";
+import {Rollback} from "./statements/rollback";
+import {ScrollList} from "./statements/scroll_list";
+import {SetCursor} from "./statements/set_cursor";
+import {SetLanguage} from "./statements/set_language";
+import {SetLeft} from "./statements/set_left";
+import {SetLocks} from "./statements/set_locks";
+import {SetMargin} from "./statements/set_margin";
+import {SetProperty} from "./statements/set_property";
+import {SetScreen} from "./statements/set_screen";
+import {SetUserCommand} from "./statements/set_user_command";
+import {Skip} from "./statements/skip";
+import {SortDataset} from "./statements/sort_dataset";
+import {Supply} from "./statements/supply";
+import {VerificationMessage} from "./statements/verification_message";
+import {Window} from "./statements/window";
 import {IStatement} from "../2_statements/statements/_statement";
 import {IStructure} from "../3_structures/structures/_structure";
 import {SELECTION_EVENTS} from "../../stuff";
@@ -185,7 +238,6 @@ import {LoopTableChange} from "./_loop_table_change";
 import {SortedKeyWrite} from "./_sorted_key_write";
 import {SuperConstructorCall} from "./_super_constructor_call";
 import {SpaghettiScope} from "./spaghetti_scope";
-import {readVariables} from "./_read_variables";
 import {checkMathFunctions} from "./expressions/_check_math_functions";
 
 // -----------------------------------
@@ -341,6 +393,59 @@ if (Object.keys(map).length === 0) {
   addToMap(new DeleteMemory());
   addToMap(new Retry());
   addToMap(new Hide());
+  addToMap(new PositionStatement());
+  addToMap(new Uline());
+  addToMap(new AssignLocalCopy());
+  addToMap(new At());
+  addToMap(new Break());
+  addToMap(new CallDatabase());
+  addToMap(new CallDialog());
+  addToMap(new CallOLE());
+  addToMap(new CallScreen());
+  addToMap(new CallSelectionScreen());
+  addToMap(new CatchSystemExceptions());
+  addToMap(new Commit());
+  addToMap(new Communication());
+  addToMap(new CreateOLE());
+  addToMap(new DeleteDynpro());
+  addToMap(new DeleteTextpool());
+  addToMap(new Demand());
+  addToMap(new ExportDynpro());
+  addToMap(new FreeMemory());
+  addToMap(new FreeObject());
+  addToMap(new GenerateDynpro());
+  addToMap(new GenerateReport());
+  addToMap(new GenerateSubroutine());
+  addToMap(new GetProperty());
+  addToMap(new ImportNametab());
+  addToMap(new Leave());
+  addToMap(new LoadReport());
+  addToMap(new Local());
+  addToMap(new ModifyLine());
+  addToMap(new NewPage());
+  addToMap(new OnChange());
+  addToMap(new PrintControl());
+  addToMap(new Provide());
+  addToMap(new RaiseEntityEvent());
+  addToMap(new ReadLine());
+  addToMap(new RefreshControl());
+  addToMap(new Reject());
+  addToMap(new Reserve());
+  addToMap(new Rollback());
+  addToMap(new ScrollList());
+  addToMap(new SetCursor());
+  addToMap(new SetLanguage());
+  addToMap(new SetLeft());
+  addToMap(new SetLocks());
+  addToMap(new SetMargin());
+  addToMap(new SetProperty());
+  addToMap(new SetScreen());
+  addToMap(new SetUserCommand());
+  addToMap(new Skip());
+  addToMap(new SortDataset());
+  addToMap(new Supply());
+  addToMap(new VerificationMessage());
+  addToMap(new Window());
 }
 
 // -----------------------------------
@@ -737,10 +842,6 @@ export class SyntaxLogic {
         SuperConstructorCall.check(this.currentMethod, popped.getTop(), input);
       }
       this.currentMethod = undefined;
-
-    } else {
-      // no syntax check for this statement, the variables are used
-      readVariables(node, input);
     }
   }
 

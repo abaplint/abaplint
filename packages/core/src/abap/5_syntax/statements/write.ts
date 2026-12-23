@@ -8,7 +8,7 @@ import {TypeUtils} from "../_type_utils";
 import {FieldChain} from "../expressions/field_chain";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {addReference} from "../_read_variables";
+import {FieldName} from "../expressions/field_name";
 import {BuiltInCall} from "../_builtin_call";
 import {UTCLongType} from "../../types/basic";
 import {allowEmptySubstring} from "../expressions/_substring";
@@ -62,7 +62,7 @@ export class Write implements StatementSyntax {
 
     // "INTENSIFIED = var", "HOTSPOT = var" and the like
     for (const s of node.findDirectExpressions(Expressions.FieldSub)) {
-      addReference(s, ReferenceType.DataReadReference, input);
+      FieldName.runSyntax(s, input, ReferenceType.DataReadReference);
     }
 
     const target = node.findDirectExpression(Expressions.Target);
