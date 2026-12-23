@@ -689,6 +689,40 @@ ENDLOOP.`;
     expect(issues.map(i => i.getMessage())).to.deep.equal([`Variable "name" not used`]);
   });
 
+  const sqlStatements = [
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @name ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE (name) ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @name ) SELECT * FROM +a INTO @row. ENDWITH.",
+    "SELECT mandt FROM t000 UNION SELECT @name AS mandt FROM t000 INTO TABLE @tab.",
+    "WITH +a AS ( SELECT concat( mandt, @name ) AS mandt FROM t000 ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @( name ) ) SELECT * FROM +a INTO TABLE @tab.",
+    "SELECT mandt FROM t000 UNION SELECT mandt FROM (name) INTO TABLE @tab.",
+    "SELECT mandt FROM t000 UNION SELECT mandt FROM t000 GROUP BY (name) INTO TABLE @tab.",
+    "SELECT @name AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT concat( mandt, @name ) AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT CASE WHEN mandt = 'A' THEN @name END AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT FROM t000 FIELDS @name AS mandt INTO TABLE @tab.",
+    "SELECT mandt FROM t000 GROUP BY (name) INTO TABLE @tab.",
+    "SELECT * FROM t000 WHERE mandt IN ( SELECT mandt FROM t000 GROUP BY (name) ) INTO TABLE @tab.",
+    "SELECT * FROM t000 CONNECTION (name) INTO TABLE tab.",
+    "SELECT * FROM t000 CLIENT SPECIFIED (name) INTO TABLE @tab.",
+  ];
+  for (const statement of sqlStatements) {
+    it("host variable or name in SQL, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         mandt TYPE c LENGTH 3,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+WRITE: row-mandt, lines( tab ).
+DATA(name) = \`MANDT\`.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
   it("dynamic function call", async () => {
     const abap = `
   DATA lc_func TYPE funcname VALUE 'SDFSDF'.
