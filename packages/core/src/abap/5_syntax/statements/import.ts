@@ -1,5 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
+import {Dynamic} from "../expressions/dynamic";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
@@ -14,6 +15,10 @@ export class Import implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.Target)) {
       Target.runSyntax(t, input);
+    }
+
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
     const databaseName = node.findExpressionAfterToken("DATABASE");
