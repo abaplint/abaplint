@@ -12,6 +12,7 @@ import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
 import {BasicTypes} from "../basic_types";
 import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {TypedIdentifier} from "../../types/_typed_identifier";
@@ -224,7 +225,7 @@ export class NewObject {
         return;
       }
       const sourceType = Source.runSyntax(source, input, type);
-      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type, source) === false) {
+      if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
