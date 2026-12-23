@@ -21,6 +21,9 @@ import {BuiltInCall} from "../_builtin_call";
 import {Release, releaseAtLeast} from "../../../version";
 import {FieldLength} from "../expressions/field_length";
 import {FieldOffset} from "../expressions/field_offset";
+import {ComponentCond} from "../expressions/component_cond";
+import {Dynamic} from "../expressions/dynamic";
+import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -66,6 +69,25 @@ export class ReadTable implements StatementSyntax {
           return;
         }
       }
+    }
+
+    const cond = node.findDirectExpression(Expressions.ComponentCond);
+    if (cond !== undefined) {
+      ComponentCond.runSyntax(cond, input, rowType);
+      if (checkWhereStringOffset(cond, rowType, input) === true) {
+        return;
+      }
+      if (sourceType instanceof TableType && node.findDirectTokenByText("USING") !== undefined) {
+        const whereMessage = checkSecondaryKeyWhere(node, cond, sourceType, "READ TABLE", input);
+        if (whereMessage !== undefined) {
+          input.issues.push(syntaxIssue(input, node.getFirstToken(), whereMessage));
+          return;
+        }
+      }
+    }
+    const dynamicWhere = node.findExpressionAfterToken("WHERE");
+    if (dynamicWhere?.get() instanceof Expressions.Dynamic) {
+      Dynamic.runSyntax(dynamicWhere, input);
     }
 
     const indexSource = node.findExpressionAfterToken("INDEX");
