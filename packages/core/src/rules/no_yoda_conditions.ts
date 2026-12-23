@@ -6,6 +6,8 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ExpressionNode} from "../abap/nodes";
 
+const BOOLEAN_CONSTANTS = new Set(["ABAP_TRUE", "ABAP_FALSE", "ABAP_UNDEFINED"]);
+
 export class NoYodaConditionsConf extends BasicRuleConfig {
   /** Only report issues where the left side is a constant */
   public onlyConstants: boolean = false;
@@ -93,11 +95,12 @@ ENDIF.`,
       return false;
     }
 
-    return node.getFirstChild()?.get() instanceof Expressions.Constant;
+    return node.getFirstChild()?.get() instanceof Expressions.Constant
+      || BOOLEAN_CONSTANTS.has(node.concatTokens().toUpperCase());
   }
 
   private isFieldChain(node: ExpressionNode): boolean {
-    if (node.getChildren().length > 1) {
+    if (node.getChildren().length > 1 || this.isConstant(node)) {
       return false;
     }
 
