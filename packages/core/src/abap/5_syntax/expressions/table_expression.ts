@@ -62,6 +62,18 @@ export class TableExpression {
     return true;
   }
 
+  /** the operand of GET REFERENCE OF is a data object, not a result position, it cannot be a table expression or a
+   *  chaining of one, eg. "itab[ 1 ]-comp", returns true and adds an issue if it is */
+  public static checkNotDataObject(input: SyntaxInput, source: ExpressionNode | undefined, statement: string): boolean {
+    const chain = source?.findDirectExpression(Expressions.FieldChain);
+    if (chain?.findDirectExpression(Expressions.TableExpression) === undefined) {
+      return false;
+    }
+    const message = statement + ", table expression not allowed as the data object";
+    input.issues.push(syntaxIssue(input, chain.getFirstToken(), message));
+    return true;
+  }
+
   public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput, rowType: AbstractType | undefined) {
     if (node === undefined) {
       return;

@@ -624,6 +624,71 @@ EXPORT name = row TO MEMORY ID 'X'.`;
     expect(issues.length).to.equal(1);
   });
 
+  const listAndScreenStatements = [
+    "SKIP name.",
+    "CALL SCREEN name.",
+    "CALL SCREEN 100 STARTING AT name name.",
+    "SET SCREEN name.",
+    "LEAVE TO SCREEN name.",
+    "LEAVE TO TRANSACTION name.",
+    "SET CURSOR FIELD name.",
+    "SET CURSOR name name.",
+    "SET LANGUAGE name.",
+    "SCROLL LIST TO PAGE name.",
+    "NEW-PAGE LINE-SIZE name.",
+    "POSITION name.",
+    "READ LINE name.",
+    "MODIFY LINE name.",
+    "GENERATE SUBROUTINE POOL lines NAME name.",
+    "CALL METHOD OF ole 'Open' EXPORTING #1 = name.",
+    "SET PROPERTY OF ole 'Visible' = name.",
+    "GET PROPERTY OF ole 'Visible' = name.",
+    "CREATE OBJECT ole name.",
+    "FREE MEMORY ID name.",
+    "COMMIT CONNECTION (name).",
+    "LOOP AT tab INTO row. AT NEW (name). ENDAT. ENDLOOP.",
+    "ASSIGN LOCAL COPY OF name TO <any>.",
+    "WRITE row-field COLOR = name.",
+    "WRITE row-field INTENSIFIED = name.",
+  ];
+  for (const statement of listAndScreenStatements) {
+    it("list and screen statement, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lines TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+DATA ole TYPE ole2_object.
+DATA name TYPE i.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN row TO <any>.
+WRITE: <any>, row-field, lines( tab ), lines( lines ), ole-handle.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  it("a user name and a component are not variables", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+DATA name TYPE i.
+BREAK name.
+LOOP AT tab INTO row.
+  AT NEW field.
+    WRITE row-field.
+  ENDAT.
+ENDLOOP.`;
+    const issues = await runSingle(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Variable "name" not used`]);
+  });
+
   const sqlStatements = [
     "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @name ) SELECT * FROM +a INTO TABLE @tab.",
     "WITH +a AS ( SELECT mandt FROM t000 WHERE (name) ) SELECT * FROM +a INTO TABLE @tab.",
