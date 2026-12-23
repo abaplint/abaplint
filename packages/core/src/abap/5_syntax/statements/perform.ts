@@ -43,6 +43,11 @@ export class Perform implements StatementSyntax {
       }
     }
 
+    // "PERFORM (name) IN PROGRAM (name)"
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
+    }
+
     ////////////////////////////
     // find FORM definition
 
@@ -50,9 +55,7 @@ export class Perform implements StatementSyntax {
       return; // in external program, not checked, todo
     }
 
-    const dynamic = node.findFirstExpression(Expressions.Dynamic);
-    if (dynamic) {
-      Dynamic.runSyntax(dynamic, input);
+    if (node.findFirstExpression(Expressions.Dynamic)) {
       return; // todo, maybe some parts can be checked
     }
 

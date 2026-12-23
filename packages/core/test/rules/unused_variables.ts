@@ -546,6 +546,48 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
+  // the name is read, also where it is only known at runtime what it names
+  const readNames = [
+    "PERFORM (name) IN PROGRAM zprog.",
+    "PERFORM (name) IN PROGRAM zprog IF FOUND USING row.",
+    "PERFORM ('FOO') IN PROGRAM (name).",
+    "IMPORT (name) FROM MEMORY ID 'X'.",
+    "EXPORT (name) TO MEMORY ID 'X'.",
+    "EXPORT name TO MEMORY ID 'X'.",
+    "EXPORT row name TO MEMORY ID 'X'.",
+    "ASSIGN row-(name) TO <any>.",
+    "ASSIGN row TO <any> CASTING TYPE (name).",
+    "ASSIGN row TO <any> CASTING LIKE (name).",
+    "WRITE row-(name).",
+  ];
+  for (const statement of readNames) {
+    it("name is read, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN row TO <any>.
+WRITE: <any>, row-field, lines( tab ).
+DATA(name) = \`FIELD\`.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  it("the name of a parameter in EXPORT is not a data object", async () => {
+    const abap = `
+DATA name TYPE i.
+DATA row TYPE i.
+EXPORT name FROM row TO MEMORY ID 'X'.
+EXPORT name = row TO MEMORY ID 'X'.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(1);
+  });
+
   it("dynamic function call", async () => {
     const abap = `
   DATA lc_func TYPE funcname VALUE 'SDFSDF'.
