@@ -10,6 +10,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
+import {checkSecondaryKeyWhere} from "../_itab_where";
 import {TableExpression} from "../expressions/table_expression";
 
 export class DeleteInternal implements StatementSyntax {
@@ -24,6 +25,7 @@ export class DeleteInternal implements StatementSyntax {
     }
 
     let targetType: AbstractType | undefined = undefined;
+    let tableType: TableType | undefined = undefined;
     const target = node.findDirectExpression(Expressions.Target);
     if (target) {
       if (TableExpression.checkNotTable(input, target, "DELETE")) {
@@ -73,6 +75,7 @@ export class DeleteInternal implements StatementSyntax {
           }
         }
         if (targetType instanceof TableType) {
+          tableType = targetType;
           targetType = targetType.getRowType();
         }
       }
@@ -84,6 +87,14 @@ export class DeleteInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input, targetType);
+
+      if (tableType !== undefined && node.findDirectTokenByText("USING") !== undefined) {
+        const message = checkSecondaryKeyWhere(node, t, tableType, "DELETE", input);
+        if (message !== undefined) {
+          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          return;
+        }
+      }
     }
 
     readDynamicNames(node, input);
