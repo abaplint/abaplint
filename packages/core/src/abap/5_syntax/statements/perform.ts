@@ -26,8 +26,8 @@ export class Perform implements StatementSyntax {
     const changing: Parameter[] = [];
     for (const c of node.findDirectExpressions(Expressions.PerformChanging)) {
       for (const s of c.findDirectExpressions(Expressions.Target)) {
-        // a read-only actual parameter is a runtime error only if the FORM changes it
-        changing.push({node: s, type: Target.runSyntax(s, input, true)});
+        // a read-only variable as actual parameter is a runtime error only if the FORM changes it
+        changing.push({node: s, type: Target.runSyntax(s, input, "variables")});
       }
     }
     const tables: Parameter[] = [];

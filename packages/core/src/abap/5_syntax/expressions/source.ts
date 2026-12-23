@@ -25,7 +25,7 @@ import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
-import {checkExact} from "../_exact";
+import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -292,11 +292,12 @@ export class Source {
           const scoped = letNode ? Let.runSyntax(letNode, input) : false;
           const argument = node.findDirectExpression(Expressions.Source);
           checkParenthesizedOperand(argument, input);
+          const checkExact = prepareExact(node, argument, input);
           const argumentType = Source.runSyntax(argument, input, foundType);
           if (scoped === true) {
             input.scope.pop(node.getLastToken().getEnd());
           }
-          if (checkExact(node, argument, argumentType, foundType, input)) {
+          if (checkExact(argumentType, foundType)) {
             return VoidType.get(CheckSyntaxKey);
           }
           // without a target type, "EXACT #( foo )" takes the type of its argument
@@ -355,6 +356,8 @@ export class Source {
       type.push(ReferenceType.DataWriteReference);
     }
 
+    // the first operand is behind BIT-NOT, and not checked yet
+    let negated = bitArithmetic === false && this.startsWithBitNot(node);
     let hexExpected = false;
     let hexNext = false;
     // an arithmetic operator has been seen, so the operands that follow
@@ -374,6 +377,13 @@ export class Source {
         }
         concatenated = true;
       }
+      if (negated === true && (concatenated === true || first?.get() instanceof Expressions.ArithOperator)) {
+        negated = false;
+        if (this.reportNonByteLike(context, node, input)) {
+          return VoidType.get(CheckSyntaxKey);
+        }
+      }
+
       if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
@@ -435,6 +445,9 @@ export class Source {
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
+          if (arithmetic === false) {
+            recordOperandType(node, context);
+          }
           operand = [];
           arithmetic = true;
           if (operator.startsWith("BIT-")) {
@@ -476,7 +489,15 @@ export class Source {
       }
     }
 
+    if (arithmetic === false) {
+      recordOperandType(node, context);
+    }
+
     if (bitArithmetic === true) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    if (negated === true && this.reportNonByteLike(context, node, input)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -625,6 +646,23 @@ export class Source {
     const kind = timeStamp ? "a time stamp of type utclong" : "a reference";
     const message = `"${name}" is ${kind}, it cannot be used in a calculation`;
     input.issues.push(syntaxIssue(input, token, message));
+    return true;
+  }
+
+  private static startsWithBitNot(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children[0] instanceof TokenNode
+      && children[0].concatTokens().toUpperCase() === "BIT"
+      && children[2]?.concatTokens().toUpperCase() === "NOT";
+  }
+
+  // the operand of BIT-NOT is not converted, it is of type x or xstring. Returns true if reported
+  private static reportNonByteLike(type: AbstractType | undefined, node: ExpressionNode, input: SyntaxInput): boolean {
+    if (new TypeUtils(input.scope).isByteLikeOperand(type)) {
+      return false;
+    }
+    const message = "BIT-NOT only valid for XSTRING or HEX";
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     return true;
   }
 

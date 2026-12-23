@@ -9,11 +9,15 @@ import {ILookupResult} from "../../../ddic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, usesSecondaryKey} from "../_using_key";
 import {TableExpression} from "../expressions/table_expression";
 
 export class DeleteInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       Source.runSyntax(s, input);
