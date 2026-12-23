@@ -95,11 +95,12 @@ describe("syntax, a built-in function alone as a condition", () => {
     expect(run("IF strlen( gv_unknown ). ENDIF.").length).to.equal(2);
   });
 
-  it("error before 7.40 SP08, not reported as a predicative method call", () => {
+  it("error before 7.40 SP08, reported as a predicative method call", () => {
     const code = "REPORT zfoobar.\nIF strlen( 'a' ).\nENDIF.";
     const reg = new Registry(Config.getDefault(Version.v702)).addFile(new MemoryFile("zfoobar.prog.abap", code)).parse();
     const issues = reg.findIssues().filter(i => i.getKey() === "check_syntax").map(i => i.getMessage());
-    expect(issues).to.deep.equal([message("strlen")]);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]).to.contain("Predicative method calls require");
   });
 
   it("not checked for open-abap", () => {

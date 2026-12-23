@@ -194,9 +194,12 @@ export class Compare {
   }
 
   // a built-in function that returns a value, "IF strlen( s ).", is not a condition, unlike a predicate function,
-  // "IF contains( ... ).", and a method of the class with the same name. Returns the name of the function
+  // "IF contains( ... ).", and a method of the class with the same name. Returns the name of the function.
+  // Before 7.40 SP08 predicativeCallMessage reports it, like every other call
   private static valueFunctionName(chain: ExpressionNode, input: SyntaxInput): string | undefined {
-    if (input.scope.getOpenABAP() || chain.getChildren().length !== 1) {
+    if (input.scope.getOpenABAP()
+        || releaseAtLeast(input.scope.getRelease(), Release.v740sp08) === false
+        || chain.getChildren().length !== 1) {
       return undefined;
     }
     const call = BuiltInCall.fromChain(chain, input);
