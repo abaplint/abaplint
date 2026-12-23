@@ -16,6 +16,7 @@ import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {superClassChain} from "./_super_classes";
+import {parenthesized, withoutParentheses} from "./_parenthesized_operand";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -522,6 +523,18 @@ export class TypeUtils {
     return calculated;
   }
 
+  /** "( foo )", which is a calculation when it is passed to a numeric parameter, so foo only has to be convertible to a
+   * number. A string or bit expression cannot be calculated with, "( a && b )", "( boolc( a = b ) )" or "( bit-set( 1 ) )" */
+  private isParenthesizedOperand(node: ExpressionNode | undefined): boolean {
+    if (node === undefined || parenthesized(node) === undefined) {
+      return false;
+    }
+    const operand = withoutParentheses(node);
+    const first = operand.getFirstChild();
+    return operand.findDirectTokenByText("&&") === undefined
+      && !(first instanceof TokenNode && ["BOOLC", "XSDBOOL", "BOOLX", "BIT"].includes(first.concatTokens().toUpperCase()));
+  }
+
   private isSigned(node: ExpressionNode | undefined): boolean {
     const first = node?.get() instanceof Expressions.Source ? node.getFirstChild() : undefined;
     return first instanceof TokenNode && ["+", "-"].includes(first.concatTokens());
@@ -680,6 +693,12 @@ export class TypeUtils {
                             target: AbstractType | undefined,
                             node?: ExpressionNode,
                             builtin = false): boolean {
+    if (builtin === false && this.isParenthesizedOperand(node)
+        && (TypeUtils.isNumeric(target) || target instanceof NumericGenericType
+          || target instanceof PGenericType || target instanceof DecFloatType)) {
+      return !(source instanceof EnumType) && this.isConvertibleToNumber(source);
+    }
+
     const calculated = node ? this.isCalculated(node) : false;
     if (calculated && source instanceof StringType
         && (target instanceof XStringType || target instanceof XSequenceType)) {
