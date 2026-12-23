@@ -25,7 +25,7 @@ import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
-import {checkExact} from "../_exact";
+import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -292,11 +292,12 @@ export class Source {
           const scoped = letNode ? Let.runSyntax(letNode, input) : false;
           const argument = node.findDirectExpression(Expressions.Source);
           checkParenthesizedOperand(argument, input);
+          const checkExact = prepareExact(node, argument, input);
           const argumentType = Source.runSyntax(argument, input, foundType);
           if (scoped === true) {
             input.scope.pop(node.getLastToken().getEnd());
           }
-          if (checkExact(node, argument, argumentType, foundType, input)) {
+          if (checkExact(argumentType, foundType)) {
             return VoidType.get(CheckSyntaxKey);
           }
           // without a target type, "EXACT #( foo )" takes the type of its argument
@@ -435,6 +436,9 @@ export class Source {
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
+          if (arithmetic === false) {
+            recordOperandType(node, context);
+          }
           operand = [];
           arithmetic = true;
           if (operator.startsWith("BIT-")) {
@@ -474,6 +478,10 @@ export class Source {
       if (first === undefined) {
         break;
       }
+    }
+
+    if (arithmetic === false) {
+      recordOperandType(node, context);
     }
 
     if (bitArithmetic === true) {
