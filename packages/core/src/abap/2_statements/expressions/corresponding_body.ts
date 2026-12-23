@@ -23,8 +23,8 @@ export class CorrespondingBody extends Expression {
       opt(exactDeep),
       optPrio(CorrespondingBodyBase),
       Source,
-      optPrio(lookup),
       optPrio(discarding),
+      optPrio(lookup),
       optPrio(CorrespondingBodyMapping),
       optPrio("CHANGING CONTROL"),
       optPrio(seq("MAPPING FROM ENTITY", optPrio("USING CONTROL"))), // todo, version something?
