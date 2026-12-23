@@ -10,7 +10,7 @@ import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCompareSimple} from "../expressions/component_compare_simple";
 import {StatementSyntax} from "../_statement_syntax";
-import {checkDynamicKeyNames} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames} from "../_using_key";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
@@ -22,7 +22,6 @@ import {Release, releaseAtLeast} from "../../../version";
 import {FieldLength} from "../expressions/field_length";
 import {FieldOffset} from "../expressions/field_offset";
 import {ComponentCond} from "../expressions/component_cond";
-import {Dynamic} from "../expressions/dynamic";
 import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class ReadTable implements StatementSyntax {
@@ -93,10 +92,7 @@ export class ReadTable implements StatementSyntax {
         }
       }
     }
-    const dynamicWhere = node.findExpressionAfterToken("WHERE");
-    if (dynamicWhere?.get() instanceof Expressions.Dynamic) {
-      Dynamic.runSyntax(dynamicWhere, input);
-    }
+    readDynamicNames(node, input);
 
     const indexSource = node.findExpressionAfterToken("INDEX");
     if (indexSource) {
@@ -201,6 +197,9 @@ export class ReadTable implements StatementSyntax {
     }
 
     const transporting = node.findDirectExpression(Expressions.TransportingFields);
+    if (transporting) {
+      readDynamicNames(transporting, input);
+    }
     if (transporting
         && !(rowType instanceof VoidType)
         && !(rowType instanceof UnknownType)

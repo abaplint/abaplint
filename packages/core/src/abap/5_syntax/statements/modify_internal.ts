@@ -9,7 +9,7 @@ import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidTyp
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
-import {checkDynamicKeyNames, usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
 import {TableExpression} from "../expressions/table_expression";
 
 export class ModifyInternal implements StatementSyntax {
@@ -107,6 +107,8 @@ export class ModifyInternal implements StatementSyntax {
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input);
     }
+
+    readDynamicNames(node, input);
 
   }
 }
