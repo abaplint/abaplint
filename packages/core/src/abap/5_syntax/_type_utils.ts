@@ -272,6 +272,13 @@ export class TypeUtils {
       || type instanceof UnknownType;
   }
 
+  /** can the type be the operand of BIT-NOT or the argument of xstrlen( ), the actual type behind "any", "data" and
+   * "simple" is only known at runtime */
+  public isByteLikeOperand(type: AbstractType | undefined): boolean {
+    const field = TypeUtils.withoutHeader(type);
+    return field instanceof SimpleType || this.isByteLikeForCompare(field);
+  }
+
   /** the type of the header line for a table with one, otherwise the type itself */
   public static withoutHeader(type: AbstractType | undefined): AbstractType | undefined {
     return type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
@@ -1161,6 +1168,10 @@ export class TypeUtils {
     // and minutes of utclong_add( ) is converted to int8
     if (target instanceof IntegerType || target instanceof Integer8Type) {
       return this.isConvertibleToNumber(source);
+    }
+    // the argument of xstrlen( ) is not converted, also not a literal with hexadecimal content
+    if (target instanceof XSequenceType) {
+      return this.isByteLikeOperand(source);
     }
     return this.isAssignableStrict(source, target, node, true);
   }

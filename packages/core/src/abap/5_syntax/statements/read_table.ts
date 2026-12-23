@@ -151,7 +151,10 @@ export class ReadTable implements StatementSyntax {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
         FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
-        if (checkFieldSymbolTyping(fst, tableRowType, input)) {
+        // with CASTING the row takes the type of the field symbol, the addition can also be separate from the target
+        const casting = target.findDirectTokenByText("CASTING") !== undefined
+          || node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(fst, tableRowType, input)) {
           return;
         }
       } else if (t) {
@@ -173,6 +176,12 @@ export class ReadTable implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
+    }
+
+    if (input.scope.isAnyOO() && this.isWorkAreaNotFilled(node, target)) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with INTO, except with COMPARING";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     const transporting = node.findDirectExpression(Expressions.TransportingFields);
@@ -202,6 +211,21 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // the work area of INTO has no use with TRANSPORTING NO FIELDS, unless COMPARING reads it; outside of
+  // ABAP Objects this is expected to be tolerated
+  private isWorkAreaNotFilled(node: StatementNode, target: ExpressionNode | undefined): boolean {
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS, behind COMPARING it is a FieldSub
+    if (target?.getFirstToken().getStr().toUpperCase() !== "INTO"
+        || node.findDirectTokenByText("NO") === undefined) {
+      return false;
+    }
+    if (node.findDirectTokenByText("COMPARING") === undefined) {
+      return true;
+    }
+    const compared = node.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens().toUpperCase());
+    return compared.join(" ") === "NO FIELDS";
   }
 
   // with USING KEY and a sorted secondary key, INDEX is a row number in the index of that key, which a
