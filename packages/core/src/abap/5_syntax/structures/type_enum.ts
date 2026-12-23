@@ -13,6 +13,8 @@ import {AssertError} from "../assert_error";
 export class TypeEnum {
   public runSyntax(node: StructureNode, input: SyntaxInput): {values: TypedIdentifier[], types: TypedIdentifier[]} {
     let values: TypedIdentifier[] = [];
+    // enumerated constants and the enumerated structure are constants, like the ones of CONSTANTS
+    const meta = [IdentifierMeta.Enum, IdentifierMeta.ReadOnly, IdentifierMeta.Static];
     const types: TypedIdentifier[] = [];
 
     if (!(node.get() instanceof Structures.TypeEnum)) {
@@ -40,7 +42,7 @@ export class TypeEnum {
         continue;
       }
       const token = expr.getFirstToken();
-      values.push(new TypedIdentifier(token, input.filename, etype));
+      values.push(new TypedIdentifier(token, input.filename, etype, meta));
     }
     for (const type of node.findDirectStatements(Statements.TypeEnum)) {
       const expr = type.findFirstExpression(Expressions.NamespaceSimpleName);
@@ -48,7 +50,7 @@ export class TypeEnum {
         continue;
       }
       const token = expr.getFirstToken();
-      values.push(new TypedIdentifier(token, input.filename, etype));
+      values.push(new TypedIdentifier(token, input.filename, etype, meta));
     }
 
     const baseType = begin.findExpressionAfterToken("TYPE")?.getFirstToken();
@@ -76,7 +78,7 @@ export class TypeEnum {
         });
       }
       values = [];
-      const id = new TypedIdentifier(stru.getFirstToken(), input.filename, new StructureType(components), [IdentifierMeta.Enum]);
+      const id = new TypedIdentifier(stru.getFirstToken(), input.filename, new StructureType(components), meta);
       values.push(id);
     }
 
