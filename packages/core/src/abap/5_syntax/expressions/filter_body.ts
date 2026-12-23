@@ -37,7 +37,8 @@ export class FilterBody {
     const cond = node.findDirectExpression(Expressions.ComponentCond)!;
 
     if (cond.findDirectExpression(Expressions.ComponentCondSub) !== undefined
-        || cond.findDirectTokenByText("OR") !== undefined) {
+        || cond.findDirectTokenByText("OR") !== undefined
+        || cond.findDirectTokenByText("EQUIV") !== undefined) {
       ComponentCond.runSyntax(cond, input, inputRowType, filterRowType);
       const message = "FILTER, only comparisons joined by AND are possible";
       input.issues.push(syntaxIssue(input, cond.getFirstToken(), message));

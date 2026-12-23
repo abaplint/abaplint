@@ -26,8 +26,10 @@ export function checkSecondaryKeyWhere(node: StatementNode, cond: ExpressionNode
     return "Key " + keyName.concatTokens() + " not found in table type";
   }
 
-  if (cond.findDirectTokenByText("OR") !== undefined) {
-    return statement + ", secondary key requires an optimizable WHERE, top-level OR not allowed";
+  for (const operator of ["OR", "EQUIV"]) {
+    if (cond.findDirectTokenByText(operator) !== undefined) {
+      return statement + `, secondary key requires an optimizable WHERE, top-level ${operator} not allowed`;
+    }
   }
 
   if (key.type === TableAccessType.sorted && key.keyFields.length > 0) {
