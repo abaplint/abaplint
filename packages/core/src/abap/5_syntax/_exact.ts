@@ -1,13 +1,15 @@
 import * as Expressions from "../2_statements/expressions";
-import {ExpressionNode, TokenNode} from "../nodes";
+import * as Statements from "../2_statements/statements";
+import {ExpressionNode, StatementNode, TokenNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType, DateType, DecFloat16Type, DecFloat34Type,
   DecFloatType, FloatType, FloatingPointType, HexType, Integer8Type, IntegerType, NGenericType, NumericGenericType, NumericType,
-  PackedType, PGenericType, SimpleType, StringType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType,
-  XStringType} from "../types/basic";
+  PackedType, PGenericType, SimpleType, StringType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType,
+  XSequenceType, XStringType} from "../types/basic";
 import {calculationOf} from "./_bit_arithmetic";
 import {BuiltInCall} from "./_builtin_call";
 import {constructors} from "./_parenthesized_operand";
+import {Source} from "./expressions/source";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {hasGenericLengthFieldSymbol} from "./_typing_check";
 import {constantNumber} from "./_constant_operand";
@@ -15,7 +17,7 @@ import {FieldLength} from "./expressions/field_length";
 import {Target} from "./expressions/target";
 
 function isHex(type: AbstractType): boolean {
-  return type instanceof HexType || type instanceof XStringType || type instanceof XGenericType || type instanceof XSequenceType;
+  return isFixedHex(type) || type instanceof XStringType;
 }
 
 function isNumber(type: AbstractType): boolean {
@@ -176,8 +178,13 @@ function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, inp
   return genericOfLength(type);
 }
 
+/** the type of the part of the target that is written: the substring, or a generic type if its length is not known statically */
+function typeOfTarget(target: ExpressionNode, targetType: AbstractType, input: SyntaxInput): AbstractType {
+  return genericIfLengthUnknown(Target.substringType(target) ?? targetType, target, input);
+}
+
 /** the type the target gives "EXACT #( )", see setTargetOfExact */
-const targetsOfExact = new WeakMap<ExpressionNode, AbstractType>();
+const targetsOfExact = new WeakMap<ExpressionNode | StatementNode, AbstractType>();
 
 /** "x4(2) = source." or "<c> = source.", the target passes the type of the whole field, or of the field symbol's
  * typing, to the source. "EXACT #( )" is checked against the substring, "x LENGTH 2", or against a generic type if the
@@ -187,8 +194,7 @@ export function setTargetOfExact(source: ExpressionNode | undefined, target: Exp
   if (source === undefined || target === undefined || targetType === undefined) {
     return;
   }
-  const substring = Target.substringType(target);
-  const type = genericIfLengthUnknown(substring ?? targetType, target, input);
+  const type = typeOfTarget(target, targetType, input);
   if (type !== targetType) {
     targetsOfExact.set(source, type);
   }
@@ -237,6 +243,11 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
       } else if (sourceFunctions.has(text) && children[i + 2]?.concatTokens().toUpperCase() !== "NOT") {
         result.notAllowed ??= `function ${sourceFunctions.get(text)}( )`;
       } else {
+        if (text === "BIT") {
+          result.notAllowed ??= "operator BIT-NOT";
+        } else if (text === "&&") {
+          result.notAllowed ??= "operator &&";
+        }
         continue;
       }
       // the arguments are calculations of their own
@@ -249,7 +260,7 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
     const get = child.get();
     if (get instanceof Expressions.ArithOperator) {
       const operator = child.concatTokens().toUpperCase();
-      if (operator === "DIV" || operator === "MOD" || operator === "**") {
+      if (operator === "DIV" || operator === "MOD" || operator === "**" || operator.startsWith("BIT-")) {
         result.notAllowed ??= `operator ${operator}`;
       }
     } else if (get instanceof Expressions.Source) {
@@ -267,6 +278,8 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
           collect(argument.source, typed && control === false, input, result);
         }
       }
+    } else if (get instanceof Expressions.StringTemplate) {
+      result.notAllowed ??= "string template";
     } else if (get instanceof Expressions.Cast) {
       result.notAllowed ??= "constructor expression CAST";
     } else if (get instanceof Expressions.FieldChain && child.findFirstExpression(Expressions.TableExpression) !== undefined) {
@@ -283,16 +296,56 @@ function losslessCalculation(argument: ExpressionNode, input: SyntaxInput): Loss
   if (calculation.arithmetic === false && (call === undefined || BuiltInCall.isNumeric(call) === false)) {
     return undefined;
   }
+  return collectCalculation(argument, input);
+}
+
+function collectCalculation(source: ExpressionNode, input: SyntaxInput): LosslessCalculation {
   const result: LosslessCalculation = {sources: [], notAllowed: undefined};
-  collect(argument, true, input, result);
+  collect(source, true, input, result);
   return result;
 }
 
+/** returns true if something is reported */
+type ExactCheck = (argumentType: AbstractType | undefined, targetType: AbstractType | undefined) => boolean;
+
 /** to be called before the syntax of the argument is checked, returns the check to be called after it */
-export function prepareExact(node: ExpressionNode, argument: ExpressionNode | undefined, input: SyntaxInput):
-(argumentType: AbstractType | undefined, targetType: AbstractType | undefined) => boolean {
+export function prepareExact(node: ExpressionNode, argument: ExpressionNode | undefined, input: SyntaxInput): ExactCheck {
 
   const calculation = argument === undefined ? undefined : losslessCalculation(argument, input);
+  return prepare(node, argument, calculation, input);
+}
+
+/** "COMPUTE EXACT target = source." is always a lossless calculation, also with a single operand. "MOVE EXACT source TO
+ * target." is a lossless assignment of a data object. To be called before the syntax of the source is checked, returns
+ * the check to be called after it, undefined for a statement without EXACT */
+export function prepareExactStatement(node: StatementNode, input: SyntaxInput): ExactCheck | undefined {
+  const source = node.findDirectExpression(Expressions.Source);
+  if (source === undefined || node.findDirectTokenByText("EXACT") === undefined) {
+    return undefined;
+  }
+
+  const target = node.findDirectExpression(Expressions.Target);
+  if (node.get() instanceof Statements.Compute) {
+    const check = prepare(node, source, collectCalculation(source, input), input);
+    return (sourceType, targetType) => check(sourceType, targetType)
+      || Source.reportNonNumericOperand(sourceType, source, input)
+      || (target !== undefined && Source.reportNonNumericOperand(targetType, target, input));
+  }
+
+  const before = input.issues.length;
+  const check = prepare(node, source, undefined, input);
+  return (sourceType, targetType) => {
+    if (input.issues.length === before && BuiltInCall.isDataObject(source) === false) {
+      const message = `MOVE EXACT, the source must be a data object, "${source.concatTokens()}" is an expression`;
+      input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+      return true;
+    }
+    return check(sourceType, targetType && target && typeOfTarget(target, targetType, input));
+  };
+}
+
+function prepare(node: ExpressionNode | StatementNode, argument: ExpressionNode | undefined,
+                 calculation: LosslessCalculation | undefined, input: SyntaxInput): ExactCheck {
   calculation?.sources.forEach(s => operandTypes.set(s, undefined));
   const before = input.issues.length;
 
@@ -307,7 +360,7 @@ export function prepareExact(node: ExpressionNode, argument: ExpressionNode | un
 
 /** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
  * is a syntax error whatever the value, returns true if reported */
-function checkExact(node: ExpressionNode, argument: ExpressionNode, calculation: LosslessCalculation | undefined,
+function checkExact(node: ExpressionNode | StatementNode, argument: ExpressionNode, calculation: LosslessCalculation | undefined,
                     argumentType: AbstractType | undefined, targetType: AbstractType | undefined, input: SyntaxInput): boolean {
   if (calculation !== undefined) {
     let message: string | undefined = undefined;
