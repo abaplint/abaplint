@@ -27,6 +27,7 @@ import {IObjectAndToken} from "../../_iddic_references";
 import {releaseAtLeast, releaseText} from "../../version";
 import {DDIC} from "../../ddic";
 import {cloneType} from "../types/basic/_clone_type";
+import {EnumType} from "../types/basic/enum_type";
 
 export class BasicTypes {
   private readonly input: SyntaxInput;
@@ -1177,6 +1178,78 @@ export class BasicTypes {
     }
 
     throw new Error("findValue, unexpected");
+  }
+
+  /** An enumerated type takes only constants of its own type behind VALUE, and an enumerated constant is the
+   *  value of its own type or of a character-like one. "type" is the type of the declared data object */
+  public checkEnumValue(node: StatementNode | ExpressionNode, type: AbstractType): void {
+    const val = node.findFirstExpression(Expressions.Value);
+    if (val === undefined || type instanceof VoidType || type instanceof Types.UnknownType || type.isGeneric()) {
+      return;
+    }
+
+    const chain = val.findDirectExpression(Expressions.SimpleFieldChain);
+    const literal = val.findDirectExpression(Expressions.Constant);
+    if (chain === undefined && literal === undefined) {
+      // VALUE IS INITIAL
+      return;
+    }
+
+    let compatible = true;
+    if (chain) {
+      const source = this.constantType(chain);
+      if (source === undefined || source instanceof VoidType || source instanceof Types.UnknownType) {
+        // not found or not a constant, reported by findValue
+        return;
+      } else if (type instanceof EnumType) {
+        compatible = source === type
+          || (source instanceof EnumType && source.toABAP().toUpperCase() === type.toABAP().toUpperCase());
+      } else if (source instanceof EnumType) {
+        compatible = type instanceof Types.CharacterType || type instanceof Types.StringType;
+      }
+    } else {
+      compatible = !(type instanceof EnumType);
+    }
+
+    if (compatible === false) {
+      const text = (chain ?? literal)!.concatTokens();
+      const message = type instanceof EnumType
+        ? `VALUE, ${text} is not a constant of the enumerated type ${type.toABAP()}`
+        : `VALUE, the enumerated constant ${text} is only compatible with its own type and character-like types`;
+      this.input.issues.push(syntaxIssue(this.input, val.getFirstToken(), message));
+    }
+  }
+
+  /** the type of the constant, or component of a structured one, undefined if it is not found or not a constant */
+  private constantType(chain: ExpressionNode): AbstractType | undefined {
+    const children = chain.getChildren();
+    const isClass = children[0].get() instanceof Expressions.ClassName;
+    let found: TypedIdentifier | undefined;
+    if (isClass) {
+      const className = children[0].concatTokens();
+      const attribute = children[2].concatTokens();
+      const inside = className.toUpperCase() === this.input.scope.getName().toUpperCase()
+        && (this.input.scope.getType() === ScopeType.Interface || this.input.scope.getType() === ScopeType.ClassDefinition);
+      found = inside
+        ? this.input.scope.findVariable(attribute)
+        : new ObjectOriented(this.input.scope).searchConstantName(this.input.scope.findObjectDefinition(className), attribute);
+    } else {
+      found = this.input.scope.findVariable(children[0].concatTokens());
+    }
+    if (found === undefined || isConstant(found, {builtIn: true}) === false) {
+      return undefined;
+    }
+
+    let type: AbstractType | undefined = found.getType();
+    for (const child of children.slice(isClass ? 3 : 1)) {
+      if (child.get() instanceof Expressions.ComponentName) {
+        if (!(type instanceof StructureType)) {
+          return undefined;
+        }
+        type = type.getComponentByName(child.concatTokens());
+      }
+    }
+    return type;
   }
 
   // the LENGTH and DECIMALS additions of DATA, TYPES, CONSTANTS and STATICS, as a system checks them:
