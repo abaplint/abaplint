@@ -10,6 +10,7 @@ import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
+import {FieldChain} from "./field_chain";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
 import {NewObject} from "./new_object";
@@ -187,6 +188,13 @@ export class Target {
         context = AttributeName.runSyntax(before, current, input, type);
         const message = this.checkReadOnlyAttribute(before, current, input);
         readOnlyAttribute = message === undefined ? undefined : {node: current, message};
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
     }
 

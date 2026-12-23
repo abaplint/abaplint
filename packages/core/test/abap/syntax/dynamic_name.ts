@@ -10,6 +10,7 @@ DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
 DATA row TYPE ty_row.
 DATA name TYPE string.
 DATA int TYPE i.
+DATA ref TYPE REF TO ty_row.
 FIELD-SYMBOLS <any> TYPE any.
 ${statement}`;
   return runProgram(abap).map(i => i.getMessage());
@@ -26,6 +27,9 @@ describe("syntax.ts, names in parentheses", () => {
     "ASSIGN row TO <any> CASTING TYPE ($NAME).",
     "ASSIGN row TO <any> CASTING LIKE ($NAME).",
     "WRITE row-($NAME).",
+    "row-($NAME) = 'A'.",
+    "tab[ 1 ]-($NAME) = 'A'.",
+    "ref->($NAME) = 'A'.",
   ];
   for (const position of positions) {
     const fine = position.replace("$NAME", "name");
@@ -42,6 +46,8 @@ describe("syntax.ts, names in parentheses", () => {
   it("fine: the type of a dynamic component is not the type of the structure", () => {
     expect(run("int = row-(name) + 1.")).to.deep.equal([]);
     expect(run("int = row-('FIELD') + 1.")).to.deep.equal([]);
+    expect(run("row-('FIELD') = 1.")).to.deep.equal([]);
+    expect(run("row-(int) = 1.")).to.deep.equal([]);
   });
 
 });

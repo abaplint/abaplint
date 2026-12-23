@@ -559,6 +559,8 @@ ENDCLASS.`;
     "ASSIGN row TO <any> CASTING TYPE (name).",
     "ASSIGN row TO <any> CASTING LIKE (name).",
     "WRITE row-(name).",
+    "row-(name) = 'A'.",
+    "tab[ 1 ]-(name) = 'A'.",
   ];
   for (const statement of readNames) {
     it("name is read, " + statement, async () => {
