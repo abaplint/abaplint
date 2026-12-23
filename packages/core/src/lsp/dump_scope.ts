@@ -16,7 +16,7 @@ export class DumpScope {
 
     const sident = "&nbsp".repeat(indent * 2);
 
-    let ret: string = sident + "<u>" + identifier.stype + ", <tt>" + identifier.sname + "</tt>";
+    let ret: string = sident + "<u>" + identifier.stype + ", <tt>" + this.escape(identifier.sname) + "</tt>";
 
     ret += ", (" + coverage.start.getRow() + ", " + coverage.start.getCol() + ")";
     if (coverage.end.getRow() === MAX_POSITION_VALUE
@@ -59,7 +59,7 @@ export class DumpScope {
       ret = ret + sident + "<tt>" + this.escape(name) + "</tt>";
       const pos = identifier.getStart();
       ret = ret + "(" + pos.getRow().toString() + ", " + pos.getCol().toString() + ") ";
-      ret = ret + identifier.getType().toText(0);
+      ret = ret + this.escape(identifier.getType().toText(0));
       ret = ret + "<br>";
     }
 
@@ -75,7 +75,7 @@ export class DumpScope {
       ret = ret + sident + "<tt>" + this.escape(name.toLowerCase()) + "</tt>";
       const pos = identifier.getStart();
       ret = ret + "(" + pos.getRow().toString() + ", " + pos.getCol().toString() + ") ";
-      ret = ret + identifier.getType().toText(0);
+      ret = ret + this.escape(identifier.getType().toText(0));
       const meta = identifier.getMeta();
       if (meta) {
         ret = ret + ", " + meta;
