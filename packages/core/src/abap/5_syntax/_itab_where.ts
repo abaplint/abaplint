@@ -1,7 +1,7 @@
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {ITableKey, StringType, StructureType, TableAccessType, TableType, XStringType} from "../types/basic";
+import {ITableKey, StringType, StructureType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../types/basic";
 import {Release, releaseAtLeast} from "../../version";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {isOptimizableForSortedKey} from "./_key_compare";
@@ -21,6 +21,11 @@ export function checkSecondaryKeyWhere(node: StatementNode, cond: ExpressionNode
     return undefined;
   }
 
+  // the predefined name of the key used by the innermost LOOP, that key is not known here
+  if (name === "LOOP_KEY") {
+    return input.inLoop === true ? undefined : statement + ", USING KEY loop_key is only possible inside a LOOP";
+  }
+
   const key: ITableKey | undefined = tableType.findSecondaryKey(name);
   if (key === undefined) {
     return "Key " + keyName.concatTokens() + " not found in table type";
@@ -36,7 +41,9 @@ export function checkSecondaryKeyWhere(node: StatementNode, cond: ExpressionNode
     // the first component of a sorted secondary key must be compared in a part of the condition
     // joined by AND, otherwise the WHERE cannot be optimized
     const first = key.keyFields[0].toUpperCase();
-    if (isOptimizableForSortedKey(cond, first) === false) {
+    const rowType = tableType.getRowType();
+    const start = elementaryComponents(first, rowType)[0];
+    if (isOptimizableForSortedKey(cond, c => elementaryComponents(c, rowType).includes(start)) === false) {
       return statement + ", WHERE cannot be optimized for secondary key " + name +
         ", key component " + first + " needs a comparison with =, <, <=, >, >=, BETWEEN or IS INITIAL joined by AND";
     }
@@ -51,6 +58,42 @@ export function checkSecondaryKeyWhere(node: StatementNode, cond: ExpressionNode
     }
   }
   return undefined;
+}
+
+/** The elementary components a component of the row stands for, "S" with A and B gives "S-A" and "S-B", and "TABLE_LINE"
+ *  all of them. The components of an include group are named without the group. */
+function elementaryComponents(name: string, rowType: AbstractType): string[] {
+  let prefix = "";
+  let suffix = "";
+  let type: AbstractType = rowType;
+
+  for (const part of name === "TABLE_LINE" ? [] : name.split("-")) {
+    if (type instanceof VoidType || type instanceof UnknownType) {
+      break;
+    }
+    const component = type instanceof StructureType
+      ? type.getComponents().find(c => c.name.toUpperCase() === part) : undefined;
+    if (component === undefined) {
+      return [name];
+    } else if (component.asInclude === true) {
+      suffix = (component.suffix || "").toUpperCase() + suffix;
+    } else {
+      prefix += (prefix === "" ? "" : "-") + part + suffix;
+      suffix = "";
+    }
+    type = component.type;
+  }
+
+  return expandStructure(prefix, suffix, type);
+}
+
+function expandStructure(prefix: string, suffix: string, type: AbstractType): string[] {
+  if (!(type instanceof StructureType)) {
+    return [prefix === "" ? "TABLE_LINE" : prefix];
+  }
+  // the components of an include group are also components of the structure itself
+  return type.getComponents().filter(c => c.asInclude !== true)
+    .flatMap(c => expandStructure((prefix === "" ? "" : prefix + "-") + c.name.toUpperCase() + suffix, "", c.type));
 }
 
 /** an offset or a length is not expected on a component of type string or xstring in the WHERE, true if reported */
