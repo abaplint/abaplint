@@ -2005,4 +2005,13 @@ READ DATASET 'foo' INTO lv_content.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(0);
   });
+
+  it("constant used for DECIMALS of PARAMETERS", async () => {
+    const abap = `
+CONSTANTS lc_dec TYPE i VALUE 3.
+PARAMETERS p_amount TYPE p LENGTH 8 DECIMALS lc_dec.
+WRITE p_amount.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
 });
