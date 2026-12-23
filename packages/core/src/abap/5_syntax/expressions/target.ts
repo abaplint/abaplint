@@ -16,8 +16,15 @@ import {NewObject} from "./new_object";
 import {checkMeInStaticMethod} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {inlineAsSubstring} from "../_inline_substring";
+import {ObjectOriented} from "../_object_oriented";
+import {ClassConstant} from "../../types/class_constant";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+
+/** which read-only targets are accepted,
+ * "variables": a constant, FINAL( ) variable or importing parameter, but not an attribute or constant behind "->" or "=>",
+ * "all": also these, for CALL FUNCTION TABLES */
+export type AllowReadOnly = "none" | "variables" | "all";
 
 export class Target {
   private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
@@ -30,9 +37,10 @@ export class Target {
 
   /**
    * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
-   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
+   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it,
+   * attributes and constants behind "->" or "=>" are accepted by TABLES only
    */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly: AllowReadOnly = "none"): AbstractType | undefined {
 
     const inline = node.findDirectExpression(Expressions.InlineData);
     const reread = inline ? inlineAsSubstring(inline, input) : undefined;
@@ -73,7 +81,7 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, top.variable);
+    const readOnlyMessage = allowReadOnly !== "none" ? undefined : this.checkReadOnly(first, children, top.variable);
     if (readOnlyMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
@@ -85,12 +93,18 @@ export class Target {
 
     let currentIndex = 1;
     let afterTableExpression = false;
+    // the attribute that is written, undefined behind a further "->", which leads to another object or data object
+    let readOnlyAttribute: {node: INode, message: string} | undefined = undefined;
     while (currentIndex <= children.length) {
       const current = children[currentIndex];
       if (current === undefined) {
         break;
       }
       currentIndex++;
+
+      if (current.get() instanceof InstanceArrow || current.get() instanceof Dereference) {
+        readOnlyAttribute = undefined;
+      }
 
       if (current.get() instanceof Dash) {
         if (context instanceof UnknownType) {
@@ -169,8 +183,18 @@ export class Target {
         }
       } else if (current.get() instanceof Expressions.AttributeName) {
         const type = children.length === 0 ? ReferenceType.DataWriteReference : ReferenceType.DataReadReference;
-        context = AttributeName.runSyntax(context, current, input, type);
+        const before = context;
+        context = AttributeName.runSyntax(before, current, input, type);
+        const message = this.checkReadOnlyAttribute(before, current, input);
+        readOnlyAttribute = message === undefined ? undefined : {node: current, message};
       }
+    }
+
+    // an attribute that is not found or not visible is already reported
+    if (readOnlyAttribute !== undefined && allowReadOnly !== "all"
+        && !(context instanceof VoidType && context.getVoided() === CheckSyntaxKey)) {
+      input.issues.push(syntaxIssue(input, readOnlyAttribute.node.getFirstToken(), readOnlyAttribute.message));
+      return VoidType.get(CheckSyntaxKey);
     }
 
     // the substring is checked, but the type of the whole field is returned
@@ -218,6 +242,27 @@ export class Target {
       return undefined;
     }
     return `"${name}" cannot be modified, it is readonly`;
+  }
+
+  // a constant cannot be changed at all, a READ-ONLY attribute only by its class, subclasses and friends
+  private static checkReadOnlyAttribute(context: AbstractType | undefined, node: INode, input: SyntaxInput): string | undefined {
+    if (!(context instanceof ObjectReferenceType)) {
+      return undefined;
+    }
+    const def = input.scope.findObjectDefinition(context.getIdentifierName());
+    if (def === undefined) {
+      return undefined;
+    }
+    const name = node.getFirstToken().getStr();
+    const helper = new ObjectOriented(input.scope);
+    const found = helper.searchAttributeName(def, name) ?? helper.searchConstantName(def, name);
+    if (found instanceof ClassConstant) {
+      return `"${name}" cannot be modified, it is readonly`;
+    } else if (found?.getMeta().includes(IdentifierMeta.AttributeReadOnly)
+        && helper.canChangeReadOnly(def, input.scope.getEnclosingClassName()) === false) {
+      return `"${name}" cannot be modified, it is readonly outside of its class`;
+    }
+    return undefined;
   }
 
   // top.variable is set to the variable found for a TargetField or TargetFieldSymbol
