@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
-import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, ITableKey, TableAccessType, StringType, StructureType, XStringType, IntegerType, Integer8Type} from "../../types/basic";
+import {VoidType, TableType, UnknownType, DataReference, AnyType, DataType, TableAccessType, IntegerType, Integer8Type} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
@@ -13,8 +13,7 @@ import {LoopGroupBy} from "../expressions/loop_group_by";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkDataReferenceTyping, checkFieldSymbolTyping} from "../_typing_check";
-import {Release, releaseAtLeast} from "../../../version";
-import {isOptimizableForSortedKey} from "../_key_compare";
+import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class Loop implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -104,7 +103,7 @@ export class Loop implements StatementSyntax {
     const cond = node.findDirectExpression(Expressions.ComponentCond);
     if (cond !== undefined) {
       ComponentCond.runSyntax(cond, input, rowType);
-      if (Loop.checkStringOffset(cond, rowType, input) === true) {
+      if (checkWhereStringOffset(cond, rowType, input) === true) {
         return;
       }
     }
@@ -121,50 +120,10 @@ export class Loop implements StatementSyntax {
         && cond !== undefined
         && topType instanceof TableType) {
 
-      // https://github.com/abap2xlsx/abap2xlsx/issues/1341
-      const keyName = node.findExpressionAfterToken("KEY");
-      let key: ITableKey | undefined;
-      const name = keyName?.get() instanceof Expressions.SimpleName ? keyName.getFirstToken().getStr().toUpperCase() : undefined;
-      // it might be dynamic, in that case we cannot check anything; and
-      // primary_key is the predefined name of the primary key every table has, it might also have an alias
-      if (name !== undefined
-          && name !== "PRIMARY_KEY"
-          && name !== topType.getOptions().primaryKey?.alias?.toUpperCase()) {
-        key = topType.findSecondaryKey(name);
-        if (key === undefined) {
-          const message = "Key " + keyName?.concatTokens() + " not found in table type";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        }
-
-        if (cond.findDirectTokenByText("OR") !== undefined) {
-          const message = "Loop, secondary key requires an optimizable WHERE, top-level OR not allowed";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        }
-
-        if (key.type === TableAccessType.sorted && key.keyFields.length > 0) {
-          // the first component of a sorted secondary key must be compared in a part of the condition
-          // joined by AND, otherwise the WHERE cannot be optimized
-          const first = key.keyFields[0].toUpperCase();
-          if (isOptimizableForSortedKey(cond, first) === false) {
-            const message = "Loop, WHERE cannot be optimized for secondary key " + name +
-              ", key component " + first + " needs a comparison with =, <, <=, >, >=, BETWEEN or IS INITIAL joined by AND";
-            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-            return;
-          }
-        }
-
-        if (!releaseAtLeast(input.scope.getRelease(), Release.v740sp02)) {
-          const compares = cond.findAllExpressionsRecursive(Expressions.ComponentCompare).map(c => c.concatTokens().toUpperCase());
-          for (const keyField of key.keyFields) {
-            if (compares.find(c => c === keyField.toUpperCase() + " IS INITIAL") !== undefined) {
-              const message = "Loop, key check with IS INITIAL cannot optimized before 7.40 SP02";
-              input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-              return;
-            }
-          }
-        }
+      const message = checkSecondaryKeyWhere(node, cond, topType, "Loop", input);
+      if (message !== undefined) {
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
       }
     }
 
@@ -244,35 +203,6 @@ export class Loop implements StatementSyntax {
       return "Loop, TRANSPORTING NO FIELDS not possible with GROUP BY in LOOP AT GROUP";
     }
     return undefined;
-  }
-
-  /** a system refuses an offset or a length on a component of type string or xstring in the WHERE */
-  private static checkStringOffset(cond: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput): boolean {
-    for (const compare of cond.findAllExpressions(Expressions.ComponentCompare)) {
-      const chain = compare.findDirectExpression(Expressions.ComponentChainSimple);
-      if (chain === undefined
-          || (chain.findDirectExpression(Expressions.FieldOffset) === undefined
-          && chain.findDirectExpression(Expressions.FieldLength) === undefined)) {
-        continue;
-      }
-      let type: AbstractType | undefined = rowType;
-      for (const child of chain.getChildren()) {
-        if (child.get() instanceof Expressions.ComponentName) {
-          const name = child.concatTokens();
-          if (name.toUpperCase() !== "TABLE_LINE") {
-            type = type instanceof StructureType ? type.getComponentByName(name) : undefined;
-          }
-        } else if (child.get() instanceof Expressions.Dereference || child.concatTokens() === "->") {
-          type = undefined;
-        }
-      }
-      if (type instanceof StringType || type instanceof XStringType) {
-        const message = "Offsets or lengths cannot be specified for fields of type \"STRING\" or \"XSTRING\" in the current statement";
-        input.issues.push(syntaxIssue(input, chain.getFirstToken(), message));
-        return true;
-      }
-    }
-    return false;
   }
 
 }
