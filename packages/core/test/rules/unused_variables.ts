@@ -723,6 +723,16 @@ ${statement}`;
     });
   }
 
+  it("MERGE, the internal table and the host variables are used", async () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
+DATA name TYPE c LENGTH 3.
+DATA value TYPE c LENGTH 3.
+MERGE INTO target AS a USING @itab AS b ON a~mandt = @name WHEN MATCHED THEN UPDATE SET cccategory = @value.`;
+    const issues = await runSingle(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
   it("dynamic function call", async () => {
     const abap = `
   DATA lc_func TYPE funcname VALUE 'SDFSDF'.
