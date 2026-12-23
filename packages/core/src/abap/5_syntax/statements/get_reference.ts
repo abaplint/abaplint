@@ -1,6 +1,7 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
 import {Source} from "../expressions/source";
+import {TableExpression} from "../expressions/table_expression";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {InlineData} from "../expressions/inline_data";
@@ -11,6 +12,9 @@ import {checkDataReferenceTyping, hasGenericLengthFieldSymbol} from "../_typing_
 export class GetReference implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const s = node.findDirectExpression(Expressions.Source);
+    if (TableExpression.checkNotDataObject(input, s, "GET REFERENCE OF")) {
+      return;
+    }
     const type = Source.runSyntax(s, input);
 
     const target = node.findDirectExpression(Expressions.Target);
