@@ -54,6 +54,14 @@ export class ReadTable implements StatementSyntax {
       rowType = rowType.getRowType();
     }
 
+    // TRANSPORTING NO FIELDS is a ReadTableTarget, next to it the statement can take another TRANSPORTING
+    if (node.findDirectExpression(Expressions.ReadTableTarget)?.findDirectTokenByText("TRANSPORTING") !== undefined
+        && node.findDirectTokenByText("TRANSPORTING") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING can only be specified once";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     const components = node.findDirectExpression(Expressions.ComponentCompareSimple);
     if (components !== undefined) {
       ComponentCompareSimple.runSyntax(components, input, rowType);
