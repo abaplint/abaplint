@@ -151,7 +151,10 @@ export class ReadTable implements StatementSyntax {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
         FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
-        if (checkFieldSymbolTyping(fst, tableRowType, input)) {
+        // with CASTING the row takes the type of the field symbol, the addition can also be separate from the target
+        const casting = target.findDirectTokenByText("CASTING") !== undefined
+          || node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(fst, tableRowType, input)) {
           return;
         }
       } else if (t) {

@@ -61,7 +61,9 @@ export class Append implements StatementSyntax {
       const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       if (assigning) {
         FSTarget.runSyntax(assigning, input, InlineFS.typeForTableRow(rowType));
-        if (checkFieldSymbolTyping(assigning, rowType, input)) {
+        // with CASTING the row takes the type of the field symbol
+        const casting = node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(assigning, rowType, input)) {
           return;
         }
       } else if (reference) {
