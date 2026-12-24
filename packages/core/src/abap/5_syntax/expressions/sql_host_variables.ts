@@ -9,8 +9,8 @@ import {Source} from "./source";
 export class SQLHostVariables {
 
   /** the host variables and the names in parentheses of a select that is not checked itself, the common table expression
-   * of WITH and the select behind UNION. Expressions of the type "checked" are skipped, they are checked elsewhere */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, checked: new () => Expressions.Select | Expressions.SQLCompare): void {
+   * of WITH and the select behind UNION, and of MERGE. Expressions of the type "checked" are skipped, they are checked elsewhere */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, checked?: new () => Expressions.Select | Expressions.SQLCompare): void {
     let host = false;
     for (const child of node.getChildren()) {
       const type = child.get();
@@ -19,7 +19,7 @@ export class SQLHostVariables {
         const token = child.concatTokens();
         host = token === "@" || (host && token === "(");
         continue;
-      } else if (type instanceof checked) {
+      } else if (checked !== undefined && type instanceof checked) {
         // skip
       } else if (type instanceof Expressions.Dynamic) {
         Dynamic.runSyntax(child, input);
