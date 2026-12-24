@@ -137,7 +137,7 @@ const dataObjects = [
   "IF lt_tab[ 1 ]-flag.",
   "IF lv_flag AND NOT lv_other.",
   "IF ( lv_flag ) OR foo = bar.",
-].map(abap => ({abap, rel: Release.--N-e-w-e-s-t}));
+].map(abap => ({abap, rel: Release.Newest}));
 
 statementVersionOk(dataObjects, "IF", Statements.If);
 
