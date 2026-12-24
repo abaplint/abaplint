@@ -2,10 +2,11 @@ import * as Expressions from "../../2_statements/expressions";
 import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
-import {IStructureComponent, StructureType} from "../../types/basic";
+import {IntegerType, IStructureComponent, StructureType} from "../../types/basic";
+import {Identifier} from "../../4_file_information/_identifier";
+import {BasicTypes} from "../basic_types";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
-import {ReferenceType} from "../_reference";
-import {EnumType} from "../../types/basic/enum_type";
+import {EnumConstant, EnumType} from "../../types/basic/enum_type";
 import {ScopeType} from "../_scope_type";
 import {SyntaxInput} from "../_syntax_input";
 import {AssertError} from "../assert_error";
@@ -33,33 +34,23 @@ export class TypeEnum {
           || input.scope.getType() === ScopeType.Interface)) {
       qualifiedName = input.scope.getName() + "=>" + qualifiedName;
     }
+    const baseName = begin.findExpressionAfterToken("TYPE");
+    const base = baseName ? new BasicTypes(input).resolveTypeName(baseName) : IntegerType.get();
+
+    // without VALUE a constant is a normal TYPES statement
+    const constants: EnumConstant[] = [];
+    for (const statement of node.findDirectStatements(Statements.Type).concat(node.findDirectStatements(Statements.TypeEnum))) {
+      const token = statement.findFirstExpression(Expressions.NamespaceSimpleName)?.getFirstToken();
+      if (token !== undefined) {
+        const value = statement.findDirectExpression(Expressions.Value)?.concatTokens().replace(/^VALUE\s+/i, "");
+        constants.push({identifier: new Identifier(token, input.filename), value});
+      }
+    }
+
     // the enumerated constants have the enumerated type, not its base type
-    const etype = new EnumType({qualifiedName: qualifiedName});
-
-    for (const type of node.findDirectStatements(Statements.Type)) {
-      const expr = type.findFirstExpression(Expressions.NamespaceSimpleName);
-      if (expr === undefined) {
-        continue;
-      }
-      const token = expr.getFirstToken();
-      values.push(new TypedIdentifier(token, input.filename, etype, meta));
-    }
-    for (const type of node.findDirectStatements(Statements.TypeEnum)) {
-      const expr = type.findFirstExpression(Expressions.NamespaceSimpleName);
-      if (expr === undefined) {
-        continue;
-      }
-      const token = expr.getFirstToken();
-      values.push(new TypedIdentifier(token, input.filename, etype, meta));
-    }
-
-    const baseType = begin.findExpressionAfterToken("TYPE")?.getFirstToken();
-    const baseName = baseType?.getStr();
-    if (baseType && baseName) {
-      const found = input.scope.findType(baseName);
-      if (found) {
-        input.scope.addReference(baseType, found, ReferenceType.TypeReference, input.filename);
-      }
+    const etype = new EnumType({qualifiedName: qualifiedName}, base, constants);
+    for (const {identifier} of constants) {
+      values.push(new TypedIdentifier(identifier.getToken(), input.filename, etype, meta));
     }
 
     if (name) {
