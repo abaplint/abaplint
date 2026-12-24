@@ -1,6 +1,7 @@
 import {ExpressionNode} from "../../nodes";
 import {INode} from "../../nodes/_inode";
 import * as Expressions from "../../2_statements/expressions";
+import {Dynamic} from "./dynamic";
 import {Source} from "./source";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../..";
@@ -93,6 +94,10 @@ export class TableExpression {
       for (const c of node.getChildren()) {
         if (c instanceof ExpressionNode && c.get() instanceof Expressions.ComponentChainSimple) {
           fieldType = ComponentChain.runSyntax(context, c, input);
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Dynamic) {
+          // "(name) = source", the component is not known
+          Dynamic.runSyntax(c, input);
+          fieldType = undefined;
         } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Source) {
           Source.runSyntax(c, input, fieldType);
         }
