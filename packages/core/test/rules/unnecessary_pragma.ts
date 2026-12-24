@@ -1,4 +1,4 @@
-import {testRule} from "./_utils";
+import {testRule, testRuleFix} from "./_utils";
 import {UnnecessaryPragma, UnnecessaryPragmaConf} from "../../src/rules/unnecessary_pragma";
 import {Registry} from "../../src";
 import {expect} from "chai";
@@ -66,9 +66,56 @@ IF sy-subrc <> 0.
 ENDIF.`, cnt: 0},
   {abap: `FORM entry USING return_code TYPE i us_screen   TYPE abap_bool ##NEEDED.
 ENDFORM.`, cnt: 0},
+
+  // pseudo comment, sy-subrc is checked
+  {abap: `READ TABLE lt_tab INDEX 1 TRANSPORTING NO FIELDS. "#EC CI_SUBRC
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 1, fix: true},
+  {abap: `MODIFY ztab FROM ls_tab.   "#ec ci_subrc
+ASSERT sy-subrc = 0.`, cnt: 1, fix: true},
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
+* some comment
+lv_subrc = sy-subrc.`, cnt: 1, fix: true},
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC some text
+ASSERT sy-subrc = 0.`, cnt: 1, fix: false},
+  // not checked
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
+WRITE 'hello'.
+ASSERT sy-subrc = 0.`, cnt: 0},
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC`, cnt: 0},
+  // other comments
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIELD
+ASSERT sy-subrc = 0.`, cnt: 0},
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC_FOO
+ASSERT sy-subrc = 0.`, cnt: 0},
+  {abap: `MODIFY ztab FROM ls_tab.
+"#EC CI_SUBRC
+ASSERT sy-subrc = 0.`, cnt: 0},
+  // macro
+  {abap: `DEFINE _modify.
+  MODIFY ztab FROM &1. "#EC CI_SUBRC
+  ASSERT sy-subrc = 0.
+END-OF-DEFINITION.`, cnt: 0},
 ];
 
 testRule(tests, UnnecessaryPragma);
+
+const fixes = [
+  {input: `MODIFY ztab FROM ls_tab.   "#EC CI_SUBRC
+ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab.
+ASSERT sy-subrc = 0.`},
+  {input: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC "#EC CI_GENBUFF
+ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_GENBUFF
+ASSERT sy-subrc = 0.`},
+  {input: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_SUBRC
+ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST
+ASSERT sy-subrc = 0.`},
+  {input: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_SUBRC "#EC CI_GENBUFF
+ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_GENBUFF
+ASSERT sy-subrc = 0.`},
+];
+
+testRuleFix(fixes, UnnecessaryPragma);
 
 describe("Rule: unnecessary_pragma", () => {
 
