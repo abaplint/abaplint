@@ -12,6 +12,10 @@ import {Severity} from "../severity";
 import {hasCall, normalizedTokens} from "./_compare";
 import {Unknown} from "../abap/2_statements/statements/_statement";
 import {BuiltIn} from "../abap/5_syntax/_builtin";
+import {CharacterType} from "../abap/types/basic";
+import {Comment, Pragma} from "../abap/1_lexer/tokens";
+import {EditHelper, IEdit} from "../edit_helper";
+import {ObjectAnalysis, expressionType, mergeEdits} from "./_procedure_analysis";
 import {InfoClassDefinition} from "../abap/4_file_information/_abap_file_information";
 
 export class UnitTestAssertionsConf extends BasicRuleConfig {
@@ -26,9 +30,14 @@ export class UnitTestAssertionsConf extends BasicRuleConfig {
   /** Report a CATCH with assertions when the test also passes if the exception is not raised, eg. cl_abap_unit_assert=>fail( )
    * is missing at the end of the TRY block */
   public missingFail: boolean = false;
+  /** Report assert_equals with abap_true or abap_false for exp, use assert_true or assert_false */
+  public booleanEquals: boolean = false;
 }
 
 const ASSERT_CLASSES = ["CL_ABAP_UNIT_ASSERT", "CL_AUNIT_ASSERT"];
+
+/** the parameters that assert_equals has in common with assert_true and assert_false, and exp */
+const BOOLEAN_PARAMETERS = new Set(["ACT", "EXP", "MSG", "LEVEL", "QUIT"]);
 
 /** a class, or a method in the path of a call to another class, that asserts according to its name */
 const ASSERTING_NAME = /ASSERT|VERIFY/;
@@ -92,7 +101,12 @@ missingFail, off by default: a CATCH block with an assertion, where nothing noti
 assertion is then skipped and the test passes. Call cl_abap_unit_assert=>fail( ) at the end of the TRY block.
 Not reported: a TRY block that asserts something, directly or via a method; a CATCH block that always fails, as the
 exception is not expected; a CATCH block with a RETURN or similar; when the statements after ENDTRY use the variable of
-CATCH ... INTO, or assert something and the CATCH block has other statements than assertions, eg. sets a flag.`,
+CATCH ... INTO, or assert something and the CATCH block has other statements than assertions, eg. sets a flag.
+
+booleanEquals, off by default: assert_equals of cl_abap_unit_assert with abap_true or abap_false for exp, where act is
+of type c with length 1, like abap_bool. assert_true and assert_false say the same with one parameter less.
+Not reported: act of another type or of a type that is not known, a constant for act, calls with other parameters than
+act, exp, msg, level and quit, and objects with syntax errors.`,
       tags: [],
       badExample: `CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
@@ -163,6 +177,10 @@ ENDCLASS.`,
         }
       }
 
+      if (this.conf.booleanEquals === true) {
+        issues.push(...this.booleanEquals(file, obj, implementation));
+      }
+
       if (this.conf.missingAssertion === true) {
         issues.push(...this.missingAssertion(file, obj, name));
       }
@@ -172,6 +190,56 @@ ENDCLASS.`,
     }
 
     return issues;
+  }
+
+  private booleanEquals(file: ABAPFile, obj: ABAPObject, implementation: StructureNode): Issue[] {
+    const issues: Issue[] = [];
+    for (const statement of implementation.findAllStatementNodes()) {
+      if (!(statement.get() instanceof Statements.Call) || this.assertMethod(statement) !== "ASSERT_EQUALS") {
+        continue;
+      }
+      const call = this.assertCall(statement);
+      const act = call?.parameters.get("ACT");
+      const exp = call?.parameters.get("EXP");
+      if (call === undefined || act === undefined || exp === undefined
+          || call.className !== "CL_ABAP_UNIT_ASSERT"
+          || CONSTANT.test(normalizedTokens(act))
+          || [...call.parameters.keys()].some(k => BOOLEAN_PARAMETERS.has(k) === false)) {
+        continue;
+      }
+      const expected = normalizedTokens(exp);
+      if (expected !== "ABAP_TRUE" && expected !== "ABAP_FALSE") {
+        continue;
+      }
+
+      const procedure = ObjectAnalysis.run(this.reg, obj)?.procedures.find(p => p.file === file && p.statements.includes(statement));
+      const type = procedure === undefined ? undefined : expressionType(procedure, act);
+      if (!(type instanceof CharacterType) || type.getLength() !== 1) {
+        continue;
+      }
+      const method = expected === "ABAP_TRUE" ? "assert_true" : "assert_false";
+      const message = `Use ${method} instead of assert_equals with ${expected.toLowerCase()}`;
+      const fix = this.booleanFix(file, statement, method);
+      issues.push(Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, fix));
+    }
+    return issues;
+  }
+
+  /** renames the method and removes the parameter exp, undefined if a comment is next to it */
+  private booleanFix(file: ABAPFile, statement: StatementNode, method: string): IEdit | undefined {
+    const token = statement.getTokens().find(t => t.getStr().toUpperCase() === "ASSERT_EQUALS");
+    const list = statement.findFirstExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || [];
+    const index = list.findIndex(p => p.getFirstToken().getStr().toUpperCase() === "EXP");
+    if (token === undefined || index < 0 || list.length < 2) {
+      return undefined;
+    }
+
+    const start = index === 0 ? list[0].getFirstToken().getStart() : list[index - 1].getLastToken().getEnd();
+    const end = index === 0 ? list[1].getFirstToken().getStart() : list[index].getLastToken().getEnd();
+    if (file.getTokens().some(t => (t instanceof Comment || t instanceof Pragma) && t.getStart().isBetween(start, end))) {
+      return undefined;
+    }
+    return mergeEdits(file, [EditHelper.replaceToken(file, token, method), EditHelper.deleteRange(file, start, end)]);
   }
 
   private missingAssertion(file: ABAPFile, obj: ABAPObject, className: string): Issue[] {
@@ -444,7 +512,7 @@ ENDCLASS.`,
   }
 
   /** class method call of cl_abap_unit_assert or cl_aunit_assert: method name and the sources by parameter name, upper case */
-  private assertCall(statement: StatementNode): {method: string, parameters: Map<string, ExpressionNode>} | undefined {
+  private assertCall(statement: StatementNode): {className: string, method: string, parameters: Map<string, ExpressionNode>} | undefined {
     let className: ExpressionNode | undefined;
     let methodName: ExpressionNode | undefined;
     let parameters: ExpressionNode | undefined;
@@ -497,6 +565,6 @@ ENDCLASS.`,
       }
     }
 
-    return {method: methodName.concatTokens().toUpperCase(), parameters: map};
+    return {className: className.concatTokens().toUpperCase(), method: methodName.concatTokens().toUpperCase(), parameters: map};
   }
 }
