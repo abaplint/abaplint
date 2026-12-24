@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, opt, alt, regex, per, plus, tok, verNotLang} from "../combi";
+import {seq, opt, alt, altPrio, regex, per, plus, tok, verNotLang} from "../combi";
 import {ParenLeft, ParenRightW} from "../../1_lexer/tokens";
 import {Target, Source, Dynamic, ComponentChainSimple, NamespaceSimpleName, FieldSymbol} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
@@ -27,7 +27,8 @@ export class Import implements IStatement {
 
     const source = alt(buffer, memory, database, table, shared, logfile);
 
-    const to = plus(seq(ComponentChainSimple, alt("TO", "INTO"), Target));
+    // short form (bare name) and "p TO dobj" can be mixed in one parameter list
+    const to = plus(altPrio(seq(ComponentChainSimple, alt("TO", "INTO"), Target), Target));
 
     const toeq = plus(seq(alt(ComponentChainSimple, FieldSymbol), "=", Target));
 
@@ -37,7 +38,6 @@ export class Import implements IStatement {
     const target = alt(toeq,
                        to,
                        Dynamic,
-                       plus(Target),
                        mixed);
 
     const options = per("ACCEPTING PADDING",

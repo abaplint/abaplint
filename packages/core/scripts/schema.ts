@@ -1,6 +1,7 @@
 // AUTO GENERATED FILE!
 import {IGlobalConfig, IDependency, ISyntaxSettings, IRenameSettings, IAbaplintAppSettings} from "../src/_config";
 import {SevenBitAsciiConf} from "../src/rules/7bit_ascii";
+import {ABAPLanguageVersionConf} from "../src/rules/abap_language_version";
 import {AbapdocConf} from "../src/rules/abapdoc";
 import {AbapdocEmptyConf} from "../src/rules/abapdoc_empty";
 import {AbapdocHtmlTagConf} from "../src/rules/abapdoc_html_tag";
@@ -180,6 +181,7 @@ import {PreferCorrespondingConf} from "../src/rules/prefer_corresponding";
 import {PreferInlineConf} from "../src/rules/prefer_inline";
 import {PreferInlineCastConf} from "../src/rules/prefer_inline_cast";
 import {PreferInsertIntoTableConf} from "../src/rules/prefer_insert_into_table";
+import {PreferIsBoundConf} from "../src/rules/prefer_is_bound";
 import {PreferIsNotConf} from "../src/rules/prefer_is_not";
 import {PreferPragmasConf} from "../src/rules/prefer_pragmas";
 import {PreferRaiseExceptionNewConf} from "../src/rules/prefer_raise_exception_new";
@@ -191,12 +193,14 @@ import {PreferredCompareOperatorConf} from "../src/rules/preferred_compare_opera
 import {PreferredParameterIgnoredConf} from "../src/rules/preferred_parameter_ignored";
 import {PrefixIsCurrentClassConf} from "../src/rules/prefix_is_current_class";
 import {RangeRowValuesConf} from "../src/rules/range_row_values";
+import {RapForbiddenStatementConf} from "../src/rules/rap_forbidden_statement";
 import {ReduceProceduralCodeConf} from "../src/rules/reduce_procedural_code";
 import {ReduceStringTemplatesConf} from "../src/rules/reduce_string_templates";
 import {RedundantCastConf} from "../src/rules/redundant_cast";
 import {RedundantConversionConf} from "../src/rules/redundant_conversion";
 import {ReleaseIdocConf} from "../src/rules/release_idoc";
 import {RemoveDescriptionsConf} from "../src/rules/remove_descriptions";
+import {ReturningNotAssignedConf} from "../src/rules/returning_not_assigned";
 import {RFCErrorHandlingConf} from "../src/rules/rfc_error_handling";
 import {SelectAddOrderByConf} from "../src/rules/select_add_order_by";
 import {SelectPerformanceConf} from "../src/rules/select_performance";
@@ -232,6 +236,7 @@ import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_categor
 import {TableExpressionAfterSplitConf} from "../src/rules/table_expression_after_split";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
 import {TimestamplToTimestampConf} from "../src/rules/timestampl_to_timestamp";
+import {TRANConsistencyConf} from "../src/rules/tran_consistency";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
 import {TypeFormParametersConf} from "../src/rules/type_form_parameters";
@@ -281,6 +286,7 @@ export interface IConfig {
   /** Settings for each rule, see https://rules.abaplint.org */
   rules: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
@@ -460,6 +466,7 @@ export interface IConfig {
     "prefer_inline"?: PreferInlineConf | boolean,
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
+    "prefer_is_bound"?: PreferIsBoundConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
@@ -471,12 +478,14 @@ export interface IConfig {
     "preferred_parameter_ignored"?: PreferredParameterIgnoredConf | boolean,
     "prefix_is_current_class"?: PrefixIsCurrentClassConf | boolean,
     "range_row_values"?: RangeRowValuesConf | boolean,
+    "rap_forbidden_statement"?: RapForbiddenStatementConf | boolean,
     "reduce_procedural_code"?: ReduceProceduralCodeConf | boolean,
     "reduce_string_templates"?: ReduceStringTemplatesConf | boolean,
     "redundant_cast"?: RedundantCastConf | boolean,
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
@@ -512,6 +521,7 @@ export interface IConfig {
     "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
+    "tran_consistency"?: TRANConsistencyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
@@ -550,6 +560,7 @@ export interface IConfig {
   /** see https://abaplint.app */
   targetRules?: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
@@ -729,6 +740,7 @@ export interface IConfig {
     "prefer_inline"?: PreferInlineConf | boolean,
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
+    "prefer_is_bound"?: PreferIsBoundConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
@@ -740,12 +752,14 @@ export interface IConfig {
     "preferred_parameter_ignored"?: PreferredParameterIgnoredConf | boolean,
     "prefix_is_current_class"?: PrefixIsCurrentClassConf | boolean,
     "range_row_values"?: RangeRowValuesConf | boolean,
+    "rap_forbidden_statement"?: RapForbiddenStatementConf | boolean,
     "reduce_procedural_code"?: ReduceProceduralCodeConf | boolean,
     "reduce_string_templates"?: ReduceStringTemplatesConf | boolean,
     "redundant_cast"?: RedundantCastConf | boolean,
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
@@ -781,6 +795,7 @@ export interface IConfig {
     "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
     "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
+    "tran_consistency"?: TRANConsistencyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,

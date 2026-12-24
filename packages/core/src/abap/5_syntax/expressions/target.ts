@@ -57,11 +57,14 @@ export class Target {
 
     const concat = node.concatTokens();
     if (concat.includes("-")) {
-      // workaround for names with dashes
-      const found = input.scope.findVariable(concat);
+      // workaround for names with dashes, the offset and length are not part of the name
+      const parts = (node.findDirectExpression(Expressions.FieldOffset)?.concatTokens() ?? "")
+        + (node.findDirectExpression(Expressions.FieldLength)?.concatTokens() ?? "");
+      const name = concat.substring(0, concat.length - parts.length);
+      const found = name.includes("-") ? input.scope.findVariable(name) : undefined;
       if (found) {
         input.scope.addReference(node.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
-        return found.getType();
+        return this.runOffsetLength(node, found.getType(), input);
       }
     }
 
@@ -211,6 +214,14 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
+    return this.runOffsetLength(node, context, input);
+  }
+
+/////////////////////////////////
+
+  // checks the offset and length of the target, "context" is the type of the whole field
+  private static runOffsetLength(node: ExpressionNode, context: AbstractType | undefined, input: SyntaxInput): AbstractType | undefined {
+    const children = node.getChildren();
     // the substring is checked, but the type of the whole field is returned
     let substring = context;
     const parts = [node.findDirectExpression(Expressions.FieldOffset), node.findDirectExpression(Expressions.FieldLength)]
@@ -235,8 +246,6 @@ export class Target {
 
     return context;
   }
-
-/////////////////////////////////
 
   // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
   // the object or data a read-only reference points to can, system fields like sy-subrc can be written

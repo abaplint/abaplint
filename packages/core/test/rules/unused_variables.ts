@@ -595,6 +595,11 @@ ENDCLASS.`;
     "WRITE row-(name).",
     "row-(name) = 'A'.",
     "tab[ 1 ]-(name) = 'A'.",
+    "row = tab[ (name) = 'A' ].",
+    "row = tab[ KEY primary_key (name) = 'A' ].",
+    "tab[ (name) = 'A' ]-field = 'B'.",
+    "ASSIGN tab[ (name) = 'A' ] TO <any>.",
+    "WRITE tab[ (name) = 'A' ]-field.",
   ];
   for (const statement of readNames) {
     it("name is read, " + statement, async () => {
@@ -622,6 +627,115 @@ EXPORT name FROM row TO MEMORY ID 'X'.
 EXPORT name = row TO MEMORY ID 'X'.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(1);
+  });
+
+  const listAndScreenStatements = [
+    "SKIP name.",
+    "CALL SCREEN name.",
+    "CALL SCREEN 100 STARTING AT name name.",
+    "SET SCREEN name.",
+    "LEAVE TO SCREEN name.",
+    "LEAVE TO TRANSACTION name.",
+    "SET CURSOR FIELD name.",
+    "SET CURSOR name name.",
+    "SET LANGUAGE name.",
+    "SCROLL LIST TO PAGE name.",
+    "NEW-PAGE LINE-SIZE name.",
+    "POSITION name.",
+    "READ LINE name.",
+    "MODIFY LINE name.",
+    "GENERATE SUBROUTINE POOL lines NAME name.",
+    "CALL METHOD OF ole 'Open' EXPORTING #1 = name.",
+    "SET PROPERTY OF ole 'Visible' = name.",
+    "GET PROPERTY OF ole 'Visible' = name.",
+    "CREATE OBJECT ole name.",
+    "FREE MEMORY ID name.",
+    "COMMIT CONNECTION (name).",
+    "LOOP AT tab INTO row. AT NEW (name). ENDAT. ENDLOOP.",
+    "ASSIGN LOCAL COPY OF name TO <any>.",
+    "WRITE row-field COLOR = name.",
+    "WRITE row-field INTENSIFIED = name.",
+  ];
+  for (const statement of listAndScreenStatements) {
+    it("list and screen statement, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lines TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+DATA ole TYPE ole2_object.
+DATA name TYPE i.
+FIELD-SYMBOLS <any> TYPE any.
+ASSIGN row TO <any>.
+WRITE: <any>, row-field, lines( tab ), lines( lines ), ole-handle.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  it("a user name and a component are not variables", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         field TYPE c LENGTH 1,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+DATA name TYPE i.
+BREAK name.
+LOOP AT tab INTO row.
+  AT NEW field.
+    WRITE row-field.
+  ENDAT.
+ENDLOOP.`;
+    const issues = await runSingle(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Variable "name" not used`]);
+  });
+
+  const sqlStatements = [
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @name ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE (name) ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @name ) SELECT * FROM +a INTO @row. ENDWITH.",
+    "SELECT mandt FROM t000 UNION SELECT @name AS mandt FROM t000 INTO TABLE @tab.",
+    "WITH +a AS ( SELECT concat( mandt, @name ) AS mandt FROM t000 ) SELECT * FROM +a INTO TABLE @tab.",
+    "WITH +a AS ( SELECT mandt FROM t000 WHERE mandt = @( name ) ) SELECT * FROM +a INTO TABLE @tab.",
+    "SELECT mandt FROM t000 UNION SELECT mandt FROM (name) INTO TABLE @tab.",
+    "SELECT mandt FROM t000 UNION SELECT mandt FROM t000 GROUP BY (name) INTO TABLE @tab.",
+    "SELECT @name AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT concat( mandt, @name ) AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT CASE WHEN mandt = 'A' THEN @name END AS mandt FROM t000 INTO TABLE @tab.",
+    "SELECT FROM t000 FIELDS @name AS mandt INTO TABLE @tab.",
+    "SELECT mandt FROM t000 GROUP BY (name) INTO TABLE @tab.",
+    "SELECT * FROM t000 WHERE mandt IN ( SELECT mandt FROM t000 GROUP BY (name) ) INTO TABLE @tab.",
+    "SELECT * FROM t000 CONNECTION (name) INTO TABLE tab.",
+    "SELECT * FROM t000 CLIENT SPECIFIED (name) INTO TABLE @tab.",
+  ];
+  for (const statement of sqlStatements) {
+    it("host variable or name in SQL, " + statement, async () => {
+      const abap = `
+TYPES: BEGIN OF ty_row,
+         mandt TYPE c LENGTH 3,
+       END OF ty_row.
+DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA row TYPE ty_row.
+WRITE: row-mandt, lines( tab ).
+DATA(name) = \`MANDT\`.
+${statement}`;
+      const issues = await runSingle(abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  it("MERGE, the internal table and the host variables are used", async () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
+DATA name TYPE c LENGTH 3.
+DATA value TYPE c LENGTH 3.
+MERGE INTO target AS a USING @itab AS b ON a~mandt = @name WHEN MATCHED THEN UPDATE SET cccategory = @value.`;
+    const issues = await runSingle(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
   });
 
   it("dynamic function call", async () => {
@@ -1903,6 +2017,15 @@ TYPES END OF ty.`;
     const abap = `
 DATA lv_content TYPE xstring.
 READ DATASET 'foo' INTO lv_content.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("constant used for DECIMALS of PARAMETERS", async () => {
+    const abap = `
+CONSTANTS lc_dec TYPE i VALUE 3.
+PARAMETERS p_amount TYPE p LENGTH 8 DECIMALS lc_dec.
+WRITE p_amount.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(0);
   });
