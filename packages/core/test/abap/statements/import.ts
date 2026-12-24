@@ -30,6 +30,10 @@ const tests = [
   "IMPORT foo FROM MEMORY.",
   `IMPORT foo TO bar FROM LOGFILE ID key.`,
   "IMPORT a tab = tab FROM DATABASE indx(yp) ID key.",
+  "IMPORT a b TO c FROM MEMORY ID 'X'.",
+  "IMPORT a TO b c FROM MEMORY ID 'X'.",
+  "IMPORT a TO b c TO d FROM MEMORY ID 'X'.",
+  "IMPORT a b INTO c d FROM MEMORY ID 'X'.",
 ];
 
 statementType(tests, "IMPORT", Statements.Import);
