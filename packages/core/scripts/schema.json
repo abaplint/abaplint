@@ -5514,6 +5514,17 @@
               ],
               "description": "Ensures you have no descriptions in metadata of methods, parameters, etc.\n\nClass descriptions are required, see rule description_empty.\n\nConsider using ABAP Doc for documentation.\nhttps://rules.abaplint.org/remove_descriptions"
             },
+            "returning_not_assigned": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ReturningNotAssignedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that do not assign their RETURNING parameter\nhttps://rules.abaplint.org/returning_not_assigned"
+            },
             "rfc_error_handling": {
               "anyOf": [
                 {
@@ -8494,6 +8505,17 @@
                 }
               ],
               "description": "Ensures you have no descriptions in metadata of methods, parameters, etc.\n\nClass descriptions are required, see rule description_empty.\n\nConsider using ABAP Doc for documentation.\nhttps://rules.abaplint.org/remove_descriptions"
+            },
+            "returning_not_assigned": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ReturningNotAssignedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that do not assign their RETURNING parameter\nhttps://rules.abaplint.org/returning_not_assigned"
             },
             "rfc_error_handling": {
               "anyOf": [
@@ -12698,6 +12720,39 @@
       "required": [
         "ignoreExceptions",
         "ignoreWorkflow"
+      ],
+      "type": "object"
+    },
+    "ReturningNotAssignedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "missingBranch": {
+          "description": "Report a missing ELSE or WHEN OTHERS, when all other branches assign the returned reference",
+          "type": "boolean",
+          "default": true
+        },
+        "neverAssigned": {
+          "description": "Report methods that never mention their RETURNING parameter",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "neverAssigned",
+        "missingBranch"
       ],
       "type": "object"
     },
