@@ -11576,6 +11576,11 @@
           "type": "boolean",
           "default": true
         },
+        "offsetAndLength": {
+          "description": "Checks for obsolete offset and length specifications, e.g. field(*), field(+2), field+0",
+          "type": "boolean",
+          "default": true
+        },
         "pack": {
           "description": "Checks for PACK",
           "type": "boolean",
@@ -11691,7 +11696,8 @@
         "loopExtract",
         "sortExtract",
         "translate",
-        "getReference"
+        "getReference",
+        "offsetAndLength"
       ],
       "type": "object"
     },
