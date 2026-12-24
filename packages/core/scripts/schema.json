@@ -5305,6 +5305,17 @@
               ],
               "description": "Prefer INSERT INTO TABLE over APPEND\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_insert_into_table"
             },
+            "prefer_is_bound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferIsBoundConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds object references checked with IS INITIAL, use IS BOUND instead\nTags: Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_is_bound"
+            },
             "prefer_is_not": {
               "anyOf": [
                 {
@@ -8274,6 +8285,17 @@
                 }
               ],
               "description": "Prefer INSERT INTO TABLE over APPEND\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_insert_into_table"
+            },
+            "prefer_is_bound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferIsBoundConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds object references checked with IS INITIAL, use IS BOUND instead\nTags: Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_is_bound"
             },
             "prefer_is_not": {
               "anyOf": [
@@ -12064,6 +12086,25 @@
       "type": "object"
     },
     "PreferInsertIntoTableConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "PreferIsBoundConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
