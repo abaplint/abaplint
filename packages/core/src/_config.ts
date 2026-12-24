@@ -25,12 +25,15 @@ export interface IGlobalConfig {
   skipIncludesWithoutMain?: boolean;
   /** Throw an error if multiple files with the same filename are added to the registry, ignores package.devc.xml */
   errorOnDuplicateFilenames?: boolean;
-  /** list of files to exclude, these files are not added when running syntax check or any other rules, case insensitive regex
+  /** list of files to exclude, these files are not added when running syntax check or any other rules, case insensitive regex.
+   * The regex is tested against the full filename, which is the absolute path when running the command line interface.
+   * There, a regex starting with "^/" and a name is also tested against the path relative to the folder of the
+   * configuration file, like "files", eg. "^/src/legacy/". Dependencies are only tested by the full filename
    * @uniqueItems true
   */
   exclude?: string[];
   /** list of files to not report any issues for. An entry is a case insensitive regex, or an object with the regex
-   * and the rules that are still reported for these files
+   * and the rules that are still reported for these files. The regex is tested like in "exclude"
    * @uniqueItems true
   */
   noIssues?: (string | INoIssues)[];
