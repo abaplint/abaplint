@@ -126,6 +126,21 @@ const versionsOk = [
 
 statementVersionOk(versionsOk, "IF", Statements.If);
 
+// a data object on its own as a condition
+const dataObjects = [
+  "IF lv_flag.",
+  "IF NOT lv_flag.",
+  "IF ls_data-flag.",
+  "IF lo_obj->mv_flag.",
+  "IF zcl_foo=>gv_flag.",
+  "IF <fs>-flag.",
+  "IF lt_tab[ 1 ]-flag.",
+  "IF lv_flag AND NOT lv_other.",
+  "IF ( lv_flag ) OR foo = bar.",
+].map(abap => ({abap, rel: Release.v816}));
+
+statementVersionOk(dataObjects, "IF", Statements.If);
+
 // a method call as a condition parses in any release, the syntax check reports the release:
 // predicate functions from 702 (line_exists( ) needs a table expression, from 740sp02),
 // predicative method calls from 740sp08

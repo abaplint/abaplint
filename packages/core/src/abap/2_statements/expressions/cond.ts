@@ -1,5 +1,5 @@
-import {seq, altPrio, starPrio, Expression, ver} from "../combi";
-import {Compare} from ".";
+import {seq, altPrio, starPrio, Expression, ver, star} from "../combi";
+import {Compare, FieldChain} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 import {CondSub} from "./cond_sub";
 import {Release} from "../../../version";
@@ -7,7 +7,10 @@ import {Release} from "../../../version";
 export class Cond extends Expression {
   public getRunnable(): IStatementRunnable {
     const operator = altPrio("AND", "OR", ver(Release.v702, "EQUIV"));
-    const cnd = altPrio(Compare, CondSub);
+// a data object on its own, "IF flag.", is short for "IF flag IS NOT INITIAL."
+// tried last, as "NOT" is also a valid field name and would hide "NOT ( ... )"
+    const single = ver(Release.v816, seq(star("NOT"), FieldChain));
+    const cnd = altPrio(Compare, CondSub, single);
     const ret = seq(cnd, starPrio(seq(operator, cnd)));
     return ret;
   }
