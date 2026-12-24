@@ -456,7 +456,8 @@ export class Procedure {
       merged.push(occurrence);
     }
 
-    let complete = true;
+    // a name with dashes is several tokens, while occurrences and edits work on a single token
+    let complete = identifier.getName().includes("-") === false;
     for (const named of this.names.get(identifier.getName().toLowerCase()) || []) {
       if (!known.has(named)) {
         complete = false;

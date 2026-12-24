@@ -83,6 +83,7 @@ export * from "./function_parameter_name";
 export * from "./function_parameter_t";
 export * from "./function_parameter_list_t";
 export * from "./include_name";
+export * from "./inline_data_name";
 export * from "./inline_field_definition";
 export * from "./inline_field";
 export * from "./inline_loop_definition";
