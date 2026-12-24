@@ -198,6 +198,7 @@ import {RedundantCastConf} from "../src/rules/redundant_cast";
 import {RedundantConversionConf} from "../src/rules/redundant_conversion";
 import {ReleaseIdocConf} from "../src/rules/release_idoc";
 import {RemoveDescriptionsConf} from "../src/rules/remove_descriptions";
+import {ReturningNotAssignedConf} from "../src/rules/returning_not_assigned";
 import {RFCErrorHandlingConf} from "../src/rules/rfc_error_handling";
 import {SelectAddOrderByConf} from "../src/rules/select_add_order_by";
 import {SelectPerformanceConf} from "../src/rules/select_performance";
@@ -480,6 +481,7 @@ export interface IConfig {
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
@@ -751,6 +753,7 @@ export interface IConfig {
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
