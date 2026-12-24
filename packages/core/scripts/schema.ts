@@ -1,6 +1,7 @@
 // AUTO GENERATED FILE!
 import {IGlobalConfig, IDependency, ISyntaxSettings, IRenameSettings, IAbaplintAppSettings} from "../src/_config";
 import {SevenBitAsciiConf} from "../src/rules/7bit_ascii";
+import {ABAPLanguageVersionConf} from "../src/rules/abap_language_version";
 import {AbapdocConf} from "../src/rules/abapdoc";
 import {AbapdocEmptyConf} from "../src/rules/abapdoc_empty";
 import {AbapdocHtmlTagConf} from "../src/rules/abapdoc_html_tag";
@@ -281,6 +282,7 @@ export interface IConfig {
   /** Settings for each rule, see https://rules.abaplint.org */
   rules: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
@@ -550,6 +552,7 @@ export interface IConfig {
   /** see https://abaplint.app */
   targetRules?: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,

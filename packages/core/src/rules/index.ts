@@ -1,3 +1,4 @@
+export * from "./abap_language_version";
 export * from "./7bit_ascii";
 export * from "./abapdoc";
 export * from "./abapdoc_empty";

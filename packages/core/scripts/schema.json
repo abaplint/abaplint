@@ -2,6 +2,33 @@
   "$ref": "#/definitions/IConfig",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
+    "ABAPLanguageVersionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportStandard": {
+          "description": "Also report Standard ABAP objects when the configured language version is ABAP for Cloud Development or ABAP for Key Users",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportStandard"
+      ],
+      "type": "object"
+    },
     "AFFAndXMLConf": {
       "additionalProperties": false,
       "properties": {
@@ -3298,6 +3325,17 @@
               ],
               "description": "Only allow characters from the 7bit ASCII set.\nTags: SingleFile\nhttps://rules.abaplint.org/7bit_ascii"
             },
+            "abap_language_version": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ABAPLanguageVersionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports objects whose ABAP language version in the XML differs from the configured language version\nTags: SingleFile\nhttps://rules.abaplint.org/abap_language_version"
+            },
             "abapdoc": {
               "anyOf": [
                 {
@@ -6234,6 +6272,17 @@
                 }
               ],
               "description": "Only allow characters from the 7bit ASCII set.\nTags: SingleFile\nhttps://rules.abaplint.org/7bit_ascii"
+            },
+            "abap_language_version": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ABAPLanguageVersionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports objects whose ABAP language version in the XML differs from the configured language version\nTags: SingleFile\nhttps://rules.abaplint.org/abap_language_version"
             },
             "abapdoc": {
               "anyOf": [
