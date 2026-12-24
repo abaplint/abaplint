@@ -8,6 +8,16 @@ import {ABAPFile} from "../abap/abap_file";
 import {Position} from "../position";
 import {ExpressionNode} from "../abap/nodes";
 
+/** the operator which is true exactly when the key is false */
+const NEGATED_OPERATORS: {[operator: string]: string | undefined} = {
+  "=": "<>",
+  "<>": "=",
+  "<": ">=",
+  ">=": "<",
+  ">": "<=",
+  "<=": ">",
+};
+
 export class PreferIsNotConf extends BasicRuleConfig {
 }
 
@@ -68,26 +78,24 @@ IF NOT variable CA 'hello'.`,
   private getFix(file: ABAPFile, c: ExpressionNode): IEdit|undefined {
     let insertFix: IEdit;
 
-    if (c.getChildren()[2].getFirstToken().getStr().toUpperCase() === "IS") {
-      const tokenPositionBeforeDelete = c.getChildren()[2].getLastToken().getEnd();
-      const tokenPosition = new Position(tokenPositionBeforeDelete.getRow(), tokenPositionBeforeDelete.getCol() + 1);
-      insertFix = EditHelper.insertAt(file, tokenPosition, "NOT ");
-    } else if (c.getChildren()[2].getFirstToken().getStr().toUpperCase() === "IN" || c.getChildren()[2].getFirstToken().getStr().toUpperCase() === "BETWEEN") {
+    const operator = c.getChildren()[2].getFirstToken().getStr().toUpperCase();
+    const negatedOperator = NEGATED_OPERATORS[operator];
+
+    if (operator === "IS") {
+      const next = c.getChildren()[3];
+      if (next.getFirstToken().getStr().toUpperCase() === "NOT") {
+        insertFix = EditHelper.deleteRange(file, next.getFirstToken().getStart(), c.getChildren()[4].getFirstToken().getStart());
+      } else {
+        const tokenPositionBeforeDelete = c.getChildren()[2].getLastToken().getEnd();
+        const tokenPosition = new Position(tokenPositionBeforeDelete.getRow(), tokenPositionBeforeDelete.getCol() + 1);
+        insertFix = EditHelper.insertAt(file, tokenPosition, "NOT ");
+      }
+    } else if (operator === "IN" || operator === "BETWEEN") {
       const tokenPositionBeforeDelete = c.getChildren()[1].getLastToken().getEnd();
       const tokenPosition = new Position(tokenPositionBeforeDelete.getRow(), tokenPositionBeforeDelete.getCol() + 1);
       insertFix = EditHelper.insertAt(file, tokenPosition, "NOT ");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === "=") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), "<>");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === "<>") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), "=");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === "<") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), ">");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === ">") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), "<");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === "<=") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), ">=");
-    } else if (c.getChildren()[2].getFirstToken().getStr() === ">=") {
-      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), "<=");
+    } else if (negatedOperator !== undefined) {
+      insertFix = EditHelper.replaceToken(file, c.getChildren()[2].getLastToken(), negatedOperator);
     } else {
       return;
     }
