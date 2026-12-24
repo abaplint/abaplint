@@ -72,29 +72,42 @@ ENDFORM.`, cnt: 0},
 IF sy-subrc <> 0.
 ENDIF.`, cnt: 1, fix: true},
   {abap: `MODIFY ztab FROM ls_tab.   "#ec ci_subrc
-ASSERT sy-subrc = 0.`, cnt: 1, fix: true},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 1, fix: true},
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
 * some comment
 lv_subrc = sy-subrc.`, cnt: 1, fix: true},
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC some text
-ASSERT sy-subrc = 0.`, cnt: 1, fix: false},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 1, fix: false},
+  // ASSERT
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
+ASSERT sy-subrc = 0.`, cnt: 0},
+  {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
+* some comment
+ASSERT sy-subrc = 0.`, cnt: 0},
   // not checked
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC
 WRITE 'hello'.
-ASSERT sy-subrc = 0.`, cnt: 0},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 0},
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC`, cnt: 0},
   // other comments
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIELD
-ASSERT sy-subrc = 0.`, cnt: 0},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 0},
   {abap: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC_FOO
-ASSERT sy-subrc = 0.`, cnt: 0},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 0},
   {abap: `MODIFY ztab FROM ls_tab.
 "#EC CI_SUBRC
-ASSERT sy-subrc = 0.`, cnt: 0},
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 0},
   // macro
   {abap: `DEFINE _modify.
   MODIFY ztab FROM &1. "#EC CI_SUBRC
-  ASSERT sy-subrc = 0.
+  IF sy-subrc <> 0.
+ENDIF.
 END-OF-DEFINITION.`, cnt: 0},
 ];
 
@@ -102,17 +115,25 @@ testRule(tests, UnnecessaryPragma);
 
 const fixes = [
   {input: `MODIFY ztab FROM ls_tab.   "#EC CI_SUBRC
-ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab.
-ASSERT sy-subrc = 0.`},
+IF sy-subrc <> 0.
+ENDIF.`, output: `MODIFY ztab FROM ls_tab.
+IF sy-subrc <> 0.
+ENDIF.`},
   {input: `MODIFY ztab FROM ls_tab. "#EC CI_SUBRC "#EC CI_GENBUFF
-ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_GENBUFF
-ASSERT sy-subrc = 0.`},
+IF sy-subrc <> 0.
+ENDIF.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_GENBUFF
+IF sy-subrc <> 0.
+ENDIF.`},
   {input: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_SUBRC
-ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST
-ASSERT sy-subrc = 0.`},
+IF sy-subrc <> 0.
+ENDIF.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST
+IF sy-subrc <> 0.
+ENDIF.`},
   {input: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_SUBRC "#EC CI_GENBUFF
-ASSERT sy-subrc = 0.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_GENBUFF
-ASSERT sy-subrc = 0.`},
+IF sy-subrc <> 0.
+ENDIF.`, output: `MODIFY ztab FROM ls_tab. "#EC CI_NOFIRST "#EC CI_GENBUFF
+IF sy-subrc <> 0.
+ENDIF.`},
 ];
 
 testRuleFix(fixes, UnnecessaryPragma);

@@ -30,7 +30,8 @@ export class UnnecessaryPragma extends ABAPRule {
 
 * NO_TEXT without texts
 
-* SUBRC_OK, or the pseudo comment "#EC CI_SUBRC, where sy-subrc is checked
+* SUBRC_OK, or the pseudo comment "#EC CI_SUBRC, where sy-subrc is checked. The pseudo comment is
+not reported before ASSERT
 
 NO_HANDLER inside macros are not checked`,
       tags: [RuleTag.SingleFile],
@@ -160,7 +161,7 @@ DATA: BEGIN OF blah ##NEEDED,
     return [];
   }
 
-  /** the pseudo comment after the statement, and the next statement checks sy-subrc */
+  /** the pseudo comment after the statement, and the next statement checks sy-subrc, other than with ASSERT */
   private checkSubrcComment(statements: readonly StatementNode[], index: number, file: ABAPFile): Issue[] {
     const statement = statements[index];
     const comment = statements[index + 1];
@@ -178,7 +179,7 @@ DATA: BEGIN OF blah ##NEEDED,
     }
 
     const next = statements.slice(index + 2).find(s => !(s.get() instanceof Comment));
-    if (next === undefined || next.concatTokens().toUpperCase().includes(" SY-SUBRC") === false) {
+    if (next === undefined || next.get() instanceof Statements.Assert || next.concatTokens().toUpperCase().includes(" SY-SUBRC") === false) {
       return [];
     }
 
