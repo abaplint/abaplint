@@ -13,6 +13,10 @@ import {FieldLength} from "./expressions/field_length";
 import {FieldOffset} from "./expressions/field_offset";
 import {Target} from "./expressions/target";
 
+/** a substring as actual parameter: the type of the whole field, and the length of the substring, undefined if it is only
+ * known at runtime */
+export type Substring = {field: AbstractType, length: number | undefined};
+
 /** true if the actual parameter fits the typing of an IMPORTING parameter: a substring is compared as in isSubstringCompatible,
  * any other source by its type. Call after the syntax of the source has run, which gives the sourceType */
 export function isSourceCompatible(source: ExpressionNode, sourceType: AbstractType | undefined,
@@ -28,6 +32,13 @@ export function isSourceCompatible(source: ExpressionNode, sourceType: AbstractT
  * structure starting with such fields: then the type of the node decides. Call after the syntax of the node has run */
 export function isSubstringCompatible(parameter: AbstractType | undefined, node: ExpressionNode,
                                       input: SyntaxInput): boolean | undefined {
+  const substring = findSubstring(node, input);
+  return substring === undefined ? undefined : fitsParameter(substring, parameter);
+}
+
+/** The substring a Target or a FieldChain stands for, undefined in the cases described at isSubstringCompatible. Constants and
+ * field symbols are looked up, so call it in the scope of the statement, after the syntax of the node has run */
+export function findSubstring(node: ExpressionNode, input: SyntaxInput): Substring | undefined {
   const type = node.get() instanceof Expressions.FieldChain ? FieldChain.fieldOfSubstring(node) : Target.fieldOfSubstring(node);
   const field = type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
   const fieldLength = lengthOf(field);
@@ -35,10 +46,11 @@ export function isSubstringCompatible(parameter: AbstractType | undefined, node:
     return undefined;
   }
   const {length, whole} = extentOf(node, field, fieldLength, input);
-  if (whole) {
-    return undefined;
-  }
+  return whole ? undefined : {field, length};
+}
 
+/** true if the substring has the type and the length of the parameter, or fits its generic type */
+export function fitsParameter({field, length}: Substring, parameter: AbstractType | undefined): boolean {
   if (parameter === undefined
       || parameter instanceof VoidType
       || parameter instanceof UnknownType
@@ -68,6 +80,16 @@ export function isSubstringCompatible(parameter: AbstractType | undefined, node:
   // a part of a date, time or numeric text field has type n
   return (parameter instanceof NumericType && fits(parameter))
     || parameter instanceof NGenericType;
+}
+
+/** true if the substring fits a parameter of a FORM typed with STRUCTURE: it has to be character-like and to cover the structure,
+ * which has to be purely character-like. If the length is only known at runtime, it is checked at runtime */
+export function fitsStructureTyping({field, length}: Substring, parameter: AbstractType): boolean {
+  if (length === undefined || !(parameter instanceof StructureType) || parameter.containsVoid()) {
+    return true;
+  }
+  const needed = characterLikeLength(parameter);
+  return !(field instanceof HexType) && needed !== undefined && length >= needed;
 }
 
 function isGenericLength(field: AbstractType): boolean {

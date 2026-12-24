@@ -595,6 +595,11 @@ ENDCLASS.`;
     "WRITE row-(name).",
     "row-(name) = 'A'.",
     "tab[ 1 ]-(name) = 'A'.",
+    "row = tab[ (name) = 'A' ].",
+    "row = tab[ KEY primary_key (name) = 'A' ].",
+    "tab[ (name) = 'A' ]-field = 'B'.",
+    "ASSIGN tab[ (name) = 'A' ] TO <any>.",
+    "WRITE tab[ (name) = 'A' ]-field.",
   ];
   for (const statement of readNames) {
     it("name is read, " + statement, async () => {
@@ -722,6 +727,16 @@ ${statement}`;
       expect(issues.map(i => i.getMessage())).to.deep.equal([]);
     });
   }
+
+  it("MERGE, the internal table and the host variables are used", async () => {
+    const abap = `
+DATA itab TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
+DATA name TYPE c LENGTH 3.
+DATA value TYPE c LENGTH 3.
+MERGE INTO target AS a USING @itab AS b ON a~mandt = @name WHEN MATCHED THEN UPDATE SET cccategory = @value.`;
+    const issues = await runSingle(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
 
   it("dynamic function call", async () => {
     const abap = `
@@ -2002,6 +2017,15 @@ TYPES END OF ty.`;
     const abap = `
 DATA lv_content TYPE xstring.
 READ DATASET 'foo' INTO lv_content.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("constant used for DECIMALS of PARAMETERS", async () => {
+    const abap = `
+CONSTANTS lc_dec TYPE i VALUE 3.
+PARAMETERS p_amount TYPE p LENGTH 8 DECIMALS lc_dec.
+WRITE p_amount.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(0);
   });
