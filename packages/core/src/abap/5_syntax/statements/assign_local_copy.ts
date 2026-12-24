@@ -13,7 +13,7 @@ export class AssignLocalCopy implements StatementSyntax {
       Source.runSyntax(s, input);
     }
 
-    for (const d of node.findAllExpressions(Expressions.Dynamic)) {
+    for (const d of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(d, input);
     }
 

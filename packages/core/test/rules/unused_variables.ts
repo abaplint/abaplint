@@ -595,6 +595,11 @@ ENDCLASS.`;
     "WRITE row-(name).",
     "row-(name) = 'A'.",
     "tab[ 1 ]-(name) = 'A'.",
+    "row = tab[ (name) = 'A' ].",
+    "row = tab[ KEY primary_key (name) = 'A' ].",
+    "tab[ (name) = 'A' ]-field = 'B'.",
+    "ASSIGN tab[ (name) = 'A' ] TO <any>.",
+    "WRITE tab[ (name) = 'A' ]-field.",
   ];
   for (const statement of readNames) {
     it("name is read, " + statement, async () => {
@@ -2012,6 +2017,15 @@ TYPES END OF ty.`;
     const abap = `
 DATA lv_content TYPE xstring.
 READ DATASET 'foo' INTO lv_content.`;
+    const issues = await runSingle(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("constant used for DECIMALS of PARAMETERS", async () => {
+    const abap = `
+CONSTANTS lc_dec TYPE i VALUE 3.
+PARAMETERS p_amount TYPE p LENGTH 8 DECIMALS lc_dec.
+WRITE p_amount.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(0);
   });

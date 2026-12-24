@@ -7,7 +7,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {ScopeType} from "./_scope_type";
 import {ObjectOriented} from "./_object_oriented";
 import {ClassConstant} from "../types/class_constant";
-import {isConstant} from "./_constant_operand";
+import {constantNumber, findConstant, isConstant} from "./_constant_operand";
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens/identifier";
 import {StringToken} from "../1_lexer/tokens/string";
 import {ReferenceType} from "./_reference";
@@ -680,7 +680,11 @@ export class BasicTypes {
         this.input.issues.push(lengthIssue);
         return VoidType.get(CheckSyntaxKey);
       }
-      found = this.resolveTypeName(typeName, length, this.findDecimals(node), qualifiedName);
+      const decimals = this.findDecimals(node);
+      if (decimals !== undefined && isNaN(decimals)) {
+        return VoidType.get("PARAMETER-DECIMALS");
+      }
+      found = this.resolveTypeName(typeName, length, decimals, qualifiedName);
 
       const concat = node.concatTokens().toUpperCase();
       if (found && this.isOccurs(node)) {
@@ -1327,6 +1331,7 @@ export class BasicTypes {
     return undefined;
   }
 
+  /** the decimals, NaN if they are given by a constant whose value is not known, undefined if there are none */
   private findDecimals(node: StatementNode | ExpressionNode): number | undefined {
     const dec = node.findDirectExpression(Expressions.Decimals)?.findDirectExpression(Expressions.Integer)?.concatTokens();
     if (dec) {
@@ -1334,14 +1339,70 @@ export class BasicTypes {
     }
 
     if (node.get() instanceof Statements.Parameter) {
-      // PARAMETERS spells it seq("DECIMALS", Source) instead of the Decimals expression
-      const source = this.findParameterAddition(node, "DECIMALS")?.concatTokens();
-      if (source && /^\d+$/.test(source)) {
-        return parseInt(source, 10);
-      }
+      // PARAMETERS spells it seq("DECIMALS", SimpleSource3) instead of the Decimals expression
+      const source = this.findParameterAddition(node, "DECIMALS");
+      // more than 14 are cut to 14
+      return source ? Math.min(this.parameterDecimals(source), 14) : undefined;
     }
 
     return undefined;
+  }
+
+  /** PARAMETERS takes any literal or data object behind DECIMALS, but only the digits of a literal
+   * or constant count, everything else stands for 0. NaN if the value is not known */
+  private parameterDecimals(source: ExpressionNode): number {
+    const literal = source.findDirectExpression(Expressions.Constant);
+    if (literal) {
+      if (literal.findFirstExpression(Expressions.TextElementString)) {
+        return 0;
+      }
+      const text = literal.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("");
+      return /^\d+$/.test(text) ? parseInt(text, 10) : 0;
+    }
+
+    const chain = source.findDirectExpression(Expressions.FieldChain);
+    if (chain === undefined) {
+      return 0;
+    }
+
+    const first = chain.getFirstChild()!;
+    const isClass = first.get() instanceof Expressions.ClassName;
+    const constant = findConstant(chain, this.input);
+    if (isClass) {
+      const className = first.concatTokens();
+      const def = this.input.scope.findObjectDefinition(className);
+      if (def === undefined) {
+        if (this.input.scope.getDDIC().inErrorNamespace(className) === false) {
+          this.input.scope.addReference(first.getFirstToken(), undefined, ReferenceType.ObjectOrientedVoidReference,
+                                        this.input.filename, {ooName: className.toUpperCase()});
+        }
+        return NaN;
+      }
+      this.input.scope.addReference(first.getFirstToken(), def, ReferenceType.ObjectOrientedReference,
+                                    this.input.filename, {ooName: def.getName()});
+    }
+
+    const name = isClass ? chain.getChildren()[2] : first;
+    const found = constant ?? (isClass ? undefined : this.input.scope.findVariable(name.concatTokens()));
+    if (found) {
+      this.input.scope.addReference(name.getFirstToken(), found, ReferenceType.DataReadReference, this.input.filename);
+    }
+
+    const notWhole = chain.getChildren().some(c => c.get() instanceof Expressions.FieldOffset
+      || c.get() instanceof Expressions.FieldLength);
+    if (constant === undefined || notWhole) {
+      return 0;
+    }
+
+    const {value} = this.constantComponent(chain, constant);
+    if (typeof value !== "string") {
+      return NaN;
+    }
+    // the digits of eg. a byte-like constant are not its value
+    return /^(['`]?)\d+\1$/.test(value) ? constantNumber(chain, this.input) ?? NaN : 0;
   }
 
   // finds the expression following a direct keyword token, "VISIBLE LENGTH" is not "LENGTH"
