@@ -13792,6 +13792,11 @@
           "type": "boolean",
           "default": true
         },
+        "booleanEquals": {
+          "description": "Report assert_equals with abap_true or abap_false for exp, use assert_true or assert_false",
+          "type": "boolean",
+          "default": false
+        },
         "cannotFail": {
           "description": "Report assertions that cannot fail: assert_equals or assert_equals_float with the same operand for act and exp, assert_true with abap_true or 'X', assert_false with abap_false, space or ' '",
           "type": "boolean",
@@ -13825,7 +13830,8 @@
         "cannotFail",
         "assertStatement",
         "missingAssertion",
-        "missingFail"
+        "missingFail",
+        "booleanEquals"
       ],
       "type": "object"
     },

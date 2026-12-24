@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {UnitTestAssertions, UnitTestAssertionsConf} from "../../src/rules/unit_test_assertions";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
-import {testRule} from "./_utils";
+import {testRule, testRuleFix} from "./_utils";
 
 function testClass(body: string, definition = "FOR TESTING DURATION SHORT RISK LEVEL HARMLESS"): string {
   return `CLASS ltcl_test DEFINITION FINAL ${definition}.
@@ -96,6 +96,55 @@ testRule([
   {abap: testClass(`cl_abap_unit_assert=>assert_equals( act = lv_count exp = lv_count ).`), cnt: 1},
   {abap: testClass(`ASSERT lv_count = 2.`), cnt: 0},
 ], UnitTestAssertions, assertStatementOff, "unit_test_assertions, assertStatement off");
+
+const booleanEquals = new UnitTestAssertionsConf();
+booleanEquals.booleanEquals = true;
+const equals = (parameters: string) => testClass(`    cl_abap_unit_assert=>assert_equals( ${parameters} ).`);
+testRule([
+  {abap: equals("act = lv_flag exp = abap_true"), cnt: 1, fix: true},
+  {abap: equals("act = lv_flag exp = ABAP_FALSE msg = 'text'"), cnt: 1, fix: true},
+  {abap: equals("exp = abap_true act = xsdbool( lv_count = 2 )"), cnt: 1, fix: true},
+  {abap: testClass("CALL METHOD cl_abap_unit_assert=>assert_equals EXPORTING act = lv_flag exp = abap_true."), cnt: 1, fix: true},
+  {abap: equals(`act = lv_flag " comment
+      exp = abap_true`), cnt: 1, fix: false},
+  // not a boolean
+  {abap: equals("act = lv_count exp = abap_true"), cnt: 0},
+  {abap: equals("act = `X` exp = abap_true"), cnt: 0},
+  {abap: equals("act = boolc( lv_count = 2 ) exp = abap_true"), cnt: 0},
+  {abap: equals("act = get( ) exp = abap_true"), cnt: 0},
+  // other values and parameters
+  {abap: equals("act = lv_flag exp = 'X'"), cnt: 0},
+  {abap: equals("act = lv_flag exp = lv_flag2"), cnt: 0},
+  {abap: equals("act = abap_false exp = abap_true"), cnt: 0},
+  {abap: equals("act = lv_flag exp = abap_true tol = 1"), cnt: 0},
+  // other assertions, classes and classes not for testing
+  {abap: testClass("cl_abap_unit_assert=>assert_differs( act = lv_flag exp = abap_true )."), cnt: 0},
+  {abap: testClass("cl_aunit_assert=>assert_equals( act = lv_flag exp = abap_true )."), cnt: 0},
+  {abap: testClass("cl_abap_unit_assert=>assert_true( lv_flag )."), cnt: 0},
+  {abap: testClass("cl_abap_unit_assert=>assert_equals( act = lv_flag exp = abap_true ).", "FINAL"), cnt: 0},
+], UnitTestAssertions, booleanEquals, "unit_test_assertions, booleanEquals on");
+
+testRule([
+  {abap: equals("act = lv_flag exp = abap_true"), cnt: 0},
+], UnitTestAssertions, undefined, "unit_test_assertions, booleanEquals is off by default");
+
+const call = (text: string) => testClass("    cl_abap_unit_assert=>" + text);
+testRuleFix([
+  {input: call("assert_equals( act = lv_flag exp = abap_true )."), output: call("assert_true( act = lv_flag ).")},
+  {input: call("assert_equals( exp = abap_false act = lv_flag )."), output: call("assert_false( act = lv_flag ).")},
+  {input: call(`assert_equals(
+      exp = abap_true
+      act = lv_flag
+      msg = 'text' ).`), output: call(`assert_true(
+      act = lv_flag
+      msg = 'text' ).`)},
+  {input: call(`assert_equals(
+      act = lv_flag
+      exp = abap_true
+      msg = 'text' ).`), output: call(`assert_true(
+      act = lv_flag
+      msg = 'text' ).`)},
+], UnitTestAssertions, booleanEquals, "unit_test_assertions, booleanEquals fix");
 
 function missing(body: string, helpers = "", inheriting = "", before = ""): string {
   return `${before}
