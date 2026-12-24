@@ -595,6 +595,11 @@ ENDCLASS.`;
     "WRITE row-(name).",
     "row-(name) = 'A'.",
     "tab[ 1 ]-(name) = 'A'.",
+    "row = tab[ (name) = 'A' ].",
+    "row = tab[ KEY primary_key (name) = 'A' ].",
+    "tab[ (name) = 'A' ]-field = 'B'.",
+    "ASSIGN tab[ (name) = 'A' ] TO <any>.",
+    "WRITE tab[ (name) = 'A' ]-field.",
   ];
   for (const statement of readNames) {
     it("name is read, " + statement, async () => {
