@@ -875,6 +875,7 @@ export class SyntaxLogic {
 
   private isSelectionEventBoundaryStructure(structure: IStructure): boolean {
     return structure instanceof Structures.ClassDefinition
+      || structure instanceof Structures.ClassImplementation
       || structure instanceof Structures.Interface;
   }
 

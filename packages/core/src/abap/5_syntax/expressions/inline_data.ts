@@ -8,6 +8,8 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkReservedName} from "../_reserved_names";
 import {inlineAsSubstring} from "../_inline_substring";
 import {Target} from "./target";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {Identifier as TokenIdentifier} from "../../1_lexer/tokens/identifier";
 
 export class InlineData {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, type: AbstractType | undefined): void {
@@ -17,7 +19,7 @@ export class InlineData {
       return;
     }
 
-    const token = node.findFirstExpression(Expressions.TargetField)?.getFirstToken();
+    const token = this.nameToken(node);
     if (token && token.getStr().length > 30) {
       const message = "DATA name too long, " + token.getStr();
       input.issues.push(syntaxIssue(input, token, message));
@@ -49,6 +51,16 @@ export class InlineData {
       input.scope.addIdentifier(identifier);
       input.scope.addReference(token, identifier, ReferenceType.DataWriteReference, input.filename);
     }
+  }
+
+  /** the declared name as one token, it can contain dashes, eg. "DATA(lv-a)" */
+  public static nameToken(node: ExpressionNode): AbstractToken | undefined {
+    const name = node.findFirstExpression(Expressions.TargetField);
+    const token = name?.getFirstToken();
+    if (name === undefined || token === undefined || name.countTokens() === 1) {
+      return token;
+    }
+    return new TokenIdentifier(token.getStart(), name.concatTokens());
   }
 
   // a variable declared with FINAL( ) cannot be changed after the declaration

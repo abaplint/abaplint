@@ -602,11 +602,12 @@ Make sure to test the downported code, it might not always be completely correct
 
     // the statement might still parse in the low version, eg. DATA(name) as offset/length access
     for (const i of high.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
       const found = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename())?.findVariable(name);
       if (found?.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         return Issue.atToken(lowFile, i.getFirstToken(), `Cannot downport, type of ${name} is void`,
@@ -4034,8 +4035,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
       }
     }
-    const nameToken = inline?.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (table === undefined || inline === undefined || nameToken === undefined) {
+    const nameExpression = inline?.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (table === undefined || inline === undefined || nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
 
@@ -4045,7 +4047,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
     const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
     const fix1 = EditHelper.insertAt(lowFile, node.getFirstToken().getStart(), `DATA ${name} TYPE REF TO data.\n${indentation}`);
     const fix2 = EditHelper.replaceRange(lowFile, inline.getFirstToken().getStart(), inline.getLastToken().getEnd(), name);
@@ -4071,11 +4073,12 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const nameToken = inline.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (nameToken === undefined) {
+    const nameExpression = inline.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
 
     const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
     const found = spag?.findVariable(name);
@@ -4114,11 +4117,12 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     for (const i of node.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
 
       const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
       if (spag === undefined) {
