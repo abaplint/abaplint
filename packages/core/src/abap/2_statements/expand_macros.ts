@@ -15,49 +15,49 @@ import {Program} from "../../objects/program";
 import {IFile} from "../../files/_ifile";
 import {Position} from "../../position";
 
+interface IMacro {
+  statements: StatementNode[];
+  filename?: string;
+  end?: Position;
+}
+
 class Macros {
-  private readonly macros: {[index: string]: {
-    statements: StatementNode[],
-    filename: string | undefined,
-  }};
+  private readonly macros: {[index: string]: IMacro[]} = {};
 
   public constructor(globalMacros: readonly string[]) {
-    this.macros = {};
     for (const m of globalMacros) {
-      this.macros[m.toUpperCase()] = {
-        statements: [],
-        filename: undefined,
-      };
+      this.macros[m.toUpperCase()] = [{statements: []}];
     }
   }
 
-  public addMacro(name: string, contents: StatementNode[], filename: string): void {
-    if (this.isMacro(name)) {
-      return;
-    }
-    this.macros[name.toUpperCase()] = {
-      statements: contents,
-      filename: filename,
-    };
+  public addMacro(name: string, contents: StatementNode[], filename: string, end: Position): void {
+    const key = name.toUpperCase();
+    const definitions = this.macros[key] ??= [];
+    definitions.push({statements: contents, filename, end});
   }
 
-  public getContents(name: string): StatementNode[] | undefined {
-    return this.macros[name.toUpperCase()].statements;
+  public get(name: string, filename: string, position: Position): IMacro | undefined {
+    const definitions = this.macros[name.toUpperCase()];
+    if (definitions === undefined || definitions.length === 1 || definitions[0].filename === undefined) {
+      return definitions?.[0];
+    }
+
+    // A class macro include is visible before the implementation, regardless of file order.
+    // An inline definition takes over only for subsequent calls in its own file.
+    let include: IMacro | undefined;
+    for (let i = definitions.length - 1; i >= 0; i--) {
+      const def = definitions[i];
+      if (def.filename === filename && def.end?.isBefore(position)) {
+        return def;
+      } else if (def.filename !== filename && def.filename?.endsWith(".clas.macros.abap")) {
+        include ??= def;
+      }
+    }
+    return include ?? definitions[0];
   }
 
   public listMacroNames(): string[] {
     return Object.keys(this.macros);
-  }
-
-  public isMacro(name: string): boolean {
-    if (this.macros[name.toUpperCase()]) {
-      return true;
-    }
-    return false;
-  }
-
-  public getMacroFilename(name: string): string | undefined {
-    return this.macros[name.toUpperCase()].filename;
   }
 }
 
@@ -121,7 +121,7 @@ export class ExpandMacros {
         }
       } else if (nameToken) {
         if (type instanceof Statements.EndOfDefinition) {
-          this.macros.addMacro(name, contents, file.getFilename());
+          this.macros.addMacro(name, contents, file.getFilename(), statement.getLastToken().getEnd());
           macroReferences?.addDefinition({filename: file.getFilename(), token: nameToken}, start!, statement.getLastToken().getEnd());
 
           nameToken = undefined;
@@ -144,9 +144,9 @@ export class ExpandMacros {
       const type = statement.get();
       if (type instanceof Unknown || type instanceof MacroCall) {
         const macroName = ExpandMacros.findName(statement.getTokens());
-        if (macroName && this.macros.isMacro(macroName)) {
-
-          const filename = this.macros.getMacroFilename(macroName);
+        const macro = macroName && this.macros.get(macroName, file.getFilename(), statement.getFirstToken().getStart());
+        if (macroName && macro) {
+          const filename = macro.filename;
           if (filename) {
             macroReferences?.addReference({
               filename: filename,
@@ -157,7 +157,7 @@ export class ExpandMacros {
           result.push(new StatementNode(new MacroCall(), statement.getColon()).setChildren(this.tokensToNodes(statement.getTokens())));
 
           if (!seen.has(macroName.toUpperCase())) {
-            const expanded = this.expandContents(macroName, statement);
+            const expanded = this.expandContents(macro.statements, statement);
             const nextSeen = new Set(seen).add(macroName.toUpperCase());
             const handled = this.handleMacros(expanded, file, nextSeen);
             for (const e of handled.statements) {
@@ -184,9 +184,8 @@ export class ExpandMacros {
 
   //////////////
 
-  private expandContents(name: string, statement: StatementNode): readonly StatementNode[] {
-    const contents = this.macros.getContents(name);
-    if (contents === undefined || contents.length === 0) {
+  private expandContents(contents: StatementNode[], statement: StatementNode): readonly StatementNode[] {
+    if (contents.length === 0) {
       return [];
     }
 
