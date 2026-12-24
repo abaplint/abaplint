@@ -53,6 +53,10 @@ your_var_2    = 0.`, cnt: 0},
   {abap: `test_type = VALUE #( enum_component =  'AA' ).`, cnt: 1},
   {abap: `test_type = VALUE #( enum_component =    'AA' ).`, cnt: 1},
   {abap: `i_error_text = VALUE #( |sdfsd| ##NO_TEXT ).`, cnt: 0},
+  {abap: `APPEND VALUE #( content = '201834'            format = 'YYYYMMDD'           exception = abap_true ) TO tested_set.`, cnt: 0},
+  {abap: `APPEND VALUE #( content = |20180304 |         format = |YYYYMMDD | output = '20180304' ) TO tested_set.`, cnt: 0},
+  {abap: `DATA foo TYPE string.
+foo = |bar { foo }|  .`, cnt: 0},
   {abap: `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     INTERFACES if_amdp_marker_hdb.
