@@ -59,6 +59,7 @@ export * from "./constructor_visibility_public";
 export * from "./contains_tab";
 export * from "./copy_chain";
 export * from "./copy_of_initial_variable";
+export * from "./create_object_redundant_type";
 export * from "./cyclic_oo";
 export * from "./cyclomatic_complexity";
 export * from "./dangerous_statement";
