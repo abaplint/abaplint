@@ -5426,6 +5426,17 @@
               ],
               "description": "Checks the SIGN and OPTION of range rows built with VALUE\nTags: Syntax\nhttps://rules.abaplint.org/range_row_values"
             },
+            "rap_forbidden_statement": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RapForbiddenStatementConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports statements that are not allowed in RAP behavior handler and saver classes\nhttps://rules.abaplint.org/rap_forbidden_statement"
+            },
             "reduce_procedural_code": {
               "anyOf": [
                 {
@@ -8384,6 +8395,17 @@
                 }
               ],
               "description": "Checks the SIGN and OPTION of range rows built with VALUE\nTags: Syntax\nhttps://rules.abaplint.org/range_row_values"
+            },
+            "rap_forbidden_statement": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RapForbiddenStatementConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports statements that are not allowed in RAP behavior handler and saver classes\nhttps://rules.abaplint.org/rap_forbidden_statement"
             },
             "reduce_procedural_code": {
               "anyOf": [
@@ -12374,6 +12396,25 @@
       "type": "object"
     },
     "RangeRowValuesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "RapForbiddenStatementConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
