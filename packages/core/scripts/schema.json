@@ -5839,6 +5839,17 @@
               ],
               "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
             },
+            "tran_consistency": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TRANConsistencyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the consistency of transaction codes (TRAN)\nTags: Syntax\nhttps://rules.abaplint.org/tran_consistency"
+            },
             "try_cast_empty_catch": {
               "anyOf": [
                 {
@@ -8775,6 +8786,17 @@
                 }
               ],
               "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
+            },
+            "tran_consistency": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TRANConsistencyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the consistency of transaction codes (TRAN)\nTags: Syntax\nhttps://rules.abaplint.org/tran_consistency"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -13309,6 +13331,25 @@
       "type": "object"
     },
     "TABLEnhancementCategoryConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TRANConsistencyConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {

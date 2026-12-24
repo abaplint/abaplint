@@ -5,6 +5,7 @@ import {ObjectReferenceType, VoidType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {IReferenceExtras, ReferenceType} from "../_reference";
 import {StatementSyntax} from "../_statement_syntax";
+import {InlineData} from "../expressions/inline_data";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {IClassDefinition} from "../../types/_class_definition";
@@ -14,8 +15,8 @@ import {superClassChain} from "../_super_classes";
 export class Catch implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const target = node.findDirectExpression(Expressions.Target);
-    const inlineTarget = target?.findDirectExpression(Expressions.InlineData)
-      ?.findFirstExpression(Expressions.TargetField)?.getFirstToken();
+    const inline = target?.findDirectExpression(Expressions.InlineData);
+    const inlineTarget = inline ? InlineData.nameToken(inline) : undefined;
     if (inlineTarget && inlineTarget.getStr().length > 30) {
       input.issues.push(syntaxIssue(input, inlineTarget, "Inline exception name longer than 30 characters"));
     }
@@ -47,8 +48,8 @@ export class Catch implements StatementSyntax {
       names.add(className);
     }
 
-    if (target?.findDirectExpression(Expressions.InlineData)) {
-      const token = target.findFirstExpression(Expressions.TargetField)?.getFirstToken();
+    if (inline) {
+      const token = inlineTarget;
       if (token) {
         const classNames = Array.from(names);
         const unknownClass = classNames.find(name => input.scope.findClassDefinition(name) === undefined);
