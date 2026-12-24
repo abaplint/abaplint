@@ -196,6 +196,7 @@ export * from "./redundant_cast";
 export * from "./redundant_conversion";
 export * from "./release_idoc";
 export * from "./remove_descriptions";
+export * from "./returning_not_assigned";
 export * from "./rfc_error_handling";
 export * from "./select_add_order_by";
 export * from "./select_performance";
