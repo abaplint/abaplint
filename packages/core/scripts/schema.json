@@ -5569,6 +5569,17 @@
               ],
               "description": "Detect SELECT SINGLE which are possibily not unique\nTags: Quickfix\nhttps://rules.abaplint.org/select_single_full_key"
             },
+            "selection_screen_empty_block": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelectionScreenEmptyBlockConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for selection screen blocks without contents\nTags: SingleFile\nhttps://rules.abaplint.org/selection_screen_empty_block"
+            },
             "selection_screen_naming": {
               "anyOf": [
                 {
@@ -8560,6 +8571,17 @@
                 }
               ],
               "description": "Detect SELECT SINGLE which are possibily not unique\nTags: Quickfix\nhttps://rules.abaplint.org/select_single_full_key"
+            },
+            "selection_screen_empty_block": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelectionScreenEmptyBlockConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for selection screen blocks without contents\nTags: SingleFile\nhttps://rules.abaplint.org/selection_screen_empty_block"
             },
             "selection_screen_naming": {
               "anyOf": [
@@ -12930,6 +12952,25 @@
       "required": [
         "allowPseudo"
       ],
+      "type": "object"
+    },
+    "SelectionScreenEmptyBlockConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "SelectionScreenNamingConf": {
