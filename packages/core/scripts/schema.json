@@ -1620,6 +1620,25 @@
       },
       "type": "object"
     },
+    "CreateObjectRedundantTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "CyclicOOConf": {
       "additionalProperties": false,
       "properties": {
@@ -3984,6 +4003,17 @@
                 }
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
+            },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
             },
             "cyclic_oo": {
               "anyOf": [
@@ -6976,6 +7006,17 @@
                 }
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
+            },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
             },
             "cyclic_oo": {
               "anyOf": [
