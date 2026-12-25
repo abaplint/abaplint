@@ -84,6 +84,8 @@ export class ObsoleteStatementConf extends BasicRuleConfig {
   public translate: boolean = true;
   /** Checks for GET REFERENCE, only with language version Cloud, where it is deprecated */
   public getReference: boolean = true;
+  /** Checks for obsolete offset and length specifications, e.g. field(*), field(+2), field+0 */
+  public offsetAndLength: boolean = true;
 }
 
 export class ObsoleteStatement extends ABAPRule {
@@ -143,7 +145,9 @@ CLIENT SPECIFIED, from 754: https://help.sap.com/doc/abapdocu_latest_index_htm/l
 TRANSLATE: https://help.sap.com/docs/abap-cloud/abap-keywords-standard-abap/translate
 
 GET REFERENCE: only with language version Cloud, where it is deprecated, use REF instead,
-https://github.com/SAP-samples/abap-cheat-sheets/blob/main/19_ABAP_for_Cloud_Development.md`,
+https://github.com/SAP-samples/abap-cheat-sheets/blob/main/19_ABAP_for_Cloud_Development.md
+
+Offset and length: field(*), field(+2), and field+0 are obsolete.`,
       badExample: `REFRESH itab.
 
 COMPUTE foo = 2 + 2.
@@ -394,6 +398,10 @@ ENDIF.`,
         issues.push(issue);
       }
 
+      if (this.conf.offsetAndLength) {
+        issues.push(...this.checkOffsetAndLength(file, staNode));
+      }
+
       if (releaseAtLeast(configRelease, Release.v754) && this.conf.clientSpecified
           && (sta instanceof Statements.Select
           || sta instanceof Statements.SelectLoop
@@ -438,6 +446,64 @@ ENDIF.`,
         }
       }
     }
+    return issues;
+  }
+
+  /** Checks for obsolete offset/length specifications: field(*), field(+2), field+0 */
+  private checkOffsetAndLength(file: ABAPFile, node: StatementNode | ExpressionNode): Issue[] {
+    const issues: Issue[] = [];
+    const children = node.getChildren();
+
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (!(child instanceof ExpressionNode)) {
+        continue;
+      }
+
+      const expr = child.get();
+      if (expr instanceof Expressions.FieldOffset) {
+        if (child.concatTokens() === "+0") {
+          const next = children[i + 1];
+          const hasLength = next instanceof ExpressionNode && next.get() instanceof Expressions.FieldLength;
+          if (!hasLength) {
+            const start = child.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete offset +0", this.getMetadata().key, this.conf.severity, fix));
+          }
+        }
+      } else if (expr instanceof Expressions.FieldLength) {
+        const concat = child.concatTokens();
+        if (concat === "(*)") {
+          const prev = i > 0 ? children[i - 1] : undefined;
+          const prevIsOffset = prev instanceof ExpressionNode && prev.get() instanceof Expressions.FieldOffset;
+          if (!prevIsOffset) {
+            const start = child.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete length (*)", this.getMetadata().key, this.conf.severity, fix));
+          } else if (prev.concatTokens() === "+0") {
+            const start = prev.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete offset and length +0(*)", this.getMetadata().key, this.conf.severity, fix));
+          }
+        } else if (concat.startsWith("(+")) {
+          const start = child.getFirstToken().getStart();
+          const end = child.getLastToken().getEnd();
+          const plusToken = child.getTokens()[1];
+          const fix = plusToken?.getStr() === "+" ? EditHelper.deleteToken(file, plusToken) : undefined;
+          issues.push(Issue.atRange(file, start, end,
+                                    "Obsolete '+' in length specification", this.getMetadata().key, this.conf.severity, fix));
+        }
+      }
+
+      issues.push(...this.checkOffsetAndLength(file, child));
+    }
+
     return issues;
   }
 
