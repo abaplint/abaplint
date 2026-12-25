@@ -2,7 +2,10 @@ import {Issue} from "../issue";
 import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {ParenLeftW, Comment, WParenRightW, WParenRight} from "../abap/1_lexer/tokens";
+import {
+  ParenLeftW, Comment, WParenRightW, WParenRight,
+  StringTemplate, StringTemplateBegin, StringTemplateMiddle, StringTemplateEnd,
+} from "../abap/1_lexer/tokens";
 import {TokenNode, StatementNode, TokenNodeRegex} from "../abap/nodes";
 import {Unknown, MacroContent, MacroCall, NativeSQL} from "../abap/2_statements/statements/_statement";
 import {Events, MethodDef} from "../abap/2_statements/statements";
@@ -195,6 +198,10 @@ export class DoubleSpace extends ABAPRule {
 
       const upper = prev.get().getStr().toUpperCase();
       if (prev instanceof TokenNodeRegex
+          || prev.get() instanceof StringTemplate
+          || prev.get() instanceof StringTemplateBegin
+          || prev.get() instanceof StringTemplateMiddle
+          || prev.get() instanceof StringTemplateEnd
           || upper === "("
           || upper === ")"
           || this.getConfig().skipKeywords!.some(e => e.toUpperCase() === upper)) {
