@@ -13,7 +13,7 @@ export class SQLFromSource extends Expression {
   public getRunnable(): IStatementRunnable {
     const tab = ver(Release.v752, seq(tok(WAt), FieldChain), {also: AlsoIn.OpenABAP});
     const aas = seq("AS", SQLAsName);
-    const privileged = ver(Release.v752, seq("WITH", SQLPrivilegedAccess));
+    const privileged = ver(Release.v752, seq("WITH", SQLPrivilegedAccess), {also: AlsoIn.OpenABAP});
     const providedBy = optPrio(ver(Release.v796, SQLProvidedBy));
     const exposeClient = optPrio(ver(Release.v913, SQLExposeClientAs));
     const pathForEntity = optPrio(verNotLang(LanguageVersion.KeyUser, new SQLPathForEntity(false)));

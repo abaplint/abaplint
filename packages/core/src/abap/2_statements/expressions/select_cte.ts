@@ -14,7 +14,7 @@ export class SelectCTE extends Expression {
     const where = seq("WHERE", SQLCond);
     const bypass = "BYPASSING BUFFER";
     const privileged = ver(Release.v758, SQLPrivilegedAccess);
-    const offset = ver(Release.v751, seq("OFFSET", SQLSource));
+    const offset = ver(Release.v751, seq("OFFSET", SQLSource), {also: AlsoIn.OpenABAP});
     const conn = optPrio(verNotLang(LanguageVersion.KeyUser, DatabaseConnection));
 
     const groupHaving = seq(optPrio(SQLGroupBy), optPrio(SQLHaving));

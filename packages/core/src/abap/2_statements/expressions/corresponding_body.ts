@@ -1,4 +1,4 @@
-import {seq, Expression, plus, ver, optPrio, opt, alt, starPrio, tok} from "../combi";
+import {seq, Expression, plus, ver, optPrio, opt, alt, starPrio, tok, AlsoIn} from "../combi";
 import {Dash} from "../../1_lexer/tokens";
 import {Source, Field, CorrespondingBodyBase, CorrespondingBodyMapping, SimpleName, ComponentName, ComponentChain} from ".";
 import {Release} from "../../../version";
@@ -6,7 +6,7 @@ import {IStatementRunnable} from "../statement_runnable";
 
 export class CorrespondingBody extends Expression {
   public getRunnable(): IStatementRunnable {
-    const discarding = ver(Release.v751, "DISCARDING DUPLICATES");
+    const discarding = ver(Release.v751, "DISCARDING DUPLICATES", {also: AlsoIn.OpenABAP});
 
     // "EXACT DEEP" and "DEEP EXACT" are both allowed, not prioritized as the source might be named exact or deep
     const exactDeep = alt(seq("EXACT", optPrio("DEEP")), seq("DEEP", optPrio("EXACT")));

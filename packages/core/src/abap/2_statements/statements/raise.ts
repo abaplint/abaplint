@@ -21,7 +21,7 @@ export class Raise implements IStatement {
 
     const from = seq("TYPE",
                      ClassName,
-                     opt(alt(ver(Release.v750, alt(mess, messid), {also: AlsoIn.OpenABAP}), ver(Release.v752, "USING MESSAGE"))),
+                     opt(alt(ver(Release.v750, alt(mess, messid), {also: AlsoIn.OpenABAP}), ver(Release.v752, "USING MESSAGE", {also: AlsoIn.OpenABAP}))),
                      optPrio(exporting));
 
     const pre = altPrio(seq(optPrio("RESUMABLE"), "EXCEPTION"), "SHORTDUMP");

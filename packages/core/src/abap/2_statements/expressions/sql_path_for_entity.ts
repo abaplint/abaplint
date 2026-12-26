@@ -1,4 +1,4 @@
-import {seq, plus, optPrio, altPrio, Expression, ver} from "../combi";
+import {seq, plus, optPrio, altPrio, Expression, ver, AlsoIn} from "../combi";
 import {IStatementRunnable} from "../statement_runnable";
 import {SQLPathSegment} from "./sql_path_segment";
 import {DatabaseTable} from "./database_table";
@@ -18,9 +18,9 @@ export class SQLPathForEntity extends Expression {
   public getRunnable(): IStatementRunnable {
     const segments = plus(new SQLPathSegment());
     if (this.withPrefix === false) {
-      return ver(Release.v740sp05, segments);
+      return ver(Release.v740sp05, segments, {also: AlsoIn.OpenABAP});
     }
     const prefix = altPrio(new SQLCTEPathPrefix(), new DatabaseTable());
-    return ver(Release.v740sp05, seq(optPrio(prefix), segments));
+    return ver(Release.v740sp05, seq(optPrio(prefix), segments), {also: AlsoIn.OpenABAP});
   }
 }
