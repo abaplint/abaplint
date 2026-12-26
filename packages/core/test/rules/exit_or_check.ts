@@ -17,6 +17,8 @@ const tests = [
   {abap: "CHECK foo = bar.", cnt: 1, fix: true},
   {abap: "check foo = bar.", cnt: 1, fix: true},
   {abap: "ChecK foo = bar.", cnt: 1, fix: true},
+  {abap: "CHECK: foo = bar, moo = boo.", cnt: 2, fix: false},
+  {abap: "CHECK s_range.", cnt: 1, fix: false},
   {abap: `SELECT kunnr INTO lv_kunnr FROM kna1.
             CHECK sy-dbcnt > is_paging-skip.
           ENDSELECT.`, cnt: 0},
@@ -64,6 +66,18 @@ const fixes = [
   {input: "EXIT.", output: "RETURN."},
   {input: "CHECK foo = bar.", output: `IF NOT foo = bar.\n  RETURN.\nENDIF.`},
   {input: "  CHECK sy-subrc = 0.", output: `  IF NOT sy-subrc = 0.\n  RETURN.\nENDIF.`},
+  {input: "CHECK a = 1 OR b = 2.", output: `IF NOT ( a = 1 OR b = 2 ).\n  RETURN.\nENDIF.`},
+  {input: "CHECK a = 1 AND b = 2.", output: `IF NOT ( a = 1 AND b = 2 ).\n  RETURN.\nENDIF.`},
+  {input: "CHECK NOT a = 1 AND b = 2.", output: `IF NOT ( NOT a = 1 AND b = 2 ).\n  RETURN.\nENDIF.`},
+  {input: "CHECK ( a = 1 OR b = 2 ).", output: `IF NOT ( a = 1 OR b = 2 ).\n  RETURN.\nENDIF.`},
+  {input: "CHECK a BETWEEN 1 AND 2.", output: `IF NOT a BETWEEN 1 AND 2.\n  RETURN.\nENDIF.`},
+  {input: "CHECK foo = 'CHECK' OR foo = 'NO CHECK DONE'.", output: `IF NOT ( foo = 'CHECK' OR foo = 'NO CHECK DONE' ).\n  RETURN.\nENDIF.`},
+  {input: "check foo = 'NO CHECK DONE'.", output: `IF NOT foo = 'NO CHECK DONE'.\n  RETURN.\nENDIF.`},
+  {input: `CHECK a = 1 " first
+    AND b = 2. " second`, output: `IF NOT ( a = 1 " first
+    AND b = 2 ).
+  RETURN.
+ENDIF. " second`},
 ];
 
 testRuleFix(fixes, ExitOrCheck);
