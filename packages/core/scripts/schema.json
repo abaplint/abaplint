@@ -677,6 +677,25 @@
       },
       "type": "object"
     },
+    "CDSMaxOneColumnPerLineConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "CDSNamingConf": {
       "additionalProperties": false,
       "properties": {
@@ -3676,6 +3695,17 @@
                 }
               ],
               "description": "Identify CDS Legacy Views\nTags: SingleFile, Upport\nhttps://rules.abaplint.org/cds_legacy_view"
+            },
+            "cds_max_one_column_per_line": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CDSMaxOneColumnPerLineConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Keep max one CDS column definition per line\nTags: SingleFile, Whitespace\nhttps://rules.abaplint.org/cds_max_one_column_per_line"
             },
             "cds_naming": {
               "anyOf": [
@@ -6679,6 +6709,17 @@
                 }
               ],
               "description": "Identify CDS Legacy Views\nTags: SingleFile, Upport\nhttps://rules.abaplint.org/cds_legacy_view"
+            },
+            "cds_max_one_column_per_line": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CDSMaxOneColumnPerLineConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Keep max one CDS column definition per line\nTags: SingleFile, Whitespace\nhttps://rules.abaplint.org/cds_max_one_column_per_line"
             },
             "cds_naming": {
               "anyOf": [

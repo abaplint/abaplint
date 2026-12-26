@@ -31,6 +31,7 @@ export * from "./cds_check_syntax";
 export * from "./cds_comment_style";
 export * from "./cds_field_order";
 export * from "./cds_legacy_view";
+export * from "./cds_max_one_column_per_line";
 export * from "./cds_naming";
 export * from "./cds_parser_error";
 export * from "./chain_mainly_declarations";
