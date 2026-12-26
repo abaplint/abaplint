@@ -1,4 +1,4 @@
-import {seq, tok, optPrio, altPrio, regex as reg, Expression, ver} from "../combi";
+import {seq, tok, optPrio, altPrio, regex as reg, Expression, ver, AlsoIn} from "../combi";
 import {BracketLeftW, WBracketRight, WBracketRightW, AssociationName} from "../../1_lexer/tokens";
 import {IStatementRunnable} from "../statement_runnable";
 import {SQLCDSParameters} from "./sql_cds_parameters";
@@ -34,6 +34,6 @@ export class SQLPathSegment extends Expression {
     return ver(Release.v740sp05, seq(name, optPrio(altPrio(
       seq(params, optPrio(filter)),
       filter,
-    ))));
+    ))), {also: AlsoIn.OpenABAP});
   }
 }

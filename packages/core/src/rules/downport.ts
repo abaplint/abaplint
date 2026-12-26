@@ -968,6 +968,9 @@ Make sure to test the downported code, it might not always be completely correct
     if (!(high.get() instanceof Statements.Select)
         && !(high.get() instanceof Statements.SelectLoop)) {
       return undefined;
+    } else if (this.lowReg.getConfig().isOpenABAP() && !(low.get() instanceof Unknown)) {
+      // open-abap supports strict SQL syntax, with INTO as the last clause
+      return undefined;
     }
 
     // note: SQLCond is also used in JOIN(FROM) conditions. INTO after any of WHERE, GROUP BY,
