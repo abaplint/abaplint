@@ -227,6 +227,7 @@ import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
+import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
 import {SuperclassFinalConf} from "../src/rules/superclass_final";
 import {SuperfluousValueConf} from "../src/rules/superfluous_value";
 import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
@@ -514,6 +515,7 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
@@ -790,6 +792,7 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,

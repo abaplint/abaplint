@@ -5830,6 +5830,17 @@
               ],
               "description": "Reports a sy-subrc check directly after an ASSIGN, use IS [NOT] ASSIGNED instead\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/subrc_after_assign"
             },
+            "super_constructor_without_superclass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SuperConstructorWithoutSuperclassConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports calls of the super constructor in classes that do not have a super class\nTags: Quickfix\nhttps://rules.abaplint.org/super_constructor_without_superclass"
+            },
             "superclass_final": {
               "anyOf": [
                 {
@@ -8843,6 +8854,17 @@
                 }
               ],
               "description": "Reports a sy-subrc check directly after an ASSIGN, use IS [NOT] ASSIGNED instead\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/subrc_after_assign"
+            },
+            "super_constructor_without_superclass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SuperConstructorWithoutSuperclassConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports calls of the super constructor in classes that do not have a super class\nTags: Quickfix\nhttps://rules.abaplint.org/super_constructor_without_superclass"
             },
             "superclass_final": {
               "anyOf": [
@@ -13447,6 +13469,25 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Warning"
+        }
+      },
+      "type": "object"
+    },
+    "SuperConstructorWithoutSuperclassConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
         }
       },
       "type": "object"
