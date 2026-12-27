@@ -59,8 +59,9 @@ export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatem
   const fae = optPrio(SQLForAllEntries);
   const whereClause = optPrio(where);
   const groupHaving = seq(optPrio(SQLGroupBy), optPrio(SQLHaving));
-  // UP TO and OFFSET are not allowed directly after ORDER BY, they go before it or after a trailing INTO
-  const orderBy: IStatementRunnable[] = allowOrderBy ? [optPrio(SQLOrderBy)] : [];
+  // Only subqueries without INTO can have UP TO and OFFSET directly after ORDER BY.
+  const order = allowInto ? SQLOrderBy : seq(SQLOrderBy, optPrio(SQLUpTo), optPrio(offset));
+  const orderBy: IStatementRunnable[] = allowOrderBy ? [optPrio(order)] : [];
   const trailingOpts = seq(conn, optPrio(SQLHints), optPrio(privileged), optPrio(SQLOptions));
 
   const intoSingle = seq(altPrio(SQLIntoStructure, SQLIntoList), extResult, creating);

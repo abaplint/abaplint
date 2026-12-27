@@ -48,6 +48,8 @@ statementVersionOk([
 
 statementType([
   "INSERT zalpha FROM ( SELECT * FROM zbeta ).",
+  "INSERT zalpha FROM ( SELECT c1 FROM zbeta ORDER BY c1 UP TO 10 ROWS ).",
+  "INSERT zalpha FROM ( SELECT c1 FROM zbeta ORDER BY c1 UP TO 10 ROWS OFFSET 5 ).",
   "INSERT zalpha FROM ( SELECT * FROM zbeta ) ACCEPTING DUPLICATE KEYS.",
   "INSERT zalpha FROM ( SELECT FROM zbeta FIELDS c1, c2 ).",
   "INSERT zalpha FROM ( SELECT * FROM zbeta WITH PRIVILEGED ACCESS ).",
@@ -60,6 +62,10 @@ statementType([
   "INSERT zalpha FROM TABLE @itab MAPPING FROM ENTITY.",
   "INSERT zalpha FROM @wa INDICATORS NULL STRUCTURE %zind MAPPING FROM ENTITY.",
 ], "INSERT MAPPING FROM ENTITY", Statements.InsertDatabase);
+
+statementVersionFail([
+  {abap: "INSERT zalpha FROM ( SELECT c1 FROM zbeta ORDER BY c1 UP TO 10 ROWS OFFSET 5 ).", rel: Release.v750},
+], "INSERT FROM (SELECT) OFFSET");
 
 const versionsFail = [
   {abap: `INSERT zfoo CLIENT SPECIFIED.`, rel: Release.Newest, langVer: LanguageVersion.Cloud},

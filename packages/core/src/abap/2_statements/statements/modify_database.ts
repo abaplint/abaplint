@@ -9,7 +9,7 @@ export class ModifyDatabase implements IStatement {
 
   public getMatcher(): IStatementRunnable {
 
-    const sub = seq(tok(WParenLeftW), Select, tok(WParenRightW));
+    const sub = seq(tok(WParenLeftW), new Select(true), tok(WParenRightW));
     const fromTable = seq("FROM", opt("TABLE"), SQLSource, optPrio(SQLIndicators), optPrio(SQLMappingFromEntity));
     const fromSubquery = seq("FROM", sub);
     const from = alt(fromTable, fromSubquery);
