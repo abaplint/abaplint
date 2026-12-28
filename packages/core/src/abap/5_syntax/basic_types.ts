@@ -206,8 +206,9 @@ export class BasicTypes {
             return type;
           }
         } else if (child.concatTokens() === "[]") {
-          if (type instanceof Types.TableType) {
-            type = new TableType(type.getRowType(), {withHeader: false, keyType: Types.TableKeyType.default});
+          // the body of the table, with the table kind and all keys
+          if (type instanceof Types.TableType && type.isWithHeader()) {
+            type = new TableType(type.getRowType(), {...type.getOptions(), withHeader: false});
           }
         } else if (child instanceof ExpressionNode
             && (child.get() instanceof Expressions.FieldOffset || child.get() instanceof Expressions.FieldLength)) {
