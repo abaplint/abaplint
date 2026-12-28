@@ -734,7 +734,7 @@ export class Source {
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
-        Cond.runSyntax(child, input);
+        Cond.runSyntax(child, input, children[0]?.concatTokens() !== ")");
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
         if (method instanceof BuiltInMethod) {
