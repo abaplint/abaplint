@@ -1,6 +1,6 @@
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {AnyType, CharacterType, CLikeType, CSequenceType, DataReference, DataType, DateType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatingPointType, FloatType, GenericObjectReferenceType, HexType, Integer8Type, IntegerType, NumericGenericType, NumericType, ObjectReferenceType, PackedType, PGenericType, SimpleType, StringType, StructureType, TableType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType, XStringType} from "../types/basic";
-import {TableAccessType, TableKeyType} from "../types/basic/table_type";
+import {ITableKey, TableAccessType, TableKeyType} from "../types/basic/table_type";
 import {EnumType} from "../types/basic/enum_type";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {CGenericType} from "../types/basic/cgeneric_type";
@@ -941,6 +941,10 @@ export class TypeUtils {
         // then its a generic table, todo: add top level generic table type?
         return true;
       } else if (target instanceof TableType) {
+        if (this.isStandardWithoutKey(target)) {
+          return this.isSecondaryKeysCompatible(source, target)
+            && this.isAssignableStrict(source.getRowType(), target.getRowType());
+        }
         const sourceKeyType = source.getOptions().keyType;
         const targetKeyType = target.getOptions().keyType;
         if (sourceKeyType !== targetKeyType
@@ -980,6 +984,39 @@ export class TypeUtils {
       return sourceAccess !== TableAccessType.hashed;
     }
     return sourceAccess === targetAccess;
+  }
+
+  // a standard table type without a primary key is generic in that key: it takes the default key, the empty key
+  // and any key components
+  private isStandardWithoutKey(type: TableType): boolean {
+    const options = type.getOptions();
+    return options.keyType === TableKeyType.user
+      && options.primaryKey?.type === TableAccessType.standard
+      && options.primaryKey.keyFields.length === 0;
+  }
+
+  // the source needs all secondary keys of the generic target type, it can have more of them
+  private isSecondaryKeysCompatible(source: TableType, target: TableType): boolean {
+    for (const targetKey of target.getOptions().secondary || []) {
+      const sourceKey = source.getOptions().secondary?.find(k => k.name.toUpperCase() === targetKey.name.toUpperCase());
+      if (sourceKey === undefined) {
+        if (this.isStandardWithoutKey(source)) {
+          // the table behind a generic type can have further secondary keys
+          continue;
+        }
+        return false;
+      } else if (this.isSameKey(sourceKey, targetKey) === false) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private isSameKey(key1: ITableKey, key2: ITableKey): boolean {
+    return key1.type === key2.type
+      && key1.isUnique === key2.isUnique
+      && key1.alias?.toUpperCase() === key2.alias?.toUpperCase()
+      && key1.keyFields.join(",").toUpperCase() === key2.keyFields.join(",").toUpperCase();
   }
 
   // a data reference fits REF TO data, or a reference to the same type, no down cast
