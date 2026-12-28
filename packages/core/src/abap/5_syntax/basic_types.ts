@@ -655,7 +655,8 @@ export class BasicTypes {
       if (found && this.isOccurs(node)) {
         found = this.occursTable(found, text.includes("WITH HEADER LINE"), node, qualifiedName);
       } else if (text.endsWith(" WITH HEADER LINE") && found instanceof Types.TableType) {
-        found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default}, qualifiedName);
+        // the table kind and all keys are kept
+        found = new Types.TableType(found.getRowType(), {...found.getOptions(), withHeader: true}, qualifiedName);
       }
     } else if (text.startsWith("TYPE LINE OF ")) {
       const sub = node.findFirstExpression(Expressions.TypeName);
@@ -696,7 +697,8 @@ export class BasicTypes {
         } else if (!(found instanceof Types.TableType)) {
           throw new Error("WITH HEADER LINE can only be used with internal table");
         } else {
-          found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default});
+          // the table kind and all keys are kept
+          found = new Types.TableType(found.getRowType(), {...found.getOptions(), withHeader: true});
         }
       }
 
