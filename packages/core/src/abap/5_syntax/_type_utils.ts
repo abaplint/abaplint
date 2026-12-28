@@ -508,6 +508,11 @@ export class TypeUtils {
     return false;
   }
 
+  /** "s && t", the first operand can be more than one node, "xsdbool( a = b ) && t" or "ref->* && t" */
+  private isConcatenation(node: ExpressionNode): boolean {
+    return node.findDirectTokenByText("&&") !== undefined;
+  }
+
   private isCalculated(node: ExpressionNode): boolean {
 
     if (node.getChildren().length === 4
@@ -516,11 +521,8 @@ export class TypeUtils {
       return true;
     }
 
-    if (node.getChildren().length >= 3) {
-      const second = node.getChildren()[1];
-      if (second.getFirstToken().getStr() === "&&") {
-        return true;
-      }
+    if (this.isConcatenation(node)) {
+      return true;
     }
 
     const calculated = node.findFirstExpression(Expressions.MethodCallChain) !== undefined
@@ -730,6 +732,12 @@ export class TypeUtils {
     }
 
     if (calculated && source instanceof IntegerType && target instanceof DateType) {
+      return false;
+    }
+
+    // the string is converted to an elementary type only, not to a structure, also not to a flat character-like one
+    if (node !== undefined && this.isConcatenation(node)
+        && target instanceof StructureType && target.containsVoid() === false) {
       return false;
     }
 
