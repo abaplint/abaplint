@@ -53,6 +53,9 @@ IF NOT variable CA 'hello'.`,
           continue;
         } else if (c.getChildren().length === 2 && c.getChildren()[1].get() instanceof Expressions.MethodCallChain) {
           continue;
+        } else if (c.findDirectExpression(Expressions.SelectionTable) !== undefined) {
+          // "NOT s_num", the short form of IN with a selection table
+          continue;
         }
 
         const message = "Prefer IS NOT to NOT IS";
