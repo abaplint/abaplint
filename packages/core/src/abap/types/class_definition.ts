@@ -361,7 +361,9 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
         }
       }
       for (const a of cdef?.getAliases() || []) {
-        names.add(a.getName().toUpperCase());
+        if (a.getVisibility() !== Visibility.Private) {
+          names.add(a.getName().toUpperCase());
+        }
       }
       // attributes, methods, events and aliases share one namespace, which includes
       // the components a class inherits; a private one is not inherited
