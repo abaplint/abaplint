@@ -947,6 +947,9 @@ export class TypeUtils {
         }
         const sourceKeyType = source.getOptions().keyType;
         const targetKeyType = target.getOptions().keyType;
+        if (this.isPossiblyEmptyKey(source) && this.isPossiblyEmptyKey(target)) {
+          return this.isAssignableStrict(source.getRowType(), target.getRowType());
+        }
         if (sourceKeyType !== targetKeyType
             && sourceKeyType !== TableKeyType.user
             && targetKeyType !== TableKeyType.user) {
@@ -993,6 +996,41 @@ export class TypeUtils {
     return options.keyType === TableKeyType.user
       && options.primaryKey?.type === TableAccessType.standard
       && options.primaryKey.keyFields.length === 0;
+  }
+
+  // the empty key, or a default key without components; also true if the type of a component is not known
+  private isPossiblyEmptyKey(type: TableType): boolean {
+    const keyType = type.getOptions().keyType;
+    if (keyType === TableKeyType.default) {
+      const row = type.getRowType();
+      // the default key of an elementary or reference row is the whole row, for a row which is a table it is empty
+      return (row instanceof StructureType || row instanceof TableType)
+        && this.hasDefaultKeyComponent(row) !== true;
+    }
+    return keyType === TableKeyType.empty;
+  }
+
+  // the default key has the character-like and byte-like components, those of substructures included;
+  // undefined if it is not known
+  private hasDefaultKeyComponent(type: AbstractType | undefined): boolean | undefined {
+    if (type instanceof StructureType) {
+      const found = type.getComponents().map(c => this.hasDefaultKeyComponent(c.type));
+      if (found.includes(true)) {
+        return true;
+      }
+      return found.includes(undefined) ? undefined : false;
+    } else if (type instanceof EnumType) {
+      return this.hasDefaultKeyComponent(type.getBaseType());
+    } else if (type === undefined || type instanceof VoidType || type instanceof UnknownType) {
+      return undefined;
+    }
+    return type instanceof CharacterType
+      || type instanceof NumericType
+      || type instanceof DateType
+      || type instanceof TimeType
+      || type instanceof StringType
+      || type instanceof HexType
+      || type instanceof XStringType;
   }
 
   // the source needs all secondary keys of the generic target type, it can have more of them
