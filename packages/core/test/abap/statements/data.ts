@@ -84,6 +84,9 @@ const tests = [
   "DATA ls_/moo/boo TYPE t_/moo/boo.",
   "DATA ls_/moo/boo TYPE STANDARD TABLE OF t_/moo/boo.",
   "DATA foo TYPE c LENGTH '5'.",
+  "DATA foo TYPE c LENGTH '1' & '2'.",
+  "DATA foo TYPE c LENGTH `1` & `2` VALUE 'A'.",
+  "DATA foo LENGTH '1' & '2' TYPE c.",
   "DATA gt_tab TYPE HASHED TABLE OF f_cut->type WITH UNIQUE KEY name1 name2.",
   "DATA moo LIKE STANDARD TABLE OF bar WITH DEFAULT KEY WITH HEADER LINE.",
   "data foo-bar type string.", // yes, this works in SAP, only gives a warning, tested on 751
@@ -305,3 +308,12 @@ statementExpectFail([
   `DATA foo TYPE p LENGTH 8 DECIMALS TEXT-001 & '3'.`,
   `DATA foo TYPE p LENGTH 8 DECIMALS 3 DECIMALS 3.`,
 ], "DATA DECIMALS");
+
+statementExpectFail([
+  "DATA foo TYPE c LENGTH '1' & `2`.",
+  "DATA foo TYPE c LENGTH '1' & k2.",
+  "DATA foo TYPE c LENGTH k2 & '1'.",
+  "DATA foo TYPE c LENGTH 1 & 2.",
+  "DATA foo TYPE c LENGTH '1' && '2'.",
+  "DATA foo TYPE c LENGTH '12'(001).",
+], "DATA LENGTH");
