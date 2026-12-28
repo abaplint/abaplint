@@ -6,6 +6,7 @@ import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Position} from "../../../src/position";
 import {MemoryFile} from "../../../src/files/memory_file";
+import {runProgram} from "./syntax";
 
 function findEnum(abap: string, name: string): EnumType {
   const filename = "zfoobar.prog.abap";
@@ -37,6 +38,21 @@ TYPES: BEGIN OF ENUM cn STRUCTURE cs BASE TYPE c4, c1 VALUE 'zz', c2 VALUE IS IN
     expect((base as Basic.CharacterType).getLength()).to.equal(4);
     expect(constants(type)).to.deep.equal([
       {name: "c1", value: "'zz'"}, {name: "c2", value: "IS INITIAL"}, {name: "c3", value: "lc"}]);
+  });
+
+  it("the constant behind VALUE gets a reference", () => {
+    const filename = "zfoobar.prog.abap";
+    const reg = new Registry().addFile(new MemoryFile(filename, `REPORT zfoobar.
+CONSTANTS lc TYPE i VALUE 7.
+TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE lc, END OF ENUM en.`)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject()! as ABAPObject).run().spaghetti.lookupPosition(new Position(1, 1), filename);
+    const names = scope?.getData().references.filter(r => r.position.getStart().getRow() === 3).map(r => r.resolved?.getName());
+    expect(names).to.include("lc");
+  });
+
+  it("unknown constant behind VALUE, error", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE nope, END OF ENUM en.`).length).to.equal(1);
   });
 
   it("negative number", () => {
