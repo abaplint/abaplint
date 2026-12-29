@@ -43,6 +43,14 @@ const tests = [
   "rv_res = BIT-NOT BIT-NOT BIT-NOT iv_x.",
   "rv_res = iv_x BIT-AND BIT-NOT BIT-NOT iv_y.",
   "rv_res = BIT-NOT BIT-NOT bit-set( 1 ).",
+  "rv_res = BIT-NOT CONV xstring( iv_x ).",
+  "rv_res = BIT-NOT VALUE xstring( ).",
+  "rv_res = BIT-NOT COND xstring( WHEN i = 1 THEN iv_x ).",
+  "rv_res = BIT-NOT SWITCH xstring( i WHEN 1 THEN iv_x ).",
+  "rv_res = BIT-NOT REDUCE xstring( INIT r = VALUE xstring( ) FOR j = 1 UNTIL j > 2 NEXT r = iv_x ).",
+  "rv_res = BIT-NOT EXACT xstring( iv_x ).",
+  "rv_res = BIT-NOT BIT-NOT CONV xstring( iv_x ).",
+  "rv_res = iv_x BIT-AND BIT-NOT CONV xstring( iv_x ).",
   "rv_res = ( iv_x BIT-AND iv_y ) BIT-OR ( ( BIT-NOT iv_x ) BIT-AND iv_z ).",
   "rv_res = ( iv_x BIT-AND iv_y ) BIT-OR ( iv_x BIT-AND iv_z ).",
   "foo = method(\n2 ).",
@@ -374,6 +382,14 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
   "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
   "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN THROW SHORTDUMP zcx_foo( previous = lx ) ELSE 2 ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE LET t = 1 IN THROW SHORTDUMP zcx_foo( MESSAGE e001(00) WITH t ) ).",
+  "x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = SWITCH #( x WHEN 1 THEN THROW SHORTDUMP zcx_foo( ) WHEN 2 THEN 3 ).",
+  // SHORTDUMP as the name of the class
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW shortdump( ) ).",
   "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
@@ -777,6 +793,11 @@ statementType([
   `u = VALUE #( FOR a IN t USING KEY s INDEX INTO i ( k = a-k n = i ) ).`,
   `u = VALUE #( FOR <a> IN t INDEX INTO i USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = <a>-k n = i ) ).`,
   `u = VALUE #( FOR a IN t TO 5 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).`,
+  `u = VALUE #( FOR a IN t INDEX INTO i USING KEY (name) ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 INDEX INTO i ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t TO 2 USING KEY (name) FROM 1 INDEX INTO i WHERE ( n > 1 ) ( k = a-k n = i ) ).`,
 ], "MOVE FOR IN additions", Statements.Move);
 
 statementVersion([
@@ -786,12 +807,17 @@ statementVersion([
   {abap: `u = VALUE #( FOR a IN t STEP 2 FROM 1 ( a ) ).`, rel: Release.v757},
   {abap: `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s STEP 2 ( n = i ) ).`, rel: Release.v757},
   {abap: `r = REDUCE i( INIT z = 0 FOR a IN t INDEX INTO i USING KEY s STEP 2 NEXT z = z + i ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t USING KEY s STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
 ], "MOVE FOR IN STEP", Statements.Move);
 
 statementExpectFail([
   `u = VALUE #( FOR a IN t WHERE ( n > 1 ) STEP 2 ( a ) ).`,
   `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
   `u = VALUE #( FOR a IN t STEP ( a ) ).`,
+  `u = VALUE #( FOR a IN t WHERE ( n > 1 ) FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s USING KEY s ( a ) ).`,
 ], "MOVE FOR IN additions");
 
 statementExpectFail([

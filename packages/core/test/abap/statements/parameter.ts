@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -23,12 +23,19 @@ const tests = [
   "PARAMETERS p_aid LIKE toaom-archiv_id OBLIGATORY.",
   "PARAMETERS p_file(128) TYPE c LOWER CASE OBLIGATORY DEFAULT 'C:\\filename.xls'.",
   "PARAMETERS p_mail TYPE c LENGTH 40 LOWER CASE.",
+  "PARAMETERS p1 TYPE c LENGTH k3.",
+  "PARAMETERS p2 TYPE c LENGTH cs-i LOWER CASE.",
+  "PARAMETERS p3 TYPE c LENGTH lif=>gc_len.",
   "PARAMETERS moo-boo LIKE foo-bar.",
   "parameters foo radiobutton group 123.",
   "PARAMETERS foo TYPE bar-moo VALUE CHECK DEFAULT '*'.",
   "PARAMETER moo TYPE /foo/bar MODIF ID 011.",
   "PARAMETERS p_bar TYPE /foo/bar AS LISTBOX USER-COMMAND baar VISIBLE LENGTH 35.",
   "PARAMETERS value TYPE p LENGTH 5 DECIMALS 1.",
+  "PARAMETERS value TYPE p LENGTH 5 DECIMALS k3 DEFAULT 1.",
+  "PARAMETERS value TYPE p DECIMALS cs-i LENGTH 5.",
+  "PARAMETERS value TYPE p DECIMALS lif=>g.",
+  "PARAMETERS value TYPE p DECIMALS '3' OBLIGATORY.",
   "PARAMETERS p_foo USER-COMMAND 01 AS CHECKBOX.",
   "PARAMETERS p_data01 LIKE (p_type01) MODIF ID 01 VALUE CHECK.",
   "parameters bar like sy-ucomm.",
@@ -58,3 +65,17 @@ const versionsFail = [
 ];
 
 statementVersionFail(versionsFail, "PARAMETER");
+
+statementExpectFail([
+  "PARAMETERS p TYPE i DEFAULT - 1.",
+  "PARAMETERS p TYPE c LENGTH k3 + 1.",
+  "PARAMETERS p TYPE p DECIMALS 1 + 1.",
+  "PARAMETERS p TYPE p DECIMALS k3 + 1.",
+  "PARAMETERS p TYPE p DECIMALS - 3.",
+  "PARAMETERS p TYPE p DECIMALS ( 3 ).",
+  "PARAMETERS p TYPE p DECIMALS lcl=>m( ).",
+  "PARAMETERS p TYPE p DECIMALS strlen( 'abc' ).",
+  "PARAMETERS p TYPE p DECIMALS CONV i( 3 ).",
+  "PARAMETERS p TYPE p DECIMALS |3|.",
+  "PARAMETERS p TYPE c LENGTH 9 VISIBLE LENGTH k3.",
+], "PARAMETER");

@@ -101,6 +101,46 @@ describe("Syntax - Basic Types", () => {
     expect(components[1].type).to.be.instanceof(Basic.IntegerType);
   });
 
+  it("INCLUDE TYPE AS RENAMING WITH SUFFIX, a group of the included type stays a group", () => {
+    const abap = `
+      TYPES: BEGIN OF ty_inner,
+               x TYPE i,
+             END OF ty_inner.
+      TYPES: BEGIN OF ty_mid,
+               a TYPE i.
+               INCLUDE TYPE ty_inner AS h.
+      TYPES  END OF ty_mid.
+      TYPES: BEGIN OF ty_outer,
+               k TYPE i.
+               INCLUDE TYPE ty_mid AS g RENAMING WITH SUFFIX _s.
+      TYPES  END OF ty_outer.`;
+    const components = expectStructure(resolveType(abap, "ty_outer"));
+    expect(components.map(c => c.name)).to.deep.equal(["k", "a_s", "x_s", "h_s", "g"]);
+    expect(components.filter(c => c.asInclude === true).map(c => c.name)).to.deep.equal(["h_s", "g"]);
+    expect(components.find(c => c.name === "h_s")?.suffix).to.equal("_s");
+    expect(components.find(c => c.name === "g")?.suffix).to.equal("_s");
+  });
+
+  it("INCLUDE TYPE AS RENAMING WITH SUFFIX twice, the suffixes of a nested group add up", () => {
+    const abap = `
+      TYPES: BEGIN OF ty_inner,
+               x TYPE i,
+             END OF ty_inner.
+      TYPES: BEGIN OF ty_mid,
+               a TYPE i.
+               INCLUDE TYPE ty_inner AS h RENAMING WITH SUFFIX _1.
+      TYPES  END OF ty_mid.
+      TYPES: BEGIN OF ty_outer,
+               k TYPE i.
+               INCLUDE TYPE ty_mid AS g RENAMING WITH SUFFIX _2.
+      TYPES  END OF ty_outer.`;
+    const components = expectStructure(resolveType(abap, "ty_outer"));
+    expect(components.map(c => c.name)).to.deep.equal(["k", "a_2", "x_1_2", "h_2", "g"]);
+    const h = components.find(c => c.name === "h_2");
+    expect(h?.asInclude).to.equal(true);
+    expect(h?.suffix).to.equal("_1_2");
+  });
+
   it("TYPE unresolveable", () => {
     const abap = "TYPES foo TYPE zsdfsd.";
     const type = resolveType(abap, "foo");

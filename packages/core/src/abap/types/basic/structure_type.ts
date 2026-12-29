@@ -1,10 +1,19 @@
 import {AbstractType} from "./_abstract_type";
 
+/** One INCLUDE TYPE or INCLUDE STRUCTURE statement, each statement is a separate object */
+export interface IStructureInclude {
+  /** the name of the included type or structure */
+  readonly name: string;
+}
+
 export interface IStructureComponent {
   name: string;
   type: AbstractType;
   asInclude?: boolean;
   suffix?: string;
+  /** the includes the component comes from, outermost first; the components of one include are aligned
+   * like a substructure */
+  includes?: readonly IStructureInclude[];
 }
 
 export class StructureType extends AbstractType {

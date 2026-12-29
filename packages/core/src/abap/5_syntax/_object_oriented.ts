@@ -79,13 +79,6 @@ export class ObjectOriented {
         }
       }
     }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedAttributes(def, true);
-      }
-    }
   }
 
   public addAliasedTypes(classDefinition: IClassDefinition, inherited = false): void {
@@ -98,15 +91,8 @@ export class ObjectOriented {
       if (idef) {
         const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
         if (found) {
-          this.scope.addType(found);
+          this.scope.addTypeNamed(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedTypes(def, true);
       }
     }
   }
@@ -309,6 +295,35 @@ export class ObjectOriented {
       return undefined;
     }
     return message;
+  }
+
+  /** can the class enclosing change a READ-ONLY attribute reached via def, the static type of the reference or the class
+   * in front of "=>"? Only if def is the class itself or one of its super classes, or grants it friendship. An attribute
+   * reached via a subclass, a class that only inherits the friendship, or an interface reference cannot be changed */
+  public canChangeReadOnly(def: IClassDefinition | IInterfaceDefinition, enclosing: string | undefined): boolean {
+    if (enclosing === undefined) {
+      return this.scope.isOutsideOO() === false;
+    } else if (!(def instanceof ClassDefinition)) {
+      return false;
+    }
+
+    const name = def.getName().toUpperCase();
+    const visited = new Set<string>();
+    let current: string | undefined = enclosing.toUpperCase();
+    while (current !== undefined && visited.has(current) === false) {
+      if (current === name) {
+        return true;
+      }
+      visited.add(current);
+      const cdef = this.scope.findClassDefinition(current);
+      if (cdef === undefined) {
+        // an unknown super class, it might inherit from def
+        return true;
+      }
+      current = cdef.getSuperClass()?.toUpperCase();
+    }
+
+    return this.hasFriendship(def, enclosing);
   }
 
   // the class declaring the attribute or constant, searched from def up through the super classes
@@ -659,6 +674,8 @@ export class ObjectOriented {
           this.scope.addType(t.type);
         }
       }
+      this.addAliasedAttributes(cdef, true);
+      this.addAliasedTypes(cdef, true);
       ignore.push(...this.fromInterfaces(cdef, ignore));
       sup = cdef.getSuperClass();
     }

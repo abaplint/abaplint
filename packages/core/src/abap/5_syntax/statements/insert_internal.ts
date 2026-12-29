@@ -9,12 +9,18 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {AnyType, CharacterType, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
+import {checkDynamicKeyNames} from "../_using_key";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 
 export class InsertInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     let targetType: AbstractType | undefined;
     const reference = referenceIntoTarget(node);
@@ -69,46 +75,39 @@ export class InsertInternal implements StatementSyntax {
     }
 
     const afterAssigning = node.findExpressionAfterToken("ASSIGNING");
+    if (node.findDirectTokenByText("LINES") !== undefined
+        && (afterAssigning !== undefined || reference !== undefined)) {
+      // the result additions point to one inserted row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with LINES OF";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    // ASSIGNING and REFERENCE INTO point to the inserted row, of the row type of the table
+    const tableRowType = tableType instanceof TableType ? tableType.getRowType() : undefined;
     if (afterAssigning?.get() instanceof Expressions.FSTarget) {
       const inlinefs = afterAssigning?.findDirectExpression(Expressions.InlineFS);
       if (inlinefs) {
-        InlineFS.runSyntax(inlinefs, input, sourceType);
+        InlineFS.runSyntax(inlinefs, input, tableRowType ?? sourceType);
       } else {
-        FSTarget.runSyntax(afterAssigning, input, sourceType);
+        FSTarget.runSyntax(afterAssigning, input, undefined);
+        if (checkFieldSymbolTyping(afterAssigning, tableRowType, input)) {
+          return;
+        }
       }
     }
 
     if (initial === false) {
+      // INTO TABLE itab needs a compatible work area, INTO itab [INDEX idx] converts it to the row type
+      const byKey = node.findDirectTokenByText("TABLE") !== undefined;
       let error = false;
-      if (sourceType instanceof IntegerType && targetType instanceof Integer8Type) {
-        error = true;
-      } else if (source?.getChildren().length === 1
-          && new TypeUtils(input.scope).isPackedConstant(sourceType)
-          && (targetType instanceof IntegerType || targetType instanceof Integer8Type)) {
-        // a literal of type p is not converted into an integer row
-        error = true;
-      } else if (targetType instanceof TableType && targetType.isWithHeader() && sourceType instanceof TableType) {
+      if (targetType instanceof TableType && targetType.isWithHeader() && sourceType instanceof TableType) {
         // LINES OF into a table with header line, compare the row types
         error = new TypeUtils(input.scope).isAssignable(sourceType.getRowType(), targetType.getRowType()) === false;
       } else if (new TypeUtils(input.scope).isAssignable(sourceType, targetType) === false) {
         error = true;
-      } else if (sourceType instanceof CharacterType && targetType instanceof StringType) {
-        // yea, well, INSERT doesnt convert the values automatically, like everything else?
-        error = true;
-      } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
-          && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
-          && source?.findDirectExpression(Expressions.Constant) === undefined
-          && TypeUtils.isNumeric(targetType)
-          && node.findDirectTokenByText("TABLE") !== undefined) {
-        // a character-like data object into a table with a numeric row type, no conversion,
-        // inserting by key only, INTO itab [INDEX idx] converts the work area to the row type
-        error = true;
-      } else if (sourceType instanceof CharacterType
-          && targetType instanceof CharacterType
-          && sourceType.getAbstractTypeData()?.derivedFromConstant === true
-          && sourceType.getLength() !== targetType.getLength()) {
-        // character literal of different length than the row type
-        error = true;
+      } else if (byKey === true) {
+        error = this.isIncompatible(source, sourceType, targetType, input);
       }
 
       if (error === true) {
@@ -124,10 +123,16 @@ export class InsertInternal implements StatementSyntax {
       const message = "Implicit or explicit index operation on hashed table is not possible";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
+    } else if (t !== undefined && node.findExpressionAfterToken("INTO") === t
+        && tableType instanceof TableType && tableType.getAccessType() === TableAccessType.any) {
+      // ANY TABLE might be hashed
+      const message = "Explicit or implicit index operations cannot be used on tables with types \"HASHED TABLE\" or \"ANY TABLE\"";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     if (reference) {
-      referenceInto(reference, sourceType, input);
+      referenceInto(reference, sourceType, input, tableRowType);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
@@ -137,5 +142,31 @@ export class InsertInternal implements StatementSyntax {
       Source.runSyntax(s, input, targetType);
     }
 
+  }
+
+  /** the types can be converted, but INSERT ... INTO TABLE does not convert the work area */
+  private isIncompatible(source: ExpressionNode | undefined, sourceType: AbstractType | undefined,
+                         targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    if (sourceType instanceof IntegerType && targetType instanceof Integer8Type) {
+      return true;
+    } else if (source?.getChildren().length === 1
+        && new TypeUtils(input.scope).isPackedConstant(sourceType)
+        && (targetType instanceof IntegerType || targetType instanceof Integer8Type)) {
+      // a literal of type p
+      return true;
+    } else if (sourceType instanceof CharacterType && targetType instanceof StringType) {
+      return true;
+    } else if ((sourceType instanceof StringType || sourceType instanceof CharacterType)
+        && sourceType.getAbstractTypeData()?.derivedFromConstant !== true
+        && source?.findDirectExpression(Expressions.Constant) === undefined
+        && TypeUtils.isNumeric(targetType)) {
+      // a character-like data object into a table with a numeric row type
+      return true;
+    }
+    // a character literal of different length than the row type
+    return sourceType instanceof CharacterType
+      && targetType instanceof CharacterType
+      && sourceType.getAbstractTypeData()?.derivedFromConstant === true
+      && sourceType.getLength() !== targetType.getLength();
   }
 }

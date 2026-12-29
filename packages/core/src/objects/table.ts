@@ -250,16 +250,23 @@ export class Table extends AbstractObject {
             components.push({name: field.GROUPNAME, type: found, asInclude: true});
           }
 
+          // the components of an .INCLUDE are aligned like a substructure, one object per .INCLUDE
+          // keeps two includes of the same structure apart
+          const include: Types.IStructureInclude = {name: field.PRECFIELD};
           // Note: "--AP" are .APPENDS
-          if (field.FIELDNAME.startsWith(".INCLU-") === false || field.FIELDNAME === ".INCLU--AP") {
+          if (field.FIELDNAME === ".INCLU--AP") {
             // copy all of the component, a group of the included structure stays a group
             for (const c of found.getComponents()) {
               components.push({...c});
             }
-          } else if (field.FIELDNAME.startsWith(".INCLU-")) {
+          } else if (field.FIELDNAME.startsWith(".INCLU-") === false) {
+            for (const c of found.getComponents()) {
+              components.push({...c, includes: [include, ...c.includes ?? []]});
+            }
+          } else {
             const postfix = field.FIELDNAME.substring(".INCLU-".length);
             for (const c of found.getComponents()) {
-              components.push({...c, name: c.name + postfix});
+              components.push({...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]});
             }
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))

@@ -46,6 +46,10 @@ const tests = [
   "APPEND LINES OF jtab TO 5 STEP 2 TO itab.",
   "APPEND LINES OF jtab USING KEY sec TO itab.",
   "APPEND LINES OF jtab FROM 2 STEP 2 USING KEY (name) TO itab.",
+  "APPEND w TO t SORTED BY n ASSIGNING FIELD-SYMBOL(<f>).",
+  "APPEND w TO t SORTED BY n REFERENCE INTO DATA(d).",
+  "APPEND w TO t SORTED BY n ASSIGNING <f> CASTING.",
+  "APPEND w TO t SORTED BY n ASSIGNING <f>.",
 ];
 
 statementType(tests, "APPEND", Statements.Append);
@@ -80,5 +84,9 @@ statementVersionFail(versionsFail, "APPEND");
 const fails = [
   "APPEND LINES OF tab1 FROM 1 TO 2.", // '2' is not a possible table target
   "APPEND LINES OF jtab STEP 2.",
+  "APPEND w TO t ASSIGNING FIELD-SYMBOL(<g>) SORTED BY n.",
+  "APPEND w TO t REFERENCE INTO DATA(e) SORTED BY n.",
+  "APPEND w TO t ASSIGNING <g> SORTED BY n.",
+  "APPEND w TO t ASSIGNING <g> CASTING SORTED BY n.",
 ];
 statementExpectFail(fails, "APPEND");

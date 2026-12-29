@@ -6,6 +6,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {AnyType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentChain} from "../expressions/component_chain";
+import {TableExpression} from "../expressions/table_expression";
 
 export class Sort implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -16,6 +17,9 @@ export class Sort implements StatementSyntax {
 
     const tnode = node.findDirectExpression(Expressions.Target);
     if (tnode) {
+      if (TableExpression.checkNotTable(input, tnode, "SORT")) {
+        return;
+      }
       const ttype = Target.runSyntax(tnode, input);
       if (ttype instanceof TableType) {
         if (ttype.getOptions()?.primaryKey?.type === TableAccessType.sorted) {

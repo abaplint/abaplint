@@ -26,6 +26,8 @@ export type SyntaxInput = {
   inLoop?: boolean,
   /** the statement is inside any loop structure, LOOP, DO, WHILE, SELECT etc. */
   inAnyLoop?: boolean,
+  /** the statement is inside a LOOP over the extract dataset, "LOOP.", where "sum(field)" is the total of the field */
+  inExtractLoop?: boolean,
   /** of the TRY, CATCH and CLEANUP blocks around the statement, the innermost one is a CATCH block */
   inCatch?: boolean,
 };

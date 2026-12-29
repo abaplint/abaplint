@@ -4,6 +4,7 @@ import {BasicTypes} from "../basic_types";
 import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
 import {Integer8Type, IntegerType, NumericType, PackedType, UnknownType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {definitionToken} from "../_dashed_variable";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {VoidType} from "../../types/basic";
@@ -14,6 +15,7 @@ export class Constant {
     const found = basic.simpleType(node);
     if (found) {
       const val = basic.findValue(node) ?? this.initialNumber(node, found.getType());
+      basic.checkEnumValue(node, found.getType());
       const meta = [IdentifierMeta.ReadOnly, IdentifierMeta.Static];
       if (this.isOnlyDigits(found.getName()) && this.allowOnlyDigitsName(node, input) === false) {
         const message = "not possible to have a name with only digits";
@@ -37,7 +39,7 @@ export class Constant {
         const message = "CONSTANTS name too long, " + fallback.concatTokens();
         input.issues.push(syntaxIssue(input, fallback.getFirstToken(), message));
       }
-      return new TypedIdentifier(fallback.getFirstToken(), input.filename, new UnknownType("constant, fallback"));
+      return new TypedIdentifier(definitionToken(fallback), input.filename, new UnknownType("constant, fallback"));
     }
 
     throw new AssertError("Statement Constant: unexpected structure");

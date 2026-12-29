@@ -499,3 +499,46 @@ ENDCLASS.`;
     expect(attr[0].getValue()).to.equal(`'hello2'`);
   });
 });
+
+describe("Objects, class, getClassDefinition, exceptions of the methods", () => {
+  const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS none.
+    METHODS classic IMPORTING foo TYPE i EXCEPTIONS file_open_error not_found.
+    CLASS-METHODS raising RETURNING VALUE(rv) TYPE i RAISING cx_static_check resumable(cx_sy_zerodivide) /foo/cx_bar.
+    METHODS: first RAISING cx_static_check, second EXCEPTIONS failed.
+ENDCLASS.
+CLASS zcl_foobar IMPLEMENTATION.
+  METHOD none.
+  ENDMETHOD.
+  METHOD classic.
+  ENDMETHOD.
+  METHOD raising.
+  ENDMETHOD.
+  METHOD first.
+  ENDMETHOD.
+  METHOD second.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const reg = new Registry().addFile(new MemoryFile("zcl_foobar.clas.abap", abap)).parse();
+  const clas = getABAPObjects(reg)[0] as Class;
+
+  it("RAISING and EXCEPTIONS", () => {
+    const methods = clas.getClassDefinition()!.methods.map(m => ({name: m.name, raising: m.raising, exceptions: m.exceptions}));
+    expect(methods).to.deep.equal([
+      {name: "none", raising: [], exceptions: []},
+      {name: "classic", raising: [], exceptions: ["file_open_error", "not_found"]},
+      {name: "raising", raising: ["cx_static_check", "cx_sy_zerodivide", "/foo/cx_bar"], exceptions: []},
+      {name: "first", raising: ["cx_static_check"], exceptions: []},
+      {name: "second", raising: [], exceptions: ["failed"]},
+    ]);
+  });
+
+  it("same names as in the method definition of the syntax check", () => {
+    const syntax = [...run(reg)!.getMethodDefinitions().getAll()].map(m => [m.getName(), m.getRaising(), m.getExceptions()]);
+    const info = clas.getClassDefinition()!.methods.map(m => [m.name, m.raising, m.exceptions]);
+    expect(info).to.deep.equal(syntax);
+  });
+});
