@@ -45,6 +45,10 @@ describe("syntax, structures with a dash in the name", () => {
     {name: "source", code: "x = a-b-c + 1."},
     {name: "whole structure", code: "CLEAR a-b.\na-b = a-b."},
     {name: "LIKE", code: "DATA y LIKE a-b-c.\nDATA z LIKE a-b.\ny = 1.\nz-c = 1."},
+    {name: "INCLUDE STRUCTURE", code: `DATA BEGIN OF z.
+INCLUDE STRUCTURE a-b.
+DATA END OF z.
+z-c = 1.`},
     {name: "offset and length", code: "a-b-s+0(1) = 'A'.\nWRITE a-b-s+1(1)."},
     {name: "PERFORM", code: "PERFORM bar USING a-b-c CHANGING a-b-c."},
     {name: "SELECT", code: "SELECT SINGLE mandt FROM t000 WHERE mandt = @a-b-s INTO @a-b-s."},
@@ -132,6 +136,15 @@ ENDFORM.`},
 FORM foo USING p STRUCTURE a-b q STRUCTURE a-b-s.
   p-x = q-k.
 ENDFORM.`},
+    {name: "INCLUDE STRUCTURE with a component", code: `DATA: BEGIN OF a-b, x TYPE i, BEGIN OF s, k TYPE i, END OF s, END OF a-b.
+DATA BEGIN OF z.
+INCLUDE STRUCTURE a-b-s.
+DATA END OF z.
+TYPES BEGIN OF ty.
+INCLUDE STRUCTURE a-b-s.
+TYPES END OF ty.
+DATA y TYPE ty.
+z-k = y-k.`},
     {name: "in a method", code: `DATA: BEGIN OF a-b, c TYPE i, END OF a-b.
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
@@ -182,6 +195,11 @@ ENDFORM.`},
 FORM foo USING p STRUCTURE a-b-s.
   p-x = 1.
 ENDFORM.`, message: `Component "x" not found in structure`},
+    {name: "component of another level behind INCLUDE STRUCTURE", code: `DATA: BEGIN OF a-b, x TYPE i, BEGIN OF s, k TYPE i, END OF s, END OF a-b.
+DATA BEGIN OF z.
+INCLUDE STRUCTURE a-b-s.
+DATA END OF z.
+z-x = 1.`, message: `Component "x" not found in structure`},
     {name: "substring of a structure that does not start with a character field", code: `DATA: BEGIN OF a-b, x TYPE i, y TYPE c LENGTH 5, END OF a-b.
 a-b+4(1) = 'A'.`, message: ""},
   ];
