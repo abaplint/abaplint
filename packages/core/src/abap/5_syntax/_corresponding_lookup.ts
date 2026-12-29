@@ -33,6 +33,7 @@ export class CorrespondingLookup {
   public check(table: AbstractType | undefined, lookup: AbstractType | undefined): void {
     const before = this.input.issues.length;
     const steps = [
+      () => this.checkAdditions(),
       () => this.checkPairs(table, lookup),
       () => this.checkRowType(table),
       () => this.checkKey(lookup),
@@ -47,6 +48,27 @@ export class CorrespondingLookup {
 
   private report(token: AbstractToken, message: string): void {
     this.input.issues.push(syntaxIssue(this.input, token, "CORRESPONDING, " + message));
+  }
+
+  /** the lookup form has no BASE, APPENDING and DEEP, and its mapping rules have no DEFAULT and DISCARDING DUPLICATES */
+  private checkAdditions(): void {
+    const base = this.node.findDirectExpression(Expressions.CorrespondingBodyBase);
+    const deep = this.node.findDirectTokenByText("DEEP");
+    if (base !== undefined) {
+      const name = base.getFirstToken().getStr().toUpperCase();
+      return this.report(base.getFirstToken(), `${name} is not possible together with a lookup table`);
+    } else if (deep !== undefined) {
+      return this.report(deep, "DEEP is not possible together with a lookup table");
+    }
+
+    for (const mapping of this.node.findAllExpressionsRecursive(Expressions.CorrespondingBodyMapping)) {
+      for (const [text, name] of [["DEFAULT", "DEFAULT"], ["DISCARDING", "DISCARDING DUPLICATES"]]) {
+        const token = mapping.findDirectTokenByText(text);
+        if (token !== undefined) {
+          return this.report(token, `${name} is not possible in the MAPPING together with a lookup table`);
+        }
+      }
+    }
   }
 
   private pairs(): Pair[] {

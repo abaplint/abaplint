@@ -110,6 +110,35 @@ function invalid(statements: [string, string][]) {
   }
 }
 
+describe("syntax, CORRESPONDING ... FROM lookup_tab USING, additions", () => {
+  valid([
+    "t = #( EXACT t FROM w USING k = k )",
+    "t = #( t FROM w USING k = k MAPPING n = n s = x )",
+    "t = #( t FROM w USING k = k MAPPING ( s = s MAPPING a = b ) )",
+    "t = #( t FROM w USING k = k MAPPING ( tab = tab MAPPING a = b ) )",
+    "t = #( t FROM w USING k = k MAPPING n = n EXCEPT k )",
+    "t = #( t FROM w USING k = k EXCEPT * )",
+    // without a lookup table
+    "t = #( BASE ( t ) t )",
+    "t = #( DEEP t )",
+    "t = #( t MAPPING n = DEFAULT 2 )",
+    "t = #( t MAPPING h = h DISCARDING DUPLICATES )",
+  ]);
+  invalid([
+    ["t = #( BASE ( t ) t FROM w USING k = k )", "BASE is not possible"],
+    ["t = #( APPENDING ( t ) t FROM w USING k = k )", "APPENDING is not possible"],
+    ["t = #( APPENDING BASE ( t ) t FROM w USING k = k )", "APPENDING is not possible"],
+    ["t = #( DEEP t FROM w USING k = k )", "DEEP is not possible"],
+    ["t = #( EXACT DEEP t FROM w USING k = k )", "DEEP is not possible"],
+    ["t = #( DEEP EXACT t FROM w USING k = k )", "DEEP is not possible"],
+    ["t = #( t FROM w USING k = k MAPPING n = DEFAULT 2 )", "DEFAULT is not possible"],
+    ["t = #( t FROM w USING k = k MAPPING n = n DEFAULT 2 )", "DEFAULT is not possible"],
+    ["t = #( t FROM w USING k = k MAPPING ( s = s MAPPING a = DEFAULT 'AB' ) )", "DEFAULT is not possible"],
+    ["t = #( t FROM w USING k = k MAPPING h = h DISCARDING DUPLICATES )", "DISCARDING DUPLICATES is not possible"],
+    ["t = #( t FROM w USING k = k MAPPING ( tab = tab DISCARDING DUPLICATES MAPPING a = b ) )", "DISCARDING DUPLICATES is not possible"],
+  ]);
+});
+
 describe("syntax, CORRESPONDING ... FROM lookup_tab USING, components", () => {
   valid([
     "t = #( t FROM w USING k = s-a )",
