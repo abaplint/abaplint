@@ -30,7 +30,7 @@ export class CorrespondingBody {
     CorrespondingBody.mappingDefaults(node.findDirectExpression(Expressions.CorrespondingBodyMapping), input);
 
     if (node.findDirectTokenByText("FROM") !== undefined && types.length === 2) {
-      new CorrespondingLookup(node, input).check(types[0], types[1]);
+      new CorrespondingLookup(node, input).check(types[0], types[1], targetType);
     }
 
     return targetType ? targetType : types.find(t => t !== undefined);

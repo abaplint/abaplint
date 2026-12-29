@@ -30,10 +30,11 @@ export class CorrespondingLookup {
   }
 
   /** reports the first problem only, but all pairs with incompatible types */
-  public check(table: AbstractType | undefined, lookup: AbstractType | undefined): void {
+  public check(table: AbstractType | undefined, lookup: AbstractType | undefined, target: AbstractType | undefined): void {
     const before = this.input.issues.length;
     const steps = [
       () => this.checkAdditions(),
+      () => this.checkTables(table, lookup, target),
       () => this.checkPairs(table, lookup),
       () => this.checkRowType(table),
       () => this.checkKey(lookup),
@@ -68,6 +69,20 @@ export class CorrespondingLookup {
           return this.report(token, `${name} is not possible in the MAPPING together with a lookup table`);
         }
       }
+    }
+  }
+
+  /** both sources and the target must be internal tables */
+  private checkTables(table: AbstractType | undefined, lookup: AbstractType | undefined, target: AbstractType | undefined): void {
+    const sources = this.node.findDirectExpressions(Expressions.Source);
+    for (const [source, type] of [[sources[0], table], [sources[1], lookup]] as const) {
+      // the name of a table with a header line is the header line
+      if (isKnown(type) && (!(type instanceof TableType) || type.isWithHeader())) {
+        return this.report(source.getFirstToken(), `"${source.concatTokens()}" is not an internal table`);
+      }
+    }
+    if (isKnown(target) && !(target instanceof TableType)) {
+      this.report(this.node.getFirstToken(), "the target must be an internal table when a lookup table is used");
     }
   }
 

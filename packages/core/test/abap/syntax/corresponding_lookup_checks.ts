@@ -139,6 +139,42 @@ describe("syntax, CORRESPONDING ... FROM lookup_tab USING, additions", () => {
   ]);
 });
 
+describe("syntax, CORRESPONDING ... FROM lookup_tab USING, operands", () => {
+  valid([
+    "t = #( hd[] FROM w USING k = k )",
+    "t = #( t FROM whead[] USING k = k )",
+    "t = #( t FROM wbody USING k = k )",
+    "t = #( t FROM wr->* USING k = k )",
+    "t = #( t FROM VALUE ty_w( ) USING k = k )",
+    "t = #( t FROM voidtab USING k = k )",
+    "t = #( voidtab FROM w USING k = k )",
+    "hd[] = #( t FROM w USING k = k )",
+    "voidtab = #( t FROM w USING k = k )",
+    "<st> = #( t FROM w USING k = k )",
+    "<any> = #( t FROM w USING k = k )",
+    "DATA(x) = CORRESPONDING ty_t( t FROM w USING k = k )",
+    "DATA(x) = lines( CORRESPONDING ty_t( t FROM w USING k = k ) )",
+  ]);
+  invalid([
+    ["t = #( st FROM w USING k = k )", `"st" is not an internal table`],
+    ["t = #( c2 FROM w USING k = k )", `"c2" is not an internal table`],
+    ["t = #( hd FROM w USING k = k )", `"hd" is not an internal table`],
+    ["t = #( oref FROM w USING k = k )", `"oref" is not an internal table`],
+    ["t = #( <a> FROM w USING k = k )", `"<a>" is not an internal table`],
+    ["t = #( dr->* FROM w USING k = k )", `"dr->*" is not an internal table`],
+    ["t = #( t FROM st USING k = k )", `"st" is not an internal table`],
+    ["t = #( t FROM whead USING k = k )", `"whead" is not an internal table`],
+    ["t = #( t FROM <a> USING k = k )", `"<a>" is not an internal table`],
+    ["st = #( t FROM w USING k = k )", "the target must be an internal table"],
+    ["c2 = #( t FROM w USING k = k )", "the target must be an internal table"],
+    ["DATA(x) = CORRESPONDING ty_row( t FROM w USING k = k )", "the target must be an internal table"],
+    // the components of generic rows are not known
+    ["t = #( <any> FROM w USING k = k )", "is generic"],
+    ["t = #( <st> FROM w USING k = k )", "is generic"],
+    ["t = #( <st> FROM wline USING table_line = table_line )", `component "table_line" not found`],
+  ]);
+});
+
 describe("syntax, CORRESPONDING ... FROM lookup_tab USING, components", () => {
   valid([
     "t = #( t FROM w USING k = s-a )",
