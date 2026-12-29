@@ -26,6 +26,8 @@ export const enum IdentifierMeta {
   Static = "static",
   Enum = "enum",
   SelectionScreenTab = "selection_screen_tab",
+  /** a selection table declared with SELECT-OPTIONS for a data object, not for a dynamic name */
+  SelectOption = "select_option",
   /** a field symbol typed c, n, x or p without a length, the length is taken from what it points to */
   GenericLength = "generic_length",
 // todo, MethodPreferred
