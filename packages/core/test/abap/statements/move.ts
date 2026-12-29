@@ -828,3 +828,45 @@ statementExpectFail([
   `ref = NEW lcl( LET IN ).`,
   `ref = NEW tt( FOR a IN tab ).`,
 ], "MOVE NEW");
+
+// THROW, the message and the parameters behind it
+statementType([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID sy-msgid NUMBER sy-msgno WITH sy-msgv1 sy-msgv2 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 WITH 'a' 'b' 'c' 'd' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH previous previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH lcl=>f( ) previous = o value = 2 ) ).`,
+  `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+], "MOVE THROW MESSAGE", Statements.Move);
+
+statementVersion([
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( USING MESSAGE ) ).`, rel: Release.v752},
+], "MOVE THROW USING MESSAGE", Statements.Move);
+
+statementExpectFail([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID lcl=>f( ) NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 1 + 1 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' 'b' 'c' 'd' 'e' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o MESSAGE e001(00) ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o USING MESSAGE ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE EXPORTING previous = o ) ).`,
+], "MOVE THROW MESSAGE");
