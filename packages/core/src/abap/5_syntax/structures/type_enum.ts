@@ -2,7 +2,7 @@ import * as Expressions from "../../2_statements/expressions";
 import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
-import {IntegerType, IStructureComponent, StructureType} from "../../types/basic";
+import {IntegerType, IStructureComponent, StructureType, UnknownType} from "../../types/basic";
 import {Identifier} from "../../4_file_information/_identifier";
 import {BasicTypes} from "../basic_types";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
@@ -35,7 +35,10 @@ export class TypeEnum {
       qualifiedName = input.scope.getName() + "=>" + qualifiedName;
     }
     const baseName = begin.findExpressionAfterToken("TYPE");
-    const base = baseName ? new BasicTypes(input).resolveTypeName(baseName) : IntegerType.get();
+    let base = baseName ? new BasicTypes(input).resolveTypeName(baseName) : IntegerType.get();
+    if (base instanceof UnknownType) {
+      base = undefined;
+    }
 
     // without VALUE a constant is a normal TYPES statement
     const constants: EnumConstant[] = [];
