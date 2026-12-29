@@ -67,6 +67,7 @@ DATA hd TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH HEADER LINE.
 DATA tc TYPE STANDARD TABLE OF ty_c2 WITH EMPTY KEY.
 DATA ti TYPE ty_ints.
 DATA voided TYPE STANDARD TABLE OF zvoid_type WITH EMPTY KEY.
+DATA lvoided TYPE SORTED TABLE OF zvoid_type WITH UNIQUE KEY foo.
 DATA lline TYPE SORTED TABLE OF ty_c2 WITH UNIQUE KEY table_line.
 DATA lc2 TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY c2.
 DATA li TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY i.
@@ -119,7 +120,7 @@ describe("syntax, CORRESPONDING ... FROM lookup_tab USING, types of the componen
     "t = CORRESPONDING #( t FROM lvoid USING void = i ).",
     "t = CORRESPONDING #( t FROM li USING i = void ).",
     "t = CORRESPONDING #( voided FROM li USING i = foo ).",
-    "t = CORRESPONDING #( t FROM voided USING foo = i ).",
+    "t = CORRESPONDING #( t FROM lvoided USING foo = i ).",
     "t = CORRESPONDING #( t FROM lsec USING KEY sk c2 = c2 i = i ).",
     "t = CORRESPONDING #( t FROM lline USING table_line = c2 ).",
     "t = CORRESPONDING #( t FROM lc2 USING c2 = c2 MAPPING i = f ).",
