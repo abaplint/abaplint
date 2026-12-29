@@ -1017,7 +1017,10 @@ export class BasicTypes {
         this.input.issues.push(syntaxIssue(this.input, token, message));
         return undefined;
       }
-      this.input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, this.input.filename);
+      // inside its own definition, the same references as for any other class or interface
+      this.input.scope.addReference(firstToken, this.input.scope.existsObject(firstName)?.id, ReferenceType.ObjectOrientedReference,
+                                    this.input.filename, {ooName: firstName});
+      this.input.scope.addReference(token, found, ReferenceType.DataReadReference, this.input.filename);
       if (isConstant(found, {builtIn: true}) === false) {
         const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
         this.input.issues.push(syntaxIssue(this.input, token, message));
