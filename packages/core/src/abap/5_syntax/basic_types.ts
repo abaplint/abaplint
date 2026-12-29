@@ -1475,6 +1475,7 @@ export class BasicTypes {
       return node.get() instanceof Statements.Parameter ? this.findParameterAddition(node, "LENGTH") : undefined;
     }
     return found.findDirectExpression(Expressions.Integer)
+      ?? found.findDirectExpression(Expressions.ConcatenatedConstant)
       ?? found.findDirectExpression(Expressions.ConstantString)
       ?? found.findDirectExpression(Expressions.SimpleFieldChain);
   }
@@ -1482,12 +1483,15 @@ export class BasicTypes {
   /** the length, NaN if the operand is not a number, undefined if there is no length or it is not known */
   private findLength(node: StatementNode | ExpressionNode): number | undefined {
     const operand = this.findLengthOperand(node);
-    if (operand === undefined || operand.findDirectExpression(Expressions.ConcatenatedConstant)) {
+    if (operand === undefined) {
       return undefined;
     } else if (!(operand.get() instanceof Expressions.SimpleFieldChain)) {
-      const text = operand.concatTokens();
-      // an empty literal stands for 0
-      return text === "''" || text === "``" ? 0 : this.parseLength(text);
+      // literals joined by & are one literal, an empty literal stands for 0
+      const text = operand.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("");
+      return text === "" ? 0 : this.parseLength(text);
     }
 
     const constant = this.resolveConstant(operand);
