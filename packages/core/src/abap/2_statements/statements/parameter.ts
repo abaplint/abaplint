@@ -10,7 +10,10 @@ export class Parameter implements IStatement {
     const para = altPrio("PARAMETER", "PARAMETERS");
     const def = seq("DEFAULT", altPrio(Constant, FieldChain));
     const radio = seq("RADIOBUTTON GROUP", RadioGroupName);
-    const type = seq(altPrio("TYPE", "LIKE"), altPrio(TypeName, Dynamic), optPrio(FieldOffset), optPrio(FieldLength));
+    const typeName = seq("TYPE", altPrio(TypeName, Dynamic), optPrio(FieldOffset), optPrio(FieldLength));
+    // the field chain includes the offset and length
+    const like = seq("LIKE", altPrio(FieldChain, Dynamic));
+    const type = altPrio(typeName, like);
     const memory = seq("MEMORY ID", SimpleSource1);
     const listbox = str("AS LISTBOX");
     const cmd = seq("USER-COMMAND", UserCommand);

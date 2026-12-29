@@ -16,6 +16,7 @@ import {BuiltInCall} from "../_builtin_call";
 import {checkOperandParentheses, isArithmetic, parenthesized, startsWithParenthesis,
   withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
+import {addInstanceOfReference} from "../_instance_of";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta} from "../../types/_typed_identifier";
@@ -77,7 +78,7 @@ export class Compare {
       }
     }
 
-    this.addInstanceOfReference(node, input);
+    addInstanceOfReference(node, input);
 
     if (operandMessage !== undefined) {
       return;
@@ -525,28 +526,5 @@ export class Compare {
       || type instanceof NGenericType
       || type instanceof XSequenceType
       || type instanceof XGenericType;
-  }
-
-
-  // IS [NOT] INSTANCE OF <class>: the class is referenced like the one of WHEN TYPE
-  private static addInstanceOfReference(node: ExpressionNode, input: SyntaxInput): void {
-    const nameToken = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
-    if (nameToken === undefined) {
-      return;
-    }
-    const className = nameToken.getStr().toUpperCase();
-    if (className === "OBJECT") {
-      // the built-in root class, nothing to reference
-      return;
-    }
-    const found = input.scope.existsObject(className);
-    if (found?.id) {
-      input.scope.addReference(nameToken, found.id, ReferenceType.ObjectOrientedReference, input.filename);
-    } else if (input.scope.getDDIC().inErrorNamespace(className) === false) {
-      input.scope.addReference(nameToken, undefined, ReferenceType.ObjectOrientedVoidReference, input.filename,
-                               {ooName: className, ooType: "Void"});
-    } else {
-      input.issues.push(syntaxIssue(input, nameToken, "Class " + className + " not found"));
-    }
   }
 }
