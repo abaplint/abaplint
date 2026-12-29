@@ -5,7 +5,7 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Dash} from "../../1_lexer/tokens";
-import {CharacterType, StructureType, TableType} from "../../types/basic";
+import {AnyType, CharacterType, DataType, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
 import {ComponentName} from "./component_name";
 import {offsetLengthType} from "./_substring";
@@ -46,6 +46,7 @@ export class CorrespondingBody {
     const tableRow = table instanceof TableType ? table.getRowType() : undefined;
     const lookupRow = lookup instanceof TableType ? lookup.getRowType() : undefined;
 
+    let compatible = true;
     let keyComponent: (ExpressionNode | TokenNode)[] = [];
     for (const child of node.getChildren()) {
       if (child.get() instanceof Expressions.ComponentName || child.get() instanceof Dash) {
@@ -58,10 +59,26 @@ export class CorrespondingBody {
           const message = `CORRESPONDING, the type of "${child.concatTokens()
           }" is not compatible with the type of "${keyName}" of the lookup table`;
           input.issues.push(syntaxIssue(input, child.getFirstToken(), message));
+          compatible = false;
         }
         keyComponent = [];
       }
     }
+
+    // only the rows of itab must be structured, the lookup table and the target can have elementary rows
+    if (lookup !== undefined && compatible === true && CorrespondingBody.isKnownWithoutComponents(tableRow)) {
+      const message = "CORRESPONDING, the row type of the table in front of FROM is not a structure";
+      input.issues.push(syntaxIssue(input, node.findDirectExpression(Expressions.Source)!.getFirstToken(), message));
+    }
+  }
+
+  private static isKnownWithoutComponents(row: AbstractType | undefined): boolean {
+    return row !== undefined
+      && !(row instanceof StructureType)
+      && !(row instanceof VoidType)
+      && !(row instanceof UnknownType)
+      && !(row instanceof AnyType)
+      && !(row instanceof DataType);
   }
 
   /** the type of a component of the row, "s-a" or "k+1(2)", undefined if not known */
