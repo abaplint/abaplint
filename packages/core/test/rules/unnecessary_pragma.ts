@@ -59,6 +59,15 @@ ENDTRY.`, cnt: 0},
   {abap: `MESSAGE w125(zbar) WITH c_foo INTO message ##NEEDED ##NO_TEXT.`, cnt: 2},
 
   {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs) ##SUBRC_OK.
+" Checking sy-subrc is optional here`, cnt: 0},
+  {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs) ##SUBRC_OK.
+WRITE 'No sy-subrc check'.`, cnt: 0},
+  {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs) ##SUBRC_OK.
+IF sy-subrc_text IS INITIAL.
+ENDIF.`, cnt: 0},
+  {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs) ##SUBRC_OK.
+CHECK sy-subrc IS INITIAL.`, cnt: 1},
+  {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs) ##SUBRC_OK.
 IF sy-subrc <> 0.
 ENDIF.`, cnt: 1},
   {abap: `SELECT SINGLE * FROM tadir INTO @DATA(sdfs).

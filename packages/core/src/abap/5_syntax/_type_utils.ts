@@ -965,7 +965,7 @@ export class TypeUtils {
         // then its a generic table, todo: add top level generic table type?
         return true;
       } else if (target instanceof TableType) {
-        if (this.isStandardWithoutKey(target)) {
+        if (this.isGenericInPrimaryKey(target)) {
           return this.isSecondaryKeysCompatible(source, target)
             && this.isAssignableStrict(source.getRowType(), target.getRowType());
         }
@@ -1000,26 +1000,32 @@ export class TypeUtils {
     const targetAccess = target.getAccessType();
     if (sourceAccess === undefined
         || targetAccess === undefined
-        || sourceAccess === TableAccessType.index
         || sourceAccess === TableAccessType.any
         || source.isWithHeader()
         || target.isWithHeader()) {
       return true;
     } else if (targetAccess === TableAccessType.any) {
       return true;
+    } else if (sourceAccess === TableAccessType.index) {
+      // a standard or a sorted table at runtime
+      return targetAccess !== TableAccessType.hashed;
     } else if (targetAccess === TableAccessType.index) {
       return sourceAccess !== TableAccessType.hashed;
     }
     return sourceAccess === targetAccess;
   }
 
-  // a standard table type without a primary key is generic in that key: it takes the default key, the empty key
-  // and any key components
-  private isStandardWithoutKey(type: TableType): boolean {
+  // a standard, index or any table type without a primary key is generic in that key: it takes the default key,
+  // the empty key and any key components
+  private isGenericInPrimaryKey(type: TableType): boolean {
+    const access = type.getAccessType();
+    return this.isWithoutPrimaryKey(type)
+      && (access === TableAccessType.standard || access === TableAccessType.index || access === TableAccessType.any);
+  }
+
+  private isWithoutPrimaryKey(type: TableType): boolean {
     const options = type.getOptions();
-    return options.keyType === TableKeyType.user
-      && options.primaryKey?.type === TableAccessType.standard
-      && options.primaryKey.keyFields.length === 0;
+    return options.keyType === TableKeyType.user && options.primaryKey?.keyFields.length === 0;
   }
 
   // the empty key, or a default key without components; also true if the type of a component is not known
@@ -1062,7 +1068,7 @@ export class TypeUtils {
     for (const targetKey of target.getOptions().secondary || []) {
       const sourceKey = source.getOptions().secondary?.find(k => k.name.toUpperCase() === targetKey.name.toUpperCase());
       if (sourceKey === undefined) {
-        if (this.isStandardWithoutKey(source)) {
+        if (this.isWithoutPrimaryKey(source) || source.isGeneric()) {
           // the table behind a generic type can have further secondary keys
           continue;
         }
