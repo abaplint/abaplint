@@ -27,6 +27,8 @@ export class DeleteInternal implements StatementSyntax {
     let targetType: AbstractType | undefined = undefined;
     let tableType: TableType | undefined = undefined;
     const target = node.findDirectExpression(Expressions.Target);
+    // "DELETE ADJACENT DUPLICATES FROM itab" and "DELETE DUPLICATES FROM itab"
+    const duplicates = node.findDirectTokenByText("DUPLICATES") !== undefined;
     if (target) {
       if (TableExpression.checkNotTable(input, target, "DELETE")) {
         return;
@@ -34,7 +36,7 @@ export class DeleteInternal implements StatementSyntax {
       const targetName = target.concatTokens();
       let tabl: ILookupResult | undefined = undefined;
       const localVariable = input.scope.findVariable(targetName);
-      if (localVariable === undefined && node.getChildren().length === 5 && node.getChildren()[2].concatTokens().toUpperCase() === "FROM") {
+      if (localVariable === undefined && duplicates === false && node.getChildren().length === 5 && node.getChildren()[2].concatTokens().toUpperCase() === "FROM") {
         // it might be a database table
         const found = input.scope.getDDIC()?.lookupTableOrView(targetName);
         if (found?.object !== undefined) {
@@ -50,7 +52,7 @@ export class DeleteInternal implements StatementSyntax {
           targetType = Target.runSyntax(target, input);
         }
         if (node.findDirectTokenByText("TABLE") === undefined
-            && node.findDirectTokenByText("ADJACENT") === undefined
+            && duplicates === false
             && (node.findDirectTokenByText("FROM") || node.findDirectTokenByText("INDEX"))
             && targetType instanceof TableType
             && targetType.getAccessType() === TableAccessType.hashed
