@@ -1,4 +1,4 @@
-import {statementExpectFail, statementType, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionFail, statementVersionOk} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src/version";
 
@@ -48,6 +48,18 @@ const tests = [
 
 statementType(tests, "DELETE", Statements.DeleteInternal);
 
+// without the addition ADJACENT, not a table named "duplicates"
+const duplicates = [
+  "DELETE DUPLICATES FROM itab.",
+  "DELETE DUPLICATES FROM itab COMPARING ALL FIELDS.",
+  "DELETE DUPLICATES FROM itab COMPARING a c.",
+  "DELETE DUPLICATES FROM itab COMPARING table_line.",
+  "DELETE DUPLICATES FROM itab USING KEY sec_key.",
+  "DELETE DUPLICATES FROM itab USING KEY primary_key COMPARING a.",
+];
+
+statementVersionOk(duplicates.map(abap => ({abap, rel: Release.Newest})), "DELETE DUPLICATES", Statements.DeleteInternal);
+
 const fails = [
   "DELETE TABLE mt_edges WHERE from = lv_vertex.",
   "DELETE TABLE ignore FROM lv_name to 10.",
@@ -62,6 +74,7 @@ statementVersionFail(keyUserFail, "DELETE itab WHERE (dynamic) KeyUser restricti
 
 const versionsFail = [
   {abap: "DELETE itab STEP 2.", rel: Release.v756},
+  {abap: "DELETE DUPLICATES FROM itab COMPARING a c.", rel: Release.v816},
 ];
 
 statementVersionFail(versionsFail, "DELETE");
