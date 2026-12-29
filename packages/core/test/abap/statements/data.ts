@@ -63,6 +63,12 @@ const tests = [
   "DATA foo10(1) TYPE c READ-ONLY VALUE 'A'.",
   "DATA foo11 TYPE p DECIMALS 2.",
   "DATA foo12 DECIMALS 2 TYPE p.",
+  "DATA foo12 DECIMALS k2 TYPE p.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS cs-i VALUE 1.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS lif=>k2.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS '2'.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS `2`.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS '1' & '2'.",
   "DATA foo13 LENGTH 5 TYPE p DECIMALS 2.",
   "DATA foo14 DECIMALS 2 TYPE p LENGTH 5.",
   "DATA foo15 TYPE p DECIMALS 2 VALUE 1.",
@@ -288,3 +294,14 @@ statementVersionOk([
 statementExpectFail([
   `DATA foo TYPE ANY STRUCTURE.`,
 ], "DATA generic type not allowed");
+
+statementExpectFail([
+  `DATA foo TYPE p LENGTH 8 DECIMALS k3 + 1.`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS ( 3 ).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS (k3).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS lines( tab ).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS n3+2(1).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS '3'(001).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS TEXT-001 & '3'.`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS 3 DECIMALS 3.`,
+], "DATA DECIMALS");

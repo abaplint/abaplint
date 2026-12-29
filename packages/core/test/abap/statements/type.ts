@@ -13,6 +13,8 @@ const tests = [
   "TYPES /foo/bar TYPE i.",
   "TYPES bar TYPE p LENGTH 5 DECIMALS 2.",
   "TYPES moo TYPE p DECIMALS 2 LENGTH 5.",
+  "TYPES moo TYPE p DECIMALS k2 LENGTH 5.",
+  "TYPES moo TYPE p LENGTH 5 DECIMALS '2'.",
   "TYPES ty_bar TYPE STANDARD TABLE OF /foo/bar INITIAL SIZE 0 WITH DEFAULT KEY.",
   "TYPES name TYPE STANDARD TABLE OF something WITH NON-UNIQUE KEY !name.",
   "TYPES ty_objects TYPE RANGE OF trobjtype INITIAL SIZE 1.",
