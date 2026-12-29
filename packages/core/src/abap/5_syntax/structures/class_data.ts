@@ -3,18 +3,22 @@ import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode, StatementNode} from "../../nodes";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
-import {IStructureComponent} from "../../types/basic";
 import * as Basic from "../../types/basic";
 import {ClassData as ClassDataSyntax} from "../statements/class_data";
 import {IncludeType} from "../statements/include_type";
+import {OpenStructure} from "../_open_structure";
 import {SyntaxInput} from "../_syntax_input";
 
 export class ClassData {
   public runSyntax(node: StructureNode, input: SyntaxInput): TypedIdentifier | undefined {
     const name = node.findFirstExpression(Expressions.NamespaceSimpleName)!.getFirstToken();
+    return input.scope.declareStructure({kind: "data", name, filename: input.filename, components: []},
+                                        open => this.runComponents(node, input, open));
+  }
+
+  private runComponents(node: StructureNode, input: SyntaxInput, {name, components}: OpenStructure): TypedIdentifier {
     const values: any = {};
 
-    const components: IStructureComponent[] = [];
     for (const c of node.getChildren()) {
       const ctyp = c.get();
       if (c instanceof StatementNode && ctyp instanceof Statements.ClassData) {
