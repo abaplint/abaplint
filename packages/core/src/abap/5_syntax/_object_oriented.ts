@@ -79,13 +79,6 @@ export class ObjectOriented {
         }
       }
     }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedAttributes(def, true);
-      }
-    }
   }
 
   public addAliasedTypes(classDefinition: IClassDefinition, inherited = false): void {
@@ -98,15 +91,8 @@ export class ObjectOriented {
       if (idef) {
         const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
         if (found) {
-          this.scope.addType(found);
+          this.scope.addTypeNamed(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedTypes(def, true);
       }
     }
   }
@@ -688,6 +674,8 @@ export class ObjectOriented {
           this.scope.addType(t.type);
         }
       }
+      this.addAliasedAttributes(cdef, true);
+      this.addAliasedTypes(cdef, true);
       ignore.push(...this.fromInterfaces(cdef, ignore));
       sup = cdef.getSuperClass();
     }

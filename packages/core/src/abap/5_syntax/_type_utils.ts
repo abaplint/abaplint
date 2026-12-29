@@ -458,6 +458,12 @@ export class TypeUtils {
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
 
+    // CONV gives the value of an enumerated constant in the base type, which can be any flat elementary type, eg. utclong
+    if ((source instanceof EnumType && source.getBaseType() instanceof UTCLongType && target instanceof UTCLongType)
+        || (target instanceof EnumType && target.getBaseType() instanceof UTCLongType && source instanceof UTCLongType)) {
+      return true;
+    }
+
     if (source instanceof TableType && target instanceof TableType) {
 // table key conversion, eg DEFAULT to EMPTY
       return this.isAssignable(source.getRowType(), target.getRowType());
@@ -521,6 +527,14 @@ export class TypeUtils {
       || node.findFirstExpression(Expressions.StringTemplate) !== undefined
       || node.findFirstExpression(Expressions.ArithOperator) !== undefined;
     return calculated;
+  }
+
+  /** "xsdbool( a = b )" alone, not as an operand */
+  private isXsdbool(node: ExpressionNode | undefined): boolean {
+    const first = node?.getFirstChild();
+    return node?.getChildren().length === 4
+      && first instanceof TokenNode
+      && first.concatTokens().toUpperCase() === "XSDBOOL";
   }
 
   /** "( foo )", which is a calculation when it is passed to a numeric parameter, so foo only has to be convertible to a
@@ -697,6 +711,16 @@ export class TypeUtils {
         && (TypeUtils.isNumeric(target) || target instanceof NumericGenericType
           || target instanceof PGenericType || target instanceof DecFloatType)) {
       return !(source instanceof EnumType) && this.isConvertibleToNumber(source);
+    }
+
+    // the result of xsdbool( ) has the type c LENGTH 1, but unlike a field of that type it is converted to a string or a
+    // character parameter of another length. The generic type n does not give a type it can be converted to
+    if (builtin === false && this.isXsdbool(node)) {
+      if (target instanceof StringType || target instanceof CharacterType) {
+        return true;
+      } else if (target instanceof NGenericType) {
+        return false;
+      }
     }
 
     const calculated = node ? this.isCalculated(node) : false;
@@ -1215,11 +1239,16 @@ export class TypeUtils {
   }
 
   // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
-  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure.
+  // An enumerated value is converted to its name, see convertsEnumerated
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
                              node?: ExpressionNode,
-                             characterLikeStructure = false): boolean {
+                             characterLikeStructure = false,
+                             convertsEnumerated = false): boolean {
+    if (target instanceof CLikeType && source instanceof EnumType) {
+      return convertsEnumerated;
+    }
     const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && (characterLikeLength(structure) !== undefined
