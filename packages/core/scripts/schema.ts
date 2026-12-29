@@ -62,6 +62,7 @@ import {ConstructorVisibilityPublicConf} from "../src/rules/constructor_visibili
 import {ContainsTabConf} from "../src/rules/contains_tab";
 import {CopyChainConf} from "../src/rules/copy_chain";
 import {CopyOfInitialVariableConf} from "../src/rules/copy_of_initial_variable";
+import {CreateObjectRedundantTypeConf} from "../src/rules/create_object_redundant_type";
 import {CyclicOOConf} from "../src/rules/cyclic_oo";
 import {CyclomaticComplexityConf} from "../src/rules/cyclomatic_complexity";
 import {DangerousStatementConf} from "../src/rules/dangerous_statement";
@@ -350,6 +351,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
@@ -627,6 +629,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
