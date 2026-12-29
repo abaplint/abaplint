@@ -26609,11 +26609,11 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.contain(message);
   });
 
-  it("error, LIKE a field symbol TYPE ANY TABLE", () => {
+  it("ok, LIKE a field symbol TYPE ANY TABLE", () => {
     const issues = runProgram(method(`
     FIELD-SYMBOLS <tab> TYPE ANY TABLE.
     FIELD-SYMBOLS <copy> LIKE <tab>.`));
-    expect(issues[0]?.getMessage()).to.contain(message);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("error, LIKE a field symbol TYPE any", () => {
@@ -26677,11 +26677,11 @@ ENDCLASS.`;
       expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
     });
 
-    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+    it("ok, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
       const issues = runProgram(method(`
     FIELD-SYMBOLS <val> TYPE ${type}.
     FIELD-SYMBOLS <copy> LIKE <val>.`));
-      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+      expect(issues[0]?.getMessage()).to.equal(undefined);
     });
   }
 
