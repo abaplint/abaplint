@@ -1221,11 +1221,16 @@ export class TypeUtils {
   }
 
   // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
-  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure.
+  // An enumerated value is converted to its name, see convertsEnumerated
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
                              node?: ExpressionNode,
-                             characterLikeStructure = false): boolean {
+                             characterLikeStructure = false,
+                             convertsEnumerated = false): boolean {
+    if (target instanceof CLikeType && source instanceof EnumType) {
+      return convertsEnumerated;
+    }
     const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && (characterLikeLength(structure) !== undefined

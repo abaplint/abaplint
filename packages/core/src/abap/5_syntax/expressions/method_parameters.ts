@@ -19,6 +19,7 @@ import {checkHeaderLine} from "./_check_header_line";
 import {checkStringExpression} from "./_check_string_expression";
 import {isSourceCompatible, isSubstringCompatible} from "../_substring_parameter";
 import {BuiltInMethod} from "../_builtin";
+import {EnumType} from "../../types/basic/enum_type";
 import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
@@ -87,7 +88,7 @@ function isNotFixedLengthCase(method: IMethodDefinition, name: string,
   if (child.get() instanceof Expressions.Constant) {
     return child.getFirstToken().getStr().startsWith("'") === false;
   } else if (child.get() instanceof Expressions.FieldChain || child.get() instanceof Expressions.TextElement) {
-    return type instanceof StringType;
+    return type instanceof StringType || type instanceof EnumType;
   }
   return true;
 }
@@ -268,7 +269,7 @@ export class MethodParameters {
     const typeUtils = new TypeUtils(input.scope);
     const assignable = method instanceof BuiltInMethod
       ? (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
-        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure())
+        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure(), method.convertsEnumerated())
       : (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
         isSourceCompatible(node, source, target, input);
     for (const item of items) {
