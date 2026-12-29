@@ -10,6 +10,7 @@ import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
+import {findChainStart} from "../_dashed_variable";
 import {FieldChain} from "./field_chain";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
@@ -55,19 +56,6 @@ export class Target {
       return this.runSyntax(reread, input, allowReadOnly);
     }
 
-    const concat = node.concatTokens();
-    if (concat.includes("-")) {
-      // workaround for names with dashes, the offset and length are not part of the name
-      const parts = (node.findDirectExpression(Expressions.FieldOffset)?.concatTokens() ?? "")
-        + (node.findDirectExpression(Expressions.FieldLength)?.concatTokens() ?? "");
-      const name = concat.substring(0, concat.length - parts.length);
-      const found = name.includes("-") ? input.scope.findVariable(name) : undefined;
-      if (found) {
-        input.scope.addReference(node.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
-        return this.runOffsetLength(node, found.getType(), input);
-      }
-    }
-
     const children = node.getChildren();
     const first = children[0];
     if (first === undefined || !(first instanceof ExpressionNode)) {
@@ -75,7 +63,17 @@ export class Target {
     }
 
     const top: {variable?: TypedIdentifier} = {};
-    let context = this.findTop(first, input, top);
+    // the name of the variable can contain dashes
+    const start = first.get() instanceof Expressions.TargetField ? findChainStart(children, input.scope) : undefined;
+    let currentIndex = start?.next ?? 1;
+    let context: AbstractType | undefined;
+    if (start?.variable && currentIndex > 1) {
+      top.variable = start.variable;
+      context = start.variable.getType();
+      input.scope.addReference(first.getFirstToken(), start.variable, ReferenceType.DataWriteReference, input.filename);
+    } else {
+      context = this.findTop(first, input, top);
+    }
     if (context === undefined) {
       // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
       if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
@@ -101,7 +99,6 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let currentIndex = 1;
     let afterTableExpression = false;
     // the attribute that is written, undefined behind a further "->", which leads to another object or data object
     let readOnlyAttribute: {node: INode, message: string} | undefined = undefined;
@@ -254,7 +251,7 @@ export class Target {
     if (!(first.get() instanceof Expressions.TargetField)) {
       return undefined;
     }
-    const name = first.getFirstToken().getStr();
+    const name = found?.getName();
     const meta = found?.getMeta() ?? [];
     if (found === undefined
         || meta.includes(IdentifierMeta.ReadOnly) === false

@@ -1,0 +1,70 @@
+name: CLA Label
+
+# Adds a label to open PRs where the CLA is not signed, and removes it again
+# once signed. cla-assistant.io reports via the "license/cla" commit status.
+# Runs in the context of abaplint/abaplint with a write token, which is why it
+# must never check out or execute code from the PR. Only the copy of this file
+# on the default branch is used.
+# Every run syncs all open PRs, as commits from forks cannot be looked up to
+# find their PR. Run manually to sync without waiting for a status.
+on:
+  status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: read
+  pull-requests: write
+
+jobs:
+  label:
+    if: >-
+      github.repository == 'abaplint/abaplint' &&
+      (github.event_name == 'workflow_dispatch' || github.event.context == 'license/cla')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # On the job, so that statuses from other contexts don't replace a waiting run
+    concurrency:
+      group: cla-label
+    steps:
+    - name: sync labels
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPO: ${{ github.repository }}
+        LABEL: CLA not signed
+      run: |
+        # Fails if the label already exists, which is fine
+        gh label create "$LABEL" --repo "$REPO" --color d93f0b \
+          --description "Contributor License Agreement is not signed" || true
+
+        # One line per open PR: number, CLA state, has label.
+        # PRs without a CLA status are left alone.
+        gh api graphql --paginate \
+          -f owner="${REPO%/*}" -f name="${REPO#*/}" -f query='
+          query($owner: String!, $name: String!, $endCursor: String) {
+            repository(owner: $owner, name: $name) {
+              pullRequests(first: 50, states: OPEN, after: $endCursor) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  number
+                  labels(first: 100) { nodes { name } }
+                  commits(last: 1) {
+                    nodes { commit { status { context(name: "license/cla") { state } } } }
+                  }
+                }
+              }
+            }
+          }' --jq '.data.repository.pullRequests.nodes[]
+            | .commits.nodes[0].commit.status.context.state as $state
+            | select($state != null)
+            | "\(.number) \($state) \(any(.labels.nodes[]; .name == env.LABEL))"' > prs.txt
+
+        while read -r number state labeled; do
+          if [ "$state" != "SUCCESS" ] && [ "$labeled" = "false" ]; then
+            echo "#$number: CLA not signed, adding label"
+            gh api --silent "repos/$REPO/issues/$number/labels" -f "labels[]=$LABEL"
+          elif [ "$state" = "SUCCESS" ] && [ "$labeled" = "true" ]; then
+            echo "#$number: CLA signed, removing label"
+            gh api --silent -X DELETE "repos/$REPO/issues/$number/labels/${LABEL// /%20}"
+          fi
+        done < prs.txt

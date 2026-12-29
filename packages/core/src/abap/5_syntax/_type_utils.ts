@@ -1310,11 +1310,18 @@ export class TypeUtils {
       return true;
     } else if (source instanceof TableType && target instanceof TableType) {
       return this.isAssignableStructureTyping(source.getRowType(), target.getRowType());
-    } else if (source instanceof CharacterType && target instanceof StructureType) {
+    } else if (source?.isGeneric() && target instanceof StructureType) {
+      // the actual type is only known at runtime, it is checked there
+      return true;
+    } else if (target instanceof StructureType && (source instanceof CharacterType || source instanceof NumericType
+        || source instanceof DateType || source instanceof TimeType)) {
       // an elementary actual must be character-like, the formal structure purely character-like
+      if (target.containsVoid()) {
+        return this.possiblyCharacterLikeStructure(target);
+      }
       const length = characterLikeLength(target);
-      return target.containsVoid() ? this.possiblyCharacterLikeStructure(target)
-        : length !== undefined && source.getLength() >= length;
+      const actual = source instanceof DateType ? 8 : source instanceof TimeType ? 6 : source.getLength();
+      return length !== undefined && actual >= length;
     } else if (source instanceof IntegerType && target instanceof StructureType) {
       // typing is not a conversion, an integer is never character-like
       return false;
