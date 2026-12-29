@@ -28,6 +28,49 @@ function affDataElement(dataTypeInformation: object): string {
   });
 }
 
+function packed(type: "DOMA" | "DTEL", length: string, decimals?: string, datatype = "DEC"): MemoryFile {
+  const structure = type === "DOMA" ? "DD01V" : "DD04V";
+  const content = (type === "DOMA" ? "<DOMNAME>ZLONG</DOMNAME>" : "<ROLLNAME>ZLONG</ROLLNAME><DOMNAME>ZLONG</DOMNAME><REFKIND>D</REFKIND>")
+    + `<DATATYPE>${datatype}</DATATYPE><LENG>${length}</LENG>`
+    + (decimals === undefined ? "" : `<DECIMALS>${decimals}</DECIMALS>`);
+  return new MemoryFile(`zlong.${type.toLowerCase()}.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_${type}" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values><${structure}>${content}</${structure}></asx:values>
+ </asx:abap>
+</abapGit>`);
+}
+
+describe("Data element, decimals of the domain", () => {
+  const tests = [
+    {name: "only in the data element", doma: packed("DOMA", "000021"), dtel: packed("DTEL", "000021", "000007"), decimals: 7},
+    {name: "only in the domain", doma: packed("DOMA", "000021", "000007"), dtel: packed("DTEL", "000021"), decimals: 7},
+    {name: "different, the domain counts", doma: packed("DOMA", "000021", "000003"), dtel: packed("DTEL", "000021", "000007"), decimals: 3},
+    {name: "zero in the domain", doma: packed("DOMA", "000021", "000000"), dtel: packed("DTEL", "000021", "000007"), decimals: 0},
+    {name: "in none", doma: packed("DOMA", "000021"), dtel: packed("DTEL", "000021"), decimals: 0},
+    {name: "another length", doma: packed("DOMA", "000021"), dtel: packed("DTEL", "000015", "000002"), decimals: 0},
+    {name: "another type", doma: packed("DOMA", "000021"), dtel: packed("DTEL", "000021", "000007", "QUAN"), decimals: 0},
+  ];
+  for (const test of tests) {
+    it(test.name, () => {
+      const reg = new Registry().addFiles([test.doma, test.dtel]).parse();
+      const type = (reg.getObject("DTEL", "ZLONG") as DataElement).parseType(reg);
+      expect(type).to.be.instanceof(PackedType);
+      expect((type as PackedType).getLength()).to.equal(11);
+      expect((type as PackedType).getDecimals()).to.equal(test.decimals);
+    });
+  }
+
+  it("TIMESTAMP = ISO, decimals only in the data element", () => {
+    const prog = new MemoryFile("zfoo.prog.abap", `REPORT zfoo.
+DATA val TYPE zlong.
+WRITE |{ val TIMESTAMP = ISO }|.`);
+    const issues = new Registry().addFiles([packed("DOMA", "000021"), packed("DTEL", "000021", "000007"), prog]).findIssues()
+      .filter(i => i.getKey() === "check_syntax");
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+});
+
 describe("Data element, parse main xml", () => {
 
   it("CharacterType", async () => {

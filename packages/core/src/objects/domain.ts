@@ -89,7 +89,8 @@ export class Domain extends AbstractObject {
     return this.parseDomainType(reg);
   }
 
-  public parseDomainType(reg: IRegistryLookup, dataElement?: string, description?: string): AbstractType {
+  /** decimals: the ones of the data element, some exports have the decimals only there and not in the domain */
+  public parseDomainType(reg: IRegistryLookup, dataElement?: string, description?: string, decimals?: string): AbstractType {
     // dont cache the DOMA parsed type, they are cached on DTEL level
     // also note that the type carries the name of the DTEL
     if (this.parsedXML === undefined) {
@@ -102,7 +103,7 @@ export class Domain extends AbstractObject {
     return ddic.textToType({
       text: this.parsedXML.datatype,
       length: this.parsedXML.length,
-      decimals: this.parsedXML.decimals,
+      decimals: this.parsedXML.decimals ?? decimals,
       infoText: this.getName(),
       qualifiedName: dataElement,
       conversionExit: this.parsedXML.conversionExit,

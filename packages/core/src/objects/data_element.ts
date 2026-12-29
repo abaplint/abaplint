@@ -122,6 +122,14 @@ export class DataElement extends AbstractObject {
     return undefined;
   }
 
+  /** the decimals of the data element, if its type and length are the ones of the domain, else they are outdated */
+  private decimalsForDomain(reg: IRegistryLookup): string | undefined {
+    const domain = this.findDomain(reg);
+    return domain?.getDataType() === this.parsedXML?.datatype && domain?.getLength() === toNumber(this.parsedXML?.leng)
+      ? this.parsedXML?.decimals
+      : undefined;
+  }
+
   public getTexts() {
     this.parse();
     return this.parsedXML?.texts;
@@ -201,7 +209,7 @@ export class DataElement extends AbstractObject {
         if (this.parsedXML.domname === undefined || this.parsedXML.domname === "") {
           lookup = {type: new Types.UnknownType("DOMNAME unexpectely empty in " + this.getName())};
         } else {
-          lookup = ddic.lookupDomain(this.parsedXML.domname, this.getName(), this.getDescription());
+          lookup = ddic.lookupDomain(this.parsedXML.domname, this.getName(), this.getDescription(), this.decimalsForDomain(reg));
         }
       } else if (this.parsedXML.refkind === "R") {
         if (this.parsedXML.domname === undefined || this.parsedXML.domname === "") {
