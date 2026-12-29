@@ -583,7 +583,7 @@ export class BasicTypes {
     if (text === undefined
         && node.get() instanceof Statements.Parameter
         && node.findDirectTokenByText("LIKE")) {
-      text = "LIKE " + typeName?.concatTokens();
+      text = "LIKE " + this.findParameterAddition(node, "LIKE")?.concatTokens();
     }
     if (text === undefined) {
       text = "TYPE";
@@ -664,6 +664,13 @@ export class BasicTypes {
       }
       if (sub === undefined) {
         sub = node.findFirstExpression(Expressions.TypeName);
+      }
+      if (sub === undefined && node.get() instanceof Statements.Parameter) {
+        // not the first field chain of the statement, DEFAULT can be in front of LIKE
+        sub = this.findParameterAddition(node, "LIKE");
+        if (sub?.findFirstExpression(Expressions.FieldChain) === undefined) {
+          return undefined; // the name is a literal, "LIKE ('T000-MANDT')"
+        }
       }
       if (sub === undefined) {
         sub = node.findFirstExpression(Expressions.FieldChain);
