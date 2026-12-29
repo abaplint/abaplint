@@ -62,7 +62,7 @@ export function checkSecondaryKeyWhere(node: StatementNode, cond: ExpressionNode
 
 /** The elementary components a component of the row stands for, "S" with A and B gives "S-A" and "S-B", and "TABLE_LINE"
  *  all of them. The components of an include group are named without the group. */
-function elementaryComponents(name: string, rowType: AbstractType): string[] {
+export function elementaryComponents(name: string, rowType: AbstractType): string[] {
   let prefix = "";
   let suffix = "";
   let type: AbstractType = rowType;
