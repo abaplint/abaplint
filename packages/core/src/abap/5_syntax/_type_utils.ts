@@ -17,6 +17,7 @@ import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {superClassChain} from "./_super_classes";
 import {parenthesized, withoutParentheses} from "./_parenthesized_operand";
+import {booleanFunction} from "./_boolean_function";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -531,14 +532,6 @@ export class TypeUtils {
     return calculated;
   }
 
-  /** "xsdbool( a = b )" alone, not as an operand */
-  private isXsdbool(node: ExpressionNode | undefined): boolean {
-    const first = node?.getFirstChild();
-    return node?.getChildren().length === 4
-      && first instanceof TokenNode
-      && first.concatTokens().toUpperCase() === "XSDBOOL";
-  }
-
   /** "( foo )", which is a calculation when it is passed to a numeric parameter, so foo only has to be convertible to a
    * number. A string or bit expression cannot be calculated with, "( a && b )", "( boolc( a = b ) )" or "( bit-set( 1 ) )" */
   private isParenthesizedOperand(node: ExpressionNode | undefined): boolean {
@@ -717,7 +710,7 @@ export class TypeUtils {
 
     // the result of xsdbool( ) has the type c LENGTH 1, but unlike a field of that type it is converted to a string or a
     // character parameter of another length. The generic type n does not give a type it can be converted to
-    if (builtin === false && this.isXsdbool(node)) {
+    if (builtin === false && booleanFunction(node) === "XSDBOOL") {
       if (target instanceof StringType || target instanceof CharacterType) {
         return true;
       } else if (target instanceof NGenericType) {
