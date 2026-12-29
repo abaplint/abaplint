@@ -31,7 +31,7 @@ export class UnitTestAssertionsConf extends BasicRuleConfig {
    * is missing at the end of the TRY block */
   public missingFail: boolean = false;
   /** Report assert_equals with abap_true or abap_false for exp, use assert_true or assert_false */
-  public booleanEquals: boolean = false;
+  public booleanEquals: boolean = true;
 }
 
 const ASSERT_CLASSES = ["CL_ABAP_UNIT_ASSERT", "CL_AUNIT_ASSERT"];
@@ -103,7 +103,7 @@ Not reported: a TRY block that asserts something, directly or via a method; a CA
 exception is not expected; a CATCH block with a RETURN or similar; when the statements after ENDTRY use the variable of
 CATCH ... INTO, or assert something and the CATCH block has other statements than assertions, eg. sets a flag.
 
-booleanEquals, off by default: assert_equals of cl_abap_unit_assert with abap_true or abap_false for exp, where act is
+booleanEquals: assert_equals of cl_abap_unit_assert with abap_true or abap_false for exp, where act is
 of type c with length 1, like abap_bool. assert_true and assert_false say the same with one parameter less.
 Not reported: act of another type or of a type that is not known, a constant for act, calls with other parameters than
 act, exp, msg, level and quit, and objects with syntax errors.`,

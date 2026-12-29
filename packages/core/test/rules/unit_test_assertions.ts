@@ -97,8 +97,8 @@ testRule([
   {abap: testClass(`ASSERT lv_count = 2.`), cnt: 0},
 ], UnitTestAssertions, assertStatementOff, "unit_test_assertions, assertStatement off");
 
-const booleanEquals = new UnitTestAssertionsConf();
-booleanEquals.booleanEquals = true;
+const booleanEqualsOff = new UnitTestAssertionsConf();
+booleanEqualsOff.booleanEquals = false;
 const equals = (parameters: string) => testClass(`    cl_abap_unit_assert=>assert_equals( ${parameters} ).`);
 testRule([
   {abap: equals("act = lv_flag exp = abap_true"), cnt: 1, fix: true},
@@ -122,11 +122,11 @@ testRule([
   {abap: testClass("cl_aunit_assert=>assert_equals( act = lv_flag exp = abap_true )."), cnt: 0},
   {abap: testClass("cl_abap_unit_assert=>assert_true( lv_flag )."), cnt: 0},
   {abap: testClass("cl_abap_unit_assert=>assert_equals( act = lv_flag exp = abap_true ).", "FINAL"), cnt: 0},
-], UnitTestAssertions, booleanEquals, "unit_test_assertions, booleanEquals on");
+], UnitTestAssertions, undefined, "unit_test_assertions, booleanEquals");
 
 testRule([
   {abap: equals("act = lv_flag exp = abap_true"), cnt: 0},
-], UnitTestAssertions, undefined, "unit_test_assertions, booleanEquals is off by default");
+], UnitTestAssertions, booleanEqualsOff, "unit_test_assertions, booleanEquals off");
 
 const call = (text: string) => testClass("    cl_abap_unit_assert=>" + text);
 testRuleFix([
@@ -144,7 +144,7 @@ testRuleFix([
       msg = 'text' ).`), output: call(`assert_true(
       act = lv_flag
       msg = 'text' ).`)},
-], UnitTestAssertions, booleanEquals, "unit_test_assertions, booleanEquals fix");
+], UnitTestAssertions, undefined, "unit_test_assertions, booleanEquals fix");
 
 function missing(body: string, helpers = "", inheriting = "", before = ""): string {
   return `${before}
