@@ -9,6 +9,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
+import {findChainStart} from "../_dashed_variable";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -32,22 +33,6 @@ export class FieldChain {
     refType?: ReferenceType | ReferenceType[] | undefined,
     allowGenericDeference = false): AbstractType | undefined {
 
-    if (node.getFirstChild()?.get() instanceof Expressions.SourceField
-        && node.findDirectExpression(Expressions.ComponentName)) {
-      // workaround for names with dashes, eg. "sy-repid"
-      const concat = node.concatTokens().replace(/ /g, "");
-      const offset = node.findDirectExpression(Expressions.FieldOffset)?.concatTokens().replace(/ /g, "") || "";
-      const length = node.findDirectExpression(Expressions.FieldLength)?.concatTokens().replace(/ /g, "") || "";
-      const found = input.scope.findVariable(concat.replace(offset, "").replace(length, ""));
-      if (found) {
-        if (refType) {
-          input.scope.addReference(node.getFirstToken(), found, refType, input.filename);
-        }
-        // this is not completely correct, but will work, dashes in names is a mess anyhow
-        return found.getType();
-      }
-    }
-
     const extractField = this.extractField(node, input);
     if (extractField !== undefined) {
       return extractField;
@@ -55,16 +40,26 @@ export class FieldChain {
 
     let context: AbstractType | undefined;
     const children = node.getChildren();
-    context = this.findTop(children[0], input, refType);
+    // the name of the variable can contain dashes, eg. "sy-repid"
+    const start = children[0].get() instanceof Expressions.SourceField ? findChainStart(children, input.scope) : undefined;
+    const first = start?.next ?? 1;
+    if (start?.variable && first > 1) {
+      context = start.variable.getType();
+      if (refType) {
+        input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);
+      }
+    } else {
+      context = this.findTop(children[0], input, refType);
+    }
 
     if (TableExpression.checkOffsetAfter(input, children)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let prev = children[0].concatTokens();
+    let prev = children.slice(0, first).map(c => c.concatTokens()).join("");
     let afterTableExpression = false;
     let whole: AbstractType | undefined = undefined;
-    for (let i = 1; i < children.length; i++) {
+    for (let i = first; i < children.length; i++) {
       const current = children[i];
       if (current === undefined) {
         break;
