@@ -983,6 +983,9 @@ export class TypeUtils {
             && !(target.getRowType() instanceof AnyType)) {
           return false;
         }
+        if (this.isPrimaryKeyFieldsCompatible(source, target) === false) {
+          return false;
+        }
         return this.isAssignableStrict(source.getRowType(), target.getRowType());
       } else if (target instanceof UnknownType
           || target instanceof AnyType
@@ -1026,6 +1029,63 @@ export class TypeUtils {
   private isWithoutPrimaryKey(type: TableType): boolean {
     const options = type.getOptions();
     return options.keyType === TableKeyType.user && options.primaryKey?.keyFields.length === 0;
+  }
+
+  // the primary keys must have the same components, it does not matter if they are listed or given by the default key;
+  // returns true whenever this cannot be decided, the sequence and uniqueness are not checked
+  private isPrimaryKeyFieldsCompatible(source: TableType, target: TableType): boolean {
+    if (source.isWithHeader() || target.isWithHeader()) {
+      return true;
+    }
+    const sourceFields = this.primaryKeyFields(source);
+    const targetFields = this.primaryKeyFields(target);
+    if (sourceFields === undefined || targetFields === undefined) {
+      return true;
+    }
+    return sourceFields.size === targetFields.size
+      && [...sourceFields].every(f => targetFields.has(f));
+  }
+
+  // names of the primary key components in upper case, undefined if not known
+  private primaryKeyFields(type: TableType): Set<string> | undefined {
+    const options = type.getOptions();
+    const row = type.getRowType();
+    if (options.keyType === TableKeyType.empty) {
+      return new Set();
+    } else if (options.keyType === TableKeyType.default) {
+      if (row instanceof StructureType) {
+        const fields = new Set<string>();
+        for (const c of row.getComponents()) {
+          const inKey = c.type instanceof StructureType ? undefined : this.hasDefaultKeyComponent(c.type);
+          if (inKey === undefined) {
+            return undefined;
+          } else if (inKey) {
+            fields.add(c.name.toUpperCase());
+          }
+        }
+        return fields;
+      } else if (this.isUndecidedTyping(row) || row instanceof TableType) {
+        return undefined;
+      }
+      return new Set(["TABLE_LINE"]);
+    }
+
+    const fields = (options.primaryKey?.keyFields || []).map(f => f.toUpperCase());
+    if (fields.length === 0) {
+      return undefined;
+    }
+    if (row instanceof StructureType) {
+      for (const f of fields) {
+        // TABLE_LINE, a component of a substructure, or a whole substructure
+        const component = row.getComponentByName(f);
+        if (component === undefined || component instanceof StructureType) {
+          return undefined;
+        }
+      }
+    } else if (this.isUndecidedTyping(row)) {
+      return undefined;
+    }
+    return new Set(fields);
   }
 
   // the empty key, or a default key without components; also true if the type of a component is not known
