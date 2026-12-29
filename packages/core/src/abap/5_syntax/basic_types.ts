@@ -128,6 +128,15 @@ export class BasicTypes {
     return type;
   }
 
+  /** a reference variable that is a component of a data object, eg. "struc-dref->*" or "struc-oref->attr" */
+  private isReferenceInComponent(chain: ExpressionNode | StatementNode): boolean {
+    return chain.getChildren().some(c => c.getFirstToken().getStr() === "->")
+      // table expressions and dynamic components are not possible behind LIKE
+      && chain.findDirectExpression(Expressions.TableExpression) === undefined
+      && chain.findDirectTokenByText("(") === undefined
+      && this.input.scope.findVariable(chain.getFirstToken().getStr()) !== undefined;
+  }
+
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
@@ -158,7 +167,9 @@ export class BasicTypes {
     }
 
     let type: AbstractType | undefined;
-    if (children[1] && (children[1].getFirstToken().getStr() === "=>" || children[1].getFirstToken().getStr() === "->")) {
+    if (children[1]?.getFirstToken().getStr() === "=>"
+        || children[1]?.getFirstToken().getStr() === "->"
+        || this.isReferenceInComponent(chain)) {
       type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference);
     } else {
       const name = children[0].getFirstToken().getStr();
