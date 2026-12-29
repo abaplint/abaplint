@@ -4,6 +4,7 @@ import {Source} from "./source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput} from "../_syntax_input";
+import {CorrespondingLookup} from "../_corresponding_lookup";
 
 export class CorrespondingBody {
   public static runSyntax(
@@ -21,19 +22,18 @@ export class CorrespondingBody {
       Source.runSyntax(base, input, targetType);
     }
 
-    let type: AbstractType | undefined = undefined;
+    const types: (AbstractType | undefined)[] = [];
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       checkParenthesizedOperand(s, input);
-      if (type === undefined) {
-        type = Source.runSyntax(s, input);
-      } else {
-        Source.runSyntax(s, input);
-      }
+      types.push(Source.runSyntax(s, input));
     }
-
     CorrespondingBody.mappingDefaults(node.findDirectExpression(Expressions.CorrespondingBodyMapping), input);
 
-    return targetType ? targetType : type;
+    if (node.findDirectTokenByText("FROM") !== undefined && types.length === 2) {
+      new CorrespondingLookup(node, input).check(types[0], types[1], targetType);
+    }
+
+    return targetType ? targetType : types.find(t => t !== undefined);
   }
 
   /** the DEFAULT values of the mapping rules, "MAPPING t1 = DEFAULT val" */

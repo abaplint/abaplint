@@ -21,7 +21,7 @@ export class CallTransformation implements StatementSyntax {
       Source.runSyntax(s, input, undefined, isResult, false, isResult === false);
     }
 
-    for (const d of node.findAllExpressions(Expressions.Dynamic)) {
+    for (const d of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(d, input);
     }
 

@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
-import {TypedIdentifier} from "../../types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {UnknownType, TableType, StructureType, CharacterType, VoidType, TableKeyType} from "../../types/basic";
 import {BasicTypes} from "../basic_types";
 import {Dynamic} from "../expressions/dynamic";
@@ -45,10 +45,12 @@ export class SelectOption implements StatementSyntax {
         {name: "HIGH", type: found},
       ]);
       input.scope.addIdentifier(
-        new TypedIdentifier(nameToken, input.filename, new TableType(stru, {withHeader: true, keyType: TableKeyType.default})));
+        new TypedIdentifier(nameToken, input.filename, new TableType(stru, {withHeader: true, keyType: TableKeyType.default}),
+                            [IdentifierMeta.SelectOption]));
     } else {
       input.scope.addIdentifier(
-        new TypedIdentifier(nameToken, input.filename, new UnknownType("Select option, fallback")));
+        new TypedIdentifier(nameToken, input.filename, new UnknownType("Select option, fallback"),
+                            [IdentifierMeta.SelectOption]));
     }
 
     const magicName = "%_" + nameToken.getStr() + "_%_app_%";

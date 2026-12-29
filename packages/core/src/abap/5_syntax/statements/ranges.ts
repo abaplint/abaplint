@@ -1,4 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
+import {definitionToken} from "../_dashed_variable";
 import {StatementNode} from "../../nodes";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {StructureType, TableType, CharacterType, TableKeyType} from "../../types/basic";
@@ -14,7 +15,8 @@ export class Ranges implements StatementSyntax {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
 
-    const nameToken = node.findFirstExpression(Expressions.DefinitionName)?.getFirstToken();
+    const nameExpr = node.findFirstExpression(Expressions.DefinitionName);
+    const nameToken = nameExpr ? definitionToken(nameExpr) : undefined;
 
     const typeExpression = node.findFirstExpression(Expressions.SimpleFieldChain2);
     if (typeExpression === undefined) {

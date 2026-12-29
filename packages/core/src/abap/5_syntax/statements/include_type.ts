@@ -1,6 +1,9 @@
 import * as Expressions from "../../2_statements/expressions";
-import {StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode} from "../../nodes";
 import {IStructureComponent, IStructureInclude, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
+import {AbstractType} from "../../types/basic/_abstract_type";
+import {FieldChain} from "../expressions/field_chain";
+import {findChainStart} from "../_dashed_variable";
 import {BasicTypes} from "../basic_types";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -11,21 +14,18 @@ export class IncludeType {
   public runSyntax(node: StatementNode, input: SyntaxInput): IStructureComponent[] | VoidType | UnknownType {
     const components: IStructureComponent[] = [];
 
-    const iname = node.findFirstExpression(Expressions.TypeName);
+    const iname = node.findDirectExpression(Expressions.TypeName)
+      ?? node.findDirectExpression(Expressions.IncludeStructureName);
     if (iname === undefined) {
       throw new AssertError("IncludeType, unexpected node structure");
     }
-    const firstToken = iname.getFirstToken();
-    const name = firstToken.getStr();
-    const isStructure = node.findDirectTokenByText("STRUCTURE") !== undefined;
+    const name = iname.concatTokens();
+    const isStructure = iname.get() instanceof Expressions.IncludeStructureName;
 
-    let ityp = new BasicTypes(input).parseType(iname);
-    if ((ityp instanceof VoidType && isStructure) || ityp instanceof UnknownType) {
-      const found = input.scope.findVariable(name);
-      if (found) {
-        input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, input.filename);
-        ityp = found.getType();
-      }
+    let ityp = isStructure ? IncludeType.structureType(iname, input) : new BasicTypes(input).parseType(iname);
+    if (isStructure && ityp instanceof TableType && ityp.isWithHeader()) {
+      // the name is the header line
+      ityp = ityp.getRowType();
     }
 
     const as = node.findExpressionAfterToken("AS")?.concatTokens();
@@ -35,8 +35,6 @@ export class IncludeType {
         type: ityp,
         asInclude: true,
       }]));
-    } else if (ityp instanceof TableType && isStructure) {
-      ityp = ityp.getRowType();
     }
     if (ityp instanceof VoidType) {
       return ityp;
@@ -90,6 +88,19 @@ export class IncludeType {
     }
 
     return components;
+  }
+
+  /** STRUCTURE takes a data object, like LIKE. A name that is no data object is looked up as a type, as a
+   * structure of the dictionary can be used outside of classes */
+  private static structureType(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+    const arrow = node.getChildren()[1]?.concatTokens();
+    if (arrow === "=>"
+        || arrow?.startsWith("->")
+        || node.getFirstChild()?.get() instanceof Expressions.SourceFieldSymbol
+        || findChainStart(node.getChildren(), input.scope).variable !== undefined) {
+      return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference);
+    }
+    return new BasicTypes(input).resolveTypeName(node);
   }
 
   // the included components are aligned like a substructure, one object per statement keeps two

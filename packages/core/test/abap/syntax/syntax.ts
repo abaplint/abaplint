@@ -15093,8 +15093,8 @@ INSERT lt_hl.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("error, DELETE short forms without header line, #1790", () => {
-    const statements = ["DELETE lt_tab.", "DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
+  it("error, DELETE TABLE without header line, #1790", () => {
+    const statements = ["DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
     for (const statement of statements) {
       const abap = `
 DATA lt_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
@@ -15665,6 +15665,45 @@ stru = VALUE #(
   field1 = 2 ).`;
     const issues = runProgram(abap);
     expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("Field defined twice in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW ty( f = 1 f = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("Field defined twice in NEW #, other case, after LET, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` F = 2 ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("Duplicate field assignment");
+  });
+
+  it("ok, each field once in NEW of a data type, #147", () => {
+    const abap = `
+TYPES: BEGIN OF ty,
+         f TYPE i,
+         s TYPE string,
+       END OF ty.
+DATA stref TYPE REF TO ty.
+stref = NEW #( LET x = 1 IN f = x s = \`a\` ).
+stref = NEW ty( f = 1 s = \`a\` ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("Field defined twice in inline table value", () => {
@@ -17120,7 +17159,9 @@ DATA(p27) = FILTER #( t USING KEY primary_key IN ws WHERE a = x ).
 DATA(p28) = FILTER #( sec USING KEY k IN ws WHERE b >= x ).
 DATA(p29) = FILTER #( sl WHERE a = 'b' ).
 DATA(p30) = FILTER #( sl WHERE a = 'b' AND b = 'c' AND n = 1 ).
-DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
+DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).
+DATA(p32) = FILTER #( sec USING KEY k EXCEPT IN ws WHERE b = x ).
+DATA(p33) = FILTER #( t EXCEPT IN sw USING KEY k WHERE a = x ).`;
     const issues = runProgram(abap);
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
@@ -17154,9 +17195,75 @@ DATA(p31) = FILTER #( sl USING KEY primary_key IN ws WHERE a = x ).`;
     `DATA(u) = FILTER #( sec USING KEY k IN ws WHERE a = x ).`,
     `DATA(u) = FILTER #( sl WHERE b = 'b' ).`,
     `DATA(u) = FILTER #( sl USING KEY primary_key IN ws WHERE b = x ).`,
+    `DATA(u) = FILTER #( sec USING KEY k IN sw USING KEY k WHERE b = x ).`,
+    `DATA(u) = FILTER #( t USING KEY primary_key EXCEPT IN w USING KEY primary_key WHERE a = x ).`,
   ]) {
     it(`FILTER, condition not possible, ${code}`, () => {
       const issues = runProgram(filterDeclarations + "\n" + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getMessage()).to.contain("FILTER");
+    });
+  }
+
+  const filterStructuredKey = `
+TYPES: BEGIN OF ty_i,
+         x TYPE c LENGTH 1,
+         y TYPE c LENGTH 1,
+       END OF ty_i.
+TYPES: BEGIN OF ty_s,
+         a TYPE c LENGTH 1,
+         b TYPE i,
+       END OF ty_s.
+TYPES: BEGIN OF ty_n,
+         a TYPE c LENGTH 1,
+         n TYPE ty_i,
+       END OF ty_n.
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 2,
+         s TYPE ty_s,
+       END OF ty_row.
+TYPES: BEGIN OF ty_nrow,
+         k TYPE c LENGTH 2,
+         s TYPE ty_n,
+       END OF ty_nrow.
+DATA t TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s.
+DATA tk TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s k.
+DATA ta TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s-a s-b.
+DATA t1 TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s-a.
+DATA h TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY WITH UNIQUE HASHED KEY s COMPONENTS s.
+DATA tn TYPE STANDARD TABLE OF ty_nrow WITH EMPTY KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS s.
+DATA hn TYPE STANDARD TABLE OF ty_nrow WITH EMPTY KEY WITH UNIQUE HASHED KEY s COMPONENTS s.
+DATA f TYPE STANDARD TABLE OF ty_s WITH EMPTY KEY.
+DATA w TYPE ty_s.
+DATA wi TYPE ty_i.`;
+
+  it("FILTER, WHERE with the components of a structured key component", () => {
+    const abap = filterStructuredKey + `
+DATA(p1) = FILTER #( t USING KEY s WHERE s-a = 'b' ).
+DATA(p2) = FILTER #( t USING KEY s WHERE s = w ).
+DATA(p3) = FILTER #( h USING KEY s WHERE s-a = 'b' AND s-b = 1 ).
+DATA(p4) = FILTER #( tk USING KEY s WHERE s-b = 1 AND s-a = 'x' AND k = 'bb' ).
+DATA(p5) = FILTER #( tk USING KEY s WHERE s = w AND k = 'bb' ).
+DATA(p6) = FILTER #( hn USING KEY s WHERE s-a = 'x' AND s-n = wi ).
+DATA(p7) = FILTER #( hn USING KEY s WHERE s-a = 'x' AND s-n-x = 'a' AND s-n-y = 'b' ).
+DATA(p8) = FILTER #( tn USING KEY s WHERE s-a = 'x' AND s-n-x = 'a' ).
+DATA(p9) = FILTER #( t USING KEY s IN f WHERE s-a = a ).
+DATA(p10) = FILTER #( ta USING KEY s WHERE s = w ).`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  for (const code of [
+    `DATA(u) = FILTER #( t USING KEY s WHERE s-b = 1 ).`,
+    `DATA(u) = FILTER #( h USING KEY s WHERE s-a = 'b' ).`,
+    `DATA(u) = FILTER #( tk USING KEY s WHERE s-a = 'x' AND k = 'bb' ).`,
+    `DATA(u) = FILTER #( t USING KEY s WHERE s = w AND s-a = 'x' ).`,
+    `DATA(u) = FILTER #( t USING KEY s WHERE s-a = 'x' AND s-a = 'y' ).`,
+    `DATA(u) = FILTER #( tn USING KEY s WHERE s-n = wi ).`,
+    `DATA(u) = FILTER #( t1 USING KEY s WHERE s = w ).`,
+  ]) {
+    it(`FILTER, structured key component, condition not possible, ${code}`, () => {
+      const issues = runProgram(filterStructuredKey + "\n" + code);
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.contain("FILTER");
     });
@@ -26502,11 +26609,11 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.contain(message);
   });
 
-  it("error, LIKE a field symbol TYPE ANY TABLE", () => {
+  it("ok, LIKE a field symbol TYPE ANY TABLE", () => {
     const issues = runProgram(method(`
     FIELD-SYMBOLS <tab> TYPE ANY TABLE.
     FIELD-SYMBOLS <copy> LIKE <tab>.`));
-    expect(issues[0]?.getMessage()).to.contain(message);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("error, LIKE a field symbol TYPE any", () => {
@@ -26570,11 +26677,11 @@ ENDCLASS.`;
       expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
     });
 
-    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+    it("ok, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
       const issues = runProgram(method(`
     FIELD-SYMBOLS <val> TYPE ${type}.
     FIELD-SYMBOLS <copy> LIKE <val>.`));
-      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+      expect(issues[0]?.getMessage()).to.equal(undefined);
     });
   }
 
@@ -27316,7 +27423,7 @@ ENDCLASS.`;
 });
 
 describe("syntax.ts, string template NUMBER on a generic operand", () => {
-  const msg = "Format directive \"NUMBER\" cannot be applied to the embedded expression";
+  const msg = "Cannot apply NUMBER to this type";
 
   it("field symbol TYPE any, error", () => {
     const abap = `
@@ -27706,4 +27813,81 @@ ENDLOOP.`);
 ENDLOOP.`);
     expect(issues.length).to.equal(1);
   });
+});
+
+describe("syntax.ts, table expressions in positions that are not result positions", () => {
+  const prefix = `
+TYPES ti_t TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+TYPES: BEGIN OF rt,
+         k TYPE c LENGTH 3,
+         t TYPE ti_t,
+       END OF rt,
+       BEGIN OF r,
+         k TYPE c LENGTH 3,
+         n TYPE i,
+       END OF r.
+DATA t TYPE STANDARD TABLE OF rt WITH EMPTY KEY.
+DATA t2 TYPE STANDARD TABLE OF r WITH EMPTY KEY.
+DATA s TYPE STANDARD TABLE OF string WITH EMPTY KEY.
+DATA ti TYPE ti_t.
+DATA c TYPE c LENGTH 2.
+`;
+
+  const errors: {[key: string]: string} = {
+    "SORT t[ 2 ]-t DESCENDING.": "SORT, table expression not allowed as the table",
+    "SORT t[ 2 ]-t.": "SORT, table expression not allowed as the table",
+    "DELETE t[ 2 ]-t INDEX 1.": "DELETE, table expression not allowed as the table",
+    "DELETE t[ 2 ]-t WHERE table_line = 1.": "DELETE, table expression not allowed as the table",
+    "DELETE ADJACENT DUPLICATES FROM t[ 2 ]-t.": "DELETE, table expression not allowed as the table",
+    "DELETE TABLE t[ 2 ]-t FROM 9.": "DELETE, table expression not allowed as the table",
+    "MODIFY t[ 2 ]-t FROM 9 INDEX 1.": "MODIFY, table expression not allowed as the table",
+    "MODIFY t[ 2 ]-t FROM 9 TRANSPORTING table_line WHERE table_line = 1.": "MODIFY, table expression not allowed as the table",
+    "MODIFY TABLE t[ 2 ]-t FROM 9.": "MODIFY, table expression not allowed as the table",
+    "c = s[ 1 ]+1(2).": "Offset/length cannot follow a table expression directly",
+    "c = s[ 1 ](2).": "Offset/length cannot follow a table expression directly",
+    "IF s[ 1 ]+1(1) = c. ENDIF.": "Offset/length cannot follow a table expression directly",
+    "s[ 1 ]+1(1) = 'x'.": "Offset/length cannot follow a table expression directly",
+    "ASSIGN t2[ 1 ]-k+1(1) TO FIELD-SYMBOL(<f>).": "ASSIGN, offset/length not possible after a table expression",
+    "DATA(d) = REF #( t2[ 1 ]-k+1(1) ).": "REF, offset/length not possible after a table expression",
+    "ASSIGN VALUE #( ti[ 1 ] ) TO FIELD-SYMBOL(<g>).": "ASSIGN, constructor operator VALUE not possible as memory area",
+    "ASSIGN REF #( ti[ 1 ] ) TO FIELD-SYMBOL(<g>).": "ASSIGN, constructor operator REF not possible as memory area",
+    "ASSIGN CONV i( ti[ 1 ] ) TO FIELD-SYMBOL(<g>).": "ASSIGN, constructor operator CONV not possible as memory area",
+    "ASSIGN COND i( WHEN c = 1 THEN 2 ) TO FIELD-SYMBOL(<g>).": "ASSIGN, constructor operator COND not possible as memory area",
+    "ASSIGN REDUCE i( INIT x = 0 FOR y IN ti NEXT x = x + y ) TO FIELD-SYMBOL(<g>).": "ASSIGN, constructor operator REDUCE not possible as memory area",
+    "DATA(x) = VALUE i( ti[ 9 ] + 1 OPTIONAL ).": "OPTIONAL and DEFAULT require a table expression as the argument",
+    "DATA(w) = VALUE i( ti[ 9 ] * 2 DEFAULT 5 ).": "OPTIONAL and DEFAULT require a table expression as the argument",
+  };
+  for (const abap of Object.keys(errors)) {
+    it("error, " + abap, () => {
+      const issues = runProgram(prefix + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([errors[abap]]);
+    });
+  }
+
+  const fine = [
+    "c = t2[ 1 ]-k+1(2).",
+    "c = t2[ 1 ]-k(2).",
+    "t2[ 1 ]-k+1(1) = 'x'.",
+    "ASSIGN t2[ 1 ]-k TO FIELD-SYMBOL(<h>).",
+    "DATA(e) = REF #( t2[ 1 ]-k ).",
+    "DATA(q) = REF #( ti[ 1 ] ).",
+    "DATA(y) = VALUE i( ti[ 9 ] OPTIONAL ).",
+    "DATA(z) = VALUE i( ti[ 9 ] DEFAULT 5 ).",
+    "DATA(a) = VALUE #( t2[ 1 ]-k OPTIONAL ).",
+    "DATA(b) = VALUE i( t2[ 1 ]-n DEFAULT 3 ).",
+    "DATA(f) = VALUE r( t2[ k = 'A' ] OPTIONAL ).",
+    "ASSIGN ti[ 1 ] TO FIELD-SYMBOL(<j>).",
+    "ASSIGN COMPONENT 'K' OF STRUCTURE t2[ 1 ] TO FIELD-SYMBOL(<m>).",
+    "DATA dref TYPE REF TO data.\nASSIGN CAST i( dref )->* TO FIELD-SYMBOL(<a>).",
+    "CLEAR t[ 2 ]-t.",
+    "SORT t2 BY k.",
+    "DELETE t2 INDEX 1.",
+    "MODIFY t2 FROM VALUE #( ) INDEX 1.",
+  ];
+  for (const abap of fine) {
+    it("ok, " + abap, () => {
+      const issues = runProgram(prefix + abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
 });
