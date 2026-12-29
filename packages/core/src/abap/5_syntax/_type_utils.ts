@@ -458,6 +458,12 @@ export class TypeUtils {
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
 
+    // CONV gives the value of an enumerated constant in the base type, which can be any flat elementary type, eg. utclong
+    if ((source instanceof EnumType && source.getBaseType() instanceof UTCLongType && target instanceof UTCLongType)
+        || (target instanceof EnumType && target.getBaseType() instanceof UTCLongType && source instanceof UTCLongType)) {
+      return true;
+    }
+
     if (source instanceof TableType && target instanceof TableType) {
 // table key conversion, eg DEFAULT to EMPTY
       return this.isAssignable(source.getRowType(), target.getRowType());

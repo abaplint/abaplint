@@ -142,4 +142,20 @@ ENDCLASS.`);
     const type = findEnum("TYPES: BEGIN OF ENUM en BASE TYPE zunknown, e1 VALUE IS INITIAL, END OF ENUM en.", "en");
     expect(type.getConstants().length).to.equal(1);
   });
+
+  it("CONV with the base type utclong", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM un BASE TYPE utclong, u1 VALUE IS INITIAL, END OF ENUM un.
+DATA u TYPE utclong.
+DATA e TYPE un.
+u = CONV utclong( u1 ).
+e = CONV un( u ).`).length).to.equal(0);
+  });
+
+  it("CONV utclong of another base type, error", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM en, e1, END OF ENUM en.
+DATA u TYPE utclong.
+u = CONV utclong( e1 ).`).length).to.equal(1);
+  });
 });
