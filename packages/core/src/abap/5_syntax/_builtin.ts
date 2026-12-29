@@ -60,6 +60,12 @@ export class BuiltInMethod extends Identifier implements IMethodDefinition, IMet
     return ["CHARLEN", "NUMOFCHAR", "STRLEN"].includes(this.getName().toUpperCase());
   }
 
+  /** the character-like arguments are string expression positions, where an enumerated value is converted to its name.
+   * The functions that return a number, like strlen( ), find( ) and count( ), take only character-like operands */
+  public convertsEnumerated(): boolean {
+    return !(this.method.return instanceof IntegerType);
+  }
+
   /** first release where the built-in function exists, undefined if not known */
   public getRelease(): ABAPRelease | undefined {
     return this.method.release;
