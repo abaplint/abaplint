@@ -8,12 +8,12 @@ import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {Compare} from "./compare";
 
-// "boolc( a = b )" or "xsdbool( a = b )", which are parsed as part of the source, alone or followed by "&&"
+// "boolc( a = b )" or "xsdbool( a = b )", which are parsed as part of the source
 function isBooleanFunction(source: ExpressionNode): boolean {
   const children = source.getChildren();
-  return children[0] instanceof TokenNode
-    && ["BOOLC", "XSDBOOL"].includes(children[0].concatTokens().toUpperCase())
-    && (children.length === 4 || children[4].concatTokens() === "&&");
+  return children.length === 4
+    && children[0] instanceof TokenNode
+    && ["BOOLC", "XSDBOOL"].includes(children[0].concatTokens().toUpperCase());
 }
 
 // "s && t", a string template, or a single built-in function with a character-like result, like substring( ) or boolc( )
@@ -22,7 +22,8 @@ function isStringExpression(source: ExpressionNode, sourceType: AbstractType | u
     return false;
   }
   const children = source.getChildren();
-  if (isBooleanFunction(source) || (children.length >= 3 && children[1].concatTokens() === "&&")) {
+  // the operand in front of "&&" can be more than one node, "boolc( a = b ) && t" or "ref->* && t"
+  if (isBooleanFunction(source) || source.findDirectTokenByText("&&") !== undefined) {
     return true;
   }
   if (children.length !== 1 || !(children[0] instanceof ExpressionNode)) {
