@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementType, statementExpectFail, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -36,10 +36,18 @@ const tests = [
   "  AT POSITION iv_position MESSAGE lv_message IGNORING CONVERSION ERRORS.",
   "OPEN DATASET file FOR INPUT IN TEXT MODE FILTER filter ENCODING DEFAULT.",
   "OPEN DATASET 'foobar.txt' FOR APPENDING IN TEXT MODE ENCODING DEFAULT.",
-  `OPEN DATASET currfile.`,
 ];
 
 statementType(tests, "OPEN", Statements.OpenDataset);
+
+// FOR access and IN mode are mandatory additions in Unicode programs, #4753
+statementExpectFail([
+  "OPEN DATASET f.",
+  "OPEN DATASET f FOR INPUT.",
+  "OPEN DATASET f IN TEXT MODE ENCODING DEFAULT.",
+  "OPEN DATASET f FOR OUTPUT ENCODING DEFAULT.",
+  "OPEN DATASET f IN BINARY MODE MESSAGE msg.",
+], "OPEN DATASET, mandatory additions");
 
 const versionsFail = [
   {abap: `OPEN DATASET lv_file_name FOR OUTPUT IN BINARY MODE.`, rel: Release.Newest, langVer: LanguageVersion.Cloud},
