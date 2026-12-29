@@ -98,7 +98,7 @@ export class ObjectOriented {
       if (idef) {
         const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
         if (found) {
-          this.scope.addType(found);
+          this.scope.addTypeNamed(alias.getName(), found);
         }
       }
     }
