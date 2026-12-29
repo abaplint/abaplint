@@ -5,7 +5,7 @@ import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {Constant as ConstantSyntax} from "../abap/5_syntax/expressions/constant";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
-import {ExpressionNode} from "../abap/nodes";
+import {ExpressionNode, TokenNode} from "../abap/nodes";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType} from "../abap/types/basic";
@@ -46,7 +46,9 @@ export class RedundantConversion implements IRule {
       title: "Redundant Conversion",
       shortDescription: `Find redundant CONV expressions`,
       extendedInformation: `Reports CONV expressions whose operand already has the conversion's target type,
-including the result of a built-in function with a fixed result type, like to_upper( ) or strlen( ).
+including the result of a built-in function with a fixed result type, like to_upper( ) or strlen( ),
+and an inline declaration of an arithmetic expression whose calculation type is the conversion type already,
+"DATA(weeks) = CONV i( days / 7 )." with days TYPE i.
 
 With option assignmentTarget, also reports a CONV that is the whole right-hand side of an assignment
 whose target already has the conversion's type, "count = CONV i( text )." with count TYPE i, the
@@ -134,9 +136,11 @@ text = text.`,
           source, bodySource, file, scope, target.getType());
         const assignmentHasSameType = this.conf.assignmentTarget !== false
           && this.assignmentTargetHasSameType(source, file, scope, target.getType());
+        const inlineArithmeticHasSameType = this.inlineArithmeticHasSameType(source, file, scope, target.getType());
         if (operandHasSameType === false
             && arithmeticHasSameContext === false
-            && assignmentHasSameType === false) {
+            && assignmentHasSameType === false
+            && inlineArithmeticHasSameType === false) {
           continue;
         }
 
@@ -196,6 +200,87 @@ text = text.`,
 
     return assignmentTarget instanceof TypedIdentifier
       && identicalTypes(conversionType, assignmentTarget.getType());
+  }
+
+  /** "DATA(target) = CONV i( count / 52 )." where all operands have type i, or "CONV f( a * b )" where
+   *  the operands have type f or i and at least one has type f, the calculation type is the conversion type
+   *  already, and the inline declaration gets the calculation type */
+  private inlineArithmeticHasSameType(
+    conversion: ExpressionNode,
+    file: ABAPFile,
+    scope: ISpaghettiScopeNode,
+    conversionType: AbstractType): boolean {
+
+    const isInteger = identicalTypes(conversionType, IntegerType.get());
+    const isFloat = identicalTypes(conversionType, new FloatType());
+    const body = conversion.findDirectExpression(Expressions.ConvBody);
+    const bodySource = body?.findDirectExpression(Expressions.Source);
+    if ((isInteger === false && isFloat === false)
+        || body === undefined
+        || bodySource === undefined
+        || body.findDirectExpression(Expressions.Let) !== undefined
+        || bodySource.findDirectExpression(Expressions.ArithOperator) === undefined
+        // "CONV type ( body )" without a trailing operator
+        || conversion.getChildren().length !== 5) {
+      return false;
+    }
+
+    // "DATA(target) = CONV ..." or "FINAL(target) = CONV ..."
+    const statement = file.getStatements().find(candidate => candidate.includesToken(conversion.getFirstToken()));
+    const children = statement?.getChildren() ?? [];
+    const target = children[0];
+    if (!(statement?.get() instanceof Statements.Move)
+        || children.length !== 4
+        || !(target instanceof ExpressionNode)
+        || target.findDirectExpression(Expressions.InlineData) === undefined
+        || children[1].concatTokens() !== "="
+        || children[2] !== conversion) {
+      return false;
+    }
+
+    const operands = this.arithmeticOperandTypes(bodySource, scope);
+    if (operands === undefined) {
+      return false;
+    } else if (isInteger) {
+      return operands.every(type => type instanceof IntegerType);
+    }
+    return operands.every(type => type instanceof IntegerType || type instanceof FloatType)
+      && operands.some(type => type instanceof FloatType);
+  }
+
+  /** The types of the operands of an arithmetic expression of fields and integer literals, undefined if
+   *  it contains anything else, e.g. a function call or the operator ** */
+  private arithmeticOperandTypes(source: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType[] | undefined {
+    const types: AbstractType[] = [];
+    for (const child of source.getChildren()) {
+      if (child instanceof TokenNode) {
+        if (["(", ")", "+", "-"].includes(child.getFirstToken().getStr()) === false) {
+          return undefined;
+        }
+      } else if (child.get() instanceof Expressions.ArithOperator) {
+        if (child.concatTokens() === "**") {
+          return undefined;
+        }
+      } else if (child.get() instanceof Expressions.Source) {
+        const found = this.arithmeticOperandTypes(child, scope);
+        if (found === undefined) {
+          return undefined;
+        }
+        types.push(...found);
+      } else if (child.get() instanceof Expressions.FieldChain) {
+        const type = chainType(child.getChildren(), scope);
+        if (type === undefined) {
+          return undefined;
+        }
+        types.push(type);
+      } else if (child.get() instanceof Expressions.Constant
+          && child.findDirectExpression(Expressions.Integer) !== undefined) {
+        types.push(ConstantSyntax.runSyntax(child));
+      } else {
+        return undefined;
+      }
+    }
+    return types;
   }
 
   /** "target = CONV i( text )." where target has the conversion type, the assignment converts the same way */

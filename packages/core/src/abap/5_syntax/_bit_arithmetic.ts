@@ -74,7 +74,7 @@ function collect(source: ExpressionNode, input: SyntaxInput, result: Calculation
   }
 }
 
-function calculationOf(source: ExpressionNode, input: SyntaxInput): Calculation {
+export function calculationOf(source: ExpressionNode, input: SyntaxInput): Calculation {
   const calculation: Calculation = {bit: false, arithmetic: false, sources: []};
   collect(source, input, calculation);
   return calculation;

@@ -2,6 +2,33 @@
   "$ref": "#/definitions/IConfig",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
+    "ABAPLanguageVersionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportStandard": {
+          "description": "Also report Standard ABAP objects when the configured language version is ABAP for Cloud Development or ABAP for Key Users",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportStandard"
+      ],
+      "type": "object"
+    },
     "AFFAndXMLConf": {
       "additionalProperties": false,
       "properties": {
@@ -632,6 +659,25 @@
       "type": "object"
     },
     "CDSLegacyViewConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "CDSMaxOneColumnPerLineConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -1593,6 +1639,25 @@
       },
       "type": "object"
     },
+    "CreateObjectRedundantTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "CyclicOOConf": {
       "additionalProperties": false,
       "properties": {
@@ -2027,6 +2092,33 @@
       ],
       "type": "object"
     },
+    "DynamicNameExistsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowGuarded": {
+          "description": "Skip a statement guarded against the name not existing: describe_by_name with EXCEPTIONS, CREATE OBJECT, CREATE DATA or CALL METHOD inside TRY with a CATCH of the corresponding exception",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allowGuarded"
+      ],
+      "type": "object"
+    },
     "DynamicWhereEmptyConf": {
       "additionalProperties": false,
       "properties": {
@@ -2300,6 +2392,25 @@
         "when",
         "catch"
       ],
+      "type": "object"
+    },
+    "ExceptionCauseInlinedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "ExitOrCheckConf": {
@@ -3252,6 +3363,17 @@
               ],
               "description": "Only allow characters from the 7bit ASCII set.\nTags: SingleFile\nhttps://rules.abaplint.org/7bit_ascii"
             },
+            "abap_language_version": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ABAPLanguageVersionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports objects whose ABAP language version in the XML differs from the configured language version\nTags: SingleFile\nhttps://rules.abaplint.org/abap_language_version"
+            },
             "abapdoc": {
               "anyOf": [
                 {
@@ -3593,6 +3715,17 @@
               ],
               "description": "Identify CDS Legacy Views\nTags: SingleFile, Upport\nhttps://rules.abaplint.org/cds_legacy_view"
             },
+            "cds_max_one_column_per_line": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CDSMaxOneColumnPerLineConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Keep max one CDS column definition per line\nTags: SingleFile, Whitespace\nhttps://rules.abaplint.org/cds_max_one_column_per_line"
+            },
             "cds_naming": {
               "anyOf": [
                 {
@@ -3901,6 +4034,17 @@
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
             },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
+            },
             "cyclic_oo": {
               "anyOf": [
                 {
@@ -4022,6 +4166,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -4109,6 +4264,17 @@
                 }
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
+            },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
             },
             "exit_or_check": {
               "anyOf": [
@@ -4516,6 +4682,17 @@
                 }
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
+            },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
             },
             "intf_referencing_clas": {
               "anyOf": [
@@ -5188,6 +5365,17 @@
               ],
               "description": "Prefer INSERT INTO TABLE over APPEND\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_insert_into_table"
             },
+            "prefer_is_bound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferIsBoundConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds object references checked with IS INITIAL, use IS BOUND instead\nTags: Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_is_bound"
+            },
             "prefer_is_not": {
               "anyOf": [
                 {
@@ -5309,6 +5497,17 @@
               ],
               "description": "Checks the SIGN and OPTION of range rows built with VALUE\nTags: Syntax\nhttps://rules.abaplint.org/range_row_values"
             },
+            "rap_forbidden_statement": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RapForbiddenStatementConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports statements that are not allowed in RAP behavior handler and saver classes\nhttps://rules.abaplint.org/rap_forbidden_statement"
+            },
             "reduce_procedural_code": {
               "anyOf": [
                 {
@@ -5375,6 +5574,17 @@
               ],
               "description": "Ensures you have no descriptions in metadata of methods, parameters, etc.\n\nClass descriptions are required, see rule description_empty.\n\nConsider using ABAP Doc for documentation.\nhttps://rules.abaplint.org/remove_descriptions"
             },
+            "returning_not_assigned": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ReturningNotAssignedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that do not assign their RETURNING parameter\nhttps://rules.abaplint.org/returning_not_assigned"
+            },
             "rfc_error_handling": {
               "anyOf": [
                 {
@@ -5418,6 +5628,17 @@
                 }
               ],
               "description": "Detect SELECT SINGLE which are possibily not unique\nTags: Quickfix\nhttps://rules.abaplint.org/select_single_full_key"
+            },
+            "selection_screen_empty_block": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelectionScreenEmptyBlockConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for selection screen blocks without contents\nTags: SingleFile\nhttps://rules.abaplint.org/selection_screen_empty_block"
             },
             "selection_screen_naming": {
               "anyOf": [
@@ -5639,6 +5860,17 @@
               ],
               "description": "Reports a sy-subrc check directly after an ASSIGN, use IS [NOT] ASSIGNED instead\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/subrc_after_assign"
             },
+            "super_constructor_without_superclass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SuperConstructorWithoutSuperclassConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports calls of the super constructor in classes that do not have a super class\nTags: Quickfix\nhttps://rules.abaplint.org/super_constructor_without_superclass"
+            },
             "superclass_final": {
               "anyOf": [
                 {
@@ -5705,6 +5937,17 @@
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -5716,6 +5959,17 @@
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
             },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
+            },
             "tables_declared_locally": {
               "anyOf": [
                 {
@@ -5726,6 +5980,28 @@
                 }
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
+            },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
+            },
+            "tran_consistency": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TRANConsistencyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the consistency of transaction codes (TRAN)\nTags: Syntax\nhttps://rules.abaplint.org/tran_consistency"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -5813,7 +6089,18 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -5912,7 +6199,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -6112,6 +6399,17 @@
               ],
               "description": "Only allow characters from the 7bit ASCII set.\nTags: SingleFile\nhttps://rules.abaplint.org/7bit_ascii"
             },
+            "abap_language_version": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ABAPLanguageVersionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports objects whose ABAP language version in the XML differs from the configured language version\nTags: SingleFile\nhttps://rules.abaplint.org/abap_language_version"
+            },
             "abapdoc": {
               "anyOf": [
                 {
@@ -6453,6 +6751,17 @@
               ],
               "description": "Identify CDS Legacy Views\nTags: SingleFile, Upport\nhttps://rules.abaplint.org/cds_legacy_view"
             },
+            "cds_max_one_column_per_line": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CDSMaxOneColumnPerLineConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Keep max one CDS column definition per line\nTags: SingleFile, Whitespace\nhttps://rules.abaplint.org/cds_max_one_column_per_line"
+            },
             "cds_naming": {
               "anyOf": [
                 {
@@ -6761,6 +7070,17 @@
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
             },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
+            },
             "cyclic_oo": {
               "anyOf": [
                 {
@@ -6882,6 +7202,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_name_exists": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicNameExistsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a literal class, interface or type name in a dynamic position which does not exist\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_name_exists"
+            },
             "dynamic_where_empty": {
               "anyOf": [
                 {
@@ -6969,6 +7300,17 @@
                 }
               ],
               "description": "Checks that the code does not contain empty blocks.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/empty_structure"
+            },
+            "exception_cause_inlined": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ExceptionCauseInlinedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a raise in a CATCH block that takes the caught exception's text but not the exception as previous\nTags: Quickfix\nhttps://rules.abaplint.org/exception_cause_inlined"
             },
             "exit_or_check": {
               "anyOf": [
@@ -7376,6 +7718,17 @@
                 }
               ],
               "description": "Finds inline declarations whose value is an arithmetic expression with calculation type p\nhttps://rules.abaplint.org/inline_packed_computation"
+            },
+            "integer_division_rounds": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/IntegerDivisionRoundsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds \"/\" with integer operands and an integer target where a whole-number quotient is meant\nTags: Quickfix\nhttps://rules.abaplint.org/integer_division_rounds"
             },
             "intf_referencing_clas": {
               "anyOf": [
@@ -8048,6 +8401,17 @@
               ],
               "description": "Prefer INSERT INTO TABLE over APPEND\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_insert_into_table"
             },
+            "prefer_is_bound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferIsBoundConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds object references checked with IS INITIAL, use IS BOUND instead\nTags: Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_is_bound"
+            },
             "prefer_is_not": {
               "anyOf": [
                 {
@@ -8169,6 +8533,17 @@
               ],
               "description": "Checks the SIGN and OPTION of range rows built with VALUE\nTags: Syntax\nhttps://rules.abaplint.org/range_row_values"
             },
+            "rap_forbidden_statement": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RapForbiddenStatementConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports statements that are not allowed in RAP behavior handler and saver classes\nhttps://rules.abaplint.org/rap_forbidden_statement"
+            },
             "reduce_procedural_code": {
               "anyOf": [
                 {
@@ -8235,6 +8610,17 @@
               ],
               "description": "Ensures you have no descriptions in metadata of methods, parameters, etc.\n\nClass descriptions are required, see rule description_empty.\n\nConsider using ABAP Doc for documentation.\nhttps://rules.abaplint.org/remove_descriptions"
             },
+            "returning_not_assigned": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ReturningNotAssignedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that do not assign their RETURNING parameter\nhttps://rules.abaplint.org/returning_not_assigned"
+            },
             "rfc_error_handling": {
               "anyOf": [
                 {
@@ -8278,6 +8664,17 @@
                 }
               ],
               "description": "Detect SELECT SINGLE which are possibily not unique\nTags: Quickfix\nhttps://rules.abaplint.org/select_single_full_key"
+            },
+            "selection_screen_empty_block": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelectionScreenEmptyBlockConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for selection screen blocks without contents\nTags: SingleFile\nhttps://rules.abaplint.org/selection_screen_empty_block"
             },
             "selection_screen_naming": {
               "anyOf": [
@@ -8499,6 +8896,17 @@
               ],
               "description": "Reports a sy-subrc check directly after an ASSIGN, use IS [NOT] ASSIGNED instead\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/subrc_after_assign"
             },
+            "super_constructor_without_superclass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SuperConstructorWithoutSuperclassConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports calls of the super constructor in classes that do not have a super class\nTags: Quickfix\nhttps://rules.abaplint.org/super_constructor_without_superclass"
+            },
             "superclass_final": {
               "anyOf": [
                 {
@@ -8565,6 +8973,17 @@
               ],
               "description": "Reports a read of sy-tabix after READ TABLE when sy-subrc is not checked in between\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_after_read"
             },
+            "sy_tabix_overwritten_in_loop": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SyTabixOverwrittenInLoopConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports MODIFY, INSERT or READ TABLE itab INDEX sy-tabix in LOOP AT itab after another statement set sy-tabix\nTags: SingleFile\nhttps://rules.abaplint.org/sy_tabix_overwritten_in_loop"
+            },
             "tabl_enhancement_category": {
               "anyOf": [
                 {
@@ -8576,6 +8995,17 @@
               ],
               "description": "Checks that tables do not have the enhancement category 'not classified'.\nhttps://rules.abaplint.org/tabl_enhancement_category"
             },
+            "table_expression_after_split": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TableExpressionAfterSplitConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports a numeric table index on a table filled by SPLIT INTO TABLE, which can be empty\nTags: SingleFile\nhttps://rules.abaplint.org/table_expression_after_split"
+            },
             "tables_declared_locally": {
               "anyOf": [
                 {
@@ -8586,6 +9016,28 @@
                 }
               ],
               "description": "TABLES are always global, so declare them globally\nTags: SingleFile\nhttps://rules.abaplint.org/tables_declared_locally"
+            },
+            "timestampl_to_timestamp": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TimestamplToTimestampConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the assignment of a long time stamp to a short time stamp, which rounds to second 60\nhttps://rules.abaplint.org/timestampl_to_timestamp"
+            },
+            "tran_consistency": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TRANConsistencyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the consistency of transaction codes (TRAN)\nTags: Syntax\nhttps://rules.abaplint.org/tran_consistency"
             },
             "try_cast_empty_catch": {
               "anyOf": [
@@ -8673,7 +9125,18 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Reports unit test assertions that cannot fail, and the ASSERT statement in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_assertions"
+              "description": "Reports unit test assertions that cannot fail, ASSERT statements in test classes, and tests without assertions\nhttps://rules.abaplint.org/unit_test_assertions"
+            },
+            "unit_test_side_effects": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/UnitTestSideEffectsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports database writes, COMMIT WORK and ROLLBACK WORK in FOR TESTING classes\nhttps://rules.abaplint.org/unit_test_side_effects"
             },
             "unknown_types": {
               "anyOf": [
@@ -8772,7 +9235,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for unsecure FAE\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
+              "description": "Checks for FOR ALL ENTRIES with a driver table that may be empty\nTags: Experimental, Performance\nhttps://rules.abaplint.org/unsecure_fae"
             },
             "unused_ddic": {
               "anyOf": [
@@ -9620,6 +10083,33 @@
       },
       "type": "object"
     },
+    "IntegerDivisionRoundsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allIntegerDivisions": {
+          "description": "Report every \"/\" in an assignment where all operands and the target are integers, not only the ceiling idiom and divisions inside ceil( ), floor( ) and trunc( )",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "allIntegerDivisions"
+      ],
+      "type": "object"
+    },
     "IntfReferencingClasConf": {
       "additionalProperties": false,
       "properties": {
@@ -9946,8 +10436,16 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "variables": {
+          "description": "Also report a variable of type c or n assigned to a shorter target of the same type, the value is truncated",
+          "type": "boolean",
+          "default": false
         }
       },
+      "required": [
+        "variables"
+      ],
       "type": "object"
     },
     "LocalClassNamingConf": {
@@ -11641,6 +12139,20 @@
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
+        },
+        "types": {
+          "description": "Dictionary type names reported, case insensitive, matched against the bare type name only. A quick fix is offered for XFELD, SAP_BOOL, BOOLE_D and FLAG only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            "XFELD",
+            "SAP_BOOL",
+            "BOOLE_D",
+            "FLAG"
+          ]
         }
       },
       "type": "object"
@@ -11722,6 +12234,25 @@
       "type": "object"
     },
     "PreferInsertIntoTableConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "PreferIsBoundConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -12072,6 +12603,25 @@
       },
       "type": "object"
     },
+    "RapForbiddenStatementConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "Recommendations": {
       "additionalProperties": false,
       "properties": {
@@ -12299,6 +12849,39 @@
       ],
       "type": "object"
     },
+    "ReturningNotAssignedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "missingBranch": {
+          "description": "Report a missing ELSE or WHEN OTHERS, when all other branches assign the returned reference",
+          "type": "boolean",
+          "default": true
+        },
+        "neverAssigned": {
+          "description": "Report methods that never mention their RETURNING parameter",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "neverAssigned",
+        "missingBranch"
+      ],
+      "type": "object"
+    },
     "SICFConsistencyConf": {
       "additionalProperties": false,
       "properties": {
@@ -12473,6 +13056,25 @@
       "required": [
         "allowPseudo"
       ],
+      "type": "object"
+    },
+    "SelectionScreenEmptyBlockConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "SelectionScreenNamingConf": {
@@ -12912,6 +13514,25 @@
       },
       "type": "object"
     },
+    "SuperConstructorWithoutSuperclassConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "SuperclassFinalConf": {
       "additionalProperties": false,
       "properties": {
@@ -13034,6 +13655,25 @@
       },
       "type": "object"
     },
+    "SyTabixOverwrittenInLoopConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "TABLEnhancementCategoryConf": {
       "additionalProperties": false,
       "properties": {
@@ -13053,7 +13693,64 @@
       },
       "type": "object"
     },
+    "TRANConsistencyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TableExpressionAfterSplitConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "TablesDeclaredLocallyConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "TimestamplToTimestampConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -13259,6 +13956,11 @@
           "type": "boolean",
           "default": true
         },
+        "booleanEquals": {
+          "description": "Report assert_equals with abap_true or abap_false for exp, use assert_true or assert_false",
+          "type": "boolean",
+          "default": true
+        },
         "cannotFail": {
           "description": "Report assertions that cannot fail: assert_equals or assert_equals_float with the same operand for act and exp, assert_true with abap_true or 'X', assert_false with abap_false, space or ' '",
           "type": "boolean",
@@ -13272,6 +13974,16 @@
           "type": "array",
           "default": []
         },
+        "missingAssertion": {
+          "description": "Report methods declared FOR TESTING that assert nothing, neither directly nor via a helper method",
+          "type": "boolean",
+          "default": false
+        },
+        "missingFail": {
+          "description": "Report a CATCH with assertions when the test also passes if the exception is not raised, eg. cl_abap_unit_assert=>fail( ) is missing at the end of the TRY block",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -13280,7 +13992,43 @@
       },
       "required": [
         "cannotFail",
-        "assertStatement"
+        "assertStatement",
+        "missingAssertion",
+        "missingFail",
+        "booleanEquals"
+      ],
+      "type": "object"
+    },
+    "UnitTestSideEffectsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "onlyRiskLevelHarmless": {
+          "description": "Only check FOR TESTING classes with RISK LEVEL HARMLESS or without RISK LEVEL, classes declared RISK LEVEL CRITICAL or DANGEROUS are not checked",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Warning"
+        },
+        "submitAndRfc": {
+          "description": "Report SUBMIT, CALL TRANSACTION and CALL FUNCTION ... DESTINATION in FOR TESTING classes",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "submitAndRfc",
+        "onlyRiskLevelHarmless"
       ],
       "type": "object"
     },

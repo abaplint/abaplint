@@ -42,6 +42,15 @@ const tests = [
   `MODIFY itab FROM wa USING KEY ('PRIMARY_KEY') TRANSPORTING flag.`,
   "MODIFY TABLE itab FROM wa REFERENCE INTO ref.",
   "MODIFY itab FROM wa INDEX 1 REFERENCE INTO DATA(ref).",
+  "MODIFY itab FROM wa ASSIGNING <fs> INDEX 1.",
+  "MODIFY itab FROM wa REFERENCE INTO ref INDEX 1.",
+  "MODIFY itab FROM wa INDEX 1 ASSIGNING <fs> TRANSPORTING n.",
+  "MODIFY itab INDEX 1 ASSIGNING <fs> FROM wa.",
+  "MODIFY itab INDEX 1 FROM wa ASSIGNING <fs>.",
+  "MODIFY TABLE itab FROM wa ASSIGNING <fs> TRANSPORTING n.",
+  "MODIFY TABLE itab FROM wa REFERENCE INTO ref TRANSPORTING n.",
+  "MODIFY itab FROM wa TRANSPORTING n ASSIGNING FIELD-SYMBOL(<fs>) WHERE n > 0.",
+  "MODIFY itab FROM wa TRANSPORTING n m REFERENCE INTO ref WHERE n > 0.",
 ];
 
 statementType(tests, "MODIFY", Statements.ModifyInternal);
@@ -49,10 +58,14 @@ statementType(tests, "MODIFY", Statements.ModifyInternal);
 statementVersion([
   {abap: "MODIFY TABLE itab FROM wa ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
   {abap: "MODIFY itab FROM wa INDEX 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
+  {abap: "MODIFY itab FROM wa ASSIGNING <fs> ELSE UNASSIGN INDEX 1.", rel: Release.v757},
 ], "MODIFY", Statements.ModifyInternal);
 
 statementExpectFail([
   `MODIFY itab INDEX idx USING KEY FROM wa.`,
   `MODIFY itab FROM wa INDEX idx USING KEY TRANSPORTING flag.`,
   `MODIFY itab FROM wa INDEX idx USING KEY (lv_key TRANSPORTING flag.`,
+  `MODIFY itab FROM wa TRANSPORTING n WHERE n = 1 ASSIGNING <fs>.`,
+  `MODIFY itab FROM wa ASSIGNING <fs> REFERENCE INTO ref.`,
+  `MODIFY itab INDEX 1 ASSIGNING <fs> FROM wa ASSIGNING <fs>.`,
 ], "MODIFY");

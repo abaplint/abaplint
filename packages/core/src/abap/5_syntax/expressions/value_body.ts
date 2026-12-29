@@ -9,6 +9,7 @@ import {FieldAssignment} from "./field_assignment";
 import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
+import {checkDynamicKeyNames} from "../_using_key";
 
 export class ValueBody {
   public static runSyntax(
@@ -87,6 +88,19 @@ export class ValueBody {
       checkParenthesizedOperand(operand, input);
     }
 
+    if (node.findDirectTokenByText("OPTIONAL") || node.findDirectTokenByText("DEFAULT")) {
+      // the additions take a table expression as the only argument, not a calculation with one
+      const argument = node.findDirectExpression(Expressions.Source);
+      const chain = argument?.getChildren().length === 1 ? argument.findDirectExpression(Expressions.FieldChain) : undefined;
+      if (argument !== undefined
+          && (argument.getChildren().length > 1
+          || (chain !== undefined && chain.findDirectExpression(Expressions.TableExpression) === undefined))) {
+        const message = "OPTIONAL and DEFAULT require a table expression as the argument";
+        input.issues.push(syntaxIssue(input, argument.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
+    }
+
     let type: AbstractType | undefined = undefined; // todo, this is only correct if there is a single source in the body
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       type = Source.runSyntax(s, input, type);
@@ -111,6 +125,7 @@ export class ValueBody {
       }
 
       for (const l of foo.findDirectExpressions(Expressions.ValueBodyLines)) {
+        checkDynamicKeyNames(l, input);
         for (const s of l.findDirectExpressions(Expressions.Source)) {
 // LINES OF ?? todo, pass type,
           Source.runSyntax(s, input);

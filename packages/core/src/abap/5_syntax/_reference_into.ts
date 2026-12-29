@@ -5,6 +5,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {InlineData} from "./expressions/inline_data";
 import {Target} from "./expressions/target";
 import {SyntaxInput} from "./_syntax_input";
+import {checkDataReferenceTyping} from "./_typing_check";
 
 /** The target behind REFERENCE INTO, "APPEND 1 TO tab REFERENCE INTO ref", of APPEND, INSERT, COLLECT and MODIFY */
 export function referenceIntoTarget(node: StatementNode): ExpressionNode | undefined {
@@ -21,12 +22,17 @@ export function referenceIntoTarget(node: StatementNode): ExpressionNode | undef
 }
 
 /** REFERENCE INTO target: an inline declaration, "REFERENCE INTO DATA(ref)", is a reference to the row type,
- * any other target is resolved as a target */
-export function referenceInto(target: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput): void {
+ * any other target is resolved as a target, its static type must fit a reference to the row of the table,
+ * tableRowType, which defaults to rowType */
+export function referenceInto(target: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput,
+                              tableRowType = rowType): void {
   const inline = target.findDirectExpression(Expressions.InlineData);
   if (inline) {
     InlineData.runSyntax(inline, input, rowType ? new DataReference(rowType) : undefined);
   } else {
-    Target.runSyntax(target, input);
+    const targetType = Target.runSyntax(target, input);
+    if (tableRowType !== undefined) {
+      checkDataReferenceTyping(target, new DataReference(tableRowType), targetType, input);
+    }
   }
 }

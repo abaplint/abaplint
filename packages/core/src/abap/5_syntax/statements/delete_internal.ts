@@ -9,22 +9,34 @@ import {ILookupResult} from "../../../ddic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType, VoidType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
-import {usesSecondaryKey} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
+import {checkSecondaryKeyWhere} from "../_itab_where";
+import {TableExpression} from "../expressions/table_expression";
 
 export class DeleteInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       Source.runSyntax(s, input);
     }
 
     let targetType: AbstractType | undefined = undefined;
+    let tableType: TableType | undefined = undefined;
     const target = node.findDirectExpression(Expressions.Target);
+    // "DELETE ADJACENT DUPLICATES FROM itab" and "DELETE DUPLICATES FROM itab"
+    const duplicates = node.findDirectTokenByText("DUPLICATES") !== undefined;
     if (target) {
+      if (TableExpression.checkNotTable(input, target, "DELETE")) {
+        return;
+      }
       const targetName = target.concatTokens();
       let tabl: ILookupResult | undefined = undefined;
       const localVariable = input.scope.findVariable(targetName);
-      if (localVariable === undefined && node.getChildren().length === 5 && node.getChildren()[2].concatTokens().toUpperCase() === "FROM") {
+      if (localVariable === undefined && duplicates === false && node.getChildren().length === 5 && node.getChildren()[2].concatTokens().toUpperCase() === "FROM") {
         // it might be a database table
         const found = input.scope.getDDIC()?.lookupTableOrView(targetName);
         if (found?.object !== undefined) {
@@ -40,7 +52,7 @@ export class DeleteInternal implements StatementSyntax {
           targetType = Target.runSyntax(target, input);
         }
         if (node.findDirectTokenByText("TABLE") === undefined
-            && node.findDirectTokenByText("ADJACENT") === undefined
+            && duplicates === false
             && (node.findDirectTokenByText("FROM") || node.findDirectTokenByText("INDEX"))
             && targetType instanceof TableType
             && targetType.getAccessType() === TableAccessType.hashed
@@ -65,6 +77,7 @@ export class DeleteInternal implements StatementSyntax {
           }
         }
         if (targetType instanceof TableType) {
+          tableType = targetType;
           targetType = targetType.getRowType();
         }
       }
@@ -76,7 +89,17 @@ export class DeleteInternal implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input, targetType);
+
+      if (tableType !== undefined && node.findDirectTokenByText("USING") !== undefined) {
+        const message = checkSecondaryKeyWhere(node, t, tableType, "DELETE", input);
+        if (message !== undefined) {
+          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          return;
+        }
+      }
     }
+
+    readDynamicNames(node, input);
 
   }
 

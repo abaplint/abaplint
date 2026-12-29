@@ -17,7 +17,7 @@ export class CallBadi implements StatementSyntax {
       Target.runSyntax(t, input);
     }
 
-    for (const d of node.findAllExpressions(Expressions.Dynamic)) {
+    for (const d of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(d, input);
     }
 

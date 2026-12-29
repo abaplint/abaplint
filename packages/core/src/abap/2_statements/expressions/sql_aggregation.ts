@@ -1,4 +1,4 @@
-import {seq, altPrio, tok, Expression, optPrio, ver} from "../combi";
+import {seq, altPrio, tok, Expression, optPrio, ver, AlsoIn} from "../combi";
 import {ParenLeft, ParenLeftW, WParenRightW, WParenRight, ParenRightW} from "../../1_lexer/tokens";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release} from "../../../version";
@@ -11,7 +11,7 @@ const rparen = altPrio(tok(WParenRightW), tok(WParenRight), tok(ParenRightW));
 
 export class SQLAggregation extends Expression {
   public getRunnable(): IStatementRunnable {
-    const arg = altPrio(ver(Release.v740sp08, SQLFunctionInput), SQLFieldName);
+    const arg = altPrio(ver(Release.v740sp08, SQLFunctionInput, {also: AlsoIn.OpenABAP}), SQLFieldName);
     const avgRparen = altPrio(tok(WParenRightW), tok(WParenRight), tok(ParenRightW));
     const lenDecimals = seq(tok(ParenLeftW), SQLFunctionInput, ",", SQLFunctionInput, tok(WParenRightW));
     const avgCastType = altPrio(
