@@ -72,8 +72,90 @@ TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE nope, END OF ENUM en.`).l
     });
   }
 
+  const declarations = `INTERFACE lif.
+  TYPES ty TYPE x LENGTH 3.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+    ALIASES al FOR lif~ty.
+    TYPES tc TYPE c LENGTH 3.
+    TYPES: BEGIN OF st, f TYPE c LENGTH 4, BEGIN OF n, g TYPE i, END OF n, END OF st.
+  PRIVATE SECTION.
+    TYPES priv TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+TYPES: BEGIN OF ty_row, f TYPE c LENGTH 4, BEGIN OF n, g TYPE i, END OF n, END OF ty_row.
+DATA oref TYPE REF TO lcl.
+`;
+
+  for (const {base, abap} of [
+    {base: "lcl=>tc", abap: "c LENGTH 3"},
+    {base: "lcl=>st-f", abap: "c LENGTH 4"},
+    {base: "lcl=>st-n-g", abap: "i"},
+    {base: "lcl=>al", abap: "x LENGTH 3"},
+    {base: "lcl=>lif~ty", abap: "x LENGTH 3"},
+    {base: "lif=>ty", abap: "x LENGTH 3"},
+    {base: "oref->tc", abap: "c LENGTH 3"},
+    {base: "ty_row-f", abap: "c LENGTH 4"},
+    {base: "ty_row-n-g", abap: "i"},
+    {base: "sy-index", abap: "i"}]) {
+    it("base type " + base, () => {
+      const code = declarations + `TYPES: BEGIN OF ENUM en BASE TYPE ${base}, e1 VALUE IS INITIAL, END OF ENUM en.`;
+      expect(findEnum(code, "en").getBaseType()?.toABAP()).to.equal(abap);
+      expect(runProgram("REPORT zfoobar.\n" + code).length).to.equal(0);
+    });
+  }
+
+  it("in a class, base type of the class itself and of its interface", () => {
+    const issues = runProgram(`REPORT zfoobar.
+INTERFACE lif.
+  TYPES ty TYPE c LENGTH 3.
+ENDINTERFACE.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+    TYPES tc TYPE i.
+    TYPES: BEGIN OF ENUM an BASE TYPE lcl=>tc, a1, END OF ENUM an.
+    TYPES: BEGIN OF ENUM bn BASE TYPE lif~ty, b1 VALUE IS INITIAL, END OF ENUM bn.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("private type of a class, error", () => {
+    const issues = runProgram("REPORT zfoobar.\n" + declarations + "TYPES: BEGIN OF ENUM en BASE TYPE lcl=>priv, e1, END OF ENUM en.");
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.contain("private");
+  });
+
+  it("base type of a class and component not found", () => {
+    for (const base of ["lcl=>nope", "ty_row-nope"]) {
+      const type = findEnum(declarations + `TYPES: BEGIN OF ENUM en BASE TYPE ${base}, e1 VALUE IS INITIAL, END OF ENUM en.`, "en");
+      expect(type.getBaseType()).to.equal(undefined);
+    }
+  });
+
   it("unknown base type", () => {
     const type = findEnum("TYPES: BEGIN OF ENUM en BASE TYPE zunknown, e1 VALUE IS INITIAL, END OF ENUM en.", "en");
     expect(type.getConstants().length).to.equal(1);
+  });
+
+  it("CONV with the base type utclong", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM un BASE TYPE utclong, u1 VALUE IS INITIAL, END OF ENUM un.
+DATA u TYPE utclong.
+DATA e TYPE un.
+u = CONV utclong( u1 ).
+e = CONV un( u ).`).length).to.equal(0);
+  });
+
+  it("CONV utclong of another base type, error", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM en, e1, END OF ENUM en.
+DATA u TYPE utclong.
+u = CONV utclong( e1 ).`).length).to.equal(1);
   });
 });
