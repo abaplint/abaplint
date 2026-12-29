@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, opt, alt} from "../combi";
+import {seq, opt, altPrio} from "../combi";
 import * as Expressions from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -11,8 +11,8 @@ export class IncludeType implements IStatement {
     const renaming = seq("RENAMING WITH SUFFIX", Expressions.ComponentName);
 
     const ret = seq("INCLUDE",
-                    alt("TYPE", "STRUCTURE"),
-                    Expressions.TypeName,
+                    altPrio(seq("TYPE", Expressions.TypeName),
+                            seq("STRUCTURE", Expressions.IncludeStructureName)),
                     opt(tas),
                     opt(renaming));
 
