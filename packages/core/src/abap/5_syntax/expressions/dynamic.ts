@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode} from "../../nodes";
+import {ExpressionNode, StatementNode} from "../../nodes";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput} from "../_syntax_input";
@@ -15,5 +15,12 @@ export class Dynamic {
     }
 
     return undefined;
+  }
+
+  /** the names in parentheses of a statement, without the ones in a table expression, "tab[ (name) = 1 ]", these are read
+   * together with the table expression */
+  public static findOutsideTableExpressions(node: StatementNode | ExpressionNode): ExpressionNode[] {
+    return node.findAllExpressionsMulti([Expressions.Dynamic, Expressions.TableExpression])
+      .filter(e => e.get() instanceof Expressions.Dynamic);
   }
 }

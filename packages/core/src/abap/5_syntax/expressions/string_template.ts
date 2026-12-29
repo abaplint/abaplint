@@ -1,5 +1,6 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DateType, DecFloatType, EnumType, NumericGenericType,
+  NumericType, PGenericType, PackedType, SimpleType, StringType, StructureType, TimeType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -15,6 +16,9 @@ const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA
 const CONSTRUCTOR_KEYWORDS = ["CONV", "VALUE", "COND", "SWITCH", "REF", "EXACT", "CAST", "NEW", "CORRESPONDING", "REDUCE", "FILTER"];
 
 export class StringTemplate {
+  private static readonly XSD_EXCLUDES = ["SIGN", "EXPONENT", "STYLE", "CURRENCY", "NUMBER", "DECIMALS", "COUNTRY",
+    "ALPHA", "DATE", "TIME", "TIMESTAMP", "TIMEZONE"];
+
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
     const typeUtils = new TypeUtils(input.scope);
     const ret = StringType.get();
@@ -58,6 +62,13 @@ export class StringTemplate {
           return VoidType.get(CheckSyntaxKey);
         }
 
+        // an enumerated type has no asXML representation
+        if (format?.findDirectTokenByText("XSD") && type instanceof EnumType) {
+          const message = `Cannot apply XSD to this type (${type.constructor.name})`;
+          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+
         if (format
           && formatConcat?.includes("ALPHA = ")
           && !(type instanceof UnknownType)
@@ -76,14 +87,8 @@ export class StringTemplate {
           return VoidType.get(CheckSyntaxKey);
         }
 
-        if (format && this.hasOption(format, "NUMBER") && this.isGenericNotNumeric(type)) {
-          const message = "Format directive \"NUMBER\" cannot be applied to the embedded expression, its static type is generic";
-          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
-          return VoidType.get(CheckSyntaxKey);
-        }
-
         if (format) {
-          const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
+          const message = this.checkCombinations(format, type, this.isCalculated(s, input));
           if (message) {
             input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
@@ -119,6 +124,10 @@ export class StringTemplate {
           && child.concatTokens() === "#"
           && previous instanceof TokenNode
           && ["CONV", "VALUE"].includes(previous.concatTokens().toUpperCase())) {
+        if (children[i - 2]?.concatTokens().toUpperCase() === "NOT") {
+          // "BIT-NOT CONV #( x )" is reported by Source
+          return undefined;
+        }
         if (previous.concatTokens().toUpperCase() === "VALUE" && this.isTableExpressionBody(children[i + 2])) {
           continue;
         }
@@ -260,30 +269,7 @@ export class StringTemplate {
       || type instanceof VoidType;
   }
 
-  private static hasOption(format: ExpressionNode, name: string): boolean {
-    const children = format.getChildren();
-    for (let i = 0; i < children.length - 1; i++) {
-      const c = children[i];
-      if (c instanceof TokenNode
-          && c.concatTokens().toUpperCase() === name
-          && children[i + 1].concatTokens() === "=") {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // NUMBER takes an operand whose static type is numeric, a system refuses a generic one like
-  // any, data, simple, clike or csequence, even when the data object at runtime is numeric
-  private static isGenericNotNumeric(type: AbstractType): boolean {
-    return type instanceof AnyType
-      || type instanceof DataType
-      || type instanceof SimpleType
-      || type instanceof CLikeType
-      || type instanceof CSequenceType;
-  }
-
-  private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
+  private static checkCombinations(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
     const options: {[name: string]: ExpressionNode | TokenNode | undefined} = {};
@@ -291,6 +277,14 @@ export class StringTemplate {
       const c = children[i];
       if (c instanceof TokenNode && children[i + 1].concatTokens() === "=") {
         options[c.concatTokens().toUpperCase()] = children[i + 2];
+      }
+    }
+
+    // XSD excludes these whatever its value, also XSD = NO and a dynamic value
+    if (options["XSD"] !== undefined) {
+      const excluded = StringTemplate.XSD_EXCLUDES.find(o => options[o] !== undefined);
+      if (excluded !== undefined) {
+        return `XSD cannot be combined with ${excluded}`;
       }
     }
 
@@ -304,11 +298,8 @@ export class StringTemplate {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
       const floating = TypeUtils.isFloatingPoint(type) || type instanceof DecFloatType;
-      const generic = type instanceof UnknownType
-        || type instanceof VoidType
-        || type instanceof AnyType
-        || type instanceof NumericGenericType;
-      const numeric = floating || TypeUtils.isNumeric(type);
+      const generic = type instanceof UnknownType || type instanceof VoidType;
+      const numeric = floating || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
       // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
       // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
       const ok = generic || floating
@@ -319,15 +310,75 @@ export class StringTemplate {
       }
     }
 
+    const notApplicable = this.findNotApplicable(options, type, calculated);
+    if (notApplicable !== undefined) {
+      return `Cannot apply ${notApplicable} to this type (${type.constructor.name})`;
+    }
+
+    // ALPHA goes only with WIDTH and CASE
+    if (options["ALPHA"] !== undefined) {
+      const other = Object.keys(options).find(o => !["ALPHA", "WIDTH", "CASE"].includes(o));
+      if (other !== undefined) {
+        return `ALPHA cannot be combined with ${other}`;
+      }
+    }
+
     return undefined;
   }
 
-  // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
+  // The options for numbers take a numeric operand, DECIMALS also utclong, COUNTRY also utclong, d and t. A generic
+  // operand only if every type it can have is numeric: numeric, p and decfloat, not data, any, simple, clike or
+  // csequence. DATE takes d, TIME takes t, TIMESTAMP and TIMEZONE take utclong and a packed number of the type of a
+  // time stamp, but not a calculation with one. Returns the option
+  private static findNotApplicable(options: {[name: string]: unknown}, type: AbstractType, calculated: boolean): string | undefined {
+    if (type instanceof UnknownType || type instanceof VoidType) {
+      return undefined;
+    }
+    const numeric = calculated || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
+    const utclong = type instanceof UTCLongType;
+    const date = type instanceof DateType && calculated === false;
+    const time = type instanceof TimeType && calculated === false;
+    const timestamp = utclong || (calculated === false && this.isTimestamp(type));
+    const applicable: {[name: string]: boolean} = {
+      "SIGN": numeric,
+      "ZERO": numeric,
+      "STYLE": numeric,
+      "NUMBER": numeric,
+      "CURRENCY": numeric,
+      "DECIMALS": numeric || utclong,
+      "COUNTRY": numeric || utclong || date || time,
+      "DATE": date,
+      "TIME": time,
+      "TIMESTAMP": timestamp,
+      "TIMEZONE": timestamp,
+    };
+    return Object.keys(applicable).find(option => options[option] !== undefined && applicable[option] === false);
+  }
+
+  private static isGenericNumeric(type: AbstractType): boolean {
+    return type instanceof NumericGenericType || type instanceof PGenericType || type instanceof DecFloatType;
+  }
+
+  // the types of TIMESTAMP and TIMESTAMPL, and the generic types which can have them
+  private static isTimestamp(type: AbstractType): boolean {
+    return type instanceof NumericGenericType
+      || type instanceof PGenericType
+      || (type instanceof PackedType && type.getLength() === 8 && type.getDecimals() === 0)
+      || (type instanceof PackedType && type.getLength() === 11 && type.getDecimals() === 7);
+  }
+
+  // an arithmetic expression, "i + 1" or "- i", or a numeric built-in function, "abs( p )", not a data object or a literal
   private static isCalculated(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
     if (source === undefined) {
       return false;
     }
-    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    const operator = source.findDirectExpression(Expressions.ArithOperator);
+    if (operator !== undefined) {
+      // a bit expression gives a byte string
+      return operator.concatTokens().toUpperCase().startsWith("BIT-") === false;
+    }
+    const first = source.getFirstChild();
+    if (first instanceof TokenNode && ["-", "+"].includes(first.concatTokens())) {
       return true;
     }
     const call = BuiltInCall.fromSource(source, input);

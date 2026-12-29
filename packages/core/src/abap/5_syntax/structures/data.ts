@@ -2,7 +2,7 @@ import {SyntaxInput} from "../_syntax_input";
 import {Data as DataSyntax} from "../statements/data";
 import {IStructureComponent} from "../../types/basic";
 import {StatementNode, StructureNode, TokenNode} from "../../nodes";
-import {Identifier as TokenIdentifier} from "../../1_lexer/tokens/identifier";
+import {definitionToken} from "../_dashed_variable";
 import {Type} from "../statements/type";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {Types} from "./types";
@@ -26,11 +26,7 @@ export class Data {
       return undefined;
     }
 
-    const nameExpr = node.findFirstExpression(Expressions.DefinitionName)!;
-    let name = nameExpr.getFirstToken();
-    if (nameExpr.countTokens() > 1) { // workaround for names with dashes
-      name = new TokenIdentifier(name.getStart(), nameExpr.concatTokens());
-    }
+    const name = definitionToken(node.findFirstExpression(Expressions.DefinitionName)!);
     let table: boolean = false;
     let initialSize: number | undefined = undefined;
     const values: {[index: string]: string} = {};

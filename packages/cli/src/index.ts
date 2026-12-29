@@ -116,6 +116,16 @@ function outputSyntaxConfig(config: Config): void {
   process.stderr.write(`ABAP language version: ${config.getLanguageVersion()}\n`);
 }
 
+function outputUnknownRules(config: Config): void {
+  for (const rule of config.getUnknownRules()) {
+    process.stderr.write(`Unknown rule "${rule}" in the configuration is ignored\n`);
+  }
+  for (const {rule, option, optionOf} of config.getUnknownRuleOptions()) {
+    const hint = optionOf ? `, it is an option of rule "${optionOf}"` : "";
+    process.stderr.write(`Unknown option "${option}" in the configuration of rule "${rule}" is ignored${hint}\n`);
+  }
+}
+
 async function loadDependencies(config: Config, compress: boolean | undefined, bar: IProgress, base: string): Promise<IFile[]> {
   let files: IFile[] = [];
 
@@ -236,6 +246,7 @@ export async function run(arg: Arguments) {
     let deps: IFile[];
     const {config, base} = loadConfig(arg.configFilename);
     outputSyntaxConfig(config);
+    outputUnknownRules(config);
     const runFix = arg.runFix === true || arg.fixRules !== undefined;
     let fixRules: string[] | undefined = undefined;
     try {

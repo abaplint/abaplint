@@ -76,7 +76,7 @@ export class SuperConstructorCall {
       || type instanceof Statements.FieldSymbol;
   }
 
-  private static isSuperConstructorCall(statement: StatementNode): boolean {
+  public static isSuperConstructorCall(statement: StatementNode): boolean {
     const tokens = statement.getTokens();
     for (let i = 0; i < tokens.length - 2; i++) {
       if (tokens[i].getStr().toUpperCase() === "SUPER"

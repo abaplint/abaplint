@@ -17,7 +17,7 @@ export class SQLCompare extends Expression {
 
     const like = seq("LIKE", SQLSource, optPrio(seq("ESCAPE", SQLSource)));
 
-    const nul = seq("IS", optPrio("NOT"), altPrio("NULL", ver(Release.v753, "INITIAL")));
+    const nul = seq("IS", optPrio("NOT"), altPrio("NULL", ver(Release.v753, "INITIAL", {also: AlsoIn.OpenABAP})));
 
     const sub = seq(optPrio(altPrio("ALL", "ANY", "SOME")), altPrio(subSelect, simpleScalarSubSelect));
 

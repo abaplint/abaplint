@@ -115,6 +115,20 @@ ENDCLASS.`, cnt: 0},
 TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
 DATA lt_tab TYPE ty_tab.
 DATA wk_row LIKE LINE OF lt_tab OCCURS 0 WITH HEADER LINE.`, cnt: 0},
+
+  {abap: `
+TYPES: BEGIN OF ty_item,
+         group_code TYPE c LENGTH 18,
+       END OF ty_item.
+DATA wa_item TYPE ty_item.
+SELECT-OPTIONS s_group FOR wa_item-group_code+3(5).`, cnt: 0},
+
+  {abap: `
+TYPES: BEGIN OF ty_item,
+         group_code TYPE c LENGTH 18,
+       END OF ty_item.
+DATA wa_item TYPE ty_item.
+SELECT-OPTIONS s_group FOR wa_item-group_name+3(5).`, cnt: 1},
 ];
 
 testRule(tests, UnknownTypes);

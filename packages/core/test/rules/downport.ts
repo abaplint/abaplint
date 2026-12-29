@@ -2395,6 +2395,39 @@ ENDFORM.`;
     expect(issues.length).to.equal(0);
   });
 
+  describe("newer syntax supported by open-abap stays", () => {
+    const supported = [
+      `SELECT id FROM zorder WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `SELECT id FROM zorder WHERE status IS INITIAL INTO TABLE @DATA(lt_a).`,
+      `SELECT status, SUM( qty1 + qty2 ) AS total FROM zorder GROUP BY status INTO TABLE @DATA(lt_a).`,
+      `SELECT Id, \\_Status-Descr FROM ZI_Order WHERE \\_Status-Status = 'A' INTO TABLE @DATA(lt_a).`,
+      `SELECT SINGLE FROM ZI_Order FIELDS \\_Status-Descr WHERE Id = '1' INTO @DATA(lv_a).`,
+      `SELECT Status FROM ZI_Order\\_Status AS s INTO TABLE @DATA(lt_a).`,
+      `SELECT id FROM zorder ORDER BY id INTO TABLE @DATA(lt_a) UP TO @lv_top ROWS OFFSET @lv_skip.`,
+      `SELECT id FROM zorder ORDER BY id INTO TABLE @DATA(lt_a) OFFSET @lv_skip UP TO @lv_top ROWS.`,
+      `SELECT Id FROM ZI_Order WITH PRIVILEGED ACCESS WHERE Status = 'A' INTO TABLE @DATA(lt_a).`,
+      `RAISE EXCEPTION TYPE lcx_error USING MESSAGE.`,
+      `DATA(lt_t) = CORRESPONDING tt_t( lt_s DISCARDING DUPLICATES MAPPING k = a ).`,
+      `lt_t = CORRESPONDING #( BASE ( lt_t ) lt_s MAPPING b = DEFAULT 'C' ).`,
+      `SELECT * FROM zorder USING ALL CLIENTS WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `WITH +a AS ( SELECT id, status FROM zorder ) SELECT id FROM +a WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `CLASS-METHODS calc FOR SCALAR FUNCTION zsf_calc.`,
+    ];
+    for (const abap of supported) {
+      it(abap, async () => {
+        const issues = await findIssues(abap, Version.OpenABAP);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+  });
+
+  it("SELECT, INTO after WHERE is still moved for 702", async () => {
+    const abap = `SELECT id FROM zorder INTO TABLE lt_a WHERE status = 'A'.
+SELECT id FROM zorder WHERE status = 'A' INTO TABLE lt_a.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal(["SQL, move INTO"]);
+  });
+
   it("SELECT, single field into @DATA", async () => {
     const abap = `FORM bar.
   SELECT SINGLE field FROM tab INTO @DATA(bar).
