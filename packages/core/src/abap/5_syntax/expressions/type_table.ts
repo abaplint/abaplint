@@ -5,6 +5,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {TableAccessType, TableType, UnknownType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {ScopeType} from "../_scope_type";
+import {definitionToken} from "../_dashed_variable";
 import {TypeTableKey} from "./type_table_key";
 import {SyntaxInput} from "../_syntax_input";
 
@@ -19,7 +20,7 @@ export class TypeTable {
     if (nameExpr === undefined) {
       return undefined;
     }
-    const name = nameExpr.getFirstToken();
+    const name = definitionToken(nameExpr);
 
     let qualifiedName = qualifiedNamePrefix || "";
     if (node.getFirstToken().getStr().toUpperCase() === "TYPES") {

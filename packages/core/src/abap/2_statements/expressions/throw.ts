@@ -10,7 +10,7 @@ export class Throw extends Expression {
                         opt(RaiseWith));
 
     return seq("THROW",
-               opt("RESUMABLE"),
+               opt(altPrio("RESUMABLE", "SHORTDUMP")),
                ClassName,
                altPrio(tok(ParenLeftW), tok(ParenLeft)),
                opt(alt(Source, ParameterListS, message)),

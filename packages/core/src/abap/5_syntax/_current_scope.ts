@@ -527,6 +527,21 @@ export class CurrentScope {
     return this.findTypePoolConstant(name);
   }
 
+  /** true if the variable "name" is declared in a scope inside the one that declares "other" */
+  public isInnerVariable(name: string, other: string): boolean {
+    let search = this.current;
+    while (search !== undefined) {
+      const vars = search.getData().vars;
+      if (vars[other.toUpperCase()] !== undefined) {
+        return false;
+      } else if (vars[name.toUpperCase()] !== undefined) {
+        return true;
+      }
+      search = search.getParent();
+    }
+    return false;
+  }
+
   public findReturningParameter(): TypedIdentifier | undefined {
     for (const v in this.current?.getData().vars || {}) {
       const variable = this.current!.getData().vars[v];

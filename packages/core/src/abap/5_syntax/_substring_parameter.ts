@@ -111,8 +111,9 @@ function lengthOf(field: AbstractType | undefined): number | undefined {
   return undefined;
 }
 
-/** "<c>+1(3)" with "FIELD-SYMBOLS <c> TYPE c.", the substring is generic too, also with a static length */
-function hasGenericLength(node: ExpressionNode, input: SyntaxInput): boolean {
+/** "<c>" or "<c>+1(3)" with "FIELD-SYMBOLS <c> TYPE c.", the substring is generic too, also with a static length. The node is
+ * a Target or a FieldChain, call it in the scope of the statement */
+export function hasGenericLength(node: ExpressionNode, input: SyntaxInput): boolean {
   const symbol = node.findDirectExpression(Expressions.TargetFieldSymbol)
     ?? node.findDirectExpression(Expressions.SourceFieldSymbol);
   return symbol !== undefined
