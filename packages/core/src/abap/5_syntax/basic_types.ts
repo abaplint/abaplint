@@ -376,6 +376,12 @@ export class BasicTypes {
     } else if (text.startsWith("TYPE HASHED TABLE ")
         || text.startsWith("LIKE HASHED TABLE ")) {
       type = TableAccessType.hashed;
+    } else if (text.startsWith("TYPE INDEX TABLE OF ")
+        || text.startsWith("LIKE INDEX TABLE OF ")) {
+      type = TableAccessType.index;
+    } else if (text.startsWith("TYPE ANY TABLE OF ")
+        || text.startsWith("LIKE ANY TABLE OF ")) {
+      type = TableAccessType.any;
     }
 
     const typeTableKeys = node.findAllExpressions(TypeTableKey);
@@ -452,7 +458,9 @@ export class BasicTypes {
     if (text.startsWith("TYPE TABLE OF REF TO ")
         || text.startsWith("TYPE STANDARD TABLE OF REF TO ")
         || text.startsWith("TYPE SORTED TABLE OF REF TO ")
-        || text.startsWith("TYPE HASHED TABLE OF REF TO ")) {
+        || text.startsWith("TYPE HASHED TABLE OF REF TO ")
+        || text.startsWith("TYPE INDEX TABLE OF REF TO ")
+        || text.startsWith("TYPE ANY TABLE OF REF TO ")) {
       found = this.resolveTypeRef(typename);
       if (found) {
         return new Types.TableType(found, options, name);
@@ -460,7 +468,9 @@ export class BasicTypes {
     } else if (text.startsWith("TYPE TABLE OF ")
         || text.startsWith("TYPE STANDARD TABLE OF ")
         || text.startsWith("TYPE SORTED TABLE OF ")
-        || text.startsWith("TYPE HASHED TABLE OF ")) {
+        || text.startsWith("TYPE HASHED TABLE OF ")
+        || text.startsWith("TYPE INDEX TABLE OF ")
+        || text.startsWith("TYPE ANY TABLE OF ")) {
       found = this.resolveTypeName(typename);
       if (found) {
         return new Types.TableType(found, options, name);
@@ -468,7 +478,9 @@ export class BasicTypes {
     } else if (text.startsWith("LIKE TABLE OF ")
         || text.startsWith("LIKE STANDARD TABLE OF ")
         || text.startsWith("LIKE SORTED TABLE OF ")
-        || text.startsWith("LIKE HASHED TABLE OF ")) {
+        || text.startsWith("LIKE HASHED TABLE OF ")
+        || text.startsWith("LIKE INDEX TABLE OF ")
+        || text.startsWith("LIKE ANY TABLE OF ")) {
       found = this.resolveLikeName(node);
       if (found) {
         return new Types.TableType(found, options, name);
