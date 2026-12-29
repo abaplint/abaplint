@@ -1,0 +1,193 @@
+import {ExpressionNode, TokenNode} from "../nodes";
+import * as Expressions from "../2_statements/expressions";
+import {AbstractType} from "../types/basic/_abstract_type";
+import {AbstractToken} from "../1_lexer/tokens/abstract_token";
+import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {Dash, InstanceArrow} from "../1_lexer/tokens";
+import {AnyType, CharacterType, DataType, StringType, StructureType, TableType, UnknownType,
+  VoidType, XStringType} from "../types/basic";
+import {TypeUtils} from "./_type_utils";
+import {ComponentName} from "./expressions/component_name";
+import {offsetLengthType} from "./expressions/_substring";
+import {characterLikeLength} from "./_character_start";
+import {findConstant} from "./_constant_operand";
+import {ObjectOriented} from "./_object_oriented";
+
+type Children = readonly (ExpressionNode | TokenNode)[];
+
+/** a pair of USING, "s1 = t1", s1 is a component of the lookup table and t1 one of the table in front of FROM */
+type Pair = {key: Children, component: ExpressionNode};
+
+/** The lookup form of CORRESPONDING, "itab FROM lookup_tab USING [KEY key_name] s1 = t1 s2 = t2 ..." */
+export class CorrespondingLookup {
+  private readonly node: ExpressionNode;
+  private readonly input: SyntaxInput;
+
+  public constructor(node: ExpressionNode, input: SyntaxInput) {
+    this.node = node;
+    this.input = input;
+  }
+
+  /** reports the first problem only, but all pairs with incompatible types */
+  public check(table: AbstractType | undefined, lookup: AbstractType | undefined): void {
+    const before = this.input.issues.length;
+    const steps = [
+      () => this.checkPairs(table, lookup),
+      () => this.checkRowType(table),
+    ];
+    for (const step of steps) {
+      step();
+      if (this.input.issues.length > before) {
+        return;
+      }
+    }
+  }
+
+  private report(token: AbstractToken, message: string): void {
+    this.input.issues.push(syntaxIssue(this.input, token, "CORRESPONDING, " + message));
+  }
+
+  private pairs(): Pair[] {
+    const ret: Pair[] = [];
+    let key: (ExpressionNode | TokenNode)[] = [];
+    for (const child of this.node.getChildren()) {
+      if (child.get() instanceof Expressions.ComponentName || child.get() instanceof Dash) {
+        key.push(child);
+      } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.ComponentChain) {
+        ret.push({key, component: child});
+        key = [];
+      }
+    }
+    return ret;
+  }
+
+  /** a component of the lookup table is compared with one of itab without conversion, so the types must be compatible */
+  private checkPairs(table: AbstractType | undefined, lookup: AbstractType | undefined): void {
+    const tableRow = table instanceof TableType ? table.getRowType() : undefined;
+    const lookupRow = lookup instanceof TableType ? lookup.getRowType() : undefined;
+
+    for (const {key, component} of this.pairs()) {
+      const before = this.input.issues.length;
+      const keyType = this.componentType(lookupRow, key);
+      if (this.input.issues.length > before) {
+        continue;
+      }
+      // rows which are not structured are reported in checkRowType
+      const row = tableRow instanceof StructureType || isTableLine(component) ? tableRow : undefined;
+      const type = this.componentType(row, component.getChildren());
+      if (this.input.issues.length === before
+          && new TypeUtils(this.input.scope).isComponentCompatible(type, keyType) === false) {
+        this.report(component.getFirstToken(), `the type of "${component.concatTokens()
+        }" is not compatible with the type of "${concat(key)}" of the lookup table`);
+      }
+    }
+  }
+
+  /** only the rows of itab must be structured, the lookup table and the target can have elementary rows */
+  private checkRowType(table: AbstractType | undefined): void {
+    const row = table instanceof TableType ? table.getRowType() : undefined;
+    if (isKnown(row) && !(row instanceof StructureType)) {
+      const token = this.node.findDirectExpression(Expressions.Source)!.getFirstToken();
+      this.report(token, isAny(row)
+        ? "the row type of the table in front of FROM is generic, its components are not known"
+        : "the row type of the table in front of FROM is not a structure");
+    }
+  }
+
+  /** the type of a component of the row, "s-a" or "k+1(2)", undefined if not known or if an issue is reported */
+  private componentType(row: AbstractType | undefined, chain: Children): AbstractType | undefined {
+    const isSubstring = (c: ExpressionNode | TokenNode): c is ExpressionNode =>
+      c.get() instanceof Expressions.FieldOffset || c.get() instanceof Expressions.FieldLength;
+    const names = chain.filter(c => !isSubstring(c));
+
+    // only components of the row itself, no "ref->a", "tab[ 1 ]" and "tab[]"
+    if (names.some(c => !(c.get() instanceof Expressions.ComponentName) && c.concatTokens() !== "-")) {
+      this.report(chain[0].getFirstToken(), `"${concat(names)}" is not a component of the row`);
+      return undefined;
+    }
+
+    let type = this.namedType(row, names);
+    for (const substring of chain.filter(isSubstring)) {
+      const before = this.input.issues.length;
+      // a part of a flat character-like structure is a character field
+      const length = type instanceof StructureType ? characterLikeLength(type) : undefined;
+      const part = offsetLengthType(length ? new CharacterType(length) : type, substring, chain, this.input);
+      if (this.input.issues.length > before || this.reportVariable(substring)) {
+        return undefined;
+      } else if (type instanceof StringType || type instanceof XStringType) {
+        this.report(chain[0].getFirstToken(), `an offset or length is not possible for "${concat(names)}" of type string or xstring`);
+        return undefined;
+      }
+      type = part instanceof StructureType ? undefined : part;
+    }
+    return type;
+  }
+
+  private namedType(row: AbstractType | undefined, names: Children): AbstractType | undefined {
+    let type = row;
+    for (let i = 0; i < names.length; i++) {
+      if (!(names[i].get() instanceof Expressions.ComponentName)) {
+        continue;
+      }
+      const dashed = ComponentName.findDashed(type, names, i);
+      if (dashed) {
+        type = dashed.type;
+        i = dashed.last;
+        continue;
+      } else if (names.length === 1 && isTableLine(names[0]) && !isAny(type)) {
+        return type;
+      } else if (!isKnown(type)) {
+        return undefined;
+      }
+      const component: AbstractType | undefined = type instanceof StructureType
+        ? type.getComponentByName(names[i].concatTokens()) : undefined;
+      if (component === undefined) {
+        this.report(names[i].getFirstToken(), `component "${concat(names)}" not found in the row type`);
+        return undefined;
+      }
+      type = component;
+    }
+    return type;
+  }
+
+  /** the types of the pairs are static, so an offset or length is a number or a constant */
+  private reportVariable(substring: ExpressionNode): boolean {
+    const field = substring.findDirectExpression(Expressions.SimpleFieldChain2);
+    if (field === undefined || findConstant(field, this.input) !== undefined) {
+      return false;
+    }
+
+    const children = field.getChildren();
+    const name = children[0].concatTokens();
+    if (children.some(c => c.get() instanceof InstanceArrow)) {
+      // can be a constant of the class, which is not looked up here
+      return false;
+    } else if (children[0].get() instanceof Expressions.ClassName) {
+      const def = this.input.scope.findObjectDefinition(name);
+      if (new ObjectOriented(this.input.scope).searchAttributeName(def, children[2]?.concatTokens()) === undefined) {
+        return false;
+      }
+    } else if (this.input.scope.findVariable(name) === undefined) {
+      return false;
+    }
+
+    this.report(field.getFirstToken(), `"${field.concatTokens()}" is not a constant, the offset or length in USING must be static`);
+    return true;
+  }
+}
+
+function concat(nodes: Children): string {
+  return nodes.map(n => n.concatTokens()).join("");
+}
+
+function isTableLine(node: ExpressionNode | TokenNode): boolean {
+  return node.concatTokens().toUpperCase() === "TABLE_LINE";
+}
+
+function isAny(type: AbstractType | undefined): boolean {
+  return type instanceof AnyType || type instanceof DataType;
+}
+
+function isKnown(type: AbstractType | undefined): boolean {
+  return type !== undefined && !(type instanceof VoidType) && !(type instanceof UnknownType);
+}
