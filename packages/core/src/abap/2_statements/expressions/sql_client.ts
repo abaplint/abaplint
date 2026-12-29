@@ -1,5 +1,5 @@
 import {LanguageVersion, Release} from "../../../version";
-import {alt, seq, Expression, ver, verNotLang, optPrio, starPrio} from "../combi";
+import {alt, seq, Expression, ver, verNotLang, optPrio, starPrio, AlsoIn} from "../combi";
 import {IStatementRunnable} from "../statement_runnable";
 import {SQLSourceSimple} from "./sql_source_simple";
 import {SQLAliasField} from "./sql_alias_field";
@@ -13,7 +13,7 @@ export class SQLClient extends Expression {
       verNotLang(LanguageVersion.Cloud, seq("CLIENT SPECIFIED", optPrio(clientList))),
       seq("USING", alt(ver(Release.v740sp05, seq("CLIENT", SQLSourceSimple)),
                        ver(Release.v754, seq("CLIENTS IN", alt(SQLSourceSimple, "T000"))),
-                       ver(Release.v754, "ALL CLIENTS")))));
+                       ver(Release.v754, "ALL CLIENTS", {also: AlsoIn.OpenABAP})))));
     return client;
   }
 }

@@ -9,7 +9,20 @@ import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {voidIfGeneric} from "../_generic_definition";
 
 export class Type {
+  public static checkName(name: AbstractToken, input: SyntaxInput, qualifiedNamePrefix?: string): void {
+    if (name.getStr().replace(/^!/, "").length > 30) {
+      const message = qualifiedNamePrefix === undefined
+        ? "Type name longer than 30 characters"
+        : "Structure field name longer than 30 characters";
+      input.issues.push(syntaxIssue(input, name, message));
+    }
+  }
+
   public runSyntax(node: StatementNode, input: SyntaxInput, qualifiedNamePrefix?: string): TypedIdentifier | undefined {
+    const name = node.findDirectExpression(Expressions.NamespaceSimpleName)?.getFirstToken();
+    if (name) {
+      Type.checkName(name, input, qualifiedNamePrefix);
+    }
     const tt = node.findFirstExpression(Expressions.TypeTable);
     if (tt) {
       return TypeTable.runSyntax(node, input, qualifiedNamePrefix);

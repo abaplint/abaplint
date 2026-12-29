@@ -51,4 +51,45 @@ ENDCLASS.
     expect(issues.length).to.equal(1);
   });
 
+  it("trailing comment on the ENDMETHOD line, from the pretty printer, ok", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS a.
+    METHODS b.
+ENDCLASS.
+
+CLASS zcl_foobar IMPLEMENTATION.
+  METHOD a.
+  ENDMETHOD.                    "a
+
+  METHOD b.
+  ENDMETHOD.                    "b
+ENDCLASS.
+    `;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("full line comment after a trailing ENDMETHOD comment, still reported", async () => {
+    const abap = `
+CLASS zcl_foobar DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS a.
+    METHODS b.
+ENDCLASS.
+
+CLASS zcl_foobar IMPLEMENTATION.
+  METHOD a.
+  ENDMETHOD.                    "a
+* between
+  METHOD b.
+  ENDMETHOD.
+ENDCLASS.
+    `;
+    const issues = await findIssues(abap);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getStart().getRow()).to.equal(11);
+  });
+
 });

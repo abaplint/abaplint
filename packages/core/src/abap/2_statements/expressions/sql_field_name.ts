@@ -7,6 +7,6 @@ export class SQLFieldName extends Expression {
     // column of a common table expression, "+cte~field" or "+cte~*"
     const cteField = seq(tok(WPlus), reg(/^\w+~(\/\w+\/)?(\w+|\*)$/i));
     return altPrio(cteField,
-                   reg(/^(?!(?:FROM|INTO|HAVING|FOR|DISTINCT|UNION|INTERSECT|EXCEPT|NOT|WHEN|CASE|AS|APPENDING|WHERE|CONNECTION|EXISTS|INSERT|MODIFY)$)(\/\w+\/)?(\*?\w+~(\/\w+\/)?(\w+|\*)|\w+)$/i));
+                   reg(/^(?!(?:FROM|INTO|HAVING|FOR|DISTINCT|UNION|INTERSECT|EXCEPT|NOT|WHEN|CASE|AS|APPENDING|WHERE|EXISTS|INSERT|MODIFY)$)(\/\w+\/)?(\*?\w+~(\/\w+\/)?(\w+|\*)|\w+)$/i));
   }
 }

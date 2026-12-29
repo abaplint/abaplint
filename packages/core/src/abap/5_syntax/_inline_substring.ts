@@ -14,10 +14,16 @@ export function inlineAsSubstring(inline: ExpressionNode, input: SyntaxInput): E
   }
 
   const keyword = inline.getFirstToken().getStr();
-  const name = inline.findDirectExpression(Expressions.TargetField)?.getFirstToken().getStr();
-  if (name === undefined
-      || input.scope.findVariable(keyword) === undefined
-      || input.scope.findVariable(name) === undefined) {
+  const name = inline.findDirectExpression(Expressions.TargetField);
+  const nameToken = name?.getFirstToken();
+  if (name === undefined || nameToken === undefined || input.scope.findVariable(keyword) === undefined) {
+    return undefined;
+  }
+  // the length can be a variable with dashes in its name, or a component of a structure
+  const found = input.scope.findVariable(name.concatTokens()) ?? input.scope.findVariable(nameToken.getStr());
+  if (found === undefined
+      // declared by this very statement, eg. SELECT INTO @DATA( x ) declares x before its targets are checked
+      || (found.getFilename() === input.filename && found.getStart().equals(nameToken.getStart()))) {
     return undefined;
   }
 

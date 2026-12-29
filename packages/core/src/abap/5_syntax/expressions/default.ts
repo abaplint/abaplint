@@ -15,7 +15,7 @@ export class Default {
 
     const constant = node.findDirectExpression(Expressions.Constant);
     if (constant) {
-      return Constant.runSyntax(constant);
+      return Constant.runSyntax(constant, input);
     }
 
     return undefined;

@@ -12,7 +12,7 @@ export class ModifyEntities implements IStatement {
     const by = seq("BY", EMLEntityPath);
     const relating = seq("RELATING TO", NamespaceSimpleName, "BY", NamespaceSimpleName);
 
-    const execute = seq("EXECUTE", NamespaceSimpleName, "FROM", Source);
+    const execute = seq("EXECUTE", NamespaceSimpleName, "FROM", Source, opt(seq("REQUEST", Source)));
     const create = seq("CREATE", opt(by), "FROM", Source, opt(relating));
     const updateFrom = seq("UPDATE FROM", Source, opt(relating));
     const deleteFrom = seq("DELETE FROM", Source);

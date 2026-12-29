@@ -1,6 +1,7 @@
 // AUTO GENERATED FILE!
 import {IGlobalConfig, IDependency, ISyntaxSettings, IRenameSettings, IAbaplintAppSettings} from "../src/_config";
 import {SevenBitAsciiConf} from "../src/rules/7bit_ascii";
+import {ABAPLanguageVersionConf} from "../src/rules/abap_language_version";
 import {AbapdocConf} from "../src/rules/abapdoc";
 import {AbapdocEmptyConf} from "../src/rules/abapdoc_empty";
 import {AbapdocHtmlTagConf} from "../src/rules/abapdoc_html_tag";
@@ -32,6 +33,7 @@ import {CDSCheckSyntaxConf} from "../src/rules/cds_check_syntax";
 import {CDSCommentStyleConf} from "../src/rules/cds_comment_style";
 import {CDSFieldOrderConf} from "../src/rules/cds_field_order";
 import {CDSLegacyViewConf} from "../src/rules/cds_legacy_view";
+import {CDSMaxOneColumnPerLineConf} from "../src/rules/cds_max_one_column_per_line";
 import {CDSNamingConf} from "../src/rules/cds_naming";
 import {CDSParserErrorConf} from "../src/rules/cds_parser_error";
 import {ChainMainlyDeclarationsConf} from "../src/rules/chain_mainly_declarations";
@@ -60,6 +62,7 @@ import {ConstructorVisibilityPublicConf} from "../src/rules/constructor_visibili
 import {ContainsTabConf} from "../src/rules/contains_tab";
 import {CopyChainConf} from "../src/rules/copy_chain";
 import {CopyOfInitialVariableConf} from "../src/rules/copy_of_initial_variable";
+import {CreateObjectRedundantTypeConf} from "../src/rules/create_object_redundant_type";
 import {CyclicOOConf} from "../src/rules/cyclic_oo";
 import {CyclomaticComplexityConf} from "../src/rules/cyclomatic_complexity";
 import {DangerousStatementConf} from "../src/rules/dangerous_statement";
@@ -70,6 +73,8 @@ import {DeleteIndexInLoopConf} from "../src/rules/delete_index_in_loop";
 import {DescriptionEmptyConf} from "../src/rules/description_empty";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
+import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
+import {DynamicNameExistsConf} from "../src/rules/dynamic_name_exists";
 import {DynamicWhereEmptyConf} from "../src/rules/dynamic_where_empty";
 import {DynproChecksConf} from "../src/rules/dynpro_checks";
 import {EasyToFindMessagesConf} from "../src/rules/easy_to_find_messages";
@@ -78,6 +83,7 @@ import {EmptyEventConf} from "../src/rules/empty_event";
 import {EmptyLineinStatementConf} from "../src/rules/empty_line_in_statement";
 import {EmptyStatementConf} from "../src/rules/empty_statement";
 import {EmptyStructureConf} from "../src/rules/empty_structure";
+import {ExceptionCauseInlinedConf} from "../src/rules/exception_cause_inlined";
 import {ExitOrCheckConf} from "../src/rules/exit_or_check";
 import {ExpandMacrosConf} from "../src/rules/expand_macros";
 import {ExportingConf} from "../src/rules/exporting";
@@ -96,6 +102,7 @@ import {FullyTypeConsantsConf} from "../src/rules/fully_type_constants";
 import {FullyTypeITabsConf} from "../src/rules/fully_type_itabs";
 import {FunctionModuleParameterNamesConf} from "../src/rules/function_module_parameter_names";
 import {FunctionModuleRecommendationsConf} from "../src/rules/function_module_recommendations";
+import {FunctionParameterTypeConf} from "../src/rules/function_parameter_type";
 import {FunctionalWritingConf} from "../src/rules/functional_writing";
 import {GenericRegexConf} from "../src/rules/generic_regex";
 import {GlobalClassConf} from "../src/rules/global_class";
@@ -107,13 +114,16 @@ import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
+import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
 import {IndentationConf} from "../src/rules/indentation";
 import {IndexCompletelyContainedConf} from "../src/rules/index_completely_contained";
 import {InlineDataOldVersionsConf} from "../src/rules/inline_data_old_versions";
 import {InlineGenericSourceConf} from "../src/rules/inline_generic_source";
 import {InlinePackedComputationConf} from "../src/rules/inline_packed_computation";
+import {IntegerDivisionRoundsConf} from "../src/rules/integer_division_rounds";
 import {IntfReferencingClasConf} from "../src/rules/intf_referencing_clas";
+import {InvalidDateLiteralConf} from "../src/rules/invalid_date_literal";
 import {InvalidTableIndexConf} from "../src/rules/invalid_table_index";
 import {IsAssignedInLoopConf} from "../src/rules/is_assigned_in_loop";
 import {KeepSingleParameterCallsOnOneLineConf} from "../src/rules/keep_single_parameter_on_one_line";
@@ -122,6 +132,7 @@ import {LineBreakMultipleParametersConf} from "../src/rules/line_break_multiple_
 import {LineBreakStyleConf} from "../src/rules/line_break_style";
 import {LineLengthConf} from "../src/rules/line_length";
 import {LineOnlyPuncConf} from "../src/rules/line_only_punc";
+import {LiteralExceedsTargetConf} from "../src/rules/literal_exceeds_target";
 import {LocalClassNamingConf} from "../src/rules/local_class_naming";
 import {LocalTestclassConsistencyConf} from "../src/rules/local_testclass_consistency";
 import {LocalVariableNamesConf} from "../src/rules/local_variable_names";
@@ -172,6 +183,7 @@ import {PreferCorrespondingConf} from "../src/rules/prefer_corresponding";
 import {PreferInlineConf} from "../src/rules/prefer_inline";
 import {PreferInlineCastConf} from "../src/rules/prefer_inline_cast";
 import {PreferInsertIntoTableConf} from "../src/rules/prefer_insert_into_table";
+import {PreferIsBoundConf} from "../src/rules/prefer_is_bound";
 import {PreferIsNotConf} from "../src/rules/prefer_is_not";
 import {PreferPragmasConf} from "../src/rules/prefer_pragmas";
 import {PreferRaiseExceptionNewConf} from "../src/rules/prefer_raise_exception_new";
@@ -183,16 +195,19 @@ import {PreferredCompareOperatorConf} from "../src/rules/preferred_compare_opera
 import {PreferredParameterIgnoredConf} from "../src/rules/preferred_parameter_ignored";
 import {PrefixIsCurrentClassConf} from "../src/rules/prefix_is_current_class";
 import {RangeRowValuesConf} from "../src/rules/range_row_values";
+import {RapForbiddenStatementConf} from "../src/rules/rap_forbidden_statement";
 import {ReduceProceduralCodeConf} from "../src/rules/reduce_procedural_code";
 import {ReduceStringTemplatesConf} from "../src/rules/reduce_string_templates";
 import {RedundantCastConf} from "../src/rules/redundant_cast";
 import {RedundantConversionConf} from "../src/rules/redundant_conversion";
 import {ReleaseIdocConf} from "../src/rules/release_idoc";
 import {RemoveDescriptionsConf} from "../src/rules/remove_descriptions";
+import {ReturningNotAssignedConf} from "../src/rules/returning_not_assigned";
 import {RFCErrorHandlingConf} from "../src/rules/rfc_error_handling";
 import {SelectAddOrderByConf} from "../src/rules/select_add_order_by";
 import {SelectPerformanceConf} from "../src/rules/select_performance";
 import {SelectSingleFullKeyConf} from "../src/rules/select_single_full_key";
+import {SelectionScreenEmptyBlockConf} from "../src/rules/selection_screen_empty_block";
 import {SelectionScreenNamingConf} from "../src/rules/selection_screen_naming";
 import {SelectionScreenTextsMissingConf} from "../src/rules/selection_screen_texts_missing";
 import {SequentialBlankConf} from "../src/rules/sequential_blank";
@@ -213,22 +228,31 @@ import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
+import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
 import {SuperclassFinalConf} from "../src/rules/superclass_final";
 import {SuperfluousValueConf} from "../src/rules/superfluous_value";
 import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
 import {SyModificationConf} from "../src/rules/sy_modification";
 import {SyReadRestrictionConf} from "../src/rules/sy_read_restriction";
+import {SyTabixAfterReadConf} from "../src/rules/sy_tabix_after_read";
+import {SyTabixOverwrittenInLoopConf} from "../src/rules/sy_tabix_overwritten_in_loop";
 import {TABLEnhancementCategoryConf} from "../src/rules/tabl_enhancement_category";
+import {TableExpressionAfterSplitConf} from "../src/rules/table_expression_after_split";
 import {TablesDeclaredLocallyConf} from "../src/rules/tables_declared_locally";
+import {TimestamplToTimestampConf} from "../src/rules/timestampl_to_timestamp";
+import {TRANConsistencyConf} from "../src/rules/tran_consistency";
 import {TryCastEmptyCatchConf} from "../src/rules/try_cast_empty_catch";
 import {TryWithoutCatchConf} from "../src/rules/try_without_catch";
 import {TypeFormParametersConf} from "../src/rules/type_form_parameters";
 import {TypesNamingConf} from "../src/rules/types_naming";
+import {UncatchableDuplicateKeyConf} from "../src/rules/uncatchable_duplicate_key";
 import {UncaughtExceptionConf} from "../src/rules/uncaught_exception";
 import {UnhandledClassicExceptionConf} from "../src/rules/unhandled_classic_exception";
 import {UnitTestAssertionsConf} from "../src/rules/unit_test_assertions";
+import {UnitTestSideEffectsConf} from "../src/rules/unit_test_side_effects";
 import {UnknownTypesConf} from "../src/rules/unknown_types";
 import {UnnecessaryChainingConf} from "../src/rules/unnecessary_chaining";
+import {UnnecessaryContinueConf} from "../src/rules/unnecessary_continue";
 import {UnnecessaryCopyConf} from "../src/rules/unnecessary_copy";
 import {UnnecessaryLoopGuardConf} from "../src/rules/unnecessary_loop_guard";
 import {UnnecessaryPragmaConf} from "../src/rules/unnecessary_pragma";
@@ -250,6 +274,7 @@ import {WhitespaceEndConf} from "../src/rules/whitespace_end";
 import {WrongAbapdocPositionConf} from "../src/rules/wrong_abapdoc_position";
 import {XMLBOMConf} from "../src/rules/xml_bom";
 import {XMLConsistencyConf} from "../src/rules/xml_consistency";
+import {XMLIndentationConf} from "../src/rules/xml_indentation";
 
 export interface IConfig {
   /** Global settings */
@@ -265,6 +290,7 @@ export interface IConfig {
   /** Settings for each rule, see https://rules.abaplint.org */
   rules: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
@@ -296,6 +322,7 @@ export interface IConfig {
     "cds_comment_style"?: CDSCommentStyleConf | boolean,
     "cds_field_order"?: CDSFieldOrderConf | boolean,
     "cds_legacy_view"?: CDSLegacyViewConf | boolean,
+    "cds_max_one_column_per_line"?: CDSMaxOneColumnPerLineConf | boolean,
     "cds_naming"?: CDSNamingConf | boolean,
     "cds_parser_error"?: CDSParserErrorConf | boolean,
     "chain_mainly_declarations"?: ChainMainlyDeclarationsConf | boolean,
@@ -324,6 +351,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
@@ -334,6 +362,8 @@ export interface IConfig {
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "downport_unavailable"?: DownportUnavailableConf | boolean,
+    "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -342,6 +372,7 @@ export interface IConfig {
     "empty_line_in_statement"?: EmptyLineinStatementConf | boolean,
     "empty_statement"?: EmptyStatementConf | boolean,
     "empty_structure"?: EmptyStructureConf | boolean,
+    "exception_cause_inlined"?: ExceptionCauseInlinedConf | boolean,
     "exit_or_check"?: ExitOrCheckConf | boolean,
     "expand_macros"?: ExpandMacrosConf | boolean,
     "exporting"?: ExportingConf | boolean,
@@ -360,6 +391,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -371,13 +403,16 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
     "inline_data_old_versions"?: InlineDataOldVersionsConf | boolean,
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
+    "integer_division_rounds"?: IntegerDivisionRoundsConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
+    "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,
     "is_assigned_in_loop"?: IsAssignedInLoopConf | boolean,
     "keep_single_parameter_on_one_line"?: KeepSingleParameterCallsOnOneLineConf | boolean,
@@ -386,6 +421,7 @@ export interface IConfig {
     "line_break_style"?: LineBreakStyleConf | boolean,
     "line_length"?: LineLengthConf | boolean,
     "line_only_punc"?: LineOnlyPuncConf | boolean,
+    "literal_exceeds_target"?: LiteralExceedsTargetConf | boolean,
     "local_class_naming"?: LocalClassNamingConf | boolean,
     "local_testclass_consistency"?: LocalTestclassConsistencyConf | boolean,
     "local_variable_names"?: LocalVariableNamesConf | boolean,
@@ -436,6 +472,7 @@ export interface IConfig {
     "prefer_inline"?: PreferInlineConf | boolean,
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
+    "prefer_is_bound"?: PreferIsBoundConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
@@ -447,16 +484,19 @@ export interface IConfig {
     "preferred_parameter_ignored"?: PreferredParameterIgnoredConf | boolean,
     "prefix_is_current_class"?: PrefixIsCurrentClassConf | boolean,
     "range_row_values"?: RangeRowValuesConf | boolean,
+    "rap_forbidden_statement"?: RapForbiddenStatementConf | boolean,
     "reduce_procedural_code"?: ReduceProceduralCodeConf | boolean,
     "reduce_string_templates"?: ReduceStringTemplatesConf | boolean,
     "redundant_cast"?: RedundantCastConf | boolean,
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
     "select_single_full_key"?: SelectSingleFullKeyConf | boolean,
+    "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
@@ -477,22 +517,31 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
+    "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
+    "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
+    "tran_consistency"?: TRANConsistencyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
+    "unnecessary_continue"?: UnnecessaryContinueConf | boolean,
     "unnecessary_copy"?: UnnecessaryCopyConf | boolean,
     "unnecessary_loop_guard"?: UnnecessaryLoopGuardConf | boolean,
     "unnecessary_pragma"?: UnnecessaryPragmaConf | boolean,
@@ -514,10 +563,12 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
   /** see https://abaplint.app */
   targetRules?: {
     "7bit_ascii"?: SevenBitAsciiConf | boolean,
+    "abap_language_version"?: ABAPLanguageVersionConf | boolean,
     "abapdoc"?: AbapdocConf | boolean,
     "abapdoc_empty"?: AbapdocEmptyConf | boolean,
     "abapdoc_html_tag"?: AbapdocHtmlTagConf | boolean,
@@ -549,6 +600,7 @@ export interface IConfig {
     "cds_comment_style"?: CDSCommentStyleConf | boolean,
     "cds_field_order"?: CDSFieldOrderConf | boolean,
     "cds_legacy_view"?: CDSLegacyViewConf | boolean,
+    "cds_max_one_column_per_line"?: CDSMaxOneColumnPerLineConf | boolean,
     "cds_naming"?: CDSNamingConf | boolean,
     "cds_parser_error"?: CDSParserErrorConf | boolean,
     "chain_mainly_declarations"?: ChainMainlyDeclarationsConf | boolean,
@@ -577,6 +629,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
@@ -587,6 +640,8 @@ export interface IConfig {
     "description_empty"?: DescriptionEmptyConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
+    "downport_unavailable"?: DownportUnavailableConf | boolean,
+    "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
     "easy_to_find_messages"?: EasyToFindMessagesConf | boolean,
@@ -595,6 +650,7 @@ export interface IConfig {
     "empty_line_in_statement"?: EmptyLineinStatementConf | boolean,
     "empty_statement"?: EmptyStatementConf | boolean,
     "empty_structure"?: EmptyStructureConf | boolean,
+    "exception_cause_inlined"?: ExceptionCauseInlinedConf | boolean,
     "exit_or_check"?: ExitOrCheckConf | boolean,
     "expand_macros"?: ExpandMacrosConf | boolean,
     "exporting"?: ExportingConf | boolean,
@@ -613,6 +669,7 @@ export interface IConfig {
     "fully_type_itabs"?: FullyTypeITabsConf | boolean,
     "function_module_parameter_names"?: FunctionModuleParameterNamesConf | boolean,
     "function_module_recommendations"?: FunctionModuleRecommendationsConf | boolean,
+    "function_parameter_type"?: FunctionParameterTypeConf | boolean,
     "functional_writing"?: FunctionalWritingConf | boolean,
     "generic_regex"?: GenericRegexConf | boolean,
     "global_class"?: GlobalClassConf | boolean,
@@ -624,13 +681,16 @@ export interface IConfig {
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
+    "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
     "indentation"?: IndentationConf | boolean,
     "index_completely_contained"?: IndexCompletelyContainedConf | boolean,
     "inline_data_old_versions"?: InlineDataOldVersionsConf | boolean,
     "inline_generic_source"?: InlineGenericSourceConf | boolean,
     "inline_packed_computation"?: InlinePackedComputationConf | boolean,
+    "integer_division_rounds"?: IntegerDivisionRoundsConf | boolean,
     "intf_referencing_clas"?: IntfReferencingClasConf | boolean,
+    "invalid_date_literal"?: InvalidDateLiteralConf | boolean,
     "invalid_table_index"?: InvalidTableIndexConf | boolean,
     "is_assigned_in_loop"?: IsAssignedInLoopConf | boolean,
     "keep_single_parameter_on_one_line"?: KeepSingleParameterCallsOnOneLineConf | boolean,
@@ -639,6 +699,7 @@ export interface IConfig {
     "line_break_style"?: LineBreakStyleConf | boolean,
     "line_length"?: LineLengthConf | boolean,
     "line_only_punc"?: LineOnlyPuncConf | boolean,
+    "literal_exceeds_target"?: LiteralExceedsTargetConf | boolean,
     "local_class_naming"?: LocalClassNamingConf | boolean,
     "local_testclass_consistency"?: LocalTestclassConsistencyConf | boolean,
     "local_variable_names"?: LocalVariableNamesConf | boolean,
@@ -689,6 +750,7 @@ export interface IConfig {
     "prefer_inline"?: PreferInlineConf | boolean,
     "prefer_inline_cast"?: PreferInlineCastConf | boolean,
     "prefer_insert_into_table"?: PreferInsertIntoTableConf | boolean,
+    "prefer_is_bound"?: PreferIsBoundConf | boolean,
     "prefer_is_not"?: PreferIsNotConf | boolean,
     "prefer_pragmas"?: PreferPragmasConf | boolean,
     "prefer_raise_exception_new"?: PreferRaiseExceptionNewConf | boolean,
@@ -700,16 +762,19 @@ export interface IConfig {
     "preferred_parameter_ignored"?: PreferredParameterIgnoredConf | boolean,
     "prefix_is_current_class"?: PrefixIsCurrentClassConf | boolean,
     "range_row_values"?: RangeRowValuesConf | boolean,
+    "rap_forbidden_statement"?: RapForbiddenStatementConf | boolean,
     "reduce_procedural_code"?: ReduceProceduralCodeConf | boolean,
     "reduce_string_templates"?: ReduceStringTemplatesConf | boolean,
     "redundant_cast"?: RedundantCastConf | boolean,
     "redundant_conversion"?: RedundantConversionConf | boolean,
     "release_idoc"?: ReleaseIdocConf | boolean,
     "remove_descriptions"?: RemoveDescriptionsConf | boolean,
+    "returning_not_assigned"?: ReturningNotAssignedConf | boolean,
     "rfc_error_handling"?: RFCErrorHandlingConf | boolean,
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
     "select_single_full_key"?: SelectSingleFullKeyConf | boolean,
+    "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
@@ -730,22 +795,31 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
     "sy_modification"?: SyModificationConf | boolean,
     "sy_read_restriction"?: SyReadRestrictionConf | boolean,
+    "sy_tabix_after_read"?: SyTabixAfterReadConf | boolean,
+    "sy_tabix_overwritten_in_loop"?: SyTabixOverwrittenInLoopConf | boolean,
     "tabl_enhancement_category"?: TABLEnhancementCategoryConf | boolean,
+    "table_expression_after_split"?: TableExpressionAfterSplitConf | boolean,
     "tables_declared_locally"?: TablesDeclaredLocallyConf | boolean,
+    "timestampl_to_timestamp"?: TimestamplToTimestampConf | boolean,
+    "tran_consistency"?: TRANConsistencyConf | boolean,
     "try_cast_empty_catch"?: TryCastEmptyCatchConf | boolean,
     "try_without_catch"?: TryWithoutCatchConf | boolean,
     "type_form_parameters"?: TypeFormParametersConf | boolean,
     "types_naming"?: TypesNamingConf | boolean,
+    "uncatchable_duplicate_key"?: UncatchableDuplicateKeyConf | boolean,
     "uncaught_exception"?: UncaughtExceptionConf | boolean,
     "unhandled_classic_exception"?: UnhandledClassicExceptionConf | boolean,
     "unit_test_assertions"?: UnitTestAssertionsConf | boolean,
+    "unit_test_side_effects"?: UnitTestSideEffectsConf | boolean,
     "unknown_types"?: UnknownTypesConf | boolean,
     "unnecessary_chaining"?: UnnecessaryChainingConf | boolean,
+    "unnecessary_continue"?: UnnecessaryContinueConf | boolean,
     "unnecessary_copy"?: UnnecessaryCopyConf | boolean,
     "unnecessary_loop_guard"?: UnnecessaryLoopGuardConf | boolean,
     "unnecessary_pragma"?: UnnecessaryPragmaConf | boolean,
@@ -767,5 +841,6 @@ export interface IConfig {
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
     "xml_bom"?: XMLBOMConf | boolean,
     "xml_consistency"?: XMLConsistencyConf | boolean,
+    "xml_indentation"?: XMLIndentationConf | boolean,
   };
 }

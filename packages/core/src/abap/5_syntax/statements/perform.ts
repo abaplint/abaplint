@@ -10,9 +10,16 @@ import {AssertError} from "../assert_error";
 import {Dynamic} from "../expressions/dynamic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TypeUtils} from "../_type_utils";
+import {findSubstring, fitsParameter, fitsStructureTyping, hasGenericLength, Substring} from "../_substring_parameter";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 
-type Parameter = {node: ExpressionNode, type: AbstractType | undefined};
+type Parameter = {
+  node: ExpressionNode,
+  type: AbstractType | undefined,
+  substring?: Substring,
+  /** a field symbol typed c, n, x or p without a length, its type has the length 1 */
+  genericLength?: boolean,
+};
 
 export class Perform implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -26,8 +33,9 @@ export class Perform implements StatementSyntax {
     const changing: Parameter[] = [];
     for (const c of node.findDirectExpressions(Expressions.PerformChanging)) {
       for (const s of c.findDirectExpressions(Expressions.Target)) {
-        // a read-only actual parameter is a runtime error only if the FORM changes it
-        changing.push({node: s, type: Target.runSyntax(s, input, true)});
+        // a read-only variable as actual parameter is a runtime error only if the FORM changes it
+        const type = Target.runSyntax(s, input, "variables");
+        changing.push({node: s, type, substring: findSubstring(s, input), genericLength: hasGenericLength(s, input)});
       }
     }
     const tables: Parameter[] = [];
@@ -39,8 +47,20 @@ export class Perform implements StatementSyntax {
     const using: Parameter[] = [];
     for (const u of node.findDirectExpressions(Expressions.PerformUsing)) {
       for (const s of u.findDirectExpressions(Expressions.SimpleSource3)) {
-        using.push({node: s, type: Source.runSyntax(s, input)});
+        const type = Source.runSyntax(s, input);
+        const chain = s.findDirectExpression(Expressions.FieldChain);
+        using.push({
+          node: s,
+          type,
+          substring: chain && findSubstring(chain, input),
+          genericLength: chain && hasGenericLength(chain, input),
+        });
       }
+    }
+
+    // "PERFORM (name) IN PROGRAM (name)"
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
     ////////////////////////////
@@ -50,9 +70,7 @@ export class Perform implements StatementSyntax {
       return; // in external program, not checked, todo
     }
 
-    const dynamic = node.findFirstExpression(Expressions.Dynamic);
-    if (dynamic) {
-      Dynamic.runSyntax(dynamic, input);
+    if (node.findFirstExpression(Expressions.Dynamic)) {
       return; // todo, maybe some parts can be checked
     }
 
@@ -101,15 +119,23 @@ export class Perform implements StatementSyntax {
 
     const typeUtils = new TypeUtils(input.scope);
     for (let i = 0; i < actual.length; i++) {
-      const {node: source, type} = actual[i];
+      const {node: source, type, substring, genericLength} = actual[i];
       if (type === undefined) {
         continue;
       }
       const parameter = formal[i];
       const structureTyping = parameter.getMeta().includes(IdentifierMeta.FormParameterStructure);
-      const assignable = structureTyping
-        ? typeUtils.isAssignableStructureTyping(type, parameter.getType(), source)
-        : typeUtils.isAssignableStrict(type, parameter.getType(), source);
+      let assignable: boolean;
+      if (substring !== undefined) {
+        assignable = structureTyping
+          ? fitsStructureTyping(substring, parameter.getType())
+          : fitsParameter(substring, parameter.getType());
+      } else {
+        assignable = structureTyping
+          // the length is only known at runtime, the structure is checked there
+          ? genericLength === true || typeUtils.isAssignableStructureTyping(type, parameter.getType(), source)
+          : typeUtils.isAssignableStrict(type, parameter.getType(), source);
+      }
       if (assignable === false) {
         const message = `PERFORM parameter type not compatible, ${parameter.getName()}`;
         input.issues.push(syntaxIssue(input, source.getFirstToken(), message));

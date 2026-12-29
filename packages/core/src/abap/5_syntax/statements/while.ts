@@ -9,7 +9,7 @@ import {SyntaxInput} from "../_syntax_input";
 export class While implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     for (const s of node.findDirectExpressions(Expressions.Cond)) {
-      Cond.runSyntax(s, input);
+      Cond.runSyntax(s, input, node.findDirectTokenByText("VARY") !== undefined);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {

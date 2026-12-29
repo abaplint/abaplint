@@ -78,6 +78,7 @@ const fails = [
   `TYPES ty_itab TYPE STANDARD TABLE string.`,
   `TYPES moo TYPE SORTED TABLE OF foo_bar WITH NON-UNIQUE KEY and with.`,
   `TYPES something TYPE STANDARD TABLE OF  WITH DEFAULT KEY.`,
+  `TYPES ty TYPE p LENGTH 8 DECIMALS - 1.`,
 ];
 statementExpectFail(fails, "TYPES");
 

@@ -12,6 +12,8 @@ import {ABAPFile} from "../abap/abap_file";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 import {MethodDefinition} from "../abap/types";
+import {IClassDefinition} from "../abap/types/_class_definition";
+import {IMethodDefinition} from "../abap/types/_method_definition";
 
 /** What the reference at the position resolves to, optionally only references of the given types */
 export function resolvedAt(scope: ISpaghettiScopeNode | undefined, start: Position,
@@ -58,8 +60,8 @@ export function operandChain(node: ExpressionNode): ExpressionNode | undefined {
 }
 
 /** The type of a chain of field, field symbol, attribute and component names, also through the header line of a
- * table, and with throughRows through dereferences and table expressions. Undefined for offsets, lengths, calls,
- * inline declarations and anything else, and when a name is not resolved */
+ * table and through a data reference to a structure, "ref->component", and with throughRows through dereferences
+ * and table expressions. Undefined for offsets, lengths, calls, inline declarations and anything else, and when a name is not resolved */
 export function chainType(children: readonly (ExpressionNode | TokenNode)[],
                           scope: ISpaghettiScopeNode | undefined, throughRows = false): AbstractType | undefined {
   let type: AbstractType | undefined = undefined;
@@ -68,9 +70,15 @@ export function chainType(children: readonly (ExpressionNode | TokenNode)[],
     if (get instanceof Expressions.SourceField
         || get instanceof Expressions.SourceFieldSymbol
         || get instanceof Expressions.TargetField
-        || get instanceof Expressions.TargetFieldSymbol
-        || get instanceof Expressions.AttributeName) {
+        || get instanceof Expressions.TargetFieldSymbol) {
       type = typedIdentifierAt(scope, child.getFirstToken().getStart())?.getType();
+    } else if (get instanceof Expressions.AttributeName) {
+      const referenced = type instanceof DataReference ? type.getType() : undefined;
+      type = typedIdentifierAt(scope, child.getFirstToken().getStart())?.getType();
+      if (type === undefined && referenced instanceof StructureType) {
+        // "ref->component", the component of the structure the data reference points to
+        type = referenced.getComponentByName(child.concatTokens());
+      }
     } else if (get instanceof Expressions.ComponentName) {
       if (type instanceof TableType) {
         // the header line
@@ -98,6 +106,20 @@ export function nodeChainType(node: ExpressionNode, spaghetti: ISpaghettiScope, 
                               throughRows = false): AbstractType | undefined {
   const scope = spaghetti.lookupPosition(node.getFirstToken().getStart(), file.getFilename());
   return chainType(node.getChildren(), scope, throughRows);
+}
+
+/** The constructor of the class, or the one it inherits from its nearest superclass with a constructor */
+export function findConstructor(def: IClassDefinition | undefined,
+                                scope: ISpaghettiScopeNode | undefined): IMethodDefinition | undefined {
+  while (def !== undefined) {
+    const method = def.getMethodDefinitions().getByName("CONSTRUCTOR");
+    if (method !== undefined) {
+      return method;
+    }
+    const sup = def.getSuperClass();
+    def = sup === undefined ? undefined : scope?.findClassDefinition(sup);
+  }
+  return undefined;
 }
 
 /** A key for a position in a file, a position inside a macro call also includes the position in the macro */

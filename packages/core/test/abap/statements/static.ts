@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src/version";
 
@@ -18,6 +18,12 @@ const tests = [
 ];
 
 statementType(tests, "STATIC", Statements.Static);
+
+statementExpectFail([
+  "STATIC foo TYPE i.",
+  "STATIC foo(10) TYPE c.",
+  "STATIC foo TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
+], "STATIC");
 
 statementVersionFail([
   {abap: "STATICS lv_count TYPE i.", rel: Release.Newest, langVer: LanguageVersion.KeyUser},

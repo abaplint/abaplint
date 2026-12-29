@@ -220,6 +220,31 @@ ENDINTERFACE.`;
     expect(reg.getObject("PROG", "<icon>")).to.not.equal(undefined);
   });
 
+  it("Special name, = escaped by abapGit", async () => {
+    const reg = new Registry().addFiles([
+      new MemoryFile("zmy_program%3d%3d%3dvc.prog.abap", "WRITE 'hello'."),
+      new MemoryFile("zmy_program%3d%3d%3dvc.prog.screen_0100.abap", "PROCESS BEFORE OUTPUT."),
+      new MemoryFile("zmy_program%3d%3d%3dvc.prog.xml", "<xml/>"),
+    ]).parse();
+    expect(reg.getObjectCount().normal).to.equal(1);
+    const prog = reg.getObject("PROG", "ZMY_PROGRAM===VC") as ABAPObject | undefined;
+    expect(prog).to.not.equal(undefined);
+    expect(prog?.getMainABAPFile()?.getFilename()).to.equal("zmy_program%3d%3d%3dvc.prog.abap");
+    expect(prog?.getXMLFile()?.getFilename()).to.equal("zmy_program%3d%3d%3dvc.prog.xml");
+  });
+
+  it("Special name, # escaped by abapGit as %2523, %23 is still the namespace", async () => {
+    const reg = new Registry().addFiles([
+      new MemoryFile("%23foo%23zvariant a%2523b c.scvi.xml", "<xml/>"),
+    ]);
+    expect(reg.getObject("SCVI", "/FOO/ZVARIANT A#B C")).to.not.equal(undefined);
+  });
+
+  it("Special name, escaped % is decoded once", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zfoo%253d.prog.abap", "WRITE 'hello'."));
+    expect(reg.getObject("PROG", "ZFOO%3D")).to.not.equal(undefined);
+  });
+
   it("Should give errors, not crash", async () => {
     const abap = `METHOD blah.
 DATA tree TYPE if_types=>ts_type.

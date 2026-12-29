@@ -15,6 +15,8 @@ export class CheckSubrcConf extends BasicRuleConfig {
   public authorityCheck: boolean = true;
   public selectSingle: boolean = true;
   public selectTable: boolean = true;
+  /** Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD */
+  public allowSelectAtMethodEnd: boolean = false;
   public updateDatabase: boolean = true;
   public insertDatabase: boolean = true;
   public modifyDatabase: boolean = true;
@@ -263,6 +265,8 @@ after the statement`,
       } else if (statement.get() instanceof Statements.Catch
           || statement.get() instanceof Statements.Cleanup) {
         i = findClosing(i, statements, [Statements.Try], Statements.EndTry, false) ?? statements.length;
+      } else if (statement.get() instanceof Statements.EndMethod) {
+        return this.conf.allowSelectAtMethodEnd === true && statements[index].get() instanceof Statements.Select;
       } else {
         if (assigned && concat.includes(assigned)) {
           return true;

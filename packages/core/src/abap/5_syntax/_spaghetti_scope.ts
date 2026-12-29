@@ -25,6 +25,10 @@ export interface IScopeVariable {
 export type DeferredInformation = {
   token: AbstractToken,
   ooType: "CLAS" | "INTF",
+  /** the file of the DEFINITION DEFERRED statement, which can be an INCLUDE */
+  filename?: string,
+  /** DEFINITION DEFERRED PUBLIC, a global class */
+  isPublic?: boolean,
 };
 
 export interface IScopeData {

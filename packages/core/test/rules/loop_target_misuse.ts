@@ -152,7 +152,7 @@ FORM bar.
 ENDFORM.`, cnt: 0},
 ];
 
-testRule(nested, LoopTargetMisuse, {nestedLoop: true, intoFieldSymbol: false, usedAfterLoop: false}, "loop_target_misuse, nestedLoop");
+testRule(nested, LoopTargetMisuse, {nestedLoop: true, intoFieldSymbol: false, usedAfterLoop: false, reassignedInLoop: false}, "loop_target_misuse, nestedLoop");
 
 const into = [
   // reported
@@ -235,7 +235,7 @@ ENDFORM.`, cnt: 0},
 ENDFORM.`, cnt: 0},
 ];
 
-testRule(into, LoopTargetMisuse, {nestedLoop: false, intoFieldSymbol: true, usedAfterLoop: false}, "loop_target_misuse, intoFieldSymbol");
+testRule(into, LoopTargetMisuse, {nestedLoop: false, intoFieldSymbol: true, usedAfterLoop: false, reassignedInLoop: false}, "loop_target_misuse, intoFieldSymbol");
 
 const after = [
   // reported
@@ -505,7 +505,77 @@ ENDFORM.`, cnt: 0},
 ENDFORM.`, cnt: 0},
 ];
 
-testRule(after, LoopTargetMisuse, {nestedLoop: false, intoFieldSymbol: false, usedAfterLoop: true}, "loop_target_misuse, usedAfterLoop");
+testRule(after, LoopTargetMisuse, {nestedLoop: false, intoFieldSymbol: false, usedAfterLoop: true, reassignedInLoop: false}, "loop_target_misuse, usedAfterLoop");
+
+const reassigned = [
+  {abap: "parser error", cnt: 0},
+
+  // reported
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  ASSIGN ls_other TO <ls_row>.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  IF <ls_row>-id = 2.
+    EXIT.
+  ENDIF.
+  UNASSIGN <ls_row>.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  INSERT <ls_row> INTO TABLE lt_b ASSIGNING <ls_row>.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a ASSIGNING <LS_ROW>.
+  APPEND ls_other TO lt_b ASSIGNING <ls_row>.
+  COLLECT ls_other INTO lt_b ASSIGNING <ls_row>.
+  MODIFY TABLE lt_b FROM ls_other ASSIGNING <ls_row>.
+ENDLOOP.`, cnt: 3},
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  IF <ls_row>-id = 2.
+    READ TABLE lt_b ASSIGNING <ls_row> INDEX 1.
+  ENDIF.
+ENDLOOP.`, cnt: 1},
+  {abap: data + `LOOP AT lt_a ASSIGNING FIELD-SYMBOL(<ls_a>).
+  LOOP AT lt_b INTO ls_row.
+    ASSIGN ls_row TO <ls_a>.
+  ENDLOOP.
+ENDLOOP.`, cnt: 1},
+
+  // not reported
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+ENDLOOP.
+ASSIGN ls_other TO <ls_row>.
+UNASSIGN <ls_row>.
+READ TABLE lt_b ASSIGNING <ls_row> INDEX 1.`, cnt: 0},
+  {abap: data + `FIELD-SYMBOLS <ls_other> TYPE ty_row.
+LOOP AT lt_a ASSIGNING <ls_row>.
+  ASSIGN ls_other TO <ls_other>.
+  UNASSIGN <ls_other>.
+  READ TABLE lt_b ASSIGNING <ls_other> INDEX 1.
+  INSERT ls_other INTO TABLE lt_b ASSIGNING FIELD-SYMBOL(<ls_new>).
+ENDLOOP.`, cnt: 0},
+  {abap: data + `LOOP AT lt_a INTO ls_row.
+  ASSIGN ls_other TO <ls_row>.
+  UNASSIGN <ls_row>.
+ENDLOOP.
+LOOP AT lt_a REFERENCE INTO lr_row.
+  READ TABLE lt_b ASSIGNING <ls_row> INDEX 1.
+ENDLOOP.`, cnt: 0},
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  LOOP AT lt_b ASSIGNING <ls_row>.
+  ENDLOOP.
+ENDLOOP.`, cnt: 0},
+];
+
+const reassignedConf = {nestedLoop: false, intoFieldSymbol: false, usedAfterLoop: false, reassignedInLoop: true};
+testRule(reassigned, LoopTargetMisuse, reassignedConf, "loop_target_misuse, reassignedInLoop");
+
+const reassignedOff = [
+  {abap: data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  ASSIGN ls_other TO <ls_row>.
+ENDLOOP.`, cnt: 0},
+];
+
+const reassignedOffConf = {nestedLoop: false, intoFieldSymbol: false, usedAfterLoop: false, reassignedInLoop: false};
+testRule(reassignedOff, LoopTargetMisuse, reassignedOffConf, "loop_target_misuse, reassignedInLoop off");
 
 describe("loop_target_misuse, defaults and messages", () => {
   function run(abap: string) {
@@ -518,6 +588,7 @@ describe("loop_target_misuse, defaults and messages", () => {
     expect(conf.nestedLoop).to.equal(true);
     expect(conf.intoFieldSymbol).to.equal(true);
     expect(conf.usedAfterLoop).to.equal(true);
+    expect(conf.reassignedInLoop).to.equal(true);
   });
 
   it("nested LOOP, message and position", () => {
@@ -567,6 +638,16 @@ ENDFORM.`);
     expect(issues[0].getMessage()).to.equal("<ls_row> is used outside the check of sy-subrc, "
       + "when the READ TABLE fails it is not assigned or points to an earlier row");
     expect(issues[0].getStart().getRow()).to.equal(17);
+  });
+
+  it("reassigned in the loop, message and position", () => {
+    const issues = run(data + `LOOP AT lt_a ASSIGNING <ls_row>.
+  UNASSIGN <ls_row>.
+ENDLOOP.`);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("UNASSIGN <ls_row> inside the LOOP that assigns it, "
+      + "the field symbol of a running loop must not be bound to anything else");
+    expect(issues[0].getStart().getRow()).to.equal(13);
   });
 
   it("the same issue is not reported twice", () => {

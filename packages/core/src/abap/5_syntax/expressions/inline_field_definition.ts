@@ -46,6 +46,7 @@ export class InlineFieldDefinition {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
     }
+    type = input.scope.findLocalNameType(name) ?? type;
 
     const identifier = new TypedIdentifier(field, input.filename, type, [IdentifierMeta.InlineDefinition]);
     input.scope.addReference(field, identifier, ReferenceType.DataWriteReference, input.filename);

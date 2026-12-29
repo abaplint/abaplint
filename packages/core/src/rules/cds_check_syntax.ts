@@ -33,6 +33,8 @@ type Source = {
 
 const KNOWN_QUAN_DATA_ELEMENTS = ["MENGE_D"];
 const KNOWN_CURR_DATA_ELEMENTS = ["BWERT", "DZWERT"];
+const KNOWN_UNIT_DATA_ELEMENTS = ["MEINS"];
+const KNOWN_CUKY_DATA_ELEMENTS = ["WAERS", "WAERK"];
 
 // Reserved names, cannot be used as element names, see DDIC table TRESE
 const RESERVED_ELEMENT_NAMES = ["BEGIN", "NUMBER", "POSITION", "ZONE", "HANDLER", "SECTION"];
@@ -368,6 +370,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       node: ExpressionNode,
       annotations: string[],
       semanticType: "QUAN" | "CURR" | undefined,
+      keyType: "UNIT" | "CUKY" | undefined,
     }[] = [];
 
     for (const child of definition.getChildren()) {
@@ -388,8 +391,9 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
         }
       } else if (child.get() instanceof CDSType && fieldName !== undefined) {
         const semanticType = this.determineSemanticType(child, ddic);
+        const keyType = this.determineKeyType(child, ddic);
         const normalizedAnnotations = annotations.map(a => a.concatTokens().replace(/\s/g, ""));
-        fields.push({name: this.name(fieldName), node: fieldName, annotations: normalizedAnnotations, semanticType});
+        fields.push({name: this.name(fieldName), node: fieldName, annotations: normalizedAnnotations, semanticType, keyType});
 
         fieldName = undefined;
         annotations = [];
@@ -423,6 +427,12 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
         continue;
       }
 
+      // a unit field of type UNIT, or a currency field of type CUKY, needs no annotation
+      const companionKeyType = quantity ? "UNIT" : "CUKY";
+      if (companion.keyType === companionKeyType) {
+        continue;
+      }
+
       const companionKey = field.semanticType + ":" + companion.name.toUpperCase();
       if (reportedCompanionFields.has(companionKey) === false
           && this.hasCompanionAnnotation(companion.annotations, field.semanticType) === false) {
@@ -447,6 +457,25 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
     if (object instanceof DataElement) {
       const dataType = object.getDataType(this.reg)?.toUpperCase();
       if (dataType === "QUAN" || dataType === "CURR") {
+        return dataType;
+      }
+    }
+    return undefined;
+  }
+
+  private determineKeyType(typeNode: ExpressionNode, ddic: DDIC): "UNIT" | "CUKY" | undefined {
+    const typeName = typeNode.findDirectExpressions(CDSName).map(n => this.name(n)).join(".");
+    const upper = typeName.toUpperCase();
+    if (upper === "ABAP.UNIT" || KNOWN_UNIT_DATA_ELEMENTS.includes(upper)) {
+      return "UNIT";
+    } else if (upper === "ABAP.CUKY" || KNOWN_CUKY_DATA_ELEMENTS.includes(upper)) {
+      return "CUKY";
+    }
+
+    const object = ddic.lookup(typeName).object;
+    if (object instanceof DataElement) {
+      const dataType = object.getDataType(this.reg)?.toUpperCase();
+      if (dataType === "UNIT" || dataType === "CUKY") {
         return dataType;
       }
     }

@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {verNotLang, seq, opt} from "../combi";
+import {verNotLang, seq, star, altPrio} from "../combi";
 import {Target, Source} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -7,11 +7,11 @@ import {IStatementRunnable} from "../statement_runnable";
 export class Compute implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const ret = seq("COMPUTE",
-                    opt("EXACT"),
-                    Target,
-                    "=",
-                    Source);
+    // EXACT is only possible with a single target
+    const exact = seq("EXACT", Target, "=", Source);
+    const equals = seq(Target, "=", star(seq(Target, "=")), Source);
+
+    const ret = seq("COMPUTE", altPrio(exact, equals));
 
     return verNotLang(LanguageVersion.Cloud, ret);
   }

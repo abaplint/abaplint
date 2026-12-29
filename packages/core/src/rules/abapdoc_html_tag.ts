@@ -84,7 +84,8 @@ ENDINTERFACE.`,
   private checkToken(file: ABAPFile, token: AbstractToken): Issue[] {
     const issues: Issue[] = [];
     const str = token.getStr();
-    const regex = /<\/?([a-zA-Z][\w-]*)(\s[^<>]*)?\/?>/g;
+    // a name with a namespace prefix, like <html:style> or <layout:GridData>, is a tag too
+    const regex = /<\/?([a-zA-Z_][\w.-]*(?::[a-zA-Z_][\w.-]*)?)(\s[^<>]*)?\/?>/g;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(str)) !== null) {
       const name = match[1];

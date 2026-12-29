@@ -14,13 +14,19 @@ export class ReduceNext {
 
     const types = new Map<ExpressionNode, AbstractType | undefined>();
 
-    for (const s of node.findDirectExpressions(Expressions.Source)) {
-      checkParenthesizedOperand(s, input);
-      types.set(s, Source.runSyntax(s, input));
-    }
-
-    for (const s of node.findDirectExpressions(Expressions.SimpleTarget)) {
-      types.set(s, Target.runSyntax(s, input));
+    // "NEXT x = COND #( ... )", like an assignment the source takes the type of its target
+    let targetType: AbstractType | undefined = undefined;
+    for (const child of node.getChildren()) {
+      if (!(child instanceof ExpressionNode)) {
+        continue;
+      } else if (child.get() instanceof Expressions.SimpleTarget) {
+        targetType = Target.runSyntax(child, input);
+        types.set(child, targetType);
+      } else if (child.get() instanceof Expressions.Source) {
+        checkParenthesizedOperand(child, input);
+        types.set(child, Source.runSyntax(child, input, targetType));
+        targetType = undefined;
+      }
     }
 
     this.checkCalculations(node, types, input);

@@ -7,6 +7,7 @@ import {Identifier} from "../abap/4_file_information/_identifier";
 import {Identifier as IdentifierToken} from "../abap/1_lexer/tokens/identifier";
 import {Position} from "../position";
 import {IRegistry} from "../_iregistry";
+import {escapeObjectName} from "../files/_object_name_escaping";
 
 export abstract class AbstractObject implements IObject {
   protected old: readonly Issue[];
@@ -102,8 +103,10 @@ export abstract class AbstractObject implements IObject {
 // todo, https://github.com/abaplint/abaplint/issues/673 uris
     const expected1 = this.getName().toLowerCase().replace(/\//g, "#") + "." + this.getType().toLowerCase() + ".xml";
     const expected2 = this.getName().toLowerCase().replace(/\//g, "%23") + "." + this.getType().toLowerCase() + ".xml";
+    // abapGit escapes special characters, eg. "=" as "%3d"
+    const expected3 = escapeObjectName(this.getName()).replace(/\//g, "#") + "." + this.getType().toLowerCase() + ".xml";
     for (const file of this.getFiles()) {
-      if (file.getFilename().endsWith(expected1) || file.getFilename().endsWith(expected2)) {
+      if (file.getFilename().endsWith(expected1) || file.getFilename().endsWith(expected2) || file.getFilename().endsWith(expected3)) {
         return file;
       }
     }

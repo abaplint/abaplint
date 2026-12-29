@@ -362,6 +362,27 @@ ignoreTestClassesConfig.classDefinition = true;
 
 testRule(ignoreTestClassesInactiveTests, Abapdoc, ignoreTestClassesConfig, `rule: abapdoc, ignoreTestClassesInactive`);
 
+const constructorClass = `"! Factory
+CLASS zcl_factory DEFINITION PUBLIC CREATE PRIVATE.
+  PUBLIC SECTION.
+    METHODS constructor.
+    "! Create an instance
+    CLASS-METHODS create RETURNING VALUE(result) TYPE REF TO zcl_factory.
+ENDCLASS.`;
+
+testRule([{abap: constructorClass, cnt: 1}], Abapdoc, undefined, "rule: abapdoc, constructor required by default");
+
+const optionalConstructor = new AbapdocConf();
+optionalConstructor.classDefinition = true;
+optionalConstructor.ignoreConstructors = true;
+testRule([
+  {abap: constructorClass, cnt: 0},
+  {abap: constructorClass.replace('"! Factory', ""), cnt: 1},
+  {abap: constructorClass.replace('"! Create an instance', ""), cnt: 1},
+  {abap: constructorClass.replace("METHODS constructor.", "CLASS-METHODS CLASS_CONSTRUCTOR."), cnt: 0},
+  {abap: constructorClass.replace("constructor.", "constructor_helper."), cnt: 1},
+], Abapdoc, optionalConstructor, "rule: abapdoc, optional constructors");
+
 describe("Rule: abapdoc", () => {
 
   it("basic intf", async () => {

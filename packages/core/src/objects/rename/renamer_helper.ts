@@ -11,6 +11,7 @@ import {AbstractObject} from "../_abstract_object";
 import {IObject} from "../_iobject";
 import {DataElement} from "../data_element";
 import {ICFService} from "../icf_service";
+import {FunctionGroup} from "../function_group";
 import {ReferenceType} from "../../abap/5_syntax/_reference";
 
 export class RenamerHelper {
@@ -145,6 +146,64 @@ export class RenamerHelper {
 
       changes.push(...this.buildXMLFileEdits(tabl, "ROLLNAME", oldName, newName));
     }
+    return changes;
+  }
+
+  /** the interfaces of the function modules: TYP, DBSTRUCT and DBFIELD (the table part of TABNAME-FIELD) of the
+   *  parameters in the .fugr.xml, and the type names of the *" interface comment of each module file */
+  public renameDDICFUGRReferences(oldName: string, newName: string): TextDocumentEdit[] {
+    const changes: TextDocumentEdit[] = [];
+    const upper = oldName.toUpperCase();
+    const replacement = newName.toUpperCase();
+
+    for (const o of this.reg.getObjects()) {
+      if (!(o instanceof FunctionGroup) || this.reg.isDependency(o)) {
+        continue;
+      }
+
+      const xml = o.getXMLFile();
+      if (xml !== undefined) {
+        const rows = xml.getRawRows();
+        for (let i = 0; i < rows.length; i++) {
+          for (const tag of ["TYP", "DBFIELD", "DBSTRUCT"]) {
+            const open = "<" + tag + ">";
+            const index = rows[i].indexOf(open + upper);
+            if (index < 0) {
+              continue;
+            }
+            const after = rows[i].substring(index + open.length + upper.length);
+            const whole = after.startsWith("</" + tag + ">") || (tag === "DBFIELD" && after.startsWith("-"));
+            if (whole === false) {
+              continue;
+            }
+            const range = Range.create(i, index + open.length, i, index + open.length + upper.length);
+            changes.push(TextDocumentEdit.create({uri: xml.getFilename(), version: 1}, [TextEdit.replace(range, replacement)]));
+          }
+        }
+      }
+
+      for (const file of o.getABAPFiles()) {
+        const rows = file.getRawRows();
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i].startsWith("*\"") === false) {
+            continue;
+          }
+          // the comment abapGit writes: *"     VALUE(IS_REQ) TYPE  Z2UI5_S_REQ, also LIKE and STRUCTURE
+          const match = /^(\*"\s+.*\b(?:TYPE|LIKE|STRUCTURE)\s+)([^\s]+)/i.exec(rows[i]);
+          if (match === null) {
+            continue;
+          }
+          const name = match[2].toUpperCase();
+          if (name !== upper && name.startsWith(upper + "-") === false) {
+            continue;
+          }
+          const start = match[1].length;
+          const range = Range.create(i, start, i, start + upper.length);
+          changes.push(TextDocumentEdit.create({uri: file.getFilename(), version: 1}, [TextEdit.replace(range, replacement)]));
+        }
+      }
+    }
+
     return changes;
   }
 
@@ -318,7 +377,7 @@ export class RenamerHelper {
       }
       changes.push(...this.buildXMLFileEdits(project as AbstractObject, "MPC", oldName, newName));
       changes.push(...this.buildXMLFileEdits(project as AbstractObject, "DPC", oldName, newName));
-      changes.push(...this.buildGatewayArtifactEdits(project as AbstractObject, oldName, newName));
+      changes.push(...this.buildGatewayArtifactEdits(project as AbstractObject, "CLAS", oldName, newName));
     }
     for (const type of ["IWMO", "IWSV"]) {
       for (const obj of this.reg.getObjectsByType(type)) {
@@ -331,9 +390,9 @@ export class RenamerHelper {
     return changes;
   }
 
-  /** a generated artifact of a Gateway project names its class in NAME and TROBJ_NAME, only the
-   *  artifacts of type CLAS are changed, NAME is used for other things in the project too */
-  private buildGatewayArtifactEdits(project: AbstractObject, oldName: string, newName: string): TextDocumentEdit[] {
+  /** a generated artifact of a Gateway project names its object in NAME and TROBJ_NAME, only the
+   *  artifacts of the given TROBJ_TYPE are changed, NAME is used for other things in the project too */
+  public buildGatewayArtifactEdits(project: AbstractObject, type: string, oldName: string, newName: string): TextDocumentEdit[] {
     const changes: TextDocumentEdit[] = [];
     const xml = project.getXMLFile();
     if (xml === undefined) {
@@ -351,7 +410,7 @@ export class RenamerHelper {
         end++;
       }
       const item = rows.slice(start, end);
-      if (item.some(r => r.trim() === "<TROBJ_TYPE>CLAS</TROBJ_TYPE>")) {
+      if (item.some(r => r.trim() === "<TROBJ_TYPE>" + type + "</TROBJ_TYPE>")) {
         for (let i = start; i < end; i++) {
           for (const t of ["NAME", "TROBJ_NAME"]) {
             const search = "<" + t + ">" + oldName.toUpperCase() + "</" + t + ">";

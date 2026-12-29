@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode} from "../../nodes";
-import {TableType, StringType, VoidType, UnknownType, TableKeyType, XStringType} from "../../types/basic";
+import {TableType, StringType, VoidType, UnknownType, TableKeyType, XStringType, TableAccessType} from "../../types/basic";
 import {InlineData} from "../expressions/inline_data";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
@@ -14,7 +14,12 @@ export class Split implements StatementSyntax {
     const byteMode = node.findDirectTokenByText("BYTE") !== undefined;
     const intoTable = node.findTokenSequencePosition("INTO", "TABLE") !== undefined;
     const segment = byteMode ? XStringType.get() : StringType.get();
-    const type = intoTable ? new TableType(segment, {withHeader: false, keyType: TableKeyType.default}) : segment;
+    // an inline table is a standard table with the standard key, like WITH DEFAULT KEY
+    const type = intoTable ? new TableType(segment, {
+      withHeader: false,
+      keyType: TableKeyType.default,
+      primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
+    }) : segment;
     const utils = new TypeUtils(input.scope);
 
     for (const target of node.findAllExpressions(Expressions.Target)) {

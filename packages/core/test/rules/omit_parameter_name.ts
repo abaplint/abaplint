@@ -162,6 +162,163 @@ foo = to_upper( val = foo ).`;
     expect(issues.length).to.equal(1);
   });
 
+  it("NEW, one parameter", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( imp = 2 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("NEW, parameter name already omitted", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( 2 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("NEW #, one parameter", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW #( imp = 2 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("NEW, constructor inherited from super class", async () => {
+    const abap = `
+CLASS lcl_sup DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_sup IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_bar DEFINITION INHERITING FROM lcl_sup.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( imp = 2 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("NEW, two OPTIONAL parameters", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING
+      imp TYPE i OPTIONAL
+      imp2 TYPE i OPTIONAL.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( imp = 2 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("NEW, two parameters supplied", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING
+      imp TYPE i
+      imp2 TYPE i OPTIONAL.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( imp = 2 imp2 = 3 ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("NEW, preferred parameter", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING
+      in1 TYPE string OPTIONAL
+      in2 TYPE string OPTIONAL
+      PREFERRED PARAMETER in1.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( in2 = |sdf| ).
+  ref = NEW lcl_bar( in1 = |sdf| ).
+ENDFORM.`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(1);
+  });
+
+  it("NEW, data reference to structure, not a constructor", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_foo,
+         imp TYPE i,
+       END OF ty_foo.
+DATA ref TYPE REF TO ty_foo.
+ref = NEW ty_foo( imp = 2 ).`;
+    const issues = await findIssues(abap, "zreport.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
 });
 
 describe("Rule: omit_parameter_name, quick fixes", () => {
@@ -192,6 +349,38 @@ ENDCLASS.
 
 FORM bar.
   lcl_bar=>bar( 2 ).
+ENDFORM.`;
+    testFix(abap, expected);
+  });
+
+  it("quick fix, NEW", async () => {
+    const abap = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( imp = 2 ).
+ENDFORM.`;
+    const expected = `
+CLASS lcl_bar DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING imp TYPE i.
+ENDCLASS.
+CLASS lcl_bar IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+
+FORM bar.
+  DATA ref TYPE REF TO lcl_bar.
+  ref = NEW lcl_bar( 2 ).
 ENDFORM.`;
     testFix(abap, expected);
   });

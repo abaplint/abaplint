@@ -41,4 +41,111 @@ ENDCLASS.`;
     expect(reg.getFirstObject()?.getFiles()[0]?.getRaw()).to.equal(expected);
   });
 
+  it("rename interface method, from the interface definition", async () => {
+    const abap = `INTERFACE lif.
+  METHODS foo.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD lif~foo.
+  ENDMETHOD.
+ENDCLASS.`;
+    const file = new MemoryFile("foobar.prog.abap", abap);
+    const reg = new Registry().addFile(file);
+    await reg.parseAsync();
+
+    const result = new Rename(reg).rename({
+      textDocument: {uri: file.getFilename()},
+      position: LServer.Position.create(1, 11),
+      newName: "renamed"});
+    expect(result).to.not.equal(undefined);
+    new ApplyWorkSpaceEdit(reg).apply(result!);
+    await reg.parseAsync();
+
+    const expected = `INTERFACE lif.
+  METHODS renamed.
+ENDINTERFACE.
+
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD lif~renamed.
+  ENDMETHOD.
+ENDCLASS.`;
+    expect(reg.getFirstObject()?.getFiles()[0]?.getRaw()).to.equal(expected);
+  });
+
+  it("interface method, from a prefixed call", async () => {
+    const intf = new MemoryFile("zif_foo.intf.abap", `INTERFACE zif_foo PUBLIC.
+  METHODS foo.
+  DATA attr TYPE i.
+ENDINTERFACE.`);
+    const clas = new MemoryFile("zcl_foo.clas.abap", `CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES zif_foo.
+    METHODS run.
+ENDCLASS.
+
+CLASS zcl_foo IMPLEMENTATION.
+  METHOD zif_foo~foo.
+  ENDMETHOD.
+  METHOD run.
+    DATA ref TYPE REF TO zif_foo.
+    ref = me.
+    ref->foo( ).
+    me->zif_foo~foo( ).
+    zif_foo~foo( ).
+    zif_foo~attr = 2.
+    ref->attr = 3.
+  ENDMETHOD.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([intf, clas]);
+    await reg.parseAsync();
+
+    const prepared = new Rename(reg).prepareRename({
+      textDocument: {uri: "zcl_foo.clas.abap"},
+      position: LServer.Position.create(13, 18)});
+    expect(prepared?.placeholder).to.equal("foo");
+
+    const result = new Rename(reg).rename({
+      textDocument: {uri: "zcl_foo.clas.abap"},
+      position: LServer.Position.create(13, 18),
+      newName: "bar"});
+    expect(result).to.not.equal(undefined);
+    new ApplyWorkSpaceEdit(reg).apply(result!);
+    await reg.parseAsync();
+
+    expect(reg.getFileByName("zif_foo.intf.abap")?.getRaw()).to.equal(`INTERFACE zif_foo PUBLIC.
+  METHODS bar.
+  DATA attr TYPE i.
+ENDINTERFACE.`);
+    expect(reg.getFileByName("zcl_foo.clas.abap")?.getRaw()).to.equal(`CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES zif_foo.
+    METHODS run.
+ENDCLASS.
+
+CLASS zcl_foo IMPLEMENTATION.
+  METHOD zif_foo~bar.
+  ENDMETHOD.
+  METHOD run.
+    DATA ref TYPE REF TO zif_foo.
+    ref = me.
+    ref->bar( ).
+    me->zif_foo~bar( ).
+    zif_foo~bar( ).
+    zif_foo~attr = 2.
+    ref->attr = 3.
+  ENDMETHOD.
+ENDCLASS.`);
+  });
+
 });
