@@ -15,6 +15,7 @@ const tests = [
   "CONSTANTS lc_price TYPE p LENGTH 8 DECIMALS k4 VALUE '0.01'.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b` & `c` & `d` & `e`.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b`.",
+  "CONSTANTS lcv_foo TYPE c LENGTH '1' & '2' VALUE 'A'.",
   "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & 'second'(w01).",
   "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first'(w01) & ' second'.",
   "CONSTANTS lcv_foo TYPE string VALUE 'a' & 'b' & 'c' & 'd' & 'e'.",
