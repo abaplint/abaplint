@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {verNotLang, str, seq, altPrio, per, opt} from "../combi";
+import {verNotLang, str, seq, alt, altPrio, per, opt} from "../combi";
 import {Target, Source} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -28,9 +28,17 @@ export class OpenDataset implements IStatement {
     const feed = seq("WITH", linetype, "LINEFEED");
     const windows = str("WITH WINDOWS LINEFEED");
 
+    // FOR access and IN mode are mandatory additions in Unicode programs, #4753,
+    // the remaining additions may appear before, between or after them
+    const others = () => opt(per(type, wbom, replacement, filter, encoding, pos, message, ignoring, bom, code, feed, windows));
+    const mandatory = alt(seq(direction, others(), mode),
+                          seq(mode, others(), direction));
+
     const ret = seq("OPEN DATASET",
                     Source,
-                    opt(per(direction, type, mode, wbom, replacement, filter, encoding, pos, message, ignoring, bom, code, feed, windows)));
+                    others(),
+                    mandatory,
+                    others());
 
     return verNotLang(LanguageVersion.Cloud, ret);
   }
