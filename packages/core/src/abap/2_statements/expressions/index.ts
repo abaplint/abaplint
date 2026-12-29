@@ -59,6 +59,7 @@ export * from "./field_chain";
 export * from "./field_length";
 export * from "./field_offset";
 export * from "./field_sub";
+export * from "./selection_table";
 export * from "./field_symbol";
 export * from "./field";
 export * from "./field_group_name";
