@@ -702,7 +702,8 @@ export class Source {
   }
 
   // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of BIT-NOT
-  // in front of a bit-set( ) or boolx( ) call or a constructor expression, 0 if there is none or none of these follows
+  // in front of a bit-set( ), boolx( ), boolc( ) or xsdbool( ) call or a constructor expression, 0 if there is none or
+  // none of these follows
   private static bitNotsOfTokenOperand(first: ExpressionNode | TokenNode | undefined,
                                        children: (ExpressionNode | TokenNode)[]): number {
     if (!(first instanceof TokenNode)) {
@@ -715,7 +716,8 @@ export class Source {
       count++;
     }
     const call = count * 3;
-    if (count > 0 && (this.isConstructor(nodes[call]) || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+    if (count > 0 && (this.isConstructor(nodes[call]) || this.isBooleanFunction(nodes[call])
+        || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
       return count;
     }
     return 0;
@@ -732,7 +734,7 @@ export class Source {
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
-        Cond.runSyntax(child, input);
+        Cond.runSyntax(child, input, children[0]?.concatTokens() !== ")");
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
         if (method instanceof BuiltInMethod) {
