@@ -97,6 +97,7 @@ describe("syntax, RAISE EXCEPTION or THROW with MESSAGE requires a T100 exceptio
     {abap: `RAISE EXCEPTION TYPE lcx_other MESSAGE e001(zmsg).`, expected: message("LCX_OTHER")},
     {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_plain( MESSAGE e001(zmsg) ) ).`, expected: message("LCX_PLAIN")},
     {abap: `DATA(val) = SWITCH i( 1 WHEN 2 THEN 1 ELSE THROW lcx_plain( MESSAGE e001(zmsg) ) ).`, expected: message("LCX_PLAIN")},
+    {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW SHORTDUMP lcx_plain( MESSAGE e001(zmsg) ) ).`, expected: message("LCX_PLAIN")},
     {abap: `RAISE EXCEPTION TYPE lcx_t100 MESSAGE e001(zmsg) EXPORTING textid = VALUE #( ).`, expected: textid},
     {abap: `RAISE EXCEPTION TYPE cx_some_void MESSAGE e001(zmsg) EXPORTING textid = cx_some_void=>foo.`, expected: textid},
   ];
@@ -122,6 +123,7 @@ describe("syntax, RAISE EXCEPTION or THROW with MESSAGE requires a T100 exceptio
     `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_plain( ) ).`,
     `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_t100( MESSAGE e001(zmsg) ) ).`,
     `DATA(val) = SWITCH i( 1 WHEN 2 THEN 1 ELSE THROW lcx_dyn( MESSAGE e001(zmsg) ) ).`,
+    `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW SHORTDUMP lcx_t100( MESSAGE e001(zmsg) ) ).`,
   ];
 
   for (const abap of ok) {
