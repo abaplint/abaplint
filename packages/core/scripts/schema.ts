@@ -33,6 +33,7 @@ import {CDSCheckSyntaxConf} from "../src/rules/cds_check_syntax";
 import {CDSCommentStyleConf} from "../src/rules/cds_comment_style";
 import {CDSFieldOrderConf} from "../src/rules/cds_field_order";
 import {CDSLegacyViewConf} from "../src/rules/cds_legacy_view";
+import {CDSMaxOneColumnPerLineConf} from "../src/rules/cds_max_one_column_per_line";
 import {CDSNamingConf} from "../src/rules/cds_naming";
 import {CDSParserErrorConf} from "../src/rules/cds_parser_error";
 import {ChainMainlyDeclarationsConf} from "../src/rules/chain_mainly_declarations";
@@ -61,6 +62,7 @@ import {ConstructorVisibilityPublicConf} from "../src/rules/constructor_visibili
 import {ContainsTabConf} from "../src/rules/contains_tab";
 import {CopyChainConf} from "../src/rules/copy_chain";
 import {CopyOfInitialVariableConf} from "../src/rules/copy_of_initial_variable";
+import {CreateObjectRedundantTypeConf} from "../src/rules/create_object_redundant_type";
 import {CyclicOOConf} from "../src/rules/cyclic_oo";
 import {CyclomaticComplexityConf} from "../src/rules/cyclomatic_complexity";
 import {DangerousStatementConf} from "../src/rules/dangerous_statement";
@@ -205,6 +207,7 @@ import {RFCErrorHandlingConf} from "../src/rules/rfc_error_handling";
 import {SelectAddOrderByConf} from "../src/rules/select_add_order_by";
 import {SelectPerformanceConf} from "../src/rules/select_performance";
 import {SelectSingleFullKeyConf} from "../src/rules/select_single_full_key";
+import {SelectionScreenEmptyBlockConf} from "../src/rules/selection_screen_empty_block";
 import {SelectionScreenNamingConf} from "../src/rules/selection_screen_naming";
 import {SelectionScreenTextsMissingConf} from "../src/rules/selection_screen_texts_missing";
 import {SequentialBlankConf} from "../src/rules/sequential_blank";
@@ -225,6 +228,7 @@ import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
+import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
 import {SuperclassFinalConf} from "../src/rules/superclass_final";
 import {SuperfluousValueConf} from "../src/rules/superfluous_value";
 import {SuspiciousLoopConf} from "../src/rules/suspicious_loop";
@@ -318,6 +322,7 @@ export interface IConfig {
     "cds_comment_style"?: CDSCommentStyleConf | boolean,
     "cds_field_order"?: CDSFieldOrderConf | boolean,
     "cds_legacy_view"?: CDSLegacyViewConf | boolean,
+    "cds_max_one_column_per_line"?: CDSMaxOneColumnPerLineConf | boolean,
     "cds_naming"?: CDSNamingConf | boolean,
     "cds_parser_error"?: CDSParserErrorConf | boolean,
     "chain_mainly_declarations"?: ChainMainlyDeclarationsConf | boolean,
@@ -346,6 +351,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
@@ -490,6 +496,7 @@ export interface IConfig {
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
     "select_single_full_key"?: SelectSingleFullKeyConf | boolean,
+    "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
@@ -510,6 +517,7 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,
@@ -592,6 +600,7 @@ export interface IConfig {
     "cds_comment_style"?: CDSCommentStyleConf | boolean,
     "cds_field_order"?: CDSFieldOrderConf | boolean,
     "cds_legacy_view"?: CDSLegacyViewConf | boolean,
+    "cds_max_one_column_per_line"?: CDSMaxOneColumnPerLineConf | boolean,
     "cds_naming"?: CDSNamingConf | boolean,
     "cds_parser_error"?: CDSParserErrorConf | boolean,
     "chain_mainly_declarations"?: ChainMainlyDeclarationsConf | boolean,
@@ -620,6 +629,7 @@ export interface IConfig {
     "contains_tab"?: ContainsTabConf | boolean,
     "copy_chain"?: CopyChainConf | boolean,
     "copy_of_initial_variable"?: CopyOfInitialVariableConf | boolean,
+    "create_object_redundant_type"?: CreateObjectRedundantTypeConf | boolean,
     "cyclic_oo"?: CyclicOOConf | boolean,
     "cyclomatic_complexity"?: CyclomaticComplexityConf | boolean,
     "dangerous_statement"?: DangerousStatementConf | boolean,
@@ -764,6 +774,7 @@ export interface IConfig {
     "select_add_order_by"?: SelectAddOrderByConf | boolean,
     "select_performance"?: SelectPerformanceConf | boolean,
     "select_single_full_key"?: SelectSingleFullKeyConf | boolean,
+    "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
@@ -784,6 +795,7 @@ export interface IConfig {
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
+    "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
     "superclass_final"?: SuperclassFinalConf | boolean,
     "superfluous_value"?: SuperfluousValueConf | boolean,
     "suspicious_loop"?: SuspiciousLoopConf | boolean,

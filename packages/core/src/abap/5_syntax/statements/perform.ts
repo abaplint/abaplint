@@ -10,10 +10,16 @@ import {AssertError} from "../assert_error";
 import {Dynamic} from "../expressions/dynamic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TypeUtils} from "../_type_utils";
-import {findSubstring, fitsParameter, fitsStructureTyping, Substring} from "../_substring_parameter";
+import {findSubstring, fitsParameter, fitsStructureTyping, hasGenericLength, Substring} from "../_substring_parameter";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 
-type Parameter = {node: ExpressionNode, type: AbstractType | undefined, substring?: Substring};
+type Parameter = {
+  node: ExpressionNode,
+  type: AbstractType | undefined,
+  substring?: Substring,
+  /** a field symbol typed c, n, x or p without a length, its type has the length 1 */
+  genericLength?: boolean,
+};
 
 export class Perform implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -29,7 +35,7 @@ export class Perform implements StatementSyntax {
       for (const s of c.findDirectExpressions(Expressions.Target)) {
         // a read-only variable as actual parameter is a runtime error only if the FORM changes it
         const type = Target.runSyntax(s, input, "variables");
-        changing.push({node: s, type, substring: findSubstring(s, input)});
+        changing.push({node: s, type, substring: findSubstring(s, input), genericLength: hasGenericLength(s, input)});
       }
     }
     const tables: Parameter[] = [];
@@ -43,7 +49,12 @@ export class Perform implements StatementSyntax {
       for (const s of u.findDirectExpressions(Expressions.SimpleSource3)) {
         const type = Source.runSyntax(s, input);
         const chain = s.findDirectExpression(Expressions.FieldChain);
-        using.push({node: s, type, substring: chain && findSubstring(chain, input)});
+        using.push({
+          node: s,
+          type,
+          substring: chain && findSubstring(chain, input),
+          genericLength: chain && hasGenericLength(chain, input),
+        });
       }
     }
 
@@ -108,7 +119,7 @@ export class Perform implements StatementSyntax {
 
     const typeUtils = new TypeUtils(input.scope);
     for (let i = 0; i < actual.length; i++) {
-      const {node: source, type, substring} = actual[i];
+      const {node: source, type, substring, genericLength} = actual[i];
       if (type === undefined) {
         continue;
       }
@@ -121,7 +132,8 @@ export class Perform implements StatementSyntax {
           : fitsParameter(substring, parameter.getType());
       } else {
         assignable = structureTyping
-          ? typeUtils.isAssignableStructureTyping(type, parameter.getType(), source)
+          // the length is only known at runtime, the structure is checked there
+          ? genericLength === true || typeUtils.isAssignableStructureTyping(type, parameter.getType(), source)
           : typeUtils.isAssignableStrict(type, parameter.getType(), source);
       }
       if (assignable === false) {
