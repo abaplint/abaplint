@@ -6,6 +6,7 @@ import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Position} from "../../../src/position";
 import {MemoryFile} from "../../../src/files/memory_file";
+import {runProgram} from "./syntax";
 
 function findEnum(abap: string, name: string): EnumType {
   const filename = "zfoobar.prog.abap";
@@ -39,6 +40,21 @@ TYPES: BEGIN OF ENUM cn STRUCTURE cs BASE TYPE c4, c1 VALUE 'zz', c2 VALUE IS IN
       {name: "c1", value: "'zz'"}, {name: "c2", value: "IS INITIAL"}, {name: "c3", value: "lc"}]);
   });
 
+  it("the constant behind VALUE gets a reference", () => {
+    const filename = "zfoobar.prog.abap";
+    const reg = new Registry().addFile(new MemoryFile(filename, `REPORT zfoobar.
+CONSTANTS lc TYPE i VALUE 7.
+TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE lc, END OF ENUM en.`)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject()! as ABAPObject).run().spaghetti.lookupPosition(new Position(1, 1), filename);
+    const names = scope?.getData().references.filter(r => r.position.getStart().getRow() === 3).map(r => r.resolved?.getName());
+    expect(names).to.include("lc");
+  });
+
+  it("unknown constant behind VALUE, error", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE nope, END OF ENUM en.`).length).to.equal(1);
+  });
+
   it("negative number", () => {
     const type = findEnum("TYPES: BEGIN OF ENUM en, e1 VALUE IS INITIAL, e2 VALUE -10, END OF ENUM en.", "en");
     expect(type.getConstants()[1].value).to.equal("-10");
@@ -59,5 +75,21 @@ TYPES: BEGIN OF ENUM cn STRUCTURE cs BASE TYPE c4, c1 VALUE 'zz', c2 VALUE IS IN
   it("unknown base type", () => {
     const type = findEnum("TYPES: BEGIN OF ENUM en BASE TYPE zunknown, e1 VALUE IS INITIAL, END OF ENUM en.", "en");
     expect(type.getConstants().length).to.equal(1);
+  });
+
+  it("CONV with the base type utclong", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM un BASE TYPE utclong, u1 VALUE IS INITIAL, END OF ENUM un.
+DATA u TYPE utclong.
+DATA e TYPE un.
+u = CONV utclong( u1 ).
+e = CONV un( u ).`).length).to.equal(0);
+  });
+
+  it("CONV utclong of another base type, error", () => {
+    expect(runProgram(`REPORT zfoobar.
+TYPES: BEGIN OF ENUM en, e1, END OF ENUM en.
+DATA u TYPE utclong.
+u = CONV utclong( e1 ).`).length).to.equal(1);
   });
 });
