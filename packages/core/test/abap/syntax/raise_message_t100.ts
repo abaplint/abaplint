@@ -84,6 +84,7 @@ ${body}`;
 
 const message = (name: string) => `Exception class ${name} must implement IF_T100_MESSAGE or IF_T100_DYN_MSG to be raised with MESSAGE`;
 const textid = "RAISE EXCEPTION with MESSAGE, TEXTID cannot be passed";
+const throwTextid = "THROW with MESSAGE, TEXTID cannot be passed";
 
 describe("syntax, RAISE EXCEPTION or THROW with MESSAGE requires a T100 exception class", () => {
 
@@ -100,6 +101,12 @@ describe("syntax, RAISE EXCEPTION or THROW with MESSAGE requires a T100 exceptio
     {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW SHORTDUMP lcx_plain( MESSAGE e001(zmsg) ) ).`, expected: message("LCX_PLAIN")},
     {abap: `RAISE EXCEPTION TYPE lcx_t100 MESSAGE e001(zmsg) EXPORTING textid = VALUE #( ).`, expected: textid},
     {abap: `RAISE EXCEPTION TYPE cx_some_void MESSAGE e001(zmsg) EXPORTING textid = cx_some_void=>foo.`, expected: textid},
+    {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_plain( MESSAGE ID 'ZMSG' NUMBER '001' ) ).`, expected: message("LCX_PLAIN")},
+    {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_plain( MESSAGE e001(zmsg) previous = VALUE #( ) ) ).`, expected: message("LCX_PLAIN")},
+    {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_t100( MESSAGE e001(zmsg) textid = VALUE #( ) ) ).`, expected: throwTextid},
+    {abap: `DATA(val) = SWITCH i( 1 WHEN 2 THEN 1 ELSE THROW lcx_t100( MESSAGE ID 'ZMSG' NUMBER '001' textid = VALUE #( ) ) ).`,
+      expected: throwTextid},
+    {abap: `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_dyn( USING MESSAGE textid = VALUE #( ) ) ).`, expected: throwTextid},
   ];
 
   for (const e of errors) {
@@ -124,6 +131,10 @@ describe("syntax, RAISE EXCEPTION or THROW with MESSAGE requires a T100 exceptio
     `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_t100( MESSAGE e001(zmsg) ) ).`,
     `DATA(val) = SWITCH i( 1 WHEN 2 THEN 1 ELSE THROW lcx_dyn( MESSAGE e001(zmsg) ) ).`,
     `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW SHORTDUMP lcx_t100( MESSAGE e001(zmsg) ) ).`,
+    `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_t100( MESSAGE ID 'ZMSG' NUMBER '001' ) ).`,
+    `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_t100( MESSAGE e001(zmsg) previous = VALUE #( ) ) ).`,
+    `DATA(val) = SWITCH i( 1 WHEN 2 THEN 1 ELSE THROW lcx_dyn( USING MESSAGE previous = VALUE #( ) ) ).`,
+    `DATA(val) = COND i( WHEN 1 = 2 THEN 1 ELSE THROW lcx_plain( textid = VALUE #( ) ) ).`,
   ];
 
   for (const abap of ok) {

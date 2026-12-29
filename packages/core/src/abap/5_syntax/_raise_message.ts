@@ -11,8 +11,8 @@ const T100_INTERFACES = new Set(["IF_T100_MESSAGE", "IF_T100_DYN_MSG"]);
 const ROOT_EXCEPTIONS = new Set(["CX_ROOT", "CX_STATIC_CHECK", "CX_DYNAMIC_CHECK", "CX_NO_CHECK"]);
 
 /** RAISE EXCEPTION TYPE cx MESSAGE ... and THROW cx( MESSAGE ... ) require the exception class to implement
- *  IF_T100_MESSAGE or IF_T100_DYN_MSG, and with RAISE EXCEPTION the constructor parameter TEXTID cannot be
- *  passed in addition to MESSAGE, see the ABAP keyword documentation for RAISE EXCEPTION, MESSAGE.
+ *  IF_T100_MESSAGE or IF_T100_DYN_MSG, and the constructor parameter TEXTID cannot be passed in addition
+ *  to MESSAGE, see the ABAP keyword documentation for RAISE EXCEPTION, MESSAGE.
  *  The interface check only reports when the full class hierarchy is known, void classes and void interfaces
  *  in the hierarchy are skipped, except for the root exception classes. */
 export class RaiseMessage {
@@ -23,13 +23,8 @@ export class RaiseMessage {
       return;
     }
 
-    for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) ?? []) {
-      const name = p.findDirectExpression(Expressions.ParameterName)?.getFirstToken();
-      if (name?.getStr().toUpperCase() === "TEXTID") {
-        const message = "RAISE EXCEPTION with MESSAGE, TEXTID cannot be passed";
-        input.issues.push(syntaxIssue(input, name, message));
-        return;
-      }
+    if (RaiseMessage.checkTextid(node, "RAISE EXCEPTION", input) === false) {
+      return;
     }
 
     RaiseMessage.checkClass(classTok.getStr(), input, classTok);
@@ -51,14 +46,32 @@ export class RaiseMessage {
 
   private static checkThrow(node: ExpressionNode, input: SyntaxInput): void {
     const classTok = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
-    if (classTok === undefined || node.findDirectExpression(Expressions.MessageSource) === undefined) {
+    if (classTok === undefined || node.findDirectTokenByText("MESSAGE") === undefined) {
       return;
     }
+
+    if (RaiseMessage.checkTextid(node, "THROW", input) === false || RaiseMessage.hasMessage(node) === false) {
+      return;
+    }
+
     RaiseMessage.checkClass(classTok.getStr(), input, classTok);
   }
 
+  /** false when TEXTID is passed in addition to the message, it is reported */
+  private static checkTextid(node: StatementNode | ExpressionNode, keyword: string, input: SyntaxInput): boolean {
+    for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) ?? []) {
+      const name = p.findDirectExpression(Expressions.ParameterName)?.getFirstToken();
+      if (name?.getStr().toUpperCase() === "TEXTID") {
+        const message = keyword + " with MESSAGE, TEXTID cannot be passed";
+        input.issues.push(syntaxIssue(input, name, message));
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** MESSAGE msg or MESSAGE ID, but not USING MESSAGE */
-  private static hasMessage(node: StatementNode): boolean {
+  private static hasMessage(node: StatementNode | ExpressionNode): boolean {
     const children = node.getChildren();
     for (let i = 0; i < children.length; i++) {
       const c = children[i];
