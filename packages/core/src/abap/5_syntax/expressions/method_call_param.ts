@@ -140,7 +140,8 @@ export class MethodCallParam {
   private static isAssignable(sourceType: AbstractType, targetType: AbstractType | undefined, child: ExpressionNode,
                               method: IMethodDefinition | VoidType, input: SyntaxInput): boolean {
     return method instanceof BuiltInMethod
-      ? new TypeUtils(input.scope).isAssignableBuiltin(sourceType, targetType, child, method.acceptsCharacterLikeStructure())
+      ? new TypeUtils(input.scope).isAssignableBuiltin(sourceType, targetType, child, method.acceptsCharacterLikeStructure(),
+                                                       method.convertsEnumerated())
       : isSourceCompatible(child, sourceType, targetType, input);
   }
 }
