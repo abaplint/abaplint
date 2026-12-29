@@ -3,6 +3,7 @@ import {ExpressionNode, StatementNode} from "../../nodes";
 import {IStructureComponent, IStructureInclude, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {FieldChain} from "../expressions/field_chain";
+import {findChainStart} from "../_dashed_variable";
 import {BasicTypes} from "../basic_types";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -96,8 +97,7 @@ export class IncludeType {
     if (arrow === "=>"
         || arrow?.startsWith("->")
         || node.getFirstChild()?.get() instanceof Expressions.SourceFieldSymbol
-        || input.scope.findVariable(node.getFirstToken().getStr()) !== undefined
-        || input.scope.findVariable(node.concatTokens()) !== undefined) {
+        || findChainStart(node.getChildren(), input.scope).variable !== undefined) {
       return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference);
     }
     return new BasicTypes(input).resolveTypeName(node);
