@@ -6,7 +6,9 @@ import {UnknownType} from "../../types/basic/unknown_type";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {voidIfGeneric} from "../_generic_definition";
-import {VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CharacterType, DataReference, DataType, HexType, NGenericType, NumericType, PackedType,
+  PGenericType, VoidType, XGenericType} from "../../types/basic";
+import {AbstractType} from "../../types/basic/_abstract_type";
 import {Identifier as TokenIdentifier} from "../../1_lexer/tokens";
 
 export class FieldSymbol implements StatementSyntax {
@@ -35,17 +37,38 @@ export class FieldSymbol implements StatementSyntax {
 
     const bfound = new BasicTypes(input).parseType(node);
     if (bfound) {
-      // TYPE may name a generic type, LIKE may not: "FIELD-SYMBOLS <row> LIKE LINE OF <tab>" with
-      // <tab> TYPE STANDARD TABLE does not activate, the same as "DATA ... LIKE" on it
+      // LIKE takes over a generic type, eg. "LIKE <tab>" with <tab> TYPE STANDARD TABLE, except any and data
       const like = node.findDirectExpression(Expressions.Type)?.getFirstToken().getStr().toUpperCase() === "LIKE";
       const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + fs.concatTokens();
-      const generic = like ? voidIfGeneric(fsname, bfound, message, node, input) : undefined;
-      const meta = FieldSymbol.isGenericLength(node) ? [IdentifierMeta.GenericLength] : [];
-      input.scope.addIdentifier(generic ?? new TypedIdentifier(fsname, input.filename, bfound, meta));
+      const generic = like && FieldSymbol.canTakeOver(bfound) === false
+        ? voidIfGeneric(fsname, bfound, message, node, input) : undefined;
+      const lengthOne = like ? FieldSymbol.lengthOne(bfound) : undefined;
+      const meta = lengthOne || FieldSymbol.isGenericLength(node) ? [IdentifierMeta.GenericLength] : [];
+      input.scope.addIdentifier(generic ?? new TypedIdentifier(fsname, input.filename, lengthOne ?? bfound, meta));
       return;
     }
 
     input.scope.addIdentifier(new TypedIdentifier(fsname, input.filename, new UnknownType("Fieldsymbol, fallback")));
+  }
+
+  /** the generic types a field symbol can get with LIKE. Not any and data, which are also the type of a parameter without
+   * typing and of the rows of a generic table */
+  private static canTakeOver(type: AbstractType): boolean {
+    return !(type instanceof AnyType || type instanceof DataType || type instanceof DataReference);
+  }
+
+  /** LIKE something of the generic type c, n, x or p: the same type as for "TYPE c" etc., it goes with IdentifierMeta.GenericLength */
+  private static lengthOne(type: AbstractType): AbstractType | undefined {
+    if (type instanceof CGenericType) {
+      return new CharacterType(1);
+    } else if (type instanceof NGenericType) {
+      return new NumericType(1);
+    } else if (type instanceof XGenericType) {
+      return new HexType(1);
+    } else if (type instanceof PGenericType) {
+      return new PackedType(8, 0);
+    }
+    return undefined;
   }
 
   /** TYPE c, n, x or p without a length: the field symbol keeps the length of what it points to */

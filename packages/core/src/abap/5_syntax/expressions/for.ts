@@ -70,7 +70,7 @@ export class For {
     }
 
     for (const s of node.findDirectExpressions(Expressions.Cond)) {
-      Cond.runSyntax(s, input);
+      Cond.runSyntax(s, input, true);
     }
 
     if (lett) {
