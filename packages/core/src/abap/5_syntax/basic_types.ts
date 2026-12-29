@@ -677,7 +677,7 @@ export class BasicTypes {
       }
       const decimals = this.findDecimals(node);
       if (decimals !== undefined && isNaN(decimals)) {
-        return VoidType.get("DECIMALS");
+        return VoidType.get(node.get() instanceof Statements.Parameter ? "PARAMETER-DECIMALS" : "DECIMALS-CONSTANT");
       }
       found = this.resolveTypeName(typeName, length, decimals, qualifiedName);
 
