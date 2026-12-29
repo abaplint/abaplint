@@ -1,8 +1,8 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode} from "../../nodes";
 import {CurrentScope} from "../_current_scope";
-import {CharacterType, DateType, Integer8Type, IntegerType, IStructureComponent, ITableOptions, NumericType, StringType,
-  StructureType, TableKeyType, TableType, TimeType, UnknownType, VoidType} from "../../types/basic";
+import {CharacterType, DateType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, Integer8Type, IntegerType,
+  IStructureComponent, ITableOptions, NumericType, PackedType, StringType, StructureType, TableKeyType, TableType, TimeType, UnknownType, VoidType} from "../../types/basic";
 import {InlineData} from "./inline_data";
 import {Target} from "./target";
 import {SQLFrom} from "./sql_from";
@@ -32,6 +32,8 @@ type FieldList = {code: string, as: string, expression: ExpressionNode}[];
 type DatabaseSourceInfo = {source: DatabaseTableSource, name: string, alias: string};
 type FieldTypeLookup = (code: string) => AbstractType | undefined;
 const isSimple = /^\w+$/;
+// "alias~field"
+const isQualified = /^\w+~\w+$/;
 // SQL functions where the result has the same type as the first argument
 const sameTypeAsFirstArgument = new Set(["UPPER", "LOWER", "LTRIM", "RTRIM"]);
 
@@ -513,24 +515,13 @@ export class Select {
 
           let type: AbstractType = VoidType.get("SELECT_todo2");
 
-          const fn = this.findFunctionColumn(field, false);
-          if (fn) {
-            const sourceInfos = this.buildDatabaseSourceInfos(from, dbSources);
-            type = this.inferFunctionType(fn, code => this.findFieldType(code, sourceInfos, input.scope)) || type;
-          } else if (isSimple.test(field.code)) {
-            for (const dbSource of dbSources) {
-              if (dbSource === undefined) {
-                continue;
-              }
-              const dbType = dbSource.parseType(input.scope.getRegistry());
-              if (dbType instanceof StructureType) {
-                const found = dbType.getComponentByName(field.code);
-                if (found) {
-                  type = found;
-                  break;
-                }
-              }
-            }
+          const sourceInfos = this.buildDatabaseSourceInfos(from, dbSources);
+          const lookup: FieldTypeLookup = code => this.findFieldType(code, sourceInfos, input.scope);
+          const column = this.findExpressionColumn(field, false);
+          if (column) {
+            type = this.inferColumnType(column, lookup, input.scope) || type;
+          } else if (isSimple.test(field.code) || isQualified.test(field.code)) {
+            type = lookup(field.code) || type;
           }
 
           InlineData.runSyntax(inline, input, type);
@@ -592,15 +583,15 @@ export class Select {
               return IntegerType.get();
             }
           }
-          const fn = this.findFunctionColumn(fields[0], false);
-          if (fn) {
-            const sourceInfos = this.buildDatabaseSourceInfos(from, dbSources);
-            const type = this.inferFunctionType(fn, code => this.findFieldType(code, sourceInfos, scope));
-            if (type) {
-              return type;
-            }
+          const sourceInfos = this.buildDatabaseSourceInfos(from, dbSources);
+          const lookup: FieldTypeLookup = code => this.findFieldType(code, sourceInfos, scope);
+          const column = this.findExpressionColumn(fields[0], false);
+          const type = column ? this.inferColumnType(column, lookup, scope)
+            : isQualified.test(fields[0].code) ? lookup(fields[0].code) : undefined;
+          if (type) {
+            return type;
           }
-          // todo: aggregated/calculated values
+          // todo: calculated values
           return VoidType.get("SELECT_todo11");
         } else {
           return VoidType.get("SELECT_todo10");
@@ -620,7 +611,7 @@ export class Select {
         return VoidType.get("SELECT_todo14");
       }
       if (this.allFieldsSupported(fields) === true) {
-        const components = this.buildSingleSourceComponents(fields, dbType, from, dbSources, scope);
+        const components = this.buildSingleSourceComponents(fields, from, dbSources, scope);
         if (components === undefined) {
           return VoidType.get("SELECT_todo9");
         }
@@ -655,9 +646,9 @@ export class Select {
       const lookup: FieldTypeLookup = code => this.findFieldType(code, sourceInfos, scope);
       const components: IStructureComponent[] = [];
       for (const field of fields) {
-        const fn = this.findFunctionColumn(field);
-        if (fn) {
-          components.push({name: field.as, type: this.inferFunctionType(fn, lookup) || VoidType.get("SELECT_function")});
+        const column = this.findExpressionColumn(field);
+        if (column) {
+          components.push({name: field.as, type: this.inferColumnType(column, lookup, scope) || VoidType.get("SELECT_function")});
           continue;
         }
         const type = lookup(field.code);
@@ -686,7 +677,7 @@ export class Select {
     }
 
     if (this.allFieldsSupported(fields) === true) {
-      const components = this.buildSingleSourceComponents(fields, dbType, from, dbSources, scope);
+      const components = this.buildSingleSourceComponents(fields, from, dbSources, scope);
       if (components === undefined) {
         return VoidType.get("SELECT_todo6");
       }
@@ -696,14 +687,13 @@ export class Select {
     return VoidType.get("SELECT_todo7");
   }
 
-  /** plain field names, or SQL function columns with an alias */
+  /** field names, or SQL function and aggregation columns with an alias */
   private static allFieldsSupported(fields: FieldList): boolean {
-    return fields.every(f => isSimple.test(f.code) || this.findFunctionColumn(f) !== undefined);
+    return fields.every(f => isSimple.test(f.code) || isQualified.test(f.code) || this.findExpressionColumn(f) !== undefined);
   }
 
-  /** returns undefined if a plain field is not found in the database table */
+  /** returns undefined if a field is not found in the database table */
   private static buildSingleSourceComponents(fields: FieldList,
-                                             dbType: StructureType,
                                              from: ExpressionNode,
                                              dbSources: DatabaseTableSource[],
                                              scope: CurrentScope): IStructureComponent[] | undefined {
@@ -711,16 +701,16 @@ export class Select {
     const lookup: FieldTypeLookup = code => this.findFieldType(code, sourceInfos, scope);
     const components: IStructureComponent[] = [];
     for (const field of fields) {
-      const fn = this.findFunctionColumn(field);
-      if (fn) {
-        components.push({name: field.as, type: this.inferFunctionType(fn, lookup) || VoidType.get("SELECT_function")});
+      const column = this.findExpressionColumn(field);
+      if (column) {
+        components.push({name: field.as, type: this.inferColumnType(column, lookup, scope) || VoidType.get("SELECT_function")});
         continue;
       }
-      const type = dbType.getComponentByName(field.code);
+      const type = lookup(field.code);
       if (type === undefined) {
         return undefined;
       }
-      components.push({name: field.as || field.code, type});
+      components.push({name: field.as || field.code.split("~").pop()!, type});
     }
     return components;
   }
@@ -750,10 +740,12 @@ export class Select {
     return type;
   }
 
-  /** returns the SQLFunction node if the field list entry is a single SQL function call */
-  private static findFunctionColumn(field: FieldList[number], requireAlias = true): ExpressionNode | undefined {
+  /** returns the SQLFunction or SQLAggregation node if the field list entry is a single call of one */
+  private static findExpressionColumn(field: FieldList[number], requireAlias = true): ExpressionNode | undefined {
     if (requireAlias === true && field.as === "") {
       return undefined;
+    } else if (field.expression.get() instanceof Expressions.SQLAggregation) {
+      return field.expression;
     } else if (!(field.expression.get() instanceof Expressions.SQLField)) {
       return undefined;
     }
@@ -761,10 +753,65 @@ export class Select {
       !(c.get() instanceof Expressions.SQLAsName) && c.concatTokens().toUpperCase() !== "AS");
     if (children.length === 1
         && children[0] instanceof ExpressionNode
-        && children[0].get() instanceof Expressions.SQLFunction) {
+        && (children[0].get() instanceof Expressions.SQLFunction || children[0].get() instanceof Expressions.SQLAggregation)) {
       return children[0];
     }
     return undefined;
+  }
+
+  /** infers the type of a SQL function or aggregation, returns undefined if not possible */
+  private static inferColumnType(column: ExpressionNode, lookup: FieldTypeLookup, scope: CurrentScope): AbstractType | undefined {
+    return column.get() instanceof Expressions.SQLAggregation
+      ? this.inferAggregationType(column, lookup, scope)
+      : this.inferFunctionType(column, lookup);
+  }
+
+  /** infers the result type of an aggregate function, returns undefined if not possible */
+  private static inferAggregationType(node: ExpressionNode, lookup: FieldTypeLookup, scope: CurrentScope): AbstractType | undefined {
+    const name = node.getFirstToken().getStr().toUpperCase();
+    if (name === "COUNT") {
+      return this.countResultType(scope);
+    } else if (name !== "MAX" && name !== "MIN" && name !== "SUM" && name !== "AVG") {
+      return undefined;
+    }
+
+    // without SQL expressions in the release the argument is the name of the field
+    const fieldName = node.findDirectExpression(Expressions.SQLFieldName);
+    const argument = node.findDirectExpression(Expressions.SQLFunctionInput);
+    const type = fieldName ? lookup(fieldName.concatTokens().toUpperCase())
+      : argument ? this.inferFunctionInputType(argument, lookup) : undefined;
+    if (name !== "AVG") {
+      // the result has the type of the argument
+      return type;
+    }
+    return node.findDirectTokenByText("AS") ? this.averageCastType(node) : this.averageType(type);
+  }
+
+  /** AVG( field ), the result is of type FLTP, or a decimal floating point number if the field is one */
+  private static averageType(type: AbstractType | undefined): AbstractType | undefined {
+    if (type instanceof DecFloatType || type instanceof DecFloat16Type || type instanceof DecFloat34Type) {
+      return type;
+    } else if (type instanceof IntegerType || type instanceof PackedType || type instanceof FloatType) {
+      return new FloatType();
+    }
+    return undefined;
+  }
+
+  /** AVG( field AS dtype ) */
+  private static averageCastType(node: ExpressionNode): AbstractType | undefined {
+    if (node.findDirectTokenByText("D16N")) {
+      return new DecFloat16Type();
+    } else if (node.findDirectTokenByText("D34N")) {
+      return new DecFloat34Type();
+    } else if (node.findDirectTokenByText("FLTP")) {
+      return new FloatType();
+    }
+    // DEC, CURR and QUAN, the first input is the field
+    const [length, decimals] = node.findDirectExpressions(Expressions.SQLFunctionInput).slice(1).map(e => e.concatTokens());
+    if (/^\d+$/.test(length) === false || /^\d+$/.test(decimals) === false || parseInt(length, 10) === 0) {
+      return undefined;
+    }
+    return new PackedType(Math.floor(parseInt(length, 10) / 2) + 1, parseInt(decimals, 10));
   }
 
   /** infers the result type of a SQL function, returns undefined if not possible */

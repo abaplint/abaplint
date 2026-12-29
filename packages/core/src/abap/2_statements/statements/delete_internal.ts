@@ -36,13 +36,16 @@ export class DeleteInternal implements IStatement {
 
     const f = seq(SimpleFieldChain2, optPrio(FieldOffset), optPrio(FieldLength));
 
-    const adjacent = seq("ADJACENT DUPLICATES FROM",
-                         Target,
-                         optPrio(using),
-                         opt(seq("COMPARING", altPrio("ALL FIELDS", plus(altPrio(f, Dynamic))))),
-                         optPrio(using));
+    const duplicates = seq("DUPLICATES FROM",
+                           Target,
+                           optPrio(using),
+                           opt(seq("COMPARING", altPrio("ALL FIELDS", plus(altPrio(f, Dynamic))))),
+                           optPrio(using));
 
-    return seq("DELETE", alt(table, adjacent, other));
+    const adjacent = seq("ADJACENT", duplicates);
+
+    // before "other", there it is the deletion from an internal table named "duplicates"
+    return seq("DELETE", alt(table, adjacent, ver(Release.Newest, duplicates), other));
   }
 
 }
