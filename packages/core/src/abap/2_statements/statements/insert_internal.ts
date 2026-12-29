@@ -29,7 +29,8 @@ export class InsertInternal implements IStatement {
                       target,
                       opt(per(from, to, step, usingKey)));
 
-    const src = alt(SimpleSource4, ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}));
+// Source first, SimpleSource4 reads the condition of "xsdbool( a = b )" as the parameters of a method call
+    const src = alt(ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}), SimpleSource4);
 
     const tab = seq("TABLE", Source);
 
