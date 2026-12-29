@@ -458,6 +458,12 @@ export class TypeUtils {
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
 
+    // CONV gives the value of an enumerated constant in the base type, which can be any flat elementary type, eg. utclong
+    if ((source instanceof EnumType && source.getBaseType() instanceof UTCLongType && target instanceof UTCLongType)
+        || (target instanceof EnumType && target.getBaseType() instanceof UTCLongType && source instanceof UTCLongType)) {
+      return true;
+    }
+
     if (source instanceof TableType && target instanceof TableType) {
 // table key conversion, eg DEFAULT to EMPTY
       return this.isAssignable(source.getRowType(), target.getRowType());
@@ -1215,11 +1221,16 @@ export class TypeUtils {
   }
 
   // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
-  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure.
+  // An enumerated value is converted to its name, see convertsEnumerated
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
                              node?: ExpressionNode,
-                             characterLikeStructure = false): boolean {
+                             characterLikeStructure = false,
+                             convertsEnumerated = false): boolean {
+    if (target instanceof CLikeType && source instanceof EnumType) {
+      return convertsEnumerated;
+    }
     const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && (characterLikeLength(structure) !== undefined

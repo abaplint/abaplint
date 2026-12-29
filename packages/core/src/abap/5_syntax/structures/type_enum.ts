@@ -42,7 +42,12 @@ export class TypeEnum {
     for (const statement of node.findDirectStatements(Statements.Type).concat(node.findDirectStatements(Statements.TypeEnum))) {
       const token = statement.findFirstExpression(Expressions.NamespaceSimpleName)?.getFirstToken();
       if (token !== undefined) {
-        const value = statement.findDirectExpression(Expressions.Value)?.concatTokens().replace(/^VALUE\s+/i, "");
+        const valueNode = statement.findDirectExpression(Expressions.Value);
+        if (valueNode) {
+          // the constant behind VALUE gets its reference
+          new BasicTypes(input).findValue(statement);
+        }
+        const value = valueNode?.concatTokens().replace(/^VALUE\s+/i, "");
         constants.push({identifier: new Identifier(token, input.filename), value});
       }
     }
