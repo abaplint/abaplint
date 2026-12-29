@@ -7,7 +7,7 @@ import {StatementNode} from "../abap/nodes";
 import {Comment, Empty, MacroContent} from "../abap/2_statements/statements/_statement";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
-import {EditHelper} from "../edit_helper";
+import {EditHelper, IEdit} from "../edit_helper";
 import {Pragma} from "../abap/1_lexer/tokens";
 
 export class UnnecessaryPragmaConf extends BasicRuleConfig {
@@ -30,7 +30,8 @@ export class UnnecessaryPragma extends ABAPRule {
 
 * NO_TEXT without texts
 
-* SUBRC_OK where sy-subrc is checked
+* SUBRC_OK, or the pseudo comment "#EC CI_SUBRC, where sy-subrc is checked. The pseudo comment is
+not reported before ASSERT
 
 NO_HANDLER inside macros are not checked`,
       tags: [RuleTag.SingleFile],
@@ -121,6 +122,7 @@ DATA: BEGIN OF blah ##NEEDED,
 
       if (globalDefinition === false) {
         issues.push(...this.checkSubrc(statement, nextStatement, file));
+        issues.push(...this.checkSubrcComment(statements, i, file));
       }
     }
 
@@ -157,6 +159,41 @@ DATA: BEGIN OF blah ##NEEDED,
     }
 
     return [];
+  }
+
+  /** the pseudo comment after the statement, and the next statement checks sy-subrc, other than with ASSERT */
+  private checkSubrcComment(statements: readonly StatementNode[], index: number, file: ABAPFile): Issue[] {
+    const statement = statements[index];
+    const comment = statements[index + 1];
+    if (!(comment?.get() instanceof Comment)
+        || statement.get() instanceof MacroContent
+        || statement.get() instanceof Empty
+        || comment.getFirstToken().getRow() !== statement.getLastToken().getRow()) {
+      return [];
+    }
+
+    const token = comment.getFirstToken();
+    const found = token.getStr().match(/"#EC\s+CI_SUBRC(?!\w)/i);
+    if (found?.index === undefined) {
+      return [];
+    }
+
+    const next = statements.slice(index + 2).find(s => !(s.get() instanceof Comment));
+    if (next === undefined || next.get() instanceof Statements.Assert || next.concatTokens().toUpperCase().includes(" SY-SUBRC") === false) {
+      return [];
+    }
+
+    const message = "Pseudo comment CI_SUBRC can be removed as sy-subrc is checked";
+    const before = token.getStr().substring(0, found.index).trimEnd();
+    const after = token.getStr().substring(found.index + found[0].length).trimStart();
+    let fix: IEdit | undefined = undefined;
+    if (before === "" && after === "") {
+      fix = EditHelper.deleteRange(file, statement.getLastToken().getEnd(), token.getEnd());
+    } else if (after === "" || after.startsWith(`"`)) {
+      // keep the other comments of the line, but a text that is only a comment because of the removed part has no fix
+      fix = EditHelper.replaceToken(file, token, (before + " " + after).trim());
+    }
+    return [Issue.atToken(file, token, message, this.getMetadata().key, this.getConfig().severity, fix)];
   }
 
   private checkNeeded(statement: StatementNode, file: ABAPFile): Issue[] {
