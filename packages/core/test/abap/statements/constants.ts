@@ -12,6 +12,7 @@ const tests = [
   "CONSTANTS id2 VALUE '1122' TYPE x LENGTH 2.",
   "CONSTANTS id3 VALUE '1122' LENGTH 2 TYPE x.",
   "CONSTANTS lc_price TYPE p DECIMALS 4 VALUE '0.01'.",
+  "CONSTANTS lc_price TYPE p LENGTH 8 DECIMALS k4 VALUE '0.01'.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b` & `c` & `d` & `e`.",
   "CONSTANTS lcv_foo TYPE string VALUE `a` & `b`.",
   "CONSTANTS lc_text TYPE c LENGTH 20 VALUE 'first ' & 'second'(w01).",

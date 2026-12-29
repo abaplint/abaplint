@@ -679,7 +679,7 @@ export class BasicTypes {
       }
       const decimals = this.findDecimals(node);
       if (decimals !== undefined && isNaN(decimals)) {
-        return VoidType.get("PARAMETER-DECIMALS");
+        return VoidType.get(node.get() instanceof Statements.Parameter ? "PARAMETER-DECIMALS" : "DECIMALS-CONSTANT");
       }
       found = this.resolveTypeName(typeName, length, decimals, qualifiedName);
 
@@ -1312,11 +1312,11 @@ export class BasicTypes {
     return undefined;
   }
 
-  /** the decimals, NaN if they are given by a constant whose value is not known, undefined if there are none */
+  /** the decimals, NaN if their value is not known or not valid, undefined if there are none */
   private findDecimals(node: StatementNode | ExpressionNode): number | undefined {
-    const dec = node.findDirectExpression(Expressions.Decimals)?.findDirectExpression(Expressions.Integer)?.concatTokens();
-    if (dec) {
-      return parseInt(dec, 10);
+    const operand = node.findDirectExpression(Expressions.Decimals)?.getLastChild();
+    if (operand instanceof ExpressionNode) {
+      return this.constantDecimals(operand);
     }
 
     if (node.get() instanceof Statements.Parameter) {
@@ -1327,6 +1327,38 @@ export class BasicTypes {
     }
 
     return undefined;
+  }
+
+  /** DECIMALS of everything but PARAMETERS takes a literal or constant that contains only digits, no sign.
+   * NaN if it does not, which is reported, or if the value of the constant is not known */
+  private constantDecimals(operand: ExpressionNode): number {
+    let text = "";
+    if (operand.get() instanceof Expressions.SimpleFieldChain) {
+      const constant = this.resolveConstant(operand);
+      if (constant === undefined) {
+        return NaN;
+      }
+      const {type, value} = this.constantComponent(operand, constant);
+      if (!(type instanceof Types.StructureType)) {
+        if (typeof value !== "string" || type === undefined || type instanceof VoidType || type instanceof Types.UnknownType) {
+          return NaN;
+        }
+        text = value.replace(/^(['`])(.*)\1$/, "$2");
+      }
+    } else {
+      // an empty literal stands for 0
+      text = operand.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("") || "0";
+    }
+
+    if (/^\d+$/.test(text) === false) {
+      const message = `DECIMALS, ${operand.concatTokens()} is not an unsigned numeric constant`;
+      this.input.issues.push(syntaxIssue(this.input, operand.getFirstToken(), message));
+      return NaN;
+    }
+    return parseInt(text, 10);
   }
 
   /** PARAMETERS takes any literal or data object behind DECIMALS, but only the digits of a literal
