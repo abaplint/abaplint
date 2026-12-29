@@ -35,12 +35,14 @@ export class RaiseMessage {
     RaiseMessage.checkClass(classTok.getStr(), input, classTok);
   }
 
-  /** the THROWs of a COND or SWITCH body, they cannot be used in a method with classic exceptions */
+  /** the THROWs of a COND or SWITCH body, they cannot be used in a method with classic exceptions,
+   *  except for THROW SHORTDUMP, which does not raise an exception to the caller */
   public static checkThrows(body: ExpressionNode, input: SyntaxInput): void {
     const throws = body.findDirectExpressions(Expressions.Throw);
-    const classic = throws.length > 0 ? new ObjectOriented(input.scope).checkClassBasedException() : undefined;
-    if (classic !== undefined) {
-      input.issues.push(syntaxIssue(input, throws[0].getFirstToken(), classic));
+    const raising = throws.find(t => t.findDirectTokenByText("SHORTDUMP") === undefined);
+    const classic = raising ? new ObjectOriented(input.scope).checkClassBasedException() : undefined;
+    if (raising !== undefined && classic !== undefined) {
+      input.issues.push(syntaxIssue(input, raising.getFirstToken(), classic));
     }
     for (const t of throws) {
       RaiseMessage.checkThrow(t, input);
