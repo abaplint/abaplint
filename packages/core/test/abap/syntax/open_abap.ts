@@ -124,12 +124,12 @@ const tests: {title: string, abap: string, name: string, type: string}[] = [
   {title: "IS NOT INITIAL, joined", name: "lt_b", type: "table of {id: c10}",
     abap: `SELECT a~id FROM zorder AS a INNER JOIN zstatus AS b ON b~status = a~status
   WHERE b~descr IS NOT INITIAL INTO TABLE @DATA(lt_b).`},
-  {title: "SUM of CASE", name: "lt_a", type: "void",
+  {title: "SUM of CASE", name: "lt_a", type: "table of {status: c1, cnt: void}",
     abap: `SELECT status, SUM( CASE WHEN qty1 = 1 THEN 1 ELSE 0 END ) AS cnt FROM zorder
   GROUP BY status INTO TABLE @DATA(lt_a).`},
-  {title: "COUNT of CASE", name: "lt_b", type: "void",
+  {title: "COUNT of CASE", name: "lt_b", type: "table of {cnt: Integer8Type}",
     abap: `SELECT COUNT( CASE WHEN status = 'A' THEN 'A' END ) AS cnt FROM zorder INTO TABLE @DATA(lt_b).`},
-  {title: "SUM of arithmetic", name: "lt_c", type: "void",
+  {title: "SUM of arithmetic", name: "lt_c", type: "table of {status: c1, total: void}",
     abap: `SELECT status, SUM( qty1 + qty2 ) AS total FROM zorder GROUP BY status INTO TABLE @DATA(lt_c).`},
   {title: "path in field list and WHERE", name: "lt_a", type: "void",
     abap: `SELECT Id, \\_Status-Descr FROM ZI_Order WHERE \\_Status-Status = 'A' INTO TABLE @DATA(lt_a).`},
