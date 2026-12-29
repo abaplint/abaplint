@@ -149,8 +149,9 @@ export class MethodCallChain {
               const types = argumentType !== undefined ? [argumentType]
                 : names.map(n => namedTypes.get(n)).filter(t => t !== undefined);
               context = Source.functionCalculationType(types) || context;
-            } else if (BuiltIn.isDecimalFloatingFunction(methodName) && argumentType !== undefined) {
-              const type = Source.functionCalculationType([argumentType]);
+            } else if (BuiltIn.isDecimalFloatingFunction(methodName)) {
+              const types = argumentType !== undefined ? [argumentType] : [...namedTypes.values()];
+              const type = types.length > 0 ? Source.functionCalculationType(types) : undefined;
               if (type instanceof DecFloat16Type || type instanceof DecFloat34Type) {
                 context = type;
               }
