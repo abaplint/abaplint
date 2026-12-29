@@ -9,6 +9,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {Dynamic} from "../expressions/dynamic";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {IntegerType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
 import {findSubstring, fitsParameter, fitsStructureTyping, hasGenericLength, Substring} from "../_substring_parameter";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
@@ -63,6 +64,17 @@ export class Perform implements StatementSyntax {
       Dynamic.runSyntax(d, input);
     }
 
+    // PERFORM n OF subr1 subr2 ...
+    const position = node.findDirectExpression(Expressions.SimpleSource3);
+    if (position) {
+      const type = Source.runSyntax(position, input);
+      if (new TypeUtils(input.scope).isAssignable(type, IntegerType.get()) === false) {
+        const message = "PERFORM ... OF, the position must be numeric";
+        input.issues.push(syntaxIssue(input, position.getFirstToken(), message));
+        return;
+      }
+    }
+
     ////////////////////////////
     // find FORM definition
 
@@ -74,11 +86,14 @@ export class Perform implements StatementSyntax {
       return; // todo, maybe some parts can be checked
     }
 
-    const expr = node.findFirstExpression(Expressions.FormName);
-    if (expr === undefined) {
-      return; // it might be a dynamic call
+    // more than one name is only possible after OF, each of the FORMs might be called
+    for (const expr of node.findDirectExpressions(Expressions.FormName)) {
+      this.checkForm(node, expr, {tables, usingChanging: using.concat(changing)}, input);
     }
+  }
 
+  private checkForm(node: StatementNode, expr: ExpressionNode,
+                    actual: {tables: Parameter[], usingChanging: Parameter[]}, input: SyntaxInput): void {
     const name = expr.concatTokens();
 
     const found = input.scope.findFormDefinition(name);
@@ -98,12 +113,12 @@ export class Perform implements StatementSyntax {
     input.deferred.push(() => {
       // look up again, the definition is replaced when the FORM statement is traversed
       const def = input.scope.findFormDefinition(name) ?? found;
-      if (this.checkParameters(node, tables, def.getTablesParameters(), "TABLES", input) === false) {
+      if (this.checkParameters(node, actual.tables, def.getTablesParameters(), "TABLES", input) === false) {
         return;
       }
       // USING and CHANGING are interchangeable, the actual parameters form a single positional list
       const formal = def.getUsingParameters().concat(def.getChangingParameters());
-      this.checkParameters(node, using.concat(changing), formal, "USING/CHANGING", input);
+      this.checkParameters(node, actual.usingChanging, formal, "USING/CHANGING", input);
     });
   }
 
