@@ -165,3 +165,54 @@ describe("syntax, CORRESPONDING ... FROM lookup_tab USING, components", () => {
     ["t = #( t FROM wxs USING xs = xs(2) )", "of type string or xstring"],
   ]);
 });
+
+describe("syntax, CORRESPONDING ... FROM lookup_tab USING, key", () => {
+  valid([
+    "t = #( t FROM w USING k = k )",
+    "t = #( t FROM w USING KEY primary_key k = k )",
+    "t = #( t FROM wa USING KEY pa k = k )",
+    "t = #( t FROM w2 USING n = n k = k )",
+    "t = #( t FROM h2 USING n = n k = k )",
+    "t = #( t FROM wsec USING KEY sk n = n k = k )",
+    "t = #( t FROM wsec USING KEY hk k = k )",
+    "t = #( t FROM wsec USING KEY ha k = k )",
+    "t = #( t FROM ws USING s = x )",
+    "t = #( t FROM ws USING s-b = k s-a = k )",
+    "t = #( t FROM wsa USING s = s )",
+    "t = #( t FROM wsa USING s-a = k s-b = k )",
+    "t = #( t FROM wline USING table_line = s )",
+    "t = #( t FROM wline USING a = k b = k )",
+    "t = #( t FROM wint USING table_line = n )",
+    "t = #( t FROM wg USING g = s )",
+    "t = #( t FROM wg USING a = k b = k )",
+    "t = #( t FROM wg USING g-a = k g-b = k )",
+    "t = #( t FROM wgab USING g = s )",
+    "t = #( t FROM wgab USING a = k g-b = k )",
+    // the key is generic
+    "t = #( t FROM <generic> USING k = k )",
+    "t = #( t FROM <generic> USING KEY primary_key n = n )",
+  ]);
+  invalid([
+    ["t = #( t FROM std USING k = k )", `a sorted or hashed key of "std" is needed`],
+    ["t = #( t FROM std USING KEY primary_key k = k )", `a sorted or hashed key of "std" is needed`],
+    ["t = #( t FROM wsec USING k = k )", `a sorted or hashed key of "wsec" is needed`],
+    ["t = #( t FROM hd[] USING k = k )", `a sorted or hashed key of "hd[]" is needed`],
+    ["t = #( t FROM w USING KEY nope k = k )", `"w" has no key "nope"`],
+    ["t = #( t FROM w USING KEY loop_key k = k )", `"w" has no key "loop_key"`],
+    ["t = #( t FROM <generic> USING KEY sk k = k )", `"<generic>" has no key "sk"`],
+    ["t = #( t FROM w USING k = k n = n )", `"n" is not a component of the key`],
+    ["t = #( t FROM wsec USING KEY hk k = k n = n )", `"n" is not a component of the key`],
+    ["t = #( t FROM w USING k = k k = k )", `"k" is specified twice`],
+    ["t = #( t FROM ws USING s = s s = x )", `"s" is specified twice`],
+    ["t = #( t FROM ws USING s = s s-a = k )", `"s-a" is specified twice`],
+    ["t = #( t FROM wgab USING a = k g-a = k b = k )", `"g-a" is specified twice`],
+    ["t = #( t FROM w2 USING k = k )", `"n" of the key "primary_key" is missing`],
+    ["t = #( t FROM h2 USING k = k )", `"n" of the key "primary_key" is missing`],
+    ["t = #( t FROM w2 USING n = n )", `"k" of the key "primary_key" is missing`],
+    ["t = #( t FROM wsec USING KEY sk k = k )", `"n" of the key "sk" is missing`],
+    ["t = #( t FROM ws USING s-a = k )", `"s-b" of the key "primary_key" is missing`],
+    ["t = #( t FROM wsa USING s-a = k )", `"s-b" of the key "primary_key" is missing`],
+    ["t = #( t FROM wline USING a = k )", `"b" of the key "primary_key" is missing`],
+    ["t = #( t FROM wg USING a = k )", `"b" of the key "primary_key" is missing`],
+  ]);
+});

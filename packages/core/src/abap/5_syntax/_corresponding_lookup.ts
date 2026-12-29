@@ -4,7 +4,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {Dash, InstanceArrow} from "../1_lexer/tokens";
-import {AnyType, CharacterType, DataType, StringType, StructureType, TableType, UnknownType,
+import {AnyType, CharacterType, DataType, ITableKey, StringType, StructureType, TableAccessType, TableType, UnknownType,
   VoidType, XStringType} from "../types/basic";
 import {TypeUtils} from "./_type_utils";
 import {ComponentName} from "./expressions/component_name";
@@ -12,6 +12,7 @@ import {offsetLengthType} from "./expressions/_substring";
 import {characterLikeLength} from "./_character_start";
 import {findConstant} from "./_constant_operand";
 import {ObjectOriented} from "./_object_oriented";
+import {elementaryComponents} from "./_itab_where";
 
 type Children = readonly (ExpressionNode | TokenNode)[];
 
@@ -34,6 +35,7 @@ export class CorrespondingLookup {
     const steps = [
       () => this.checkPairs(table, lookup),
       () => this.checkRowType(table),
+      () => this.checkKey(lookup),
     ];
     for (const step of steps) {
       step();
@@ -91,6 +93,57 @@ export class CorrespondingLookup {
       this.report(token, isAny(row)
         ? "the row type of the table in front of FROM is generic, its components are not known"
         : "the row type of the table in front of FROM is not a structure");
+    }
+  }
+
+  /** a sorted or hashed key of the lookup table is used, the components in USING are exactly those of the key */
+  private checkKey(lookup: AbstractType | undefined): void {
+    const primary = lookup instanceof TableType ? lookup.getOptions().primaryKey : undefined;
+    if (!(lookup instanceof TableType) || primary === undefined) {
+      // the keys are not known
+      return;
+    }
+
+    const source = this.node.findDirectExpressions(Expressions.Source)[1];
+    const nameNode = this.node.findDirectExpression(Expressions.SimpleName);
+    const name = nameNode?.concatTokens().toUpperCase();
+    let key: ITableKey | undefined = primary;
+    if (nameNode && name && name !== "PRIMARY_KEY" && name !== primary.alias?.toUpperCase()) {
+      key = lookup.findSecondaryKey(name);
+      if (key === undefined) {
+        return this.report(nameNode.getFirstToken(), `"${source.concatTokens()}" has no key "${nameNode.concatTokens()}"`);
+      }
+    } else if (primary.type !== TableAccessType.sorted && primary.type !== TableAccessType.hashed) {
+      return this.report(source.getFirstToken(), `a sorted or hashed key of "${source.concatTokens()}" is needed`);
+    }
+
+    if (key.keyFields.length > 0) {
+      this.checkKeyComponents(key, lookup.getRowType());
+    }
+  }
+
+  private checkKeyComponents(key: ITableKey, row: AbstractType): void {
+    // a structured component stands for its elementary components, in the key and in USING alike
+    const needed = key.keyFields.flatMap(f => elementaryComponents(f.toUpperCase(), row));
+    const given = new Set<string>();
+    for (const pair of this.pairs()) {
+      if (!isKnown(this.componentType(row, pair.key))) {
+        return;
+      }
+      const name = concat(pair.key);
+      const components = elementaryComponents(name.toUpperCase(), row);
+      if (components.some(c => given.has(c))) {
+        return this.report(pair.key[0].getFirstToken(), `the key component "${name}" is specified twice`);
+      } else if (components.some(c => needed.includes(c) === false)) {
+        return this.report(pair.key[0].getFirstToken(), `"${name}" is not a component of the key "${key.name}"`);
+      }
+      components.forEach(c => given.add(c));
+    }
+
+    const missing = needed.find(c => given.has(c) === false);
+    if (missing !== undefined) {
+      const using = this.node.findDirectTokenByText("USING")!;
+      this.report(using, `the component "${missing.toLowerCase()}" of the key "${key.name}" is missing in USING`);
     }
   }
 
