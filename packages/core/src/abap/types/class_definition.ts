@@ -65,9 +65,11 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     const helper = new ObjectOriented(input.scope);
     helper.fromSuperClassesAndInterfaces(this);
 
-    this.attributes = new Attributes(node, input);
+    // all set before parsing, the attributes can refer to the class itself, "LIKE lcl=>attr"
+    this.attributes = new Attributes(input.filename);
     this.types = this.attributes.getTypes();
     this.aliases = this.attributes.getAliases();
+    this.attributes.parse(node, input);
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {
