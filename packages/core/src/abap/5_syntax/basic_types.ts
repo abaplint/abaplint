@@ -178,23 +178,18 @@ export class BasicTypes {
     if (children[1]?.getFirstToken().getStr() === "=>"
         || children[1]?.getFirstToken().getStr() === "->"
         || this.isReferenceInComponent(chain)) {
-      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference);
+      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference, false, true);
     } else {
       const name = children[0].getFirstToken().getStr();
       // the name of the variable can contain dashes, eg. "sy-repid"
       const start = findLikeStart(children, this.input.scope);
-      let found = start.variable;
+      const found = start.variable;
       children = children.slice(start.next);
 
       type = found?.getType();
       if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
         // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
         type = BasicTypes.genericLength(type);
-      }
-
-      if (found === undefined) {
-        found = this.input.scope.findExtraLikeType(name);
-        type = found?.getType();
       }
 
       if (found) {
@@ -469,8 +464,8 @@ export class BasicTypes {
     };
 
     const initialSize = node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("SIZE");
-    if (initialSize?.findDirectExpression(Expressions.Integer) !== undefined) {
-      options.initialSize = parseInt(initialSize.concatTokens(), 10);
+    if (initialSize !== undefined) {
+      options.initialSize = this.constantInitialSize(initialSize);
     }
 
     let found: AbstractType | undefined;
@@ -1126,7 +1121,7 @@ export class BasicTypes {
     let arrow = children.findIndex(c => c.get() instanceof InstanceArrow);
 
     const start = new ExpressionNode(expr.get()).setChildren(children.slice(0, arrow));
-    let context = FieldChain.runSyntax(start, this.input, ReferenceType.DataReadReference);
+    let context = FieldChain.runSyntax(start, this.input, ReferenceType.DataReadReference, false, true);
     while (context instanceof ObjectReferenceType) {
       const name = children[arrow + 1];
       if (arrow === last) {
@@ -1232,6 +1227,11 @@ export class BasicTypes {
       return undefined;
     }
 
+    return this.findConstantValue(val);
+  }
+
+  /** the value of the literal or constant in the node, undefined if not known. Reports a chain that is not a constant */
+  public findConstantValue(val: ExpressionNode): string | undefined {
     const constant = val.findFirstExpression(Expressions.Constant);
     if (constant) {
       const conc = val.findFirstExpression(Expressions.ConcatenatedConstant);
@@ -1271,7 +1271,7 @@ export class BasicTypes {
       return typeof value === "string" ? value : undefined;
     }
 
-    throw new Error("findValue, unexpected");
+    throw new Error("findConstantValue, unexpected");
   }
 
   /** An enumerated type takes only constants of its own type behind VALUE, and an enumerated constant is the
@@ -1436,25 +1436,12 @@ export class BasicTypes {
   /** DECIMALS of everything but PARAMETERS takes a literal or constant that contains only digits, no sign.
    * NaN if it does not, which is reported, or if the value of the constant is not known */
   private constantDecimals(operand: ExpressionNode): number {
-    let text = "";
-    if (operand.get() instanceof Expressions.SimpleFieldChain2) {
-      const constant = this.resolveConstant(operand);
-      if (constant === undefined) {
-        return NaN;
-      }
-      const {type, value} = this.constantComponent(operand, constant);
-      if (!(type instanceof Types.StructureType)) {
-        if (typeof value !== "string" || type === undefined || type instanceof VoidType || type instanceof Types.UnknownType) {
-          return NaN;
-        }
-        text = value.replace(/^(['`])(.*)\1$/, "$2");
-      }
-    } else {
+    let text = this.constantText(operand);
+    if (text === undefined) {
+      return NaN;
+    } else if (text === "" && !(operand.get() instanceof Expressions.SimpleFieldChain2)) {
       // an empty literal stands for 0
-      text = operand.getAllTokens()
-        .filter(t => t.getStr() !== "&")
-        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
-        .join("") || "0";
+      text = "0";
     }
 
     if (/^\d+$/.test(text) === false) {
@@ -1463,6 +1450,44 @@ export class BasicTypes {
       return NaN;
     }
     return parseInt(text, 10);
+  }
+
+  /** INITIAL SIZE takes a literal or constant that contains only digits, no sign, an empty one stands for 0.
+   * undefined if it does not, which is reported, or if the value of the constant is not known */
+  private constantInitialSize(operand: ExpressionNode): number | undefined {
+    const text = this.constantText(operand);
+    if (text === undefined) {
+      return undefined;
+    } else if (/^\d*$/.test(text) === false) {
+      const message = `INITIAL SIZE, ${operand.concatTokens()} is not an unsigned numeric constant`;
+      this.input.issues.push(syntaxIssue(this.input, operand.getFirstToken(), message));
+      return undefined;
+    }
+    return text === "" ? 0 : parseInt(text, 10);
+  }
+
+  /** the content of a literal, or of the constant the chain names, without quotes. The name for a structure, which has no
+   * single value. undefined if the chain is not a constant, which is reported, or if its value is not known */
+  private constantText(operand: ExpressionNode): string | undefined {
+    if (!(operand.get() instanceof Expressions.SimpleFieldChain2)) {
+      // literals joined by & are one literal
+      return operand.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("");
+    }
+
+    const constant = this.resolveConstant(operand);
+    if (constant === undefined) {
+      return undefined;
+    }
+    const {type, value} = this.constantComponent(operand, constant);
+    if (type instanceof Types.StructureType) {
+      return operand.concatTokens();
+    } else if (typeof value !== "string" || type === undefined || type instanceof VoidType || type instanceof Types.UnknownType) {
+      return undefined;
+    }
+    return value.replace(/^(['`])(.*)\1$/, "$2");
   }
 
   /** PARAMETERS takes any literal or data object behind DECIMALS, but only the digits of a literal
