@@ -226,6 +226,7 @@ export * from "./sql_value_conversion";
 export * from "./stale_subrc";
 export * from "./start_at_tab";
 export * from "./static_call_via_instance";
+export * from "./static_component_prefix";
 export * from "./strict_sql";
 export * from "./subrc_after_assign";
 export * from "./super_constructor_without_superclass";
