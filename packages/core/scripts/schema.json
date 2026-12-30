@@ -544,6 +544,25 @@
       },
       "type": "object"
     },
+    "BlockIndentationConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "BooleanFlagViaIfConf": {
       "additionalProperties": false,
       "properties": {
@@ -3723,6 +3742,17 @@
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
             },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
+            },
             "boolean_flag_via_if": {
               "anyOf": [
                 {
@@ -6857,6 +6887,17 @@
                 }
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
+            },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
             },
             "boolean_flag_via_if": {
               "anyOf": [
