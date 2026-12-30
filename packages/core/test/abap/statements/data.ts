@@ -142,6 +142,9 @@ const tests = [
   `data lt type table for update /foo/bar\\\\/bar/moo.`,
   `DATA f#oo# TYPE i.`,
   `DATA a TYPE i VALUE -1.`,
+  "DATA a TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line VALUE IS INITIAL.",
+  "DATA a TYPE STANDARD TABLE OF ty WITH NON-UNIQUE KEY value name VALUE IS INITIAL.",
+  "DATA a TYPE SORTED TABLE OF ty WITH UNIQUE KEY a WITH NON-UNIQUE SORTED KEY s COMPONENTS value VALUE IS INITIAL.",
 ];
 
 statementType(tests, "DATA", Statements.Data);
