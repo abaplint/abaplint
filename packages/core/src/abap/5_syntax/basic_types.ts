@@ -8,6 +8,7 @@ import {ScopeType} from "./_scope_type";
 import {ObjectOriented} from "./_object_oriented";
 import {ClassConstant} from "../types/class_constant";
 import {constantNumber, findConstant, isConstant} from "./_constant_operand";
+import {findLikeStart, findOpenStructure, isDefinitionOf} from "./_open_structure";
 import {constantComponent, definitionToken, findChainStart} from "./_dashed_variable";
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens/identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
@@ -141,7 +142,7 @@ export class BasicTypes {
       // table expressions and dynamic components are not possible behind LIKE
       && chain.findDirectExpression(Expressions.TableExpression) === undefined
       && chain.findDirectTokenByText("(") === undefined
-      && this.input.scope.findVariable(chain.getFirstToken().getStr()) !== undefined;
+      && findLikeStart(chain.getChildren(), this.input.scope).variable !== undefined;
   }
 
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
@@ -181,7 +182,7 @@ export class BasicTypes {
     } else {
       const name = children[0].getFirstToken().getStr();
       // the name of the variable can contain dashes, eg. "sy-repid"
-      const start = findChainStart(children, this.input.scope);
+      const start = findLikeStart(children, this.input.scope);
       let found = start.variable;
       children = children.slice(start.next);
 
@@ -878,10 +879,9 @@ export class BasicTypes {
       const className = split[0];
 
     // the prefix might be itself
-      if ((this.input.scope.getType() === ScopeType.Interface
-          || this.input.scope.getType() === ScopeType.ClassDefinition)
-          && this.input.scope.getName().toUpperCase() === className.toUpperCase()) {
-        const foundId = this.input.scope.findType(subs[0]);
+      if (isDefinitionOf(this.input.scope, className)) {
+        const foundId = findOpenStructure(this.input.scope, "type", subs[0], subs.slice(1))
+          ?? this.input.scope.findType(subs[0]);
         foundType = foundId?.getType();
         if (foundType === undefined) {
           return new Types.UnknownType("Could not resolve type " + chainText);
@@ -948,7 +948,10 @@ export class BasicTypes {
           this.input.scope.addReference(
             expr.getFirstToken(), id, ReferenceType.ObjectOrientedReference, this.input.filename,
             {ooType: type, ooName: id.getName()});
-          const byName = new ObjectOriented(this.input.scope).searchTypeName(id, typeName);
+          const open = isDefinitionOf(this.input.scope, id.getName())
+            ? findOpenStructure(this.input.scope, "type", typeName, subs.slice(1))
+            : undefined;
+          const byName = open ?? new ObjectOriented(this.input.scope).searchTypeName(id, typeName);
           foundType = byName?.getType();
           if (byName === undefined || foundType === undefined) {
             return new Types.UnknownType(typeName + " not found in class or interface");
@@ -966,7 +969,8 @@ export class BasicTypes {
         return new Types.UnknownType("Not an object reference, " + className + ", " + foo.constructor.name);
       }
     } else {
-      const found = this.input.scope.findType(subs[0]);
+      const found = findOpenStructure(this.input.scope, "type", subs[0], subs.slice(1))
+        ?? this.input.scope.findType(subs[0]);
       foundType = found?.getType();
       if (foundType === undefined) {
         const typePoolType = this.input.scope.findTypePoolType(subs[0])?.getType();
@@ -1053,9 +1057,7 @@ export class BasicTypes {
       }
       return found;
     } else if (firstNode.get() instanceof Expressions.ClassName
-        && firstName.toLowerCase() === this.input.scope.getName().toLowerCase()
-        && (this.input.scope.getType() === ScopeType.Interface
-        || this.input.scope.getType() === ScopeType.ClassDefinition)) {
+        && isDefinitionOf(this.input.scope, firstName)) {
       const children = expr.getChildren();
       const token = children[2]?.getFirstToken();
       const found = this.input.scope.findVariable(token.getStr());
@@ -1230,6 +1232,11 @@ export class BasicTypes {
       return undefined;
     }
 
+    return this.findConstantValue(val);
+  }
+
+  /** the value of the literal or constant in the node, undefined if not known. Reports a chain that is not a constant */
+  public findConstantValue(val: ExpressionNode): string | undefined {
     const constant = val.findFirstExpression(Expressions.Constant);
     if (constant) {
       const conc = val.findFirstExpression(Expressions.ConcatenatedConstant);
@@ -1269,7 +1276,7 @@ export class BasicTypes {
       return typeof value === "string" ? value : undefined;
     }
 
-    throw new Error("findValue, unexpected");
+    throw new Error("findConstantValue, unexpected");
   }
 
   /** An enumerated type takes only constants of its own type behind VALUE, and an enumerated constant is the
@@ -1325,8 +1332,7 @@ export class BasicTypes {
     } else if (isClass) {
       const className = children[0].concatTokens();
       const attribute = children[2].concatTokens();
-      const inside = className.toUpperCase() === this.input.scope.getName().toUpperCase()
-        && (this.input.scope.getType() === ScopeType.Interface || this.input.scope.getType() === ScopeType.ClassDefinition);
+      const inside = isDefinitionOf(this.input.scope, className);
       found = inside
         ? this.input.scope.findVariable(attribute)
         : new ObjectOriented(this.input.scope).searchConstantName(this.input.scope.findObjectDefinition(className), attribute);
