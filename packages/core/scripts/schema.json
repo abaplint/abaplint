@@ -5718,6 +5718,17 @@
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
             },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
+            },
             "sequential_blank": {
               "anyOf": [
                 {
@@ -8775,6 +8786,17 @@
                 }
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
+            },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
             },
             "sequential_blank": {
               "anyOf": [
@@ -13257,6 +13279,39 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "SelfReferenceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "description": "Report instance attributes of the own object that are used without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "methods": {
+          "description": "Report instance methods of the own object that are called without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "attributes",
+        "methods"
+      ],
       "type": "object"
     },
     "SequentialBlankConf": {
