@@ -4,15 +4,14 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {Dash, InstanceArrow} from "../1_lexer/tokens";
-import {AnyType, CharacterType, DataType, ITableKey, StringType, StructureType, TableAccessType, TableType, UnknownType,
-  VoidType, XStringType} from "../types/basic";
+import {AnyType, CharacterType, DataType, ITableKey, StringType, StructureType, TableAccessType, TableType, XStringType} from "../types/basic";
 import {TypeUtils} from "./_type_utils";
-import {ComponentName} from "./expressions/component_name";
 import {offsetLengthType} from "./expressions/_substring";
 import {characterLikeLength} from "./_character_start";
 import {findConstant} from "./_constant_operand";
 import {ObjectOriented} from "./_object_oriented";
 import {elementaryComponents} from "./_itab_where";
+import {isKnown, isTableLine, resolveRowComponent} from "./_corresponding_common";
 
 type Children = readonly (ExpressionNode | TokenNode)[];
 
@@ -219,23 +218,18 @@ export class CorrespondingLookup {
       if (!(names[i].get() instanceof Expressions.ComponentName)) {
         continue;
       }
-      const dashed = ComponentName.findDashed(type, names, i);
-      if (dashed) {
-        type = dashed.type;
-        i = dashed.last;
-        continue;
-      } else if (names.length === 1 && isTableLine(names[0]) && !isAny(type)) {
+      if (names.length === 1 && isTableLine(names[0]) && !isAny(type)) {
         return type;
-      } else if (!isKnown(type)) {
-        return undefined;
       }
-      const component: AbstractType | undefined = type instanceof StructureType
-        ? type.getComponentByName(names[i].concatTokens()) : undefined;
-      if (component === undefined) {
+      const component = resolveRowComponent(type, names, i);
+      if (component === "unknown") {
+        return undefined;
+      } else if (component === undefined) {
         this.report(names[i].getFirstToken(), `component "${concat(names)}" not found in the row type`);
         return undefined;
       }
-      type = component;
+      type = component.type;
+      i = component.last;
     }
     return type;
   }
@@ -270,14 +264,6 @@ function concat(nodes: Children): string {
   return nodes.map(n => n.concatTokens()).join("");
 }
 
-function isTableLine(node: ExpressionNode | TokenNode): boolean {
-  return node.concatTokens().toUpperCase() === "TABLE_LINE";
-}
-
 function isAny(type: AbstractType | undefined): boolean {
   return type instanceof AnyType || type instanceof DataType;
-}
-
-function isKnown(type: AbstractType | undefined): boolean {
-  return type !== undefined && !(type instanceof VoidType) && !(type instanceof UnknownType);
 }
