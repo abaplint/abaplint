@@ -1,5 +1,5 @@
-import {seq, opt, star, ver, tok, altPrio, plus, alt, Expression} from "../combi";
-import {ComponentChainSimple, FieldSub, Constant, Source, CompareOperator} from ".";
+import {seq, opt, star, ver, tok, altPrio, plus, alt, Expression, AlsoIn} from "../combi";
+import {ClassName, ComponentChainSimple, FieldSub, Constant, Source, CompareOperator} from ".";
 import {WParenLeft, ParenRightW} from "../../1_lexer/tokens";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -19,7 +19,7 @@ export class ComponentCompare extends Expression {
                      opt("NOT"),
                      altPrio("SUPPLIED",
                              "BOUND",
-                             ver(Release.v750, seq("INSTANCE OF", Source)),
+                             ver(Release.v750, seq("INSTANCE OF", ClassName), {also: AlsoIn.OpenABAP}),
                              "REQUESTED",
                              "ASSIGNED",
                              "INITIAL"));

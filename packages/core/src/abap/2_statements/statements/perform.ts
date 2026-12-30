@@ -32,11 +32,10 @@ export class Perform implements IStatement {
                        opt(found),
                        opt(commit));
 
-    const of = seq("OF", plus(Expressions.FormName));
+    // the position in the list is a data object, no additions are possible after the list
+    const of = seq(Expressions.SimpleSource3, "OF", plus(Expressions.FormName));
 
-    const ret = seq("PERFORM",
-                    alt(short, full),
-                    altPrio(of, normal));
+    const ret = seq("PERFORM", altPrio(of, seq(alt(short, full), normal)));
 
     return verNotLang(LanguageVersion.KeyUser, ret);
   }

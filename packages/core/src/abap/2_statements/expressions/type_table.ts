@@ -1,5 +1,5 @@
-import {seq, opt, alt, per, Expression, altPrio, optPrio, plusPrio, plus, ver, AlsoIn} from "../combi";
-import {Constant, TypeName, Integer, EntityAssociation} from ".";
+import {seq, opt, alt, per, Expression, altPrio, optPrio, plusPrio, ver, AlsoIn} from "../combi";
+import {Constant, TypeName, Integer, EntityAssociation, SimpleFieldChain2} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 import {FieldChain} from "./field_chain";
 import {TypeTableKey} from "./type_table_key";
@@ -9,7 +9,8 @@ import {derivedTypesAlt} from "./_derived_types";
 export class TypeTable extends Expression {
   public getRunnable(): IStatementRunnable {
     const header = "WITH HEADER LINE";
-    const initial = seq("INITIAL SIZE", Constant);
+    const initial = seq("INITIAL SIZE", altPrio(Constant, SimpleFieldChain2));
+    const value = "VALUE IS INITIAL";
 
     const generic = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")), "TABLE");
 
@@ -18,20 +19,21 @@ export class TypeTable extends Expression {
                         optPrio("REF TO"),
                         TypeName);
 
+    // the additions can be in any order, but the keys are next to each other
+    // a maximum of 15 secondary table keys can be defined
+    // "WITH" is not allowed as a field name in keys
+    const additions = opt(per(header, initial, plusPrio(TypeTableKey), value));
+
     const likeType = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")),
                          "TABLE OF",
                          optPrio("REF TO"),
-                         opt(FieldChain),
-                         opt(per(header, initial, plusPrio(TypeTableKey))));
+                         FieldChain,
+                         additions);
 
-    const rangeType = seq("RANGE OF", TypeName, optPrio(header), optPrio(initial), optPrio("VALUE IS INITIAL"));
-    const rangeLike = seq("RANGE OF", FieldChain, optPrio(header), optPrio(initial), optPrio("VALUE IS INITIAL"));
+    const rangeType = seq("RANGE OF", TypeName, opt(per(header, initial, value)));
+    const rangeLike = seq("RANGE OF", FieldChain, opt(per(header, initial, value)));
 
-    // a maximum of 15 secondary table keys can be defined
-    // "WITH" is not allowed as a field name in keys
-    const typetable = alt(generic, seq(normal1,
-                                       alt(opt(per(header, initial, plusPrio(TypeTableKey))),
-                                           seq(plus(TypeTableKey), optPrio(initial))), optPrio("VALUE IS INITIAL")));
+    const typetable = alt(generic, seq(normal1, additions));
 
     const occurs = seq("OCCURS", altPrio(Integer, FieldChain));
 
@@ -43,7 +45,7 @@ export class TypeTable extends Expression {
       ver(Release.v787, seq("EVENT", entity), {also: AlsoIn.OpenABAP}),
     );
 
-    const derived = ver(Release.v770, seq("TABLE FOR", derivedTypes, optPrio("VALUE IS INITIAL")),
+    const derived = ver(Release.v770, seq("TABLE FOR", derivedTypes, optPrio(value)),
                         {also: AlsoIn.OpenABAP});
 
     const oldType = seq(opt("REF TO"), TypeName, alt(seq(occurs, opt(header)), header));

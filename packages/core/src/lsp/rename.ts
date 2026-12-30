@@ -2,6 +2,7 @@ import * as LServer from "vscode-languageserver-types";
 import {ITextDocumentPositionParams, IRenameParams} from "./_interfaces";
 import {LSPUtils} from "./_lsp_utils";
 import {IRegistry} from "../_iregistry";
+import * as Statements from "../abap/2_statements/statements";
 import {ABAPObject} from "../objects/_abap_object";
 import {LSPLookup} from "./_lookup";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
@@ -45,6 +46,12 @@ export class Rename {
 
     const cursor = LSPUtils.findCursor(this.reg, params);
     if (cursor === undefined) {
+      return undefined;
+    }
+
+    if (cursor.snode.get() instanceof Statements.Return
+        && cursor.token.getStart().equals(cursor.snode.getFirstToken().getStart())) {
+      // the keyword refers to the RETURNING parameter, but does not name it
       return undefined;
     }
 
@@ -101,7 +108,7 @@ export class Rename {
 
   private renameVariable(params: IRenameParams): LServer.WorkspaceEdit | undefined {
     const workspace: LServer.WorkspaceEdit = {documentChanges: []};
-    const refs = new References(this.reg).references(params);
+    const refs = new References(this.reg).references(params, false);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
       const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(r), params.newName)]);

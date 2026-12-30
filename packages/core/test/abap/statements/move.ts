@@ -165,7 +165,7 @@ const tests = [
   `DATA(lt_tab) = VALUE lty_bar( FOR d IN tab INDEX INTO i ( id = lv_id number = i ) ).`,
   `et_errors = CORRESPONDING #( lt_errors MAPPING company_code = doc-bukrs fiscal_year = doc-gjahr ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a ) ).`,
-  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING sub2 = sub ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub EXCEPT y ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a EXCEPT * ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING k = l ( sub2 = sub MAPPING x = a y = b ) ( tab2 = tab MAPPING z = c ) EXCEPT m ).`,
@@ -382,6 +382,14 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
   "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
   "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN THROW SHORTDUMP zcx_foo( previous = lx ) ELSE 2 ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE LET t = 1 IN THROW SHORTDUMP zcx_foo( MESSAGE e001(00) WITH t ) ).",
+  "x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = SWITCH #( x WHEN 1 THEN THROW SHORTDUMP zcx_foo( ) WHEN 2 THEN 3 ).",
+  // SHORTDUMP as the name of the class
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW shortdump( ) ).",
   "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
@@ -660,6 +668,17 @@ statementType([
   `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
 ], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
 
+// CORRESPONDING, a mapping rule in parentheses has its own MAPPING or EXCEPT, and no DEFAULT
+statementExpectFail([
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) y = x ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING y = x ( sub2 = sub ) EXCEPT z ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING ( deep2 = deep ) ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def MAPPING k = k ) ).`,
+], "MOVE CORRESPONDING mapping rule in parentheses");
+
 statementExpectFail([
   `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
   `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
@@ -848,3 +867,45 @@ statementExpectFail([
   `flag = a > b AND.`,
   `flag = a b.`,
 ], "MOVE Boolean value expression");
+
+// THROW, the message and the parameters behind it
+statementType([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID sy-msgid NUMBER sy-msgno WITH sy-msgv1 sy-msgv2 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 WITH 'a' 'b' 'c' 'd' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH previous previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH lcl=>f( ) previous = o value = 2 ) ).`,
+  `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+], "MOVE THROW MESSAGE", Statements.Move);
+
+statementVersion([
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( USING MESSAGE ) ).`, rel: Release.v752},
+], "MOVE THROW USING MESSAGE", Statements.Move);
+
+statementExpectFail([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID lcl=>f( ) NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 1 + 1 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' 'b' 'c' 'd' 'e' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o MESSAGE e001(00) ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o USING MESSAGE ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE EXPORTING previous = o ) ).`,
+], "MOVE THROW MESSAGE");

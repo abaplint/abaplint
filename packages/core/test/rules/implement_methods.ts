@@ -613,6 +613,56 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equals(undefined);
   });
 
+  describe("alias for an alias declared in an interface", () => {
+    const interfaces = [
+      {filename: "zif_a.intf.abap", contents: `INTERFACE zif_a PUBLIC.
+  METHODS m.
+ENDINTERFACE.`},
+      {filename: "zif_c.intf.abap", contents: `INTERFACE zif_c PUBLIC.
+  INTERFACES zif_a.
+  ALIASES cm FOR zif_a~m.
+ENDINTERFACE.`}];
+
+    const zcl = (method: string) => ({filename: "zcl_foo.clas.abap", contents: `CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES zif_c.
+    ALIASES am FOR zif_c~cm.
+    ALIASES again FOR zif_a~m.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+${method === "" ? "" : `  METHOD ${method}.
+  ENDMETHOD.`}
+ENDCLASS.`});
+
+    for (const method of ["am", "again", "AM", "zif_c~cm", "zif_a~m"]) {
+      it("ok, METHOD " + method, async () => {
+        const issues = await runMulti([...interfaces, zcl(method)]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+
+    it("not implemented", async () => {
+      const issues = await runMulti([...interfaces, zcl("")]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([`Implement method "m" from interface "zif_a"`]);
+    });
+
+    const redefinitions = [["am", "am"], ["am", "zif_a~m"], ["zif_a~m", "am"], ["zif_a~m", "zif_c~cm"], ["zif_c~cm", "am"]];
+    for (const [redefined, method] of redefinitions) {
+      it("ok, METHODS " + redefined + " REDEFINITION, METHOD " + method, async () => {
+        const issues = await runMulti([...interfaces, zcl("am"), {filename: "zcl_sub.clas.abap", contents: `
+CLASS zcl_sub DEFINITION PUBLIC INHERITING FROM zcl_foo.
+  PUBLIC SECTION.
+    METHODS ${redefined} REDEFINITION.
+ENDCLASS.
+CLASS zcl_sub IMPLEMENTATION.
+  METHOD ${method}.
+  ENDMETHOD.
+ENDCLASS.`}]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+  });
+
   describe("redefined through an ALIAS of the super class, #1561", () => {
     const interfaces = `
 INTERFACE lif_repo.
@@ -1069,6 +1119,192 @@ ENDCLASS.`;
       {filename: "zcl_foobar.clas.abap", contents: clas}]);
     expect(issues.length).to.equals(1);
     expect(issues[0].getMessage()).to.equals("Implement method \"lock\" from interface \"zif_unit\"");
+  });
+
+
+  describe("INTERFACES, abstract methods of included interfaces", () => {
+    const interfaces = `
+INTERFACE lif_a.
+  METHODS m.
+ENDINTERFACE.
+INTERFACE lif_c.
+  INTERFACES lif_a.
+  ALIASES cm FOR lif_a~m.
+ENDINTERFACE.
+INTERFACE lif_d.
+  INTERFACES lif_c.
+  ALIASES dm FOR lif_c~cm.
+ENDINTERFACE.
+INTERFACE lif_e.
+  INTERFACES lif_a.
+  METHODS e.
+  ALIASES em FOR lif_a~m.
+ENDINTERFACE.
+INTERFACE lif_f.
+  INTERFACES lif_a.
+  METHODS m.
+ENDINTERFACE.
+`;
+
+    const run = async (definition: string, method = "", sub = "") => {
+      const contents = `${interfaces}
+CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    ${definition}
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  ${method === "" ? "" : `METHOD ${method}.
+  ENDMETHOD.`}
+ENDCLASS.
+${sub === "" ? "" : `CLASS lsub DEFINITION ABSTRACT INHERITING FROM lcl.
+  PUBLIC SECTION.
+    ${sub}
+ENDCLASS.
+CLASS lsub IMPLEMENTATION.
+ENDCLASS.`}`;
+      const issues = await runMulti([{filename: "zfoobar.prog.abap", contents}]);
+      return issues.map(i => i.getMessage());
+    };
+
+    const missingM = `Implement method "m" from interface "lif_a"`;
+
+    const tests: {definition: string, method?: string, sub?: string, expected?: string[]}[] = [
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS lif_a~m."},
+      {definition: "INTERFACES lif_c ALL METHODS ABSTRACT."},
+      {definition: "INTERFACES lif_c.", expected: [missingM]},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e em."},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e.", expected: [missingM]},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e.", method: "lif_a~m"},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS em.", expected: [`Implement method "e" from interface "lif_e"`]},
+      // lif_f has a method m of its own
+      {definition: "INTERFACES lif_f ABSTRACT METHODS m.", expected: [missingM]},
+      {definition: "INTERFACES lif_f ABSTRACT METHODS lif_a~m.", expected: [`Implement method "m" from interface "lif_f"`]},
+      {definition: "INTERFACES lif_f ABSTRACT METHODS m lif_a~m."},
+      // more than one INTERFACES statement
+      {definition: "INTERFACES lif_a.\n    INTERFACES lif_c ABSTRACT METHODS cm."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.\n    INTERFACES lif_a."},
+      {definition: "INTERFACES lif_a ABSTRACT METHODS m.\n    INTERFACES lif_c."},
+      {definition: "INTERFACES lif_c ALL METHODS ABSTRACT.\n    INTERFACES lif_a."},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS dm."},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS lif_a~m.", expected: [missingM]},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS lif_c~cm.", expected: [missingM]},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_a ABSTRACT METHODS m.", expected: [missingM]},
+      {definition: "INTERFACES lif_a.\n    INTERFACES lif_c ALL METHODS ABSTRACT.", expected: [missingM]},
+      // abstract in the super class
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.", sub: "INTERFACES lif_a."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.", sub: "INTERFACES lif_d."},
+      {definition: "INTERFACES lif_a ALL METHODS ABSTRACT.", sub: "INTERFACES lif_c."},
+    ];
+
+    for (const t of tests) {
+      const title = [t.definition.replace(/\s+/g, " "), t.method, t.sub].filter(p => p !== undefined).join(", ");
+      it(title, async () => {
+        expect(await run(t.definition, t.method, t.sub)).to.deep.equal(t.expected ?? []);
+      });
+    }
+  });
+
+  describe("REDEFINITION of a method with DEFAULT IGNORE or DEFAULT FAIL", () => {
+    const run = async (redefinitions: string, options: {method?: string, noImplementation?: boolean, superInterfaces?: string} = {}) => {
+      const contents = `REPORT zfoobar.
+INTERFACE lif.
+  METHODS opt DEFAULT IGNORE.
+  METHODS fail DEFAULT FAIL.
+  METHODS req.
+ENDINTERFACE.
+INTERFACE lif_outer.
+  INTERFACES lif.
+  ALIASES outer_opt FOR lif~opt.
+  ALIASES outer_req FOR lif~req.
+ENDINTERFACE.
+CLASS lcl_super DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    ${options.superInterfaces ?? "INTERFACES lif_outer."}
+    ALIASES a_opt FOR lif~opt.
+    ALIASES a_fail FOR lif~fail.
+    ALIASES a_req FOR lif~req.
+    METHODS opt.
+ENDCLASS.
+CLASS lcl_super IMPLEMENTATION.
+  METHOD lif~req.
+  ENDMETHOD.
+  METHOD opt.
+  ENDMETHOD.
+ENDCLASS.
+CLASS lcl_sub DEFINITION INHERITING FROM lcl_super.
+  PUBLIC SECTION.
+    ${redefinitions}
+ENDCLASS.
+${options.noImplementation ? "" : `CLASS lcl_sub IMPLEMENTATION.
+  ${options.method ? `METHOD ${options.method}.
+  ENDMETHOD.` : ""}
+ENDCLASS.`}`;
+      const issues = await runMulti([{filename: "zfoobar.prog.abap", contents}]);
+      return issues.map(i => i.getMessage());
+    };
+
+    const optional = [
+      "METHODS lif~opt REDEFINITION.",
+      "METHODS lif~fail REDEFINITION.",
+      "METHODS LIF~OPT FINAL REDEFINITION.",
+      "METHODS a_opt REDEFINITION.",
+      "METHODS a_fail REDEFINITION.",
+      "METHODS lif_outer~outer_opt REDEFINITION.",
+    ];
+    for (const o of optional) {
+      it(o + " needs no implementation", async () => {
+        expect(await run(o)).to.deep.equal([]);
+      });
+    }
+
+    it("one of two implemented", async () => {
+      const both = "METHODS lif~opt REDEFINITION.\n    METHODS lif~fail REDEFINITION.";
+      expect(await run(both, {method: "lif~opt"})).to.deep.equal([]);
+    });
+
+    it("abstract in the super class", async () => {
+      const superInterfaces = "INTERFACES lif ABSTRACT METHODS opt fail.";
+      const both = "METHODS lif~opt REDEFINITION.\n    METHODS lif~fail REDEFINITION.";
+      expect(await run(both, {superInterfaces})).to.deep.equal([]);
+    });
+
+    // "opt" is a method of the class itself, not the one of the interface
+    for (const name of ["lif~req", "a_req", "lif_outer~outer_req", "opt"]) {
+      it(name + " without a default needs an implementation", async () => {
+        expect(await run(`METHODS ${name} REDEFINITION.`)).to.deep.equal([`Implement method "${name}"`]);
+      });
+    }
+
+    it("the implementation part of the class is still required", async () => {
+      expect(await run("METHODS lif~opt REDEFINITION.", {noImplementation: true}))
+        .to.deep.equal([`Class implementation for "lcl_sub" not found`]);
+    });
+
+    it("global interface and classes", async () => {
+      const issues = await runMulti([
+        {filename: "zif_foobar.intf.abap", contents: `INTERFACE zif_foobar PUBLIC.
+  METHODS opt DEFAULT IGNORE.
+  METHODS req.
+ENDINTERFACE.`},
+        {filename: "zcl_super.clas.abap", contents: `CLASS zcl_super DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES zif_foobar.
+ENDCLASS.
+CLASS zcl_super IMPLEMENTATION.
+  METHOD zif_foobar~req.
+  ENDMETHOD.
+ENDCLASS.`},
+        {filename: "zcl_sub.clas.abap", contents: `CLASS zcl_sub DEFINITION PUBLIC INHERITING FROM zcl_super CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS zif_foobar~opt REDEFINITION.
+    METHODS zif_foobar~req REDEFINITION.
+ENDCLASS.
+CLASS zcl_sub IMPLEMENTATION.
+ENDCLASS.`},
+      ]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([`Implement method "zif_foobar~req"`]);
+    });
   });
 
 });

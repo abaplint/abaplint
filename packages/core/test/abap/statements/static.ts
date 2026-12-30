@@ -12,7 +12,9 @@ const tests = [
   "STATICS stat(255).",
   "STATICS lv_stat1 TYPE c LENGTH 1.",
   "STATICS foo TYPE p DECIMALS 2.",
+  "STATICS foo TYPE p DECIMALS k2.",
   "STATICS lv_stat2 LENGTH 1 TYPE c.",
+  "STATICS lv_stat2 TYPE c LENGTH '1' & '2'.",
   "STATICS foo-bar TYPE i.",
   `STATICS t_set(100) OCCURS 0 WITH HEADER LINE.`,
 ];
