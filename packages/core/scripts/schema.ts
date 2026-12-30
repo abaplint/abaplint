@@ -229,6 +229,7 @@ import {SQLValueConversionConf} from "../src/rules/sql_value_conversion";
 import {StaleSubrcConf} from "../src/rules/stale_subrc";
 import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
+import {StaticComponentPrefixConf} from "../src/rules/static_component_prefix";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
 import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
@@ -521,6 +522,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
@@ -802,6 +804,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
