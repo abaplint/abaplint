@@ -23,8 +23,7 @@ export class TypeTableKey extends Expression {
                                 "KEY",
                                 altPrio(seq(Field, opt(alias), "COMPONENTS", components),
                                         components))),
-                    optPrio(further),
-                    optPrio("READ-ONLY"));
+                    optPrio(further));
 
     return key;
   }
