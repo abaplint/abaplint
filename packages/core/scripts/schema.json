@@ -5234,6 +5234,17 @@
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
             },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
+            },
             "no_inline_in_optional_branches": {
               "anyOf": [
                 {
@@ -8346,6 +8357,17 @@
                 }
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
+            },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
             },
             "no_inline_in_optional_branches": {
               "anyOf": [
@@ -11677,6 +11699,48 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoInheritanceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowedSuperClasses": {
+          "description": "Patterns for the names of superclasses that are allowed, eg. \"^CX_\" for exception classes, case insensitive. Classes with these names may also be ABSTRACT and not FINAL",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Nothing is reported if it is false",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "requireFinal": {
+          "description": "Also report classes that are not FINAL",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowedSuperClasses",
+        "requireFinal"
+      ],
       "type": "object"
     },
     "NoInlineInOptionalBranchesConf": {

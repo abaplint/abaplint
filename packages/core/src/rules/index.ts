@@ -162,6 +162,7 @@ export * from "./no_comments_between_methods";
 export * from "./no_dynamic_stuff";
 export * from "./no_exceptions";
 export * from "./no_external_form_calls";
+export * from "./no_inheritance";
 export * from "./no_inline_in_optional_branches";
 export * from "./no_macros";
 export * from "./no_mandt_in_database_operations";
