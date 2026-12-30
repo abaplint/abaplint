@@ -114,7 +114,7 @@ export class ImplementMethods extends ABAPRule {
         const message = "Class implementation for \"" + def.name + "\" not found";
         const issue = Issue.atIdentifier(def.identifier, message, this.getMetadata().key, this.conf.severity);
         ret.push(issue);
-      } else if (found === undefined) {
+      } else if (found === undefined && this.isOptional(md.name, def) === false) {
         const message = "Implement method \"" + md.name + "\"";
         const fix = this.buildFix(impl, md.name);
         const issue = Issue.atIdentifier(impl.identifier, message, this.getMetadata().key, this.conf.severity, fix);
@@ -352,6 +352,17 @@ export class ImplementMethods extends ABAPRule {
     }
 
     return false;
+  }
+
+  /** a redefined interface method with DEFAULT IGNORE or DEFAULT FAIL, the redefinition falls back to the default behavior */
+  private isOptional(name: string, def: InfoClassDefinition): boolean {
+    const [interfaceName, methodName] = this.resolveAliases(name, def).split("~");
+    if (methodName === undefined) {
+      return false;
+    }
+    const method = this.findInterfaceByName(interfaceName, def.identifier)?.methods
+      .find(m => m.name.toUpperCase() === methodName);
+    return method?.isDefaultIgnore === true || method?.isDefaultFail === true;
   }
 
   /** the implementation of the method, it can use the name of the method or of any alias for it */
