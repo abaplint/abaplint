@@ -151,6 +151,24 @@ WRITE lv_i.`;
     }
   });
 
+  it("unknown rules", () => {
+    const conf = new Config(JSON.stringify(getConfig({
+      "avoid_use": true,
+      "check_subcr": {"readTable": false},
+      "typo_rule": true,
+      "removed_rule": false,
+    })));
+    expect(conf.getUnknownRules()).to.deep.equal(["check_subcr", "typo_rule"]);
+  });
+
+  it("unknown rules, none in the default configuration", () => {
+    expect(Config.getDefault().getUnknownRules()).to.deep.equal([]);
+  });
+
+  it("unknown rules, no rules in the configuration", () => {
+    expect(new Config("{}").getUnknownRules()).to.deep.equal([]);
+  });
+
   it("unknown rule options, not found in the rule", () => {
     const conf = new Config(JSON.stringify(getConfig({
       "avoid_use": {"exclude": [], "severity": "Error", "define": true, "execSQL": true, "typoOption": 1, "check": true},

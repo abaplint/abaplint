@@ -25,6 +25,7 @@ import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
+import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_character_function_operand";
 import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
@@ -93,6 +94,11 @@ export class Source {
         targetType = undefined;
         first = children[index];
         children.splice(0, index + 1);
+      } else if (this.isBooleanFunction(children[index])) {
+        // "- xsdbool( ... )", continue with the function to check its condition
+        signed = true;
+        first = children[index];
+        children.splice(0, index + 1);
       } else if (bitArithmetic === true && children[index] instanceof TokenNode) {
         // "- boolx( ... )" or "- BIT-NOT bit-set( 1 )", continue with the operand to check the arguments
         first = children[index];
@@ -100,11 +106,15 @@ export class Source {
       }
     }
 
-    const bitNots = this.bitNotsOfBuiltinCall(first, children);
+    const bitNots = this.bitNotsOfTokenOperand(first, children);
     if (bitNots > 0) {
       // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
       children.splice(0, bitNots * 3 - 1);
       first = children.shift();
+      if (this.isConstructor(first)) {
+        // "BIT-NOT CONV xstring( foo )", the type of # is not derived from the target
+        targetType = undefined;
+      }
     }
 
     if (first instanceof TokenNode) {
@@ -128,19 +138,14 @@ export class Source {
           first = children.shift();
           break;
         case "BOOLC":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return StringType.get();
-        }
+          called = this.runBuiltinCall(tok, token, children, input);
+          first = children.shift();
+          break;
         case "XSDBOOL":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
-        }
+          this.runBuiltinCall(tok, token, children, input);
+          called = new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
+          first = children.shift();
+          break;
         case "REDUCE":
         {
           const foundType = this.determineType(node, input, targetType);
@@ -334,6 +339,9 @@ export class Source {
     if (constructed !== undefined) {
       if (signed === true && this.reportNonNumericConstructor(constructed.type, node, first, input)) {
         return VoidType.get(CheckSyntaxKey);
+      } else if (bitNots > 0 && bitArithmetic === false
+          && (this.reportUnderivableBitNot(node, first, input) || this.reportNonByteLike(constructed.type, node, input))) {
+        return VoidType.get(CheckSyntaxKey);
       }
       const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
         || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
@@ -356,6 +364,8 @@ export class Source {
       type.push(ReferenceType.DataWriteReference);
     }
 
+    // the first operand is behind BIT-NOT, and not checked yet
+    let negated = bitArithmetic === false && this.startsWithBitNot(node);
     let hexExpected = false;
     let hexNext = false;
     // an arithmetic operator has been seen, so the operands that follow
@@ -375,6 +385,13 @@ export class Source {
         }
         concatenated = true;
       }
+      if (negated === true && (concatenated === true || first?.get() instanceof Expressions.ArithOperator)) {
+        negated = false;
+        if (this.reportNonByteLike(context, node, input)) {
+          return VoidType.get(CheckSyntaxKey);
+        }
+      }
+
       if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
@@ -415,6 +432,9 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           context = this.infer(context, found, arithmetic && bit === false);
+          if (arithmetic === true && bit === false && bitArithmetic === false && checkNextCalculationOperand(first, input)) {
+            context = VoidType.get(CheckSyntaxKey);
+          }
         } else if (get instanceof Expressions.Constant) {
           const concatenated = first.findDirectExpression(Expressions.ConcatenatedConstant);
           if (concatenated) {
@@ -435,6 +455,10 @@ export class Source {
           const operator = first.concatTokens().toUpperCase();
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
             return VoidType.get(CheckSyntaxKey);
+          }
+          if (!operator.startsWith("BIT-") && bitArithmetic === false && checkFirstCalculationOperand(node, input)) {
+            // the operands that follow are still checked, for their own errors and references
+            context = VoidType.get(CheckSyntaxKey);
           }
           if (arithmetic === false) {
             recordOperandType(node, context);
@@ -488,6 +512,10 @@ export class Source {
       return VoidType.get(CheckSyntaxKey);
     }
 
+    if (negated === true && this.reportNonByteLike(context, node, input)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
     if (constructed !== undefined && constructed.type === undefined) {
       // nothing can be derived from a constructor expression of unknown type, eg. "DATA(foo) = VALUE #( ) + 1."
       return undefined;
@@ -498,7 +526,7 @@ export class Source {
     }
 
     if (signed === true && arithmetic === false) {
-      if (this.reportNonNumericOperand(context, operand, input)) {
+      if (this.reportNonNumericOperand(context, operand, input) || checkFirstCalculationOperand(node, input)) {
         return VoidType.get(CheckSyntaxKey);
       }
       return this.signedType(context);
@@ -557,6 +585,11 @@ export class Source {
 
   private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {
     return node instanceof TokenNode && ["-", "+"].includes(node.getFirstToken().getStr());
+  }
+
+  // boolc( ) and xsdbool( ) are parsed as part of the source
+  private static isBooleanFunction(node: ExpressionNode | TokenNode | undefined): boolean {
+    return node instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(node.getFirstToken().getStr().toUpperCase());
   }
 
   // the keyword of a constructor expression that is parsed as part of the source
@@ -636,10 +669,43 @@ export class Source {
     return true;
   }
 
-  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of
-  // BIT-NOT in front of a bit-set( ) or boolx( ) call, 0 if there is none or no such call follows
-  private static bitNotsOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
-                                      children: (ExpressionNode | TokenNode)[]): number {
+  private static startsWithBitNot(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children[0] instanceof TokenNode
+      && children[0].concatTokens().toUpperCase() === "BIT"
+      && children[2]?.concatTokens().toUpperCase() === "NOT";
+  }
+
+  // the operand of BIT-NOT is not converted, it is of type x or xstring. Returns true if reported
+  private static reportNonByteLike(type: AbstractType | undefined, node: ExpressionNode, input: SyntaxInput): boolean {
+    if (new TypeUtils(input.scope).isByteLikeOperand(type)) {
+      return false;
+    }
+    const message = "BIT-NOT only valid for XSTRING or HEX";
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  // "BIT-NOT CONV #( foo )", the operand of BIT-NOT gives # no type, while COND, SWITCH, REDUCE and EXACT take the
+  // type of their own operands. Returns true if reported
+  private static reportUnderivableBitNot(node: ExpressionNode, keyword: ExpressionNode | TokenNode | undefined,
+                                         input: SyntaxInput): boolean {
+    const name = keyword?.concatTokens().toUpperCase();
+    if (name === undefined
+        || ["CONV", "VALUE", "CORRESPONDING"].includes(name) === false
+        || node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#") {
+      return false;
+    }
+    const message = `No type can be derived for "${name} #" as the operand of BIT-NOT`;
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of BIT-NOT
+  // in front of a bit-set( ), boolx( ), boolc( ) or xsdbool( ) call or a constructor expression, 0 if there is none or
+  // none of these follows
+  private static bitNotsOfTokenOperand(first: ExpressionNode | TokenNode | undefined,
+                                       children: (ExpressionNode | TokenNode)[]): number {
     if (!(first instanceof TokenNode)) {
       return 0;
     }
@@ -650,7 +716,8 @@ export class Source {
       count++;
     }
     const call = count * 3;
-    if (count > 0 && (text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+    if (count > 0 && (this.isConstructor(nodes[call]) || this.isBooleanFunction(nodes[call])
+        || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
       return count;
     }
     return 0;
@@ -667,7 +734,7 @@ export class Source {
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
-        Cond.runSyntax(child, input);
+        Cond.runSyntax(child, input, children[0]?.concatTokens() !== ")");
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
         if (method instanceof BuiltInMethod) {

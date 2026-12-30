@@ -1,21 +1,26 @@
 import * as Expressions from "../2_statements/expressions";
-import {ExpressionNode, TokenNode} from "../nodes";
+import * as Statements from "../2_statements/statements";
+import {ExpressionNode, StatementNode, TokenNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataType, DateType, DecFloat16Type, DecFloat34Type,
-  DecFloatType, FloatType, FloatingPointType, HexType, Integer8Type, IntegerType, NGenericType, NumericGenericType, NumericType,
-  PackedType, PGenericType, SimpleType, StringType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType,
-  XStringType} from "../types/basic";
+import {AnyType, CGenericType, CharacterType, CLikeType, CSequenceType, DataReference, DataType, DateType, DecFloat16Type,
+  DecFloat34Type, DecFloatType, FloatType, FloatingPointType, HexType, Integer8Type, IntegerType, NGenericType,
+  NumericGenericType, NumericType, PackedType, PGenericType, SimpleType, StringType, StructureType, TableType, TimeType,
+  UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType, XStringType} from "../types/basic";
 import {calculationOf} from "./_bit_arithmetic";
 import {BuiltInCall} from "./_builtin_call";
 import {constructors} from "./_parenthesized_operand";
+import {Source} from "./expressions/source";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {hasGenericLengthFieldSymbol} from "./_typing_check";
 import {constantNumber} from "./_constant_operand";
 import {FieldLength} from "./expressions/field_length";
+import {FieldOffset} from "./expressions/field_offset";
 import {Target} from "./expressions/target";
+import {characterLikeLength, columns} from "./_character_start";
+import {TypeUtils} from "./_type_utils";
 
 function isHex(type: AbstractType): boolean {
-  return type instanceof HexType || type instanceof XStringType || type instanceof XGenericType || type instanceof XSequenceType;
+  return isFixedHex(type) || type instanceof XStringType;
 }
 
 function isNumber(type: AbstractType): boolean {
@@ -124,6 +129,53 @@ function forbidden(source: AbstractType, target: AbstractType): boolean {
   return false;
 }
 
+/** the types of two components or rows are the same: structures with the same component types in the same nesting, the
+ * names of the components do not matter, tables with the same row type, whatever their kind and key. True also if this
+ * cannot be decided, eg. for void types, or for two references of the same kind */
+function sameType(source: AbstractType, target: AbstractType, utils: TypeUtils): boolean {
+  const undecided = (t: AbstractType) => t instanceof VoidType || t instanceof UnknownType || t instanceof AnyType || t instanceof DataType;
+  const constructed = (t: AbstractType) => t instanceof StructureType || t instanceof TableType || TypeUtils.isReference(t);
+  if (undecided(source) || undecided(target)) {
+    return true;
+  } else if (source instanceof StructureType && target instanceof StructureType) {
+    const sourceColumns = columns(source);
+    const targetColumns = columns(target);
+    return sourceColumns.length === targetColumns.length
+      && sourceColumns.every((column, i) => sameType(column.type, targetColumns[i].type, utils));
+  } else if (source instanceof TableType && target instanceof TableType) {
+    return sameType(source.getRowType(), target.getRowType(), utils);
+  } else if (TypeUtils.isReference(source) && TypeUtils.isReference(target)) {
+    return (source instanceof DataReference) === (target instanceof DataReference);
+  } else if (constructed(source) || constructed(target)) {
+    return false;
+  }
+  return utils.isFieldSymbolCompatible(source, target);
+}
+
+/** a structure is only assigned losslessly to a structure with the same component types. There is no conversion to or
+ * from any other type, also not for a character-like structure. Of the generic types, any and data can stand for every
+ * structure, simple and clike for a flat one */
+function forbiddenStructure(sourceType: AbstractType, targetType: AbstractType, utils: TypeUtils): boolean {
+  const source = TypeUtils.withoutHeader(sourceType);
+  const target = TypeUtils.withoutHeader(targetType);
+  if (source instanceof StructureType && target instanceof StructureType) {
+    return sameType(source, target, utils) === false;
+  }
+  const structure = source instanceof StructureType ? source : target;
+  const other = source instanceof StructureType ? target : source;
+  if (!(structure instanceof StructureType)
+      || other === undefined
+      || other instanceof AnyType
+      || other instanceof DataType
+      || other instanceof VoidType
+      || other instanceof UnknownType) {
+    return false;
+  } else if (other instanceof SimpleType || other instanceof CLikeType) {
+    return TypeUtils.isDeep(structure);
+  }
+  return true;
+}
+
 /** the generic type of a type whose length is not known statically. A substring of d or t, "d(len)", has type n */
 function genericOfLength(type: AbstractType): AbstractType {
   if (type instanceof CharacterType) {
@@ -164,6 +216,38 @@ function hasVariableLength(node: ExpressionNode, input: SyntaxInput): boolean {
   return variable(offset);
 }
 
+/** the operand or target is a substring whose length is only known at runtime, it possibly fits a structure. A substring
+ * of a string is a string */
+function isVariableSubstring(node: ExpressionNode | undefined, type: AbstractType, input: SyntaxInput): boolean {
+  return node !== undefined
+    && !(type instanceof StringType)
+    && !(type instanceof XStringType)
+    && hasVariableLength(node, input);
+}
+
+/** a substring of a character-like structure has the type of the structure, here it is c of the length of the substring.
+ * If it covers the whole structure, "struct(5)" or "struct+0(*)", it stands for the structure itself. Other operands and
+ * targets keep their type */
+function typeOfStructureSubstring(node: ExpressionNode, type: AbstractType, input: SyntaxInput): AbstractType {
+  const structure = TypeUtils.withoutHeader(type);
+  const chain = substringChain(node);
+  const offsetNode = chain?.findDirectExpression(Expressions.FieldOffset);
+  const lengthNode = chain?.findDirectExpression(Expressions.FieldLength);
+  if (!(structure instanceof StructureType)
+      || (offsetNode === undefined && lengthNode === undefined)
+      || hasVariableLength(node, input)) {
+    return type;
+  }
+  const total = characterLikeLength(structure);
+  const offset = offsetNode ? FieldOffset.value(offsetNode, input) : 0;
+  const length = lengthNode && FieldLength.isFull(lengthNode) === false ? FieldLength.value(lengthNode, input)
+    : total !== undefined && offset !== undefined ? total - offset : undefined;
+  if (length === undefined || length <= 0) {
+    return AnyType.get();
+  }
+  return length === total ? type : new CharacterType(length);
+}
+
 /** the generic type of an operand or target whose length is not known statically: a field symbol typed c, n, x or p,
  * a substring of variable length, "foo(len)", or a literal with a text symbol, "'text'(001)". Other operands keep
  * their type */
@@ -176,8 +260,14 @@ function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, inp
   return genericOfLength(type);
 }
 
-/** the type the target gives "EXACT #( )", see setTargetOfExact */
-const targetsOfExact = new WeakMap<ExpressionNode, AbstractType>();
+/** the type of the part of the target that is written: the substring, or a generic type if its length is not known statically */
+function typeOfTarget(target: ExpressionNode, targetType: AbstractType, input: SyntaxInput): AbstractType {
+  const type = typeOfStructureSubstring(target, Target.substringType(target) ?? targetType, input);
+  return genericIfLengthUnknown(type, target, input);
+}
+
+/** the target of "EXACT #( )" and the type it gives, see setTargetOfExact */
+const targetsOfExact = new WeakMap<ExpressionNode | StatementNode, {node: ExpressionNode, type: AbstractType}>();
 
 /** "x4(2) = source." or "<c> = source.", the target passes the type of the whole field, or of the field symbol's
  * typing, to the source. "EXACT #( )" is checked against the substring, "x LENGTH 2", or against a generic type if the
@@ -187,11 +277,7 @@ export function setTargetOfExact(source: ExpressionNode | undefined, target: Exp
   if (source === undefined || target === undefined || targetType === undefined) {
     return;
   }
-  const substring = Target.substringType(target);
-  const type = genericIfLengthUnknown(substring ?? targetType, target, input);
-  if (type !== targetType) {
-    targetsOfExact.set(source, type);
-  }
+  targetsOfExact.set(source, {node: target, type: typeOfTarget(target, targetType, input)});
 }
 
 /** the numeric functions a lossless calculation can use. The documentation leaves out nmax and nmin, they are expected to
@@ -237,6 +323,11 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
       } else if (sourceFunctions.has(text) && children[i + 2]?.concatTokens().toUpperCase() !== "NOT") {
         result.notAllowed ??= `function ${sourceFunctions.get(text)}( )`;
       } else {
+        if (text === "BIT") {
+          result.notAllowed ??= "operator BIT-NOT";
+        } else if (text === "&&") {
+          result.notAllowed ??= "operator &&";
+        }
         continue;
       }
       // the arguments are calculations of their own
@@ -249,7 +340,7 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
     const get = child.get();
     if (get instanceof Expressions.ArithOperator) {
       const operator = child.concatTokens().toUpperCase();
-      if (operator === "DIV" || operator === "MOD" || operator === "**") {
+      if (operator === "DIV" || operator === "MOD" || operator === "**" || operator.startsWith("BIT-")) {
         result.notAllowed ??= `operator ${operator}`;
       }
     } else if (get instanceof Expressions.Source) {
@@ -267,6 +358,8 @@ function collect(source: ExpressionNode, typed: boolean, input: SyntaxInput, res
           collect(argument.source, typed && control === false, input, result);
         }
       }
+    } else if (get instanceof Expressions.StringTemplate) {
+      result.notAllowed ??= "string template";
     } else if (get instanceof Expressions.Cast) {
       result.notAllowed ??= "constructor expression CAST";
     } else if (get instanceof Expressions.FieldChain && child.findFirstExpression(Expressions.TableExpression) !== undefined) {
@@ -283,16 +376,56 @@ function losslessCalculation(argument: ExpressionNode, input: SyntaxInput): Loss
   if (calculation.arithmetic === false && (call === undefined || BuiltInCall.isNumeric(call) === false)) {
     return undefined;
   }
+  return collectCalculation(argument, input);
+}
+
+function collectCalculation(source: ExpressionNode, input: SyntaxInput): LosslessCalculation {
   const result: LosslessCalculation = {sources: [], notAllowed: undefined};
-  collect(argument, true, input, result);
+  collect(source, true, input, result);
   return result;
 }
 
+/** returns true if something is reported */
+type ExactCheck = (argumentType: AbstractType | undefined, targetType: AbstractType | undefined) => boolean;
+
 /** to be called before the syntax of the argument is checked, returns the check to be called after it */
-export function prepareExact(node: ExpressionNode, argument: ExpressionNode | undefined, input: SyntaxInput):
-(argumentType: AbstractType | undefined, targetType: AbstractType | undefined) => boolean {
+export function prepareExact(node: ExpressionNode, argument: ExpressionNode | undefined, input: SyntaxInput): ExactCheck {
 
   const calculation = argument === undefined ? undefined : losslessCalculation(argument, input);
+  return prepare(node, argument, calculation, input);
+}
+
+/** "COMPUTE EXACT target = source." is always a lossless calculation, also with a single operand. "MOVE EXACT source TO
+ * target." is a lossless assignment of a data object. To be called before the syntax of the source is checked, returns
+ * the check to be called after it, undefined for a statement without EXACT */
+export function prepareExactStatement(node: StatementNode, input: SyntaxInput): ExactCheck | undefined {
+  const source = node.findDirectExpression(Expressions.Source);
+  if (source === undefined || node.findDirectTokenByText("EXACT") === undefined) {
+    return undefined;
+  }
+
+  const target = node.findDirectExpression(Expressions.Target);
+  if (node.get() instanceof Statements.Compute) {
+    const check = prepare(node, source, collectCalculation(source, input), input);
+    return (sourceType, targetType) => check(sourceType, targetType)
+      || Source.reportNonNumericOperand(sourceType, source, input)
+      || (target !== undefined && Source.reportNonNumericOperand(targetType, target, input));
+  }
+
+  const before = input.issues.length;
+  const check = prepare(node, source, undefined, input);
+  return (sourceType, targetType) => {
+    if (input.issues.length === before && BuiltInCall.isDataObject(source) === false) {
+      const message = `MOVE EXACT, the source must be a data object, "${source.concatTokens()}" is an expression`;
+      input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+      return true;
+    }
+    return check(sourceType, targetType && target && typeOfTarget(target, targetType, input));
+  };
+}
+
+function prepare(node: ExpressionNode | StatementNode, argument: ExpressionNode | undefined,
+                 calculation: LosslessCalculation | undefined, input: SyntaxInput): ExactCheck {
   calculation?.sources.forEach(s => operandTypes.set(s, undefined));
   const before = input.issues.length;
 
@@ -307,7 +440,7 @@ export function prepareExact(node: ExpressionNode, argument: ExpressionNode | un
 
 /** "EXACT type( operand )" is a lossless assignment, "EXACT type( calculation )" a lossless calculation. Reports what
  * is a syntax error whatever the value, returns true if reported */
-function checkExact(node: ExpressionNode, argument: ExpressionNode, calculation: LosslessCalculation | undefined,
+function checkExact(node: ExpressionNode | StatementNode, argument: ExpressionNode, calculation: LosslessCalculation | undefined,
                     argumentType: AbstractType | undefined, targetType: AbstractType | undefined, input: SyntaxInput): boolean {
   if (calculation !== undefined) {
     let message: string | undefined = undefined;
@@ -324,14 +457,21 @@ function checkExact(node: ExpressionNode, argument: ExpressionNode, calculation:
       return true;
     }
     return false;
-  } else if (calculationOf(argument, input).bit === true || argumentType === undefined || targetType === undefined) {
+  } else if (argumentType === undefined || targetType === undefined) {
     return false;
   }
 
-  const target = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
-    ? targetsOfExact.get(node) ?? targetType : targetType;
-  if (forbidden(genericIfLengthUnknown(argumentType, argument, input), target)) {
-    const message = `EXACT, ${describe(argumentType)} cannot be converted losslessly to ${describe(target)}`;
+  const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
+    ? targetsOfExact.get(node) : undefined;
+  const target = inferred?.type ?? targetType;
+  const targetNode = inferred?.node ?? node.findDirectExpression(Expressions.Target);
+  const source = typeOfStructureSubstring(argument, argumentType, input);
+  const structures = isVariableSubstring(argument, source, input) === false
+    && isVariableSubstring(targetNode, target, input) === false
+    && forbiddenStructure(source, target, new TypeUtils(input.scope));
+  if (structures
+      || (calculationOf(argument, input).bit === false && forbidden(genericIfLengthUnknown(source, argument, input), target))) {
+    const message = `EXACT, ${describe(source)} cannot be converted losslessly to ${describe(target)}`;
     input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     return true;
   }

@@ -91,4 +91,21 @@ describe("syntax, dynamic key name", () => {
     expect(run("DATA cond TYPE string.\nLOOP AT t INTO w USING KEY (name) WHERE (cond). ENDLOOP.")).to.deep.equal([]);
   });
 
+  const unknownNames = [
+    "DELETE t WHERE (nope).",
+    "DELETE t USING KEY (nope) WHERE k = 'A'.",
+    "DELETE ADJACENT DUPLICATES FROM t COMPARING (nope).",
+    "MODIFY t FROM w TRANSPORTING k WHERE (nope).",
+    "MODIFY t FROM w INDEX 1 TRANSPORTING (nope).",
+    "READ TABLE t INTO w WITH KEY (nope) = 'A'.",
+    "READ TABLE t INTO w INDEX 1 USING KEY (nope).",
+    "READ TABLE t INTO w INDEX 1 COMPARING (nope).",
+    "READ TABLE t INTO w INDEX 1 TRANSPORTING (nope).",
+  ];
+  for (const abap of unknownNames) {
+    it("error, not found, reported once: " + abap, () => {
+      expect(run(abap)).to.deep.equal([`"nope" not found, findTop`]);
+    });
+  }
+
 });

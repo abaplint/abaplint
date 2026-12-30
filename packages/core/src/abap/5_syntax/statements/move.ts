@@ -13,8 +13,8 @@ import {AnyType, DataType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {declaredType} from "../_calculation_result";
 import {checkBitCalculationAssignment} from "../_bit_arithmetic";
+import {prepareExactStatement, setTargetOfExact} from "../_exact";
 import {inlineAsSubstring} from "../_inline_substring";
-import {setTargetOfExact} from "../_exact";
 
 export class Move implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -40,10 +40,15 @@ export class Move implements StatementSyntax {
     if (inline === undefined) {
       setTargetOfExact(source, lastTarget, targetType, input);
     }
+    const checkExact = prepareExactStatement(node, input);
     let sourceType = source ? Source.runSyntax(source, input, targetType) : undefined;
     if (sourceType === undefined) {
       const message = "No source type determined";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    if (checkExact?.(sourceType, targetType)) {
       return;
     }
 

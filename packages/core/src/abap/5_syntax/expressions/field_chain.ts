@@ -9,6 +9,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
+import {findChainStart} from "../_dashed_variable";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -18,28 +19,19 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class FieldChain {
+  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+
+  /** the type of the whole field the offset or length at the end of the chain belongs to, as found by runSyntax, undefined
+   * for a chain without an offset or length, or if the offset or length is reported as an error */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node);
+  }
 
   public static runSyntax(
     node: ExpressionNode,
     input: SyntaxInput,
     refType?: ReferenceType | ReferenceType[] | undefined,
     allowGenericDeference = false): AbstractType | undefined {
-
-    if (node.getFirstChild()?.get() instanceof Expressions.SourceField
-        && node.findDirectExpression(Expressions.ComponentName)) {
-      // workaround for names with dashes, eg. "sy-repid"
-      const concat = node.concatTokens().replace(/ /g, "");
-      const offset = node.findDirectExpression(Expressions.FieldOffset)?.concatTokens().replace(/ /g, "") || "";
-      const length = node.findDirectExpression(Expressions.FieldLength)?.concatTokens().replace(/ /g, "") || "";
-      const found = input.scope.findVariable(concat.replace(offset, "").replace(length, ""));
-      if (found) {
-        if (refType) {
-          input.scope.addReference(node.getFirstToken(), found, refType, input.filename);
-        }
-        // this is not completely correct, but will work, dashes in names is a mess anyhow
-        return found.getType();
-      }
-    }
 
     const extractField = this.extractField(node, input);
     if (extractField !== undefined) {
@@ -48,15 +40,26 @@ export class FieldChain {
 
     let context: AbstractType | undefined;
     const children = node.getChildren();
-    context = this.findTop(children[0], input, refType);
+    // the name of the variable can contain dashes, eg. "sy-repid"
+    const start = children[0].get() instanceof Expressions.SourceField ? findChainStart(children, input.scope) : undefined;
+    const first = start?.next ?? 1;
+    if (start?.variable && first > 1) {
+      context = start.variable.getType();
+      if (refType) {
+        input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);
+      }
+    } else {
+      context = this.findTop(children[0], input, refType);
+    }
 
     if (TableExpression.checkOffsetAfter(input, children)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let prev = children[0].concatTokens();
+    let prev = children.slice(0, first).map(c => c.concatTokens()).join("");
     let afterTableExpression = false;
-    for (let i = 1; i < children.length; i++) {
+    let whole: AbstractType | undefined = undefined;
+    for (let i = first; i < children.length; i++) {
       const current = children[i];
       if (current === undefined) {
         break;
@@ -146,10 +149,22 @@ export class FieldChain {
         context = AttributeName.runSyntax(context, current, input, refType);
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
+        whole = whole ?? context;
         context = offsetLengthType(context, current, children, input);
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
 
       prev = current.concatTokens();
+    }
+
+    if (whole !== undefined && !(context instanceof VoidType)) {
+      this.substrings.set(node, whole);
     }
 
     return context;

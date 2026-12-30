@@ -167,7 +167,8 @@ export class Procedural {
 
       if (param.direction === FunctionModuleParameterDirection.tables) {
         if (found instanceof TableType) {
-          found = new TableType(found.getRowType(), {withHeader: true, keyType: TableKeyType.default});
+          // the keys of the table type are kept
+          found = new TableType(found.getRowType(), {...found.getOptions(), withHeader: true});
         } else {
           found = new TableType(found, {withHeader: true, keyType: TableKeyType.default});
         }

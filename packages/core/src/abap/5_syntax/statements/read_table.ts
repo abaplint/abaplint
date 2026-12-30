@@ -10,7 +10,7 @@ import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCompareSimple} from "../expressions/component_compare_simple";
 import {StatementSyntax} from "../_statement_syntax";
-import {checkDynamicKeyNames} from "../_using_key";
+import {checkDynamicKeyNames, readDynamicNames} from "../_using_key";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
@@ -22,7 +22,6 @@ import {Release, releaseAtLeast} from "../../../version";
 import {FieldLength} from "../expressions/field_length";
 import {FieldOffset} from "../expressions/field_offset";
 import {ComponentCond} from "../expressions/component_cond";
-import {Dynamic} from "../expressions/dynamic";
 import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class ReadTable implements StatementSyntax {
@@ -52,6 +51,14 @@ export class ReadTable implements StatementSyntax {
     let rowType: AbstractType = sourceType;
     if (rowType instanceof TableType) {
       rowType = rowType.getRowType();
+    }
+
+    // TRANSPORTING NO FIELDS is a ReadTableTarget, next to it the statement can take another TRANSPORTING
+    if (node.findDirectExpression(Expressions.ReadTableTarget)?.findDirectTokenByText("TRANSPORTING") !== undefined
+        && node.findDirectTokenByText("TRANSPORTING") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING can only be specified once";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     const components = node.findDirectExpression(Expressions.ComponentCompareSimple);
@@ -85,10 +92,7 @@ export class ReadTable implements StatementSyntax {
         }
       }
     }
-    const dynamicWhere = node.findExpressionAfterToken("WHERE");
-    if (dynamicWhere?.get() instanceof Expressions.Dynamic) {
-      Dynamic.runSyntax(dynamicWhere, input);
-    }
+    readDynamicNames(node, input);
 
     const indexSource = node.findExpressionAfterToken("INDEX");
     if (indexSource) {
@@ -151,7 +155,10 @@ export class ReadTable implements StatementSyntax {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
         FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
-        if (checkFieldSymbolTyping(fst, tableRowType, input)) {
+        // with CASTING the row takes the type of the field symbol, the addition can also be separate from the target
+        const casting = target.findDirectTokenByText("CASTING") !== undefined
+          || node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(fst, tableRowType, input)) {
           return;
         }
       } else if (t) {
@@ -166,6 +173,14 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS next to another target
+    const targetKind = target?.getFirstToken().getStr().toUpperCase();
+    if ((targetKind === "ASSIGNING" || targetKind === "REFERENCE") && node.findDirectTokenByText("NO") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (target === undefined && concat.includes(" TRANSPORTING NO FIELDS ") === false) {
       // if sourceType is void, assume its with header
       if (sourceType instanceof TableType && sourceType.isWithHeader() === false) {
@@ -175,7 +190,16 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+    if (input.scope.isAnyOO() && this.isWorkAreaNotFilled(node, target)) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with INTO, except with COMPARING";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     const transporting = node.findDirectExpression(Expressions.TransportingFields);
+    if (transporting) {
+      readDynamicNames(transporting, input);
+    }
     if (transporting
         && !(rowType instanceof VoidType)
         && !(rowType instanceof UnknownType)
@@ -202,6 +226,21 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // the work area of INTO has no use with TRANSPORTING NO FIELDS, unless COMPARING reads it; outside of
+  // ABAP Objects this is expected to be tolerated
+  private isWorkAreaNotFilled(node: StatementNode, target: ExpressionNode | undefined): boolean {
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS, behind COMPARING it is a FieldSub
+    if (target?.getFirstToken().getStr().toUpperCase() !== "INTO"
+        || node.findDirectTokenByText("NO") === undefined) {
+      return false;
+    }
+    if (node.findDirectTokenByText("COMPARING") === undefined) {
+      return true;
+    }
+    const compared = node.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens().toUpperCase());
+    return compared.join(" ") === "NO FIELDS";
   }
 
   // with USING KEY and a sorted secondary key, INDEX is a row number in the index of that key, which a

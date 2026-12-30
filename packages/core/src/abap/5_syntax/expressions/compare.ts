@@ -16,8 +16,10 @@ import {BuiltInCall} from "../_builtin_call";
 import {checkOperandParentheses, isArithmetic, parenthesized, startsWithParenthesis,
   withoutParentheses} from "../_parenthesized_operand";
 import {Release, releaseAtLeast, releaseText} from "../../../version";
+import {addInstanceOfReference} from "../_instance_of";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {ReferenceType} from "../_reference";
+import {IdentifierMeta} from "../../types/_typed_identifier";
 
 const COMPARISON_OPERATORS = ["=", "EQ", "<>", "NE", "><", "<", "LT", ">", "GT", "<=", "LE", "=<", ">=", "GE", "=>"];
 // the comparison operators for character-like operands
@@ -25,8 +27,18 @@ const CHARACTER_OPERATORS = ["CO", "CN", "CA", "NA", "CS", "NS", "CP", "NP"];
 // the comparison operators for byte-like operands, and those for bit patterns
 const BYTE_OPERATORS = ["BYTE-CO", "BYTE-CN", "BYTE-CA", "BYTE-NA", "BYTE-CS", "BYTE-NS", "O", "Z", "M"];
 
+// their argument is a logical expression, "xsdbool( a = 1 )", which is parsed as a parameter "a" in a method call
+const LOGICAL_ARGUMENT_FUNCTIONS = ["BOOLC", "XSDBOOL"];
+
 export class Compare {
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
+  /** @param followed the comparison is followed by something else than AND, OR, ")" or the end of the statement */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, followed = false): void {
+
+    const selectionTable = node.findDirectExpression(Expressions.SelectionTable);
+    if (selectionTable !== undefined) {
+      this.runSelectionTable(selectionTable, input, followed);
+      return;
+    }
 
     const sources = node.findDirectExpressions(Expressions.Source);
 
@@ -49,6 +61,15 @@ export class Compare {
     }
 
     for (const t of node.findDirectExpressions(Expressions.MethodCallChain)) {
+      const valueFunction = this.valueFunctionName(t, input);
+      if (valueFunction !== undefined) {
+        const message = `Built-in function "${valueFunction}" is not a predicate function and cannot be a condition by itself`;
+        input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
+        if (LOGICAL_ARGUMENT_FUNCTIONS.includes(valueFunction.toUpperCase()) === false) {
+          MethodCallChain.runSyntax(t, input);
+        }
+        continue;
+      }
       checkFunctionalCallParameters(t, input);
       MethodCallChain.runSyntax(t, input);
       const message = this.predicativeCallMessage(t, input);
@@ -57,7 +78,7 @@ export class Compare {
       }
     }
 
-    this.addInstanceOfReference(node, input);
+    addInstanceOfReference(node, input);
 
     if (operandMessage !== undefined) {
       return;
@@ -111,6 +132,60 @@ export class Compare {
         && typeUtils.isCompareable(sourceTypes[0], sourceTypes[1], sources[0], sources[1]) === false
         && sourceTypes.length === 2) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), "Incompatible types for comparison"));
+    }
+  }
+
+  // the short form of IN, "s_num" for "num IN s_num", is only possible for the name of a selection table, declared
+  // with SELECT-OPTIONS for a data object, without "[]", component or length, and not directly in front of EQUIV,
+  // THEN or another addition
+  private static runSelectionTable(field: ExpressionNode, input: SyntaxInput, followed: boolean): void {
+    const token = field.getFirstToken();
+    const name = field.concatTokens();
+    // the name of a selection table can contain a dash
+    const whole = input.scope.findVariable(name);
+    const found = whole ?? input.scope.findVariable(token.getStr());
+    if (found === undefined) {
+      input.issues.push(syntaxIssue(input, token, `"${token.getStr()}" not found, Compare`));
+      return;
+    }
+    input.scope.addReference(token, found, ReferenceType.DataReadReference, input.filename);
+
+    // from the newest release any data object can stand alone, "IF flag."
+    if (releaseAtLeast(input.scope.getRelease(), Release.Newest)
+        && found.getMeta().includes(IdentifierMeta.SelectOption) === false) {
+      if (whole === undefined) {
+        this.checkComponents(field, found.getType(), input);
+      }
+      return;
+    }
+
+    if (whole === undefined || whole.getMeta().includes(IdentifierMeta.SelectOption) === false) {
+      const message = `"${name}" is not a condition, `
+        + "only a selection table declared with SELECT-OPTIONS FOR a data object can stand alone";
+      input.issues.push(syntaxIssue(input, token, message));
+    } else if (followed === true) {
+      const message = `Selection table "${name}" as a condition can only be followed by AND, OR or a closing parenthesis`;
+      input.issues.push(syntaxIssue(input, token, message));
+    }
+  }
+
+  // the components in "ls_data-flag" must exist, generic, void and unknown types are not checked
+  private static checkComponents(field: ExpressionNode, type: AbstractType, input: SyntaxInput): void {
+    const tokens = field.getDirectTokens();
+    let current: AbstractType | undefined = type;
+    for (let i = 1; i + 1 < tokens.length && tokens[i].getStr() === "-"; i += 2) {
+      if (current instanceof TableType && current.isWithHeader()) {
+        current = current.getRowType();
+      }
+      if (current instanceof VoidType || current instanceof UnknownType) {
+        return;
+      }
+      const name = tokens[i + 1];
+      current = current instanceof StructureType ? current.getComponentByName(name.getStr()) : undefined;
+      if (current === undefined) {
+        input.issues.push(syntaxIssue(input, name, `Component "${name.getStr()}" not found in structure`));
+        return;
+      }
     }
   }
 
@@ -179,6 +254,20 @@ export class Compare {
     }
     const source = node.findDirectExpression(Expressions.Source);
     return source === undefined ? undefined : InitialOperand.check(source, input);
+  }
+
+  // a built-in function that returns a value, "IF strlen( s ).", is not a condition, unlike a predicate function,
+  // "IF contains( ... ).", and a method of the class with the same name. Returns the name of the function.
+  // Before 7.40 SP08 predicativeCallMessage reports it, like every other call
+  private static valueFunctionName(chain: ExpressionNode, input: SyntaxInput): string | undefined {
+    if (input.scope.getOpenABAP()
+        || releaseAtLeast(input.scope.getRelease(), Release.v740sp08) === false
+        || chain.getChildren().length !== 1) {
+      return undefined;
+    }
+    const call = BuiltInCall.fromChain(chain, input);
+    const name = call === undefined ? undefined : BuiltInCall.callName(call);
+    return BuiltIn.isPredicate(name) === true ? undefined : name;
   }
 
   // a method call as a condition, "IF foo( ).", is a predicative method call from 7.40 SP08, a predicate function
@@ -466,28 +555,5 @@ export class Compare {
       || type instanceof NGenericType
       || type instanceof XSequenceType
       || type instanceof XGenericType;
-  }
-
-
-  // IS [NOT] INSTANCE OF <class>: the class is referenced like the one of WHEN TYPE
-  private static addInstanceOfReference(node: ExpressionNode, input: SyntaxInput): void {
-    const nameToken = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
-    if (nameToken === undefined) {
-      return;
-    }
-    const className = nameToken.getStr().toUpperCase();
-    if (className === "OBJECT") {
-      // the built-in root class, nothing to reference
-      return;
-    }
-    const found = input.scope.existsObject(className);
-    if (found?.id) {
-      input.scope.addReference(nameToken, found.id, ReferenceType.ObjectOrientedReference, input.filename);
-    } else if (input.scope.getDDIC().inErrorNamespace(className) === false) {
-      input.scope.addReference(nameToken, undefined, ReferenceType.ObjectOrientedVoidReference, input.filename,
-                               {ooName: className, ooType: "Void"});
-    } else {
-      input.issues.push(syntaxIssue(input, nameToken, "Class " + className + " not found"));
-    }
   }
 }

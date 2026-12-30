@@ -124,6 +124,10 @@ export class StringTemplate {
           && child.concatTokens() === "#"
           && previous instanceof TokenNode
           && ["CONV", "VALUE"].includes(previous.concatTokens().toUpperCase())) {
+        if (children[i - 2]?.concatTokens().toUpperCase() === "NOT") {
+          // "BIT-NOT CONV #( x )" is reported by Source
+          return undefined;
+        }
         if (previous.concatTokens().toUpperCase() === "VALUE" && this.isTableExpressionBody(children[i + 2])) {
           continue;
         }

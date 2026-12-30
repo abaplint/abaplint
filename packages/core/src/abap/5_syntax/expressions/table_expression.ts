@@ -1,6 +1,7 @@
 import {ExpressionNode} from "../../nodes";
 import {INode} from "../../nodes/_inode";
 import * as Expressions from "../../2_statements/expressions";
+import {Dynamic} from "./dynamic";
 import {Source} from "./source";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../..";
@@ -62,6 +63,18 @@ export class TableExpression {
     return true;
   }
 
+  /** the operand of GET REFERENCE OF is a data object, not a result position, it cannot be a table expression or a
+   *  chaining of one, eg. "itab[ 1 ]-comp", returns true and adds an issue if it is */
+  public static checkNotDataObject(input: SyntaxInput, source: ExpressionNode | undefined, statement: string): boolean {
+    const chain = source?.findDirectExpression(Expressions.FieldChain);
+    if (chain?.findDirectExpression(Expressions.TableExpression) === undefined) {
+      return false;
+    }
+    const message = statement + ", table expression not allowed as the data object";
+    input.issues.push(syntaxIssue(input, chain.getFirstToken(), message));
+    return true;
+  }
+
   public static runSyntax(node: ExpressionNode | undefined, input: SyntaxInput, rowType: AbstractType | undefined) {
     if (node === undefined) {
       return;
@@ -81,6 +94,10 @@ export class TableExpression {
       for (const c of node.getChildren()) {
         if (c instanceof ExpressionNode && c.get() instanceof Expressions.ComponentChainSimple) {
           fieldType = ComponentChain.runSyntax(context, c, input);
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Dynamic) {
+          // "(name) = source", the component is not known
+          Dynamic.runSyntax(c, input);
+          fieldType = undefined;
         } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Source) {
           Source.runSyntax(c, input, fieldType);
         }

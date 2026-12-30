@@ -10,6 +10,8 @@ import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
+import {findChainStart} from "../_dashed_variable";
+import {FieldChain} from "./field_chain";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
 import {NewObject} from "./new_object";
@@ -27,12 +29,18 @@ import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 export type AllowReadOnly = "none" | "variables" | "all";
 
 export class Target {
-  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+  private static readonly substrings = new WeakMap<ExpressionNode, {field: AbstractType, substring: AbstractType}>();
 
   /** the type of the substring the target with an offset or length, "x4(2)", stands for, as found by runSyntax, which
    * returns the type of the whole field */
   public static substringType(node: ExpressionNode): AbstractType | undefined {
-    return this.substrings.get(node);
+    return this.substrings.get(node)?.substring;
+  }
+
+  /** the type of the whole field the offset or length of the target belongs to, as found by runSyntax, undefined for a
+   * target without an offset or length. For a structure runSyntax can return the type of the substring instead */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node)?.field;
   }
 
   /**
@@ -48,16 +56,6 @@ export class Target {
       return this.runSyntax(reread, input, allowReadOnly);
     }
 
-    const concat = node.concatTokens();
-    if (concat.includes("-")) {
-      // workaround for names with dashes
-      const found = input.scope.findVariable(concat);
-      if (found) {
-        input.scope.addReference(node.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
-        return found.getType();
-      }
-    }
-
     const children = node.getChildren();
     const first = children[0];
     if (first === undefined || !(first instanceof ExpressionNode)) {
@@ -65,7 +63,17 @@ export class Target {
     }
 
     const top: {variable?: TypedIdentifier} = {};
-    let context = this.findTop(first, input, top);
+    // the name of the variable can contain dashes
+    const start = first.get() instanceof Expressions.TargetField ? findChainStart(children, input.scope) : undefined;
+    let currentIndex = start?.next ?? 1;
+    let context: AbstractType | undefined;
+    if (start?.variable && currentIndex > 1) {
+      top.variable = start.variable;
+      context = start.variable.getType();
+      input.scope.addReference(first.getFirstToken(), start.variable, ReferenceType.DataWriteReference, input.filename);
+    } else {
+      context = this.findTop(first, input, top);
+    }
     if (context === undefined) {
       // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
       if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
@@ -91,7 +99,6 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let currentIndex = 1;
     let afterTableExpression = false;
     // the attribute that is written, undefined behind a further "->", which leads to another object or data object
     let readOnlyAttribute: {node: INode, message: string} | undefined = undefined;
@@ -187,6 +194,13 @@ export class Target {
         context = AttributeName.runSyntax(before, current, input, type);
         const message = this.checkReadOnlyAttribute(before, current, input);
         readOnlyAttribute = message === undefined ? undefined : {node: current, message};
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
     }
 
@@ -197,6 +211,14 @@ export class Target {
       return VoidType.get(CheckSyntaxKey);
     }
 
+    return this.runOffsetLength(node, context, input);
+  }
+
+/////////////////////////////////
+
+  // checks the offset and length of the target, "context" is the type of the whole field
+  private static runOffsetLength(node: ExpressionNode, context: AbstractType | undefined, input: SyntaxInput): AbstractType | undefined {
+    const children = node.getChildren();
     // the substring is checked, but the type of the whole field is returned
     let substring = context;
     const parts = [node.findDirectExpression(Expressions.FieldOffset), node.findDirectExpression(Expressions.FieldLength)]
@@ -209,8 +231,8 @@ export class Target {
     for (const part of parts) {
       substring = offsetLengthType(substring, part, children, input);
     }
-    if (parts.length > 0 && substring !== undefined) {
-      this.substrings.set(node, substring);
+    if (parts.length > 0 && context !== undefined && substring !== undefined) {
+      this.substrings.set(node, {field: context, substring});
     }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
       return substring;
@@ -222,8 +244,6 @@ export class Target {
     return context;
   }
 
-/////////////////////////////////
-
   // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
   // the object or data a read-only reference points to can, system fields like sy-subrc can be written
   // found: the variable of the first name, as looked up by findTop
@@ -231,7 +251,7 @@ export class Target {
     if (!(first.get() instanceof Expressions.TargetField)) {
       return undefined;
     }
-    const name = first.getFirstToken().getStr();
+    const name = found?.getName();
     const meta = found?.getMeta() ?? [];
     if (found === undefined
         || meta.includes(IdentifierMeta.ReadOnly) === false
