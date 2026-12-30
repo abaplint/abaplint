@@ -1227,6 +1227,11 @@ export class BasicTypes {
       return undefined;
     }
 
+    return this.findConstantValue(val);
+  }
+
+  /** the value of the literal or constant in the node, undefined if not known. Reports a chain that is not a constant */
+  public findConstantValue(val: ExpressionNode): string | undefined {
     const constant = val.findFirstExpression(Expressions.Constant);
     if (constant) {
       const conc = val.findFirstExpression(Expressions.ConcatenatedConstant);
@@ -1266,7 +1271,7 @@ export class BasicTypes {
       return typeof value === "string" ? value : undefined;
     }
 
-    throw new Error("findValue, unexpected");
+    throw new Error("findConstantValue, unexpected");
   }
 
   /** An enumerated type takes only constants of its own type behind VALUE, and an enumerated constant is the
