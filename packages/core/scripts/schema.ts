@@ -114,6 +114,7 @@ import {IdenticalFormNamesConf} from "../src/rules/identical_form_names";
 import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
+import {ImplicitConversionConf} from "../src/rules/implicit_conversion";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
 import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
@@ -407,6 +408,7 @@ export interface IConfig {
     "identical_move"?: IdenticalMoveConf | boolean,
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
+    "implicit_conversion"?: ImplicitConversionConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
     "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
@@ -689,6 +691,7 @@ export interface IConfig {
     "identical_move"?: IdenticalMoveConf | boolean,
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
+    "implicit_conversion"?: ImplicitConversionConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
     "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
