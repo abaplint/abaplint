@@ -182,6 +182,7 @@ describe("syntax, SELECT, types of inline declarations", () => {
     {column: "CASE WHEN qty = 1 THEN id ELSE 'x' END", type: "c LENGTH 10"},
     {column: "CASE WHEN qty = 1 THEN @sy-uname ELSE 'x' END", type: "c LENGTH 12"},
     {column: "CASE WHEN qty = 1 THEN qty + 1 ELSE - 5 END", type: "i"},
+    {column: "CASE WHEN 1 + qty > 2 THEN qty ELSE 5 END", type: "i"},
     {column: "CASE WHEN qty = 1 THEN qty ELSE big END", type: "int8"},
     {column: "CASE WHEN qty = 1 THEN NULL ELSE 1 END", type: "i"},
     {column: "CASE WHEN qty = 1 THEN code ELSE code END", type: "n LENGTH 4"},
