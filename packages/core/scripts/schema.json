@@ -547,11 +547,6 @@
     "BlockIndentationConf": {
       "additionalProperties": false,
       "properties": {
-        "enabled": {
-          "description": "Switches the rule on, nothing is reported if it is false",
-          "type": "boolean",
-          "default": false
-        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -566,9 +561,6 @@
           "default": "Error"
         }
       },
-      "required": [
-        "enabled"
-      ],
       "type": "object"
     },
     "BooleanFlagViaIfConf": {

@@ -12,8 +12,6 @@ import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 
 export class BlockIndentationConf extends BasicRuleConfig {
-  /** Switches the rule on, nothing is reported if it is false */
-  public enabled: boolean = false;
 }
 
 const STEP = 2;
@@ -224,8 +222,8 @@ export class BlockIndentation extends ABAPRule {
       extendedInformation: `For method calls, VALUE, NEW and the other constructor expressions. A longer name of a method or
 variable moves no other line.
 
-The rule reports nothing until the option enabled is set. It contradicts the rules align_parameters, line_only_punc and
-in_statement_indentation, switch these off where it is used. Clean ABAP recommends another layout, see
+It contradicts the rules align_parameters, line_only_punc and in_statement_indentation, use either this rule or these.
+Clean ABAP recommends another layout, see
 https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#close-brackets-at-line-end
 
 A bracket that is closed on the line where it is opened is not checked. For all others:
@@ -281,9 +279,6 @@ l_text = me->reader(
 
   public runParsed(file: ABAPFile): Issue[] {
     const issues: Issue[] = [];
-    if (this.conf.enabled !== true) {
-      return issues;
-    }
 
     let rows: string[] | undefined = undefined;
     for (const statement of file.getStatements()) {

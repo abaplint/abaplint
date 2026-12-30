@@ -1,17 +1,13 @@
 import {expect} from "chai";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
-import {BlockIndentation, BlockIndentationConf} from "../../src/rules";
+import {BlockIndentation} from "../../src/rules";
 import {Issue} from "../../src/issue";
 import {testRule, testRuleFix} from "./_utils";
 
-const enabled: BlockIndentationConf = {...new BlockIndentationConf(), enabled: true};
-
-function findIssues(abap: string, conf = enabled): readonly Issue[] {
+function findIssues(abap: string): readonly Issue[] {
   const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
-  const rule = new BlockIndentation();
-  rule.setConfig(conf);
-  return rule.initialize(reg).run(reg.getFirstObject()!);
+  return new BlockIndentation().initialize(reg).run(reg.getFirstObject()!);
 }
 
 const good = [
@@ -188,8 +184,8 @@ const fixes = [
   },
 ];
 
-testRule(good.map(abap => ({abap, cnt: 0})), BlockIndentation, enabled, "block_indentation, no issues");
-testRuleFix(fixes, BlockIndentation, enabled);
+testRule(good.map(abap => ({abap, cnt: 0})), BlockIndentation, undefined, "block_indentation, no issues");
+testRuleFix(fixes, BlockIndentation);
 
 describe("Rule: block_indentation", () => {
 
@@ -203,8 +199,10 @@ describe("Rule: block_indentation", () => {
     });
   }
 
-  it("off by default", () => {
-    expect(findIssues("foo( a = 1\n  b = 2 ).", new BlockIndentationConf()).length).to.equal(0);
+  it("on by default", () => {
+    const file = new MemoryFile("zfoo.prog.abap", "foo( a = 1\n  b = 2 ).");
+    const issues = new Registry().addFile(file).parse().findIssues();
+    expect(issues.filter(i => i.getKey() === "block_indentation").length).to.equal(1);
   });
 
   it("no fix if a comment is between the name and the value", () => {
