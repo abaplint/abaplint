@@ -11713,9 +11713,9 @@
           "default": []
         },
         "enabled": {
-          "description": "Switches the rule on, nothing is reported if it is false",
+          "description": "Nothing is reported if it is false",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",

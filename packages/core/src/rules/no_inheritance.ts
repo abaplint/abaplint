@@ -8,8 +8,8 @@ import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
 
 export class NoInheritanceConf extends BasicRuleConfig {
-  /** Switches the rule on, nothing is reported if it is false */
-  public enabled: boolean = false;
+  /** Nothing is reported if it is false */
+  public enabled: boolean = true;
   /** Patterns for the names of superclasses that are allowed, eg. "^CX_" for exception classes, case insensitive.
    * Classes with these names may also be ABSTRACT and not FINAL */
   public allowedSuperClasses: string[] = [];
@@ -29,8 +29,6 @@ export class NoInheritance extends ABAPRule {
       extendedInformation: `A subclass depends on how its superclass works inside, and what a method does can only be told after reading
 all classes above and below it. An interface says what callers can rely on, and shared code can be an object that the classes hold.
 https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#prefer-composition-to-inheritance
-
-The rule reports nothing until the option enabled is set.
 
 Reported:
 - INHERITING FROM, except for the superclasses in allowedSuperClasses. Exception classes need an entry there, for example "^CX_",

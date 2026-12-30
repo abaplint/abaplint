@@ -6,7 +6,7 @@ import {NoInheritance, NoInheritanceConf} from "../../src/rules";
 async function run(abap: string, options: Partial<NoInheritanceConf> = {}): Promise<string[]> {
   const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap));
   await reg.parseAsync();
-  const conf = Object.assign(new NoInheritanceConf(), {enabled: true}, options);
+  const conf = Object.assign(new NoInheritanceConf(), options);
   const rule = new NoInheritance();
   rule.setConfig(conf);
   rule.initialize(reg);
@@ -25,7 +25,7 @@ const tests: {title: string, abap: string, options?: Partial<NoInheritanceConf>,
   {title: "inheriting, final, over two lines",
     abap: "CLASS lcl DEFINITION FINAL\n  INHERITING FROM lcl_super.\nENDCLASS.",
     options: {requireFinal: true}, expected: ["2,19: " + INHERIT]},
-  {title: "off by default", abap: "CLASS lcl DEFINITION ABSTRACT INHERITING FROM lcl_super.\nENDCLASS.", options: {enabled: false, requireFinal: true}, expected: []},
+  {title: "not enabled", abap: "CLASS lcl DEFINITION ABSTRACT INHERITING FROM lcl_super.\nENDCLASS.", options: {enabled: false, requireFinal: true}, expected: []},
   {title: "abstract", abap: "CLASS lcl DEFINITION ABSTRACT.\nENDCLASS.", expected: ["1,7: " + ABSTRACT]},
   {title: "abstract, one issue with requireFinal", abap: "CLASS lcl DEFINITION ABSTRACT.\nENDCLASS.",
     options: {requireFinal: true}, expected: ["1,7: " + ABSTRACT]},
@@ -64,7 +64,7 @@ describe("Rule: no_inheritance", () => {
     });
   }
 
-  it("nothing is reported with the default configuration", () => {
-    expect(new NoInheritance().getConfig().enabled).to.equal(false);
+  it("enabled by default", () => {
+    expect(new NoInheritance().getConfig().enabled).to.equal(true);
   });
 });
