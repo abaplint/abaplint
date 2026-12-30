@@ -408,7 +408,7 @@ export class DDIC {
       case "CUKY":
         return new Types.CharacterType(5, extra);
       case "UNIT":  // 2 <= len <= 3
-        return new Types.CharacterType(3, extra);
+        return new Types.CharacterType(parseInt(input.length ?? "", 10) === 2 ? 2 : 3, extra);
       case "UTCL":
       case "UTCLONG":
         if (this.beforeRelease(Release.v754)) {
