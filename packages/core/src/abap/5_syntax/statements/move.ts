@@ -9,7 +9,7 @@ import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkDataReferenceTyping} from "../_typing_check";
 import {Dereference} from "../expressions/dereference";
-import {AnyType, DataType, TableType} from "../../types/basic";
+import {AnyType, DataType, ObjectReferenceType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {declaredType} from "../_calculation_result";
 import {checkBitCalculationAssignment} from "../_bit_arithmetic";
@@ -101,8 +101,7 @@ export class Move implements StatementSyntax {
       return;
     }
 
-    // a down cast, "?=", is checked at runtime
-    if (node.findDirectTokenByText("?=") === undefined
+    if (Move.isObjectCast(node, sourceType, targetType) === false
         && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -124,6 +123,13 @@ export class Move implements StatementSyntax {
         return;
       }
     }
+  }
+
+  /** "target ?= source" and "MOVE source ?TO target" with object references, whether the object fits is checked at runtime */
+  private static isObjectCast(node: StatementNode, source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return (node.findDirectTokenByText("?=") !== undefined || node.findDirectTokenByText("?TO") !== undefined)
+      && TypeUtils.withoutHeader(source) instanceof ObjectReferenceType
+      && TypeUtils.withoutHeader(target) instanceof ObjectReferenceType;
   }
 
   /** the source is a single method call, "foo( )" or "lo->foo( )" */

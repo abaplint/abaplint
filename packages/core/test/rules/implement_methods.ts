@@ -613,6 +613,56 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.equals(undefined);
   });
 
+  describe("alias for an alias declared in an interface", () => {
+    const interfaces = [
+      {filename: "zif_a.intf.abap", contents: `INTERFACE zif_a PUBLIC.
+  METHODS m.
+ENDINTERFACE.`},
+      {filename: "zif_c.intf.abap", contents: `INTERFACE zif_c PUBLIC.
+  INTERFACES zif_a.
+  ALIASES cm FOR zif_a~m.
+ENDINTERFACE.`}];
+
+    const zcl = (method: string) => ({filename: "zcl_foo.clas.abap", contents: `CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES zif_c.
+    ALIASES am FOR zif_c~cm.
+    ALIASES again FOR zif_a~m.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+${method === "" ? "" : `  METHOD ${method}.
+  ENDMETHOD.`}
+ENDCLASS.`});
+
+    for (const method of ["am", "again", "AM", "zif_c~cm", "zif_a~m"]) {
+      it("ok, METHOD " + method, async () => {
+        const issues = await runMulti([...interfaces, zcl(method)]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+
+    it("not implemented", async () => {
+      const issues = await runMulti([...interfaces, zcl("")]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([`Implement method "m" from interface "zif_a"`]);
+    });
+
+    const redefinitions = [["am", "am"], ["am", "zif_a~m"], ["zif_a~m", "am"], ["zif_a~m", "zif_c~cm"], ["zif_c~cm", "am"]];
+    for (const [redefined, method] of redefinitions) {
+      it("ok, METHODS " + redefined + " REDEFINITION, METHOD " + method, async () => {
+        const issues = await runMulti([...interfaces, zcl("am"), {filename: "zcl_sub.clas.abap", contents: `
+CLASS zcl_sub DEFINITION PUBLIC INHERITING FROM zcl_foo.
+  PUBLIC SECTION.
+    METHODS ${redefined} REDEFINITION.
+ENDCLASS.
+CLASS zcl_sub IMPLEMENTATION.
+  METHOD ${method}.
+  ENDMETHOD.
+ENDCLASS.`}]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+  });
+
   describe("redefined through an ALIAS of the super class, #1561", () => {
     const interfaces = `
 INTERFACE lif_repo.
