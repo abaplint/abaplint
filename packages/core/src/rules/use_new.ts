@@ -65,6 +65,9 @@ Applicable from v740sp02 and up`,
           continue;
         } else if (statement.findDirectTokenByText("AREA")) {
           continue;
+        } else if (statement.findDirectTokenByText("TESTING")) {
+          // "FOR TESTING" has no equivalent with NEW
+          continue;
         }
         const target = statement.findDirectExpression(Target)?.concatTokens() + "->";
         if (statement.concatTokens().includes(target)) {
