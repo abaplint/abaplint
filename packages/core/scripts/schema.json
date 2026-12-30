@@ -4640,6 +4640,17 @@
               ],
               "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
+            "implicit_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImplicitConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports implicit conversions between elementary types, CONV or EXACT makes them visible\nTags: Quickfix\nhttps://rules.abaplint.org/implicit_conversion"
+            },
             "implicit_start_of_selection": {
               "anyOf": [
                 {
@@ -7720,6 +7731,17 @@
               ],
               "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
+            "implicit_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImplicitConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports implicit conversions between elementary types, CONV or EXACT makes them visible\nTags: Quickfix\nhttps://rules.abaplint.org/implicit_conversion"
+            },
             "implicit_start_of_selection": {
               "anyOf": [
                 {
@@ -9998,6 +10020,45 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "ImplicitConversionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowLossless": {
+          "description": "Do not report conversions that keep every value, eg. from c to a longer c, or from i to int8",
+          "type": "boolean",
+          "default": false
+        },
+        "assignments": {
+          "description": "Report implicit conversions in assignments, \"target = source\" and \"MOVE source TO target\"",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        },
+        "valueComponents": {
+          "description": "Report implicit conversions in the components of VALUE, \"VALUE #( component = source )\"",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "assignments",
+        "valueComponents",
+        "allowLossless"
+      ],
       "type": "object"
     },
     "ImplicitStartOfSelectionConf": {
