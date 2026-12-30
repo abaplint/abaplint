@@ -7,6 +7,7 @@ import {
 } from "../cds/expressions";
 import {readRelation, readSources} from "../cds/_cds_nodes";
 import {findNamed} from "../cds/_names";
+import {SourceLookup} from "../cds/_source_lookup";
 import {CDSParameterChecks} from "../cds/cds_parameter_checks";
 import {DDIC} from "../ddic";
 import {IFile} from "../files/_ifile";
@@ -94,9 +95,10 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
 
     const issues: Issue[] = [];
     const ddic = new DDIC(this.reg);
-    const sources = this.findSources(tree, ddic, issues, file);
+    const lookup = new SourceLookup(ddic);
+    const sources = this.findSources(tree, lookup, issues, file);
 
-    this.checkRelations(tree, ddic, issues, file);
+    this.checkRelations(tree, lookup, issues, file);
     this.checkTypes(tree, ddic, issues, file);
     if (this.checkRootProjection(tree, ddic, issues, file) === false) {
       this.checkTransactionalProjection(tree, ddic, issues, file);
@@ -108,7 +110,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
     this.checkSearchable(tree, issues, file);
     this.checkReservedNames(tree, issues, file);
     this.checkFields(tree, sources, object, issues, file);
-    for (const finding of new CDSParameterChecks(ddic).run(tree)) {
+    for (const finding of new CDSParameterChecks(ddic, lookup).run(tree)) {
       issues.push(Issue.atToken(file, finding.token, finding.message, this.getMetadata().key, this.conf.severity));
     }
     this.checkSourceType(tree, object, issues);
@@ -116,7 +118,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
     return issues;
   }
 
-  private findSources(tree: ExpressionNode, ddic: DDIC, issues: Issue[], file: IFile): Source[] {
+  private findSources(tree: ExpressionNode, sourceLookup: SourceLookup, issues: Issue[], file: IFile): Source[] {
     const sources: Source[] = [];
 
     for (const found of readSources(tree)) {
@@ -125,7 +127,7 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
       }
 
       const entity = found.entity.name;
-      const lookup = ddic.lookupTableOrView(entity);
+      const lookup = sourceLookup.find(entity);
 
       if (lookup.type instanceof UnknownType && lookup.object === undefined && this.reg.inErrorNamespace(entity)) {
         issues.push(Issue.atToken(file, found.entity.token, `CDS source "${entity}" not found`,
@@ -140,10 +142,10 @@ SOURCE_TYPE in the abapGit XML is checked to match the DDL source, W view entity
     return sources;
   }
 
-  private checkRelations(tree: ExpressionNode, ddic: DDIC, issues: Issue[], file: IFile) {
+  private checkRelations(tree: ExpressionNode, sourceLookup: SourceLookup, issues: Issue[], file: IFile) {
     for (const relation of tree.findAllExpressionsRecursive(CDSRelation)) {
       const {name: entity, token} = readRelation(relation);
-      const lookup = ddic.lookupTableOrView(entity);
+      const lookup = sourceLookup.find(entity);
       if (lookup.type instanceof UnknownType && lookup.object === undefined && this.reg.inErrorNamespace(entity)) {
         issues.push(Issue.atToken(file, token, `CDS source "${entity}" not found`,
                                   this.getMetadata().key, this.conf.severity));
