@@ -2029,4 +2029,19 @@ WRITE p_amount.`;
     const issues = await runSingle(abap);
     expect(issues.length).to.equal(0);
   });
+
+  for (const operands of ["value = n", "n", "MESSAGE ID n NUMBER '001'", "MESSAGE e001(00) WITH n", "MESSAGE e001(00) value = n"]) {
+    it("variable used behind THROW, " + operands, async () => {
+      const abap = `
+DATA n TYPE i.
+DATA r TYPE i.
+r = COND #( WHEN r = 0 THEN 1 ELSE THROW cx_void( ${operands} ) ).
+r = SWITCH #( r WHEN 0 THEN 1 ELSE THROW cx_void( ) ).
+WRITE r.`;
+      const issues = await runSingle(abap);
+      expect(issues.length).to.equal(0);
+      const inSwitch = abap.replace("COND #( WHEN r = 0", "SWITCH #( r WHEN 0");
+      expect((await runSingle(inSwitch)).length).to.equal(0);
+    });
+  }
 });
