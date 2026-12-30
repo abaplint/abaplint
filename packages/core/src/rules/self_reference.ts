@@ -37,8 +37,8 @@ export class SelfReference implements IRule {
       key: "self_reference",
       title: "Require self reference me->",
       shortDescription: `Reports instance attributes and instance methods of the own object that are used without "me->"`,
-      extendedInformation: `With "me->" a reader sees at once whether a name is a local variable or belongs to the object, and a local variable
-or parameter that is added later cannot hide an attribute.
+      extendedInformation: `With "me->" a reader sees at once whether a name is a local variable or belongs to the object, and a
+local variable or parameter that is added later cannot hide an attribute.
 
 Both options are off by default, so the rule reports nothing until at least one of them is switched on. Clean ABAP recommends
 to omit "me->", see
