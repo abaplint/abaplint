@@ -5718,6 +5718,17 @@
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
             },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
+            },
             "sequential_blank": {
               "anyOf": [
                 {
@@ -5893,6 +5904,17 @@
                 }
               ],
               "description": "Static method call via instance variable\nTags: Styleguide\nhttps://rules.abaplint.org/static_call_via_instance"
+            },
+            "static_component_prefix": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StaticComponentPrefixConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports static attributes, constants, static methods and types used without \"class_name=>\" in the own class\nTags: Quickfix\nhttps://rules.abaplint.org/static_component_prefix"
             },
             "strict_sql": {
               "anyOf": [
@@ -8776,6 +8798,17 @@
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
             },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
+            },
             "sequential_blank": {
               "anyOf": [
                 {
@@ -8951,6 +8984,17 @@
                 }
               ],
               "description": "Static method call via instance variable\nTags: Styleguide\nhttps://rules.abaplint.org/static_call_via_instance"
+            },
+            "static_component_prefix": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StaticComponentPrefixConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports static attributes, constants, static methods and types used without \"class_name=>\" in the own class\nTags: Quickfix\nhttps://rules.abaplint.org/static_component_prefix"
             },
             "strict_sql": {
               "anyOf": [
@@ -13259,6 +13303,39 @@
       },
       "type": "object"
     },
+    "SelfReferenceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "description": "Report instance attributes of the own object that are used without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "methods": {
+          "description": "Report instance methods of the own object that are called without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "attributes",
+        "methods"
+      ],
+      "type": "object"
+    },
     "SequentialBlankConf": {
       "additionalProperties": false,
       "properties": {
@@ -13577,6 +13654,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "StaticComponentPrefixConf": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "description": "Report static attributes of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "constants": {
+          "description": "Report constants, including enumerated constants, of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "methods": {
+          "description": "Report static methods of the own class that are called without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        },
+        "types": {
+          "description": "Report types of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "attributes",
+        "constants",
+        "methods",
+        "types"
+      ],
       "type": "object"
     },
     "StrictSQLConf": {
