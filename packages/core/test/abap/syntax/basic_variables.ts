@@ -2065,11 +2065,11 @@ SELECT SINGLE @lv_int FROM t100 INTO @DATA(lv_result).`;
     expect((identifier!.getType() as Basic.VoidType).getVoided()).to.not.equal(CheckSyntaxKey);
   });
 
-  it("SELECT SINGLE host variable arithmetic into inline field, voided", () => {
+  it("SELECT SINGLE host variable arithmetic into inline field", () => {
     const abap = `
 DATA lv_int TYPE i.
 SELECT SINGLE @lv_int + 1 FROM zsel_cond INTO @DATA(lv_result).`;
-    expectVoid(runSelCond(abap, "lv_result"));
+    expect(runSelCond(abap, "lv_result")!.getType()).to.be.instanceof(Basic.IntegerType);
   });
 
   it("SELECT SINGLE column into inline field", () => {

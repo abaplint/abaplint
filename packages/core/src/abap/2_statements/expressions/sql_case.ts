@@ -1,6 +1,6 @@
 import {SimpleFieldChain2, SQLAggregation, SQLFunction, SQLPathForColumn} from ".";
 import {Release} from "../../../version";
-import {WAt, WParenLeftW, WParenRightW} from "../../1_lexer/tokens";
+import {DashW, WAt, WDash, WDashW, WParenLeftW, WParenRightW} from "../../1_lexer/tokens";
 import {Expression, ver, seq, tok, optPrio, opt, altPrio, starPrio, plusPrio, AlsoIn} from "../combi";
 import {IStatementRunnable} from "../statement_runnable";
 import {Constant} from "./constant";
@@ -17,7 +17,9 @@ export class SQLCase extends Expression {
                           SQLPathForColumn,
                           SQLFieldName,
                           Constant);
-    const sub = seq(altPrio("+", "-", "*", "/", "&&"), optPrio(tok(WParenLeftW)), field, optPrio(tok(WParenRightW)));
+    // a "-" without blanks is part of a name, "@sy-uname", and not a subtraction
+    const operator = altPrio("+", tok(WDashW), tok(WDash), tok(DashW), "*", "/", "&&");
+    const sub = seq(operator, optPrio(tok(WParenLeftW)), field, optPrio(tok(WParenRightW)));
 
     const source = altPrio(SQLCase, SQLAggregation, SQLFunction, SQLFieldName, SQLSource, Constant);
     const parenSource = seq(tok(WParenLeftW), source, tok(WParenRightW));
