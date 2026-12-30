@@ -494,4 +494,49 @@ describe("Rule: check_ddic, UTCLONG and INT8 before their release", () => {
   it("TABL field UTCL, ok in 754", () => {
     expect(run("ztab.tabl.xml", tabl, Version.v754).length).to.equal(0);
   });
+
+  describe("TABL, incomplete field", () => {
+    function run(field: string): string[] {
+      const tabl = new MemoryFile("ztab.tabl.xml", `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZTAB</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>INTTAB</TABCLASS>
+    <DDTEXT>test</DDTEXT>
+   </DD02V>
+   <DD03P_TABLE>
+    <DD03P><FIELDNAME>OK</FIELDNAME><DATATYPE>CHAR</DATATYPE><LENG>000010</LENG></DD03P>
+    <DD03P><FIELDNAME>BAD</FIELDNAME>${field}</DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`);
+      // the other objects are still checked
+      const prog = new MemoryFile("zfoo.prog.abap", "REPORT zfoo.\nDATA foo TYPE ztab-ok.\nfoo = bar.");
+      const reg = new Registry().addFiles([tabl, prog]).parse();
+      return reg.findIssues().filter(i => ["check_ddic", "check_syntax", "generic_error"].includes(i.getKey())).map(i => i.getMessage());
+    }
+
+    it("no DATATYPE", () => {
+      const issues = run("");
+      expect(issues.length).to.equal(2);
+      expect(issues.join()).to.include("DATATYPE undefined, BAD").and.to.include(`"bar" not found`);
+    });
+
+    it("reference without ROLLNAME", () => {
+      const issues = run("<COMPTYPE>R</COMPTYPE><DATATYPE>REF</DATATYPE>");
+      expect(issues.length).to.equal(2);
+      expect(issues.join()).to.include("ROLLNAME undefined, BAD").and.to.include(`"bar" not found`);
+    });
+
+    it("complete", () => {
+      const issues = run("<DATATYPE>CHAR</DATATYPE><LENG>000010</LENG>");
+      expect(issues.length).to.equal(1);
+      expect(issues.join()).to.include(`"bar" not found`);
+    });
+  });
+
 });

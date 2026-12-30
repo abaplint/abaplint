@@ -9,7 +9,7 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
-import {findChainStart} from "../_dashed_variable";
+import {findLikeStart, findOpenAttribute} from "../_open_structure";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -41,9 +41,9 @@ export class FieldChain {
     let context: AbstractType | undefined;
     const children = node.getChildren();
     // the name of the variable can contain dashes, eg. "sy-repid"
-    const start = children[0].get() instanceof Expressions.SourceField ? findChainStart(children, input.scope) : undefined;
+    const start = children[0].get() instanceof Expressions.SourceField ? findLikeStart(children, input.scope) : undefined;
     const first = start?.next ?? 1;
-    if (start?.variable && first > 1) {
+    if (start?.variable && (first > 1 || start.isOpen === true)) {
       context = start.variable.getType();
       if (refType) {
         input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);
@@ -146,7 +146,13 @@ export class FieldChain {
       } else if (current.get() instanceof Expressions.TableBody && context instanceof TableType) {
         context = new TableType(context.getRowType(), {...context.getOptions(), withHeader: false});
       } else if (current.get() instanceof Expressions.AttributeName) {
-        context = AttributeName.runSyntax(context, current, input, refType);
+        const open = findOpenAttribute(context, children, i, input.scope);
+        if (open) {
+          input.scope.addReference(current.getFirstToken(), open, refType, input.filename);
+          context = open.getType();
+        } else {
+          context = AttributeName.runSyntax(context, current, input, refType);
+        }
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
         whole = whole ?? context;

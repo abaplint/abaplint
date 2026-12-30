@@ -1061,9 +1061,22 @@
           "type": "array",
           "default": []
         },
+        "forbiddenPatterns": {
+          "description": "Regular expressions matching comment text that is not allowed, case insensitive. The quickfix removes the entire comment.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
         "maxIssuesPerFile": {
           "type": "number",
           "default": 10
+        },
+        "requireSpaceAfterQuote": {
+          "description": "Require a space after the opening quote in comments, e.g. \" comment instead of \"comment. ABAP Doc (\"!), pseudo comments (\"#EC) and pragmas (\"##) are exempt.",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -1072,7 +1085,9 @@
         }
       },
       "required": [
-        "allowEndOfLine"
+        "allowEndOfLine",
+        "forbiddenPatterns",
+        "requireSpaceAfterQuote"
       ],
       "type": "object"
     },
@@ -4892,6 +4907,17 @@
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
             },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
+            },
             "max_one_method_parameter_per_line": {
               "anyOf": [
                 {
@@ -7928,6 +7954,17 @@
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
             },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
+            },
             "max_one_method_parameter_per_line": {
               "anyOf": [
                 {
@@ -10720,6 +10757,25 @@
       "type": "object"
     },
     "ManyParenthesesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "MaxOneMethodOutputParameterConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
