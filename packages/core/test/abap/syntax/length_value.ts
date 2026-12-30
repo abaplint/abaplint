@@ -63,9 +63,21 @@ describe("syntax.ts, value of the length of a type", () => {
     `PARAMETERS a TYPE c LENGTH 3.`,
     `PARAMETERS a TYPE c LENGTH '3'.`,
     `PARAMETERS a TYPE c LENGTH '3' & '4'.`,
+    `PARAMETERS a TYPE p LENGTH '1' & '6'.`,
+    `DATA a TYPE c LENGTH '1' & '2'.`,
+    `DATA a TYPE c LENGTH \`1\` & \`2\`.`,
+    `DATA a TYPE c LENGTH '1' & '2' & '3'.`,
+    `DATA a TYPE c LENGTH '+' & '5'.`,
+    `DATA a TYPE c LENGTH '' & '5'.`,
+    `DATA a TYPE p LENGTH '0' & '5' DECIMALS 2.`,
+    `TYPES a TYPE c LENGTH \`1\` & \`2\`.`,
+    `TYPES a TYPE p DECIMALS 2 LENGTH '1' & '2'.`,
+    `CONSTANTS a TYPE c LENGTH '1' & '2' VALUE 'A'.`,
+    `FORM f.\n  STATICS a TYPE c LENGTH '1' & '2'.\nENDFORM.`,
     // LENGTH is ignored together with LIKE
     `DATA a LIKE k3 LENGTH 0.`,
     `DATA a LIKE k3 LENGTH cc.`,
+    `DATA a LIKE k3 LENGTH 'A' & 'B'.`,
   ];
   for (const abap of valid) {
     it("ok, " + abap, () => {
@@ -106,6 +118,18 @@ describe("syntax.ts, value of the length of a type", () => {
     [`DATA a TYPE c LENGTH cs.`, notNumeric("cs")],
     [`DATA a TYPE c LENGTH cs-c.`, notNumeric("cs-c")],
     [`DATA a TYPE c LENGTH lif=>a.`, notNumeric("lif=>a")],
+    [`DATA a TYPE c LENGTH '0' & '0'.`, range("C", 262143)],
+    [`DATA a TYPE c LENGTH '' & ''.`, range("C", 262143)],
+    [`DATA a TYPE c LENGTH '-' & '5'.`, range("C", 262143)],
+    [`DATA a TYPE c LENGTH '300' & '000'.`, range("C", 262143)],
+    [`DATA a TYPE p LENGTH '1' & '7'.`, range("P", 16)],
+    [`DATA a TYPE c LENGTH '1' & 'A'.`, notNumeric("'1' & 'A'")],
+    [`DATA a TYPE c LENGTH '1 ' & '2'.`, notNumeric("'1 ' & '2'")],
+    [`DATA a TYPE c LENGTH \`1\` & \`2 \`.`, notNumeric("`1` & `2 `")],
+    [`DATA a TYPE c LENGTH '1' & '2'(001).`, notNumeric("'1' & '2'(001)")],
+    [`TYPES a TYPE c LENGTH '1' & 'A'.`, notNumeric("'1' & 'A'")],
+    [`CONSTANTS a TYPE c LENGTH '1' & 'A' VALUE 'A'.`, notNumeric("'1' & 'A'")],
+    [`DATA a TYPE i LENGTH '1' & '2'.`, `"LENGTH" can only be specified for types C, N, X, or P`],
     [`DATA a(0) TYPE c.`, range("C", 262143)],
     [`DATA a(k0) TYPE c.`, range("C", 262143)],
     [`DATA a(cc) TYPE c.`, notNumeric("cc")],
@@ -129,6 +153,8 @@ describe("syntax.ts, value of the length of a type", () => {
     [`PARAMETERS a TYPE c LENGTH 0.`, range("C", 262143)],
     [`PARAMETERS a TYPE c LENGTH 'A'.`, notNumeric("'A'")],
     [`PARAMETERS a TYPE p LENGTH 17.`, range("P", 16)],
+    [`PARAMETERS a TYPE p LENGTH '1' & '7'.`, range("P", 16)],
+    [`PARAMETERS a TYPE c LENGTH '1' & 'A'.`, notNumeric("'1' & 'A'")],
     [`PARAMETERS a LENGTH 0.`, range("C", 262143)],
     [`PARAMETERS a(0) TYPE c.`, range("C", 262143)],
     [`PARAMETERS a(cc) TYPE c.`, notNumeric("cc")],
@@ -147,6 +173,19 @@ describe("syntax.ts, value of the length of a type", () => {
     expect(run(`DATA a(k3).\nWRITE a+2(1).`)).to.deep.equal([]);
     expect(run(`DATA a(k3).\nWRITE a+3(1).`).length).to.equal(1);
   });
+
+  for (const declaration of [
+    `DATA a TYPE c LENGTH '1' & '2'.`,
+    `DATA a TYPE c LENGTH \`1\` & \`2\`.`,
+    `TYPES ty TYPE c LENGTH '1' & '2'.\nDATA a TYPE ty.`,
+    `CONSTANTS a TYPE c LENGTH '1' & '2' VALUE 'A'.`,
+    `PARAMETERS a TYPE c LENGTH '1' & '2'.\nSTART-OF-SELECTION.`,
+  ]) {
+    it("literals joined by &, the length is 12, " + declaration, () => {
+      expect(run(`${declaration}\nWRITE a+11(1).`)).to.deep.equal([]);
+      expect(run(`${declaration}\nWRITE a+12(1).`).length).to.equal(1);
+    });
+  }
 
   it("a constant of an unknown class, the value is not known", () => {
     expect(runProgram(`DATA a TYPE c LENGTH zcl_void=>foo.`, [], undefined, "FOO")).to.deep.equal([]);

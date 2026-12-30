@@ -4892,6 +4892,17 @@
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
             },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
+            },
             "max_one_method_parameter_per_line": {
               "anyOf": [
                 {
@@ -7928,6 +7939,17 @@
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
             },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
+            },
             "max_one_method_parameter_per_line": {
               "anyOf": [
                 {
@@ -10720,6 +10742,25 @@
       "type": "object"
     },
     "ManyParenthesesConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "MaxOneMethodOutputParameterConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
