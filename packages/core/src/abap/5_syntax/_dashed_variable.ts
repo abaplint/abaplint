@@ -13,6 +13,9 @@ export type ChainStart = {
   variable: TypedIdentifier | undefined,
   /** index of the first child behind the name of the variable */
   next: number,
+  /** findVariable does not find the variable: a structure that is being declared, or an instance attribute in a
+   * static method */
+  notInScope?: boolean,
 };
 
 /**
@@ -23,16 +26,7 @@ export type ChainStart = {
 export function findChainStart(children: readonly INode[], scope: CurrentScope): ChainStart {
   const first = children[0].getFirstToken().getStr();
   const simple: ChainStart = {variable: scope.findVariable(first), next: 1};
-
-  const names: string[] = [first];
-  for (let i = 1; i + 1 < children.length && children[i].getFirstToken().getStr() === "-"; i += 2) {
-    const name = children[i + 1];
-    if (name instanceof ExpressionNode && !(name.get() instanceof Expressions.ComponentName)
-        || /^[\w/%$*~]+$/.test(name.getFirstToken().getStr()) === false) {
-      break;
-    }
-    names.push(name.getFirstToken().getStr());
-  }
+  const names = chainNames(children);
 
   for (let count = names.length; count > 1; count--) {
     const dashed = names.slice(0, count).join("-");
@@ -50,7 +44,21 @@ export function findChainStart(children: readonly INode[], scope: CurrentScope):
   return simple;
 }
 
-function hasComponents(type: AbstractType | undefined, names: readonly string[]): boolean {
+/** the names separated by dashes at the start of the chain */
+export function chainNames(children: readonly INode[]): string[] {
+  const names: string[] = [children[0].getFirstToken().getStr()];
+  for (let i = 1; i + 1 < children.length && children[i].getFirstToken().getStr() === "-"; i += 2) {
+    const name = children[i + 1];
+    if (name instanceof ExpressionNode && !(name.get() instanceof Expressions.ComponentName)
+        || /^[\w/%$*~]+$/.test(name.getFirstToken().getStr()) === false) {
+      break;
+    }
+    names.push(name.getFirstToken().getStr());
+  }
+  return names;
+}
+
+export function hasComponents(type: AbstractType | undefined, names: readonly string[]): boolean {
   if (type instanceof TableType && type.isWithHeader()) {
     type = type.getRowType();
   }

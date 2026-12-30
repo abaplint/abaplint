@@ -40,6 +40,7 @@ export * from "./corresponding_body_base";
 export * from "./corresponding_body_mapping";
 export * from "./corresponding_body";
 export * from "./data_definition";
+export * from "./data_value";
 export * from "./database_connection";
 export * from "./database_table";
 export * from "./decimals";

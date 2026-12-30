@@ -5,7 +5,7 @@ import {ABAPObject} from "../objects/_abap_object";
 import {Class, Interface, Program} from "../objects";
 import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
-import {InfoClassImplementation, InfoClassDefinition, InfoInterfaceDefinition, InfoMethodDefinition, InfoImplementing} from "../abap/4_file_information/_abap_file_information";
+import {InfoClassImplementation, InfoClassDefinition, InfoInterfaceDefinition, InfoMethodDefinition} from "../abap/4_file_information/_abap_file_information";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {ABAPFile} from "../abap/abap_file";
@@ -92,14 +92,8 @@ export class ImplementMethods extends ABAPRule {
     const ret: Issue[] = [];
 
     for (const md of def.methods) {
-      let found = impl?.methods.find(m => m.getName().toUpperCase() === md.name.toUpperCase());
-      if (found === undefined && md.name.includes("~")) {
-        // "METHODS zif~m REDEFINITION" implemented as "METHOD alias", the alias declared in the class or a super class
-        const alias = this.findAlias(def, md.name);
-        if (alias !== undefined) {
-          found = impl?.methods.find(m => m.getName().toUpperCase() === alias.toUpperCase());
-        }
-      }
+      // "METHODS zif~m REDEFINITION" can be implemented as "METHOD alias", and the other way around
+      const found = this.findImplementation(md.name, def, impl);
 
       if (md.isAbstract === true) {
         if (found !== undefined) {
@@ -268,7 +262,7 @@ export class ImplementMethods extends ABAPRule {
           continue;
         }
 
-        if (def.isAbstract && this.isAbstract(m, interfaceInfo, def)) {
+        if (def.isAbstract && this.isAbstract(m, def)) {
           continue;
         }
 
@@ -289,21 +283,55 @@ export class ImplementMethods extends ABAPRule {
     return ret;
   }
 
-  private isAbstract(m: IMethod, interfaceInfo: InfoImplementing, def: InfoClassDefinition): boolean {
-    if (interfaceInfo.abstractMethods.includes(m.method.name.toUpperCase())) {
-      return true;
+  /** the method is abstract via INTERFACES in the class or in one of its super classes */
+  private isAbstract(m: IMethod, def: InfoClassDefinition): boolean {
+    const name = (m.objectName + "~" + m.method.name).toUpperCase();
+    const visited = new Set<string>();
+    let current: InfoClassDefinition | undefined = def;
+    while (current !== undefined && !visited.has(current.name.toUpperCase())) {
+      visited.add(current.name.toUpperCase());
+      if (this.isAbstractInClass(name, m.objectName.toUpperCase(), current)) {
+        return true;
+      }
+      current = current.superClassName ? this.findClass(current.superClassName)?.def : undefined;
     }
-    if (!def.superClassName) {
-      return false;
+    return false;
+  }
+
+  private isAbstractInClass(name: string, objectName: string, def: InfoClassDefinition): boolean {
+    const previous = new Set<string>();
+    for (const i of def.interfaces) {
+      const interfaceName = i.name.toUpperCase();
+      const included = this.listInterfaces(interfaceName, def.identifier);
+      // the additions do not count if a previous INTERFACES statement already includes the interface
+      if (previous.has(interfaceName) === false) {
+        const names = i.abstractMethods.filter(a => a.includes("~") === false).map(a => interfaceName + "~" + a);
+        if (previous.has(objectName) === false) {
+          if (i.allAbstract === true && included.has(objectName)) {
+            return true;
+          }
+          // "zif~m" belongs to an included interface, the other names are methods or aliases of the interface itself
+          names.push(...i.abstractMethods.filter(a => a.includes("~")));
+        }
+        if (names.some(n => this.resolveAliases(n, def) === name)) {
+          return true;
+        }
+      }
+      included.forEach(n => previous.add(n));
     }
-    // look up in superclass if method is abstract there
-    const superClass = this.findClass(def.superClassName);
-    const superInterface = superClass?.def.interfaces.find(iface => iface.name.toUpperCase() === m.objectName.toUpperCase());
-    if (superClass && superInterface) {
-      return this.isAbstract(m, superInterface, superClass.def);
-    } else {
-      return false;
+    return false;
+  }
+
+  /** upper case names of the interface and all the interfaces it includes */
+  private listInterfaces(name: string, usedAt: Identifier, found = new Set<string>()): Set<string> {
+    const upper = name.toUpperCase();
+    if (found.has(upper) === false) {
+      found.add(upper);
+      for (const i of this.findInterfaceByName(upper, usedAt)?.interfaces || []) {
+        this.listInterfaces(i.name, usedAt, found);
+      }
     }
+    return found;
   }
 
   private isImplemented(m: IMethod, def: InfoClassDefinition, impl: InfoClassImplementation | undefined): boolean {
@@ -312,67 +340,69 @@ export class ImplementMethods extends ABAPRule {
     }
 
     const name = m.objectName + "~" + m.method.name;
-    let found = impl.methods.find(m => m.getName().toUpperCase() === name.toUpperCase());
-
-    if (found === undefined) {
-      // try looking for ALIASes, also the ones inherited from super classes,
-      // "METHODS alias_name REDEFINITION" implements the method through an alias of the super class
-      const alias = this.findAlias(def, name);
-      if (alias !== undefined) {
-        found = impl.methods.find(m => m.getName().toUpperCase() === alias.toUpperCase());
-      }
+    if (this.findImplementation(name, def, impl) !== undefined) {
+      return true;
     }
 
-    if (found === undefined && def.superClassName !== undefined) {
+    if (def.superClassName !== undefined) {
       const clas = this.findClass(def.superClassName);
       if (clas) {
         return this.isImplemented(m, clas?.def, clas?.impl);
       }
     }
 
-    if (found === undefined) {
-      for (const i of def.interfaces) {
-        const idef = this.findInterfaceByName(i.name, def.identifier);
-        if (idef === undefined) {
-          continue;
-        }
-        const ali = this.viaAliasInInterface(m, idef, impl);
-        if (ali) {
-          return ali;
-        }
-      }
-    }
-
-    return found !== undefined;
+    return false;
   }
 
-  /** name of the alias for the component, in the class or in one of its super classes */
-  private findAlias(def: InfoClassDefinition, component: string): string | undefined {
+  /** the implementation of the method, it can use the name of the method or of any alias for it */
+  private findImplementation(name: string, def: InfoClassDefinition, impl: InfoClassImplementation | undefined): Identifier | undefined {
+    const direct = impl?.methods.find(m => m.getName().toUpperCase() === name.toUpperCase());
+    if (direct !== undefined || impl === undefined) {
+      return direct;
+    }
+    const resolved = this.resolveAliases(name, def);
+    return impl.methods.find(m => this.resolveAliases(m.getName(), def) === resolved);
+  }
+
+  /** upper case name of the component the name stands for, "ZIF~M" for an alias declared in the class, in one of its
+   * super classes or in an interface, where an alias can stand for another alias. Other names are returned as they are */
+  private resolveAliases(name: string, def: InfoClassDefinition): string {
+    let current = name.toUpperCase();
+    if (current.includes("~") === false) {
+      const component = this.findAliasComponent(def, current);
+      if (component === undefined) {
+        return current;
+      }
+      current = component.toUpperCase();
+    }
+
+    const visited = new Set<string>();
+    while (visited.has(current) === false) {
+      visited.add(current);
+      const [interfaceName, component] = current.split("~");
+      const alias = this.findInterfaceByName(interfaceName, def.identifier)?.aliases
+        .find(a => a.name.toUpperCase() === component);
+      if (alias === undefined) {
+        break;
+      }
+      current = alias.component.toUpperCase();
+    }
+    return current;
+  }
+
+  /** the component behind FOR, of the alias in the class or in one of its super classes */
+  private findAliasComponent(def: InfoClassDefinition, aliasName: string): string | undefined {
     const visited = new Set<string>();
     let current: InfoClassDefinition | undefined = def;
     while (current !== undefined && !visited.has(current.name.toUpperCase())) {
       visited.add(current.name.toUpperCase());
-      const alias = current.aliases.find(a => a.component.toUpperCase() === component.toUpperCase());
+      const alias = current.aliases.find(a => a.name.toUpperCase() === aliasName);
       if (alias !== undefined) {
-        return alias.name;
+        return alias.component;
       }
       current = current.superClassName ? this.findClass(current.superClassName)?.def : undefined;
     }
     return undefined;
-  }
-
-  private viaAliasInInterface(m: IMethod, intf: InfoInterfaceDefinition, impl: InfoClassImplementation): boolean {
-    for (const a of intf.aliases) {
-      if (a.component.toUpperCase() === m.objectName.toUpperCase() + "~" + m.method.name.toUpperCase()) {
-        const name = intf.name + "~" + a.name;
-        const found = impl.methods.find(m => m.getName().toUpperCase() === name.toUpperCase());
-        if (found) {
-          return true;
-        }
-      }
-    }
-
-    return false;
   }
 
 }
