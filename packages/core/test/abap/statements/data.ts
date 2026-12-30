@@ -317,3 +317,22 @@ statementExpectFail([
   "DATA foo TYPE c LENGTH '1' && '2'.",
   "DATA foo TYPE c LENGTH '12'(001).",
 ], "DATA LENGTH");
+
+statementType([
+  "DATA foo TYPE i VALUE ref->const.",
+  "DATA foo TYPE c LENGTH lcl=>ref->struc-ref->const-comp.",
+  "DATA foo TYPE p LENGTH 8 DECIMALS <ref>->lif~const.",
+  "DATA foo(me->const) TYPE c.",
+], "DATA, constant behind a reference", Statements.Data);
+
+statementExpectFail([
+  "DATA foo TYPE i VALUE dref->*-comp.",
+  "DATA foo TYPE i VALUE tab[ 1 ]->const.",
+  "DATA foo TYPE i VALUE NEW lcl( )->const.",
+  "DATA foo TYPE i VALUE - ref->const.",
+  "DATA foo TYPE i VALUE ref->const + 1.",
+  "DATA foo TYPE i VALUE ( ref->const ).",
+  "DATA foo TYPE c LENGTH ref -> const.",
+  "DATA foo TYPE c LENGTH ref->const+1(1).",
+  "DATA foo TYPE c LENGTH ref->const(2).",
+], "DATA, no constant behind a reference");

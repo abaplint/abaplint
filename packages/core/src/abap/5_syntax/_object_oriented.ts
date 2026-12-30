@@ -508,8 +508,8 @@ export class ObjectOriented {
     }
 
     if (name.includes("~")) {
-      const interfaceName = name.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName.toUpperCase())) {
+      const interfaceName = name.split("~")[0].toUpperCase();
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchTypeName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
@@ -550,7 +550,7 @@ export class ObjectOriented {
 
     if (name.includes("~")) {
       const interfaceName = upper.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName)) {
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchConstantName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
