@@ -879,9 +879,7 @@ export class BasicTypes {
       const className = split[0];
 
     // the prefix might be itself
-      if ((this.input.scope.getType() === ScopeType.Interface
-          || this.input.scope.getType() === ScopeType.ClassDefinition)
-          && this.input.scope.getName().toUpperCase() === className.toUpperCase()) {
+      if (isDefinitionOf(this.input.scope, className)) {
         const foundId = findOpenStructure(this.input.scope, "type", subs[0], subs.slice(1))
           ?? this.input.scope.findType(subs[0]);
         foundType = foundId?.getType();
@@ -1059,9 +1057,7 @@ export class BasicTypes {
       }
       return found;
     } else if (firstNode.get() instanceof Expressions.ClassName
-        && firstName.toLowerCase() === this.input.scope.getName().toLowerCase()
-        && (this.input.scope.getType() === ScopeType.Interface
-        || this.input.scope.getType() === ScopeType.ClassDefinition)) {
+        && isDefinitionOf(this.input.scope, firstName)) {
       const children = expr.getChildren();
       const token = children[2]?.getFirstToken();
       const found = this.input.scope.findVariable(token.getStr());
@@ -1331,8 +1327,7 @@ export class BasicTypes {
     } else if (isClass) {
       const className = children[0].concatTokens();
       const attribute = children[2].concatTokens();
-      const inside = className.toUpperCase() === this.input.scope.getName().toUpperCase()
-        && (this.input.scope.getType() === ScopeType.Interface || this.input.scope.getType() === ScopeType.ClassDefinition);
+      const inside = isDefinitionOf(this.input.scope, className);
       found = inside
         ? this.input.scope.findVariable(attribute)
         : new ObjectOriented(this.input.scope).searchConstantName(this.input.scope.findObjectDefinition(className), attribute);
