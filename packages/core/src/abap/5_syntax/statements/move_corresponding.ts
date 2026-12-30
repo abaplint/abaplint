@@ -6,6 +6,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {TableType} from "../../types/basic";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkCorrespondingOperands} from "../_corresponding_operands";
 
 export class MoveCorresponding implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -34,5 +35,10 @@ export class MoveCorresponding implements StatementSyntax {
         return;
       }
     }
+
+    checkCorrespondingOperands(
+      {name: `"${s.concatTokens()}"`, token: s.getFirstToken(), type: sourceType},
+      {name: `"${t.concatTokens()}"`, token: t.getFirstToken(), type: targetType},
+      input);
   }
 }

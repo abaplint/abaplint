@@ -165,7 +165,7 @@ const tests = [
   `DATA(lt_tab) = VALUE lty_bar( FOR d IN tab INDEX INTO i ( id = lv_id number = i ) ).`,
   `et_errors = CORRESPONDING #( lt_errors MAPPING company_code = doc-bukrs fiscal_year = doc-gjahr ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a ) ).`,
-  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING sub2 = sub ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub EXCEPT y ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a EXCEPT * ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING k = l ( sub2 = sub MAPPING x = a y = b ) ( tab2 = tab MAPPING z = c ) EXCEPT m ).`,
@@ -667,6 +667,17 @@ statementType([
   `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
   `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
 ], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+// CORRESPONDING, a mapping rule in parentheses has its own MAPPING or EXCEPT, and no DEFAULT
+statementExpectFail([
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) y = x ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING y = x ( sub2 = sub ) EXCEPT z ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING ( deep2 = deep ) ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def MAPPING k = k ) ).`,
+], "MOVE CORRESPONDING mapping rule in parentheses");
 
 statementExpectFail([
   `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
