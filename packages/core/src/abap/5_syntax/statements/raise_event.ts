@@ -70,7 +70,7 @@ export class RaiseEvent implements StatementSyntax {
       }
 
       const parameter = event.getParameters().find(e => e.getName().toUpperCase() === name);
-      const sourceType = Source.runSyntax(source, input, parameter?.getType());
+      const sourceType = Source.runActualParameter(source, input, parameter?.getType());
       if (parameter === undefined) {
         const message = `Event parameter "${name}" does not exist`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

@@ -224,7 +224,7 @@ export class NewObject {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      const sourceType = Source.runSyntax(source, input, type);
+      const sourceType = Source.runActualParameter(source, input, type);
       if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

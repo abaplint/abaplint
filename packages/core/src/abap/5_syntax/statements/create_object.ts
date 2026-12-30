@@ -182,7 +182,7 @@ export class CreateObject implements StatementSyntax {
 
       const found = allImporting?.find(p => p.getName().toUpperCase() === name);
       const source = p.findDirectExpression(Expressions.Source);
-      const sourceType = Source.runSyntax(source, input, found?.getType());
+      const sourceType = Source.runActualParameter(source, input, found?.getType());
 
       if (found === undefined) {
         const message = `constructor parameter "${name}" does not exist`;

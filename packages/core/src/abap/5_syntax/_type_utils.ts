@@ -465,12 +465,61 @@ export class TypeUtils {
       return true;
     }
 
+    if (this.isReferenceConvable(source, target) === false) {
+      return false;
+    }
+
     if (source instanceof TableType && target instanceof TableType) {
+      const sourceRow = source.getRowType();
+      const targetRow = target.getRowType();
 // table key conversion, eg DEFAULT to EMPTY
-      return this.isAssignable(source.getRowType(), target.getRowType());
+      return (TypeUtils.isReference(sourceRow) && TypeUtils.isReference(targetRow))
+        || this.isAssignable(sourceRow, targetRow);
+    } else if (TypeUtils.isConstructedType(source) && TypeUtils.isConstructedType(target) === false) {
+      // isAssignable checks the other type only for a structure, table or reference as the target, and the result is the
+      // same in both directions
+      return this.isAssignable(target, source);
     }
 
     return this.isAssignable(source, target);
+  }
+
+  /** a structure, a reference, or an internal table without a header line */
+  private static isConstructedType(type: AbstractType | undefined): boolean {
+    return type instanceof StructureType
+      || (type instanceof TableType && type.isWithHeader() === false)
+      || TypeUtils.isReference(type);
+  }
+
+  /** references are converted as in an assignment, only an up cast is possible, also where they are the rows of internal
+   * tables or components of structures. Returns false only for a known mismatch, true if there are no references */
+  private isReferenceConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    if (source instanceof StructureType && target instanceof StructureType) {
+      const sourceColumns = columns(source);
+      const targetColumns = columns(target);
+      return sourceColumns.length !== targetColumns.length
+        || sourceColumns.every((c, i) => this.isReferenceConvable(c.type, targetColumns[i].type));
+    } else if ((source instanceof TableType && source.isWithHeader())
+        || (target instanceof TableType && target.isWithHeader())) {
+      return true;
+    } else if (source instanceof TableType && target instanceof TableType) {
+      return this.isReferenceConvable(source.getRowType(), target.getRowType());
+    }
+
+    if (TypeUtils.isReference(source) === false && TypeUtils.isReference(target) === false) {
+      return true;
+    } else if (TypeUtils.isReference(source) === false || TypeUtils.isReference(target) === false) {
+      const other = TypeUtils.isReference(source) ? target : source;
+      return !(TypeUtils.isConstructedType(other) || TypeUtils.isElementaryField(other));
+    } else if (source instanceof DataReference || target instanceof DataReference) {
+      return source instanceof DataReference
+        && target instanceof DataReference
+        && this.isDataReferenceCompatible(source, target);
+    } else if (source instanceof ObjectReferenceType && target instanceof ObjectReferenceType) {
+      return this.isOOAssignable(source, target);
+    }
+    // REF TO object takes every object reference, but does not fit a more specific one
+    return target instanceof GenericObjectReferenceType;
   }
 
   public isCompareable(source1: AbstractType | undefined, source2: AbstractType | undefined,
