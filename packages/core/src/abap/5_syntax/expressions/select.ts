@@ -436,7 +436,8 @@ export class Select {
         continue;
       }
       const elements = list.getChildren().filter(c => c.get() instanceof Expressions.SQLField
-        || c.get() instanceof Expressions.SQLFieldName);
+        || c.get() instanceof Expressions.SQLFieldName
+        || c.get() instanceof Expressions.Constant);
       if (elements.length > 1) {
         const message = `${name}: the elements of the list must be separated by commas in strict mode`;
         input.issues.push(syntaxIssue(input, elements[1].getFirstToken(), message));
@@ -907,8 +908,8 @@ export class Select {
       expr = expr.getFirstChild() as ExpressionNode;
     }
     const ret = [];
-    // eslint-disable-next-line max-len
-    for (const field of expr?.findDirectExpressionsMulti([Expressions.SQLField, Expressions.SQLFieldName, Expressions.SQLAggregation]) || []) {
+    const columns = [Expressions.SQLField, Expressions.SQLFieldName, Expressions.Constant, Expressions.SQLAggregation];
+    for (const field of expr?.findDirectExpressionsMulti(columns) || []) {
       let code = field.concatTokens().toUpperCase();
       const as = field.findDirectExpression(Expressions.SQLAsName)?.concatTokens() || "";
       if (as !== "") {
