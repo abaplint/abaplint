@@ -18,7 +18,7 @@ const tests = [
   {abap: "check foo = bar.", cnt: 1, fix: true},
   {abap: "ChecK foo = bar.", cnt: 1, fix: true},
   {abap: "CHECK: foo = bar, moo = boo.", cnt: 2, fix: false},
-  {abap: "CHECK s_range.", cnt: 1, fix: false},
+  {abap: "CHECK s_range.", cnt: 1, fix: true},
   {abap: `SELECT kunnr INTO lv_kunnr FROM kna1.
             CHECK sy-dbcnt > is_paging-skip.
           ENDSELECT.`, cnt: 0},
@@ -66,6 +66,8 @@ const fixes = [
   {input: "EXIT.", output: "RETURN."},
   {input: "CHECK foo = bar.", output: `IF NOT foo = bar.\n  RETURN.\nENDIF.`},
   {input: "  CHECK sy-subrc = 0.", output: `  IF NOT sy-subrc = 0.\n  RETURN.\nENDIF.`},
+  {input: "CHECK s_range.", output: `IF NOT s_range.\n  RETURN.\nENDIF.`},
+  {input: "CHECK s_range AND a = 1.", output: `IF NOT ( s_range AND a = 1 ).\n  RETURN.\nENDIF.`},
   {input: "CHECK a = 1 OR b = 2.", output: `IF NOT ( a = 1 OR b = 2 ).\n  RETURN.\nENDIF.`},
   {input: "CHECK a = 1 AND b = 2.", output: `IF NOT ( a = 1 AND b = 2 ).\n  RETURN.\nENDIF.`},
   {input: "CHECK NOT a = 1 AND b = 2.", output: `IF NOT ( NOT a = 1 AND b = 2 ).\n  RETURN.\nENDIF.`},
