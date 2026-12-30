@@ -42,6 +42,7 @@ export class ExpressionNode extends AbstractNode<ExpressionNode | TokenNode> {
     throw new Error("ExpressionNode, getFirstToken, no children");
   }
 
+  /** the tokens with the line breaks and the indentation of the source */
   public concatTokensWithLinebreaks(): string {
     let str = "";
     let prev: AbstractToken | undefined;
@@ -56,8 +57,7 @@ export class ExpressionNode extends AbstractNode<ExpressionNode | TokenNode> {
         str = str + token.getStr();
       } else {
         if (prev && prev.getRow() !== token.getRow()) {
-          // a "*" in the first column starts a comment
-          str = str + (token.getStr().startsWith("*") ? "\n " : "\n") + token.getStr();
+          str = str + "\n" + " ".repeat(token.getCol() - 1) + token.getStr();
         } else {
           str = str + " " + token.getStr();
         }
