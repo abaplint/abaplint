@@ -342,10 +342,10 @@ export class Attributes implements IAttributes {
     if (node === undefined || meta.includes(IdentifierMeta.AttributeReadOnly)) {
       return meta;
     }
-    // after a table type the addition is parsed as part of the table key
+    // the addition is parsed as part of a table type or derived type
     const nodes: INode[] = [node];
     if (node instanceof ExpressionNode) {
-      nodes.push(...node.findAllExpressions(Expressions.TypeTableKey));
+      nodes.push(...node.findDirectExpressions(Expressions.TypeTable), ...node.findDirectExpressions(Expressions.TypeStructure));
     }
     for (const n of nodes) {
       // READ-ONLY is three tokens, a character literal 'READ-ONLY' is one

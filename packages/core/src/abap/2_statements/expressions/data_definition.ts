@@ -12,13 +12,11 @@ export class DataDefinition extends Expression {
                            Expressions.Decimals,
                            Expressions.Value));
 
-    const table = seq(Expressions.TypeTable, optPrio("READ-ONLY"));
-
     const boxed = ver(Release.v702, "BOXED");
 
     return seq(Expressions.DefinitionName,
                optPrio(Expressions.ConstantFieldLength),
-               altPrio(ver(Release.v731, lobHandleType()), alt(simple, table, Expressions.TypeStructure)),
+               altPrio(ver(Release.v731, lobHandleType()), alt(simple, Expressions.TypeTable, Expressions.TypeStructure)),
                optPrio(boxed));
 
   }
