@@ -8,6 +8,7 @@ import {CorrespondingLookup} from "../_corresponding_lookup";
 import {StructureType, TableType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
 import {checkCorrespondingOperands, checkDiscarding, checkRows, checkStructured, CorrespondingOperand} from "../_corresponding_operands";
+import {CorrespondingMapping} from "../_corresponding_mapping";
 
 export class CorrespondingBody {
   public static runSyntax(
@@ -39,6 +40,9 @@ export class CorrespondingBody {
 
     if (input.issues.length === issues) {
       CorrespondingBody.operands(node, types[0], targetType, input);
+    }
+    if (input.issues.length === issues) {
+      new CorrespondingMapping(node, input).check(types, targetType);
     }
 
     return targetType ? targetType : types.find(t => t !== undefined);

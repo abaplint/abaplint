@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
 import {verNotLang, str, seq, opt, altPrio, per, optPrio} from "../combi";
-import {SimpleSource3, Constant, FieldChain, Dynamic, Field, FieldSub, RadioGroupName, Modif, TypeName, SimpleSource1, SimpleFieldChain, DatabaseTable, ConstantFieldLength, FieldOffset, FieldLength, UserCommand} from "../expressions";
+import {SimpleSource3, Constant, FieldChain, Dynamic, Field, FieldSub, RadioGroupName, Modif, TypeName, SimpleSource1, SimpleFieldChain2, DatabaseTable, ConstantFieldLength, FieldOffset, FieldLength, UserCommand} from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 
@@ -19,7 +19,7 @@ export class Parameter implements IStatement {
     const cmd = seq("USER-COMMAND", UserCommand);
     const modif = seq("MODIF ID", Modif);
     const visible = seq("VISIBLE LENGTH", Constant);
-    const length = seq("LENGTH", altPrio(Constant, SimpleFieldChain));
+    const length = seq("LENGTH", altPrio(Constant, SimpleFieldChain2));
     const match = seq("MATCHCODE OBJECT", Field);
     const decimals = seq("DECIMALS", SimpleSource3);
     const forTable = seq("FOR TABLE", DatabaseTable, opt("VALUE-REQUEST"));
