@@ -1110,6 +1110,39 @@
       },
       "type": "object"
     },
+    "CheckErrorParameterConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "parameterName": {
+          "description": "Pattern for the name of the EXPORTING parameter that returns the error, eg. \"^E_ERROR$\", case insensitive. Nothing is reported if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "parameterType": {
+          "description": "Optional pattern for the type of the parameter, eg. \"^ZCL_ERROR$\", case insensitive. For references it is matched against the name of the class or interface. Every type is accepted if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "parameterName",
+        "parameterType"
+      ],
+      "type": "object"
+    },
     "CheckIncludeConf": {
       "additionalProperties": false,
       "properties": {
@@ -3858,6 +3891,17 @@
                 }
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
+            },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
             },
             "check_include": {
               "anyOf": [
@@ -6949,6 +6993,17 @@
                 }
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
+            },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
             },
             "check_include": {
               "anyOf": [
