@@ -122,4 +122,24 @@ describe("syntax, SELECT, types of inline declarations", () => {
   it("a column of a calculation stays void", () => {
     expect(typeOf(`SELECT SINGLE FROM zorders FIELDS SUM( qty + 1 ) INTO @DATA(v).`)).to.contain("SELECT_todo11");
   });
+
+  it("a number as a column does not void the type of the others", () => {
+    const type = findType(`SELECT SINGLE FROM zorders FIELDS id, abs( qty - 1 ) AS a, SUM( qty ) AS s GROUP BY id, qty INTO @DATA(v).`, "Newest");
+    expect(type).to.be.instanceof(StructureType);
+    expect((type as StructureType).getComponentByName("s")?.toABAP()).to.equal("i");
+  });
+
+  it("a number as a column is counted, list of targets", () => {
+    for (const list of ["5, id", "id, 5", "( 5 ), id", "id,( 5 )"]) {
+      expect(typeOf(`SELECT SINGLE ${list} FROM zorders INTO (@DATA(v), @DATA(w)).`)).to.not.equal(undefined);
+    }
+  });
+
+  it("an unknown column behind a number", () => {
+    const reg = new Registry(new Config(JSON.stringify({...Config.getDefault().get(), rules: {check_syntax: true}})));
+    reg.addFile(new MemoryFile("zfoobar.prog.abap", "DELETE FROM zorders WHERE 1 + qty > 5.\nDELETE FROM zorders WHERE 1 + nope > 5."));
+    reg.addFile(new MemoryFile("zorders.tabl.xml", table)).parse();
+    const issues = reg.findIssues().filter(i => i.getFilename() === "zfoobar.prog.abap");
+    expect(issues.map(i => [i.getStart().getRow(), i.getMessage()])).to.deep.equal([[2, "checkFields, field NOPE not found"]]);
+  });
 });

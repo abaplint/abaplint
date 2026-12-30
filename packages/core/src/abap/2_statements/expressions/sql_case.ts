@@ -25,6 +25,6 @@ export class SQLCase extends Expression {
     const when = seq("WHEN", val, "THEN", altPrio(parenSource, seq(optPrio("-"), source)), starPrio(sub));
     const else_ = seq("ELSE", altPrio(parenSource, seq(optPrio("-"), source)));
 
-    return ver(Release.v740sp05, seq("CASE", opt(altPrio(SQLFieldName, abap)), plusPrio(when), optPrio(else_), "END"), {also: AlsoIn.OpenABAP});
+    return ver(Release.v740sp05, seq("CASE", opt(altPrio(SQLFieldName, abap, Constant)), plusPrio(when), optPrio(else_), "END"), {also: AlsoIn.OpenABAP});
   }
 }
