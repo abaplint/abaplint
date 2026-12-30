@@ -17,6 +17,7 @@ import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {superClassChain} from "./_super_classes";
 import {parenthesized, withoutParentheses} from "./_parenthesized_operand";
+import {booleanFunction} from "./_boolean_function";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -508,6 +509,11 @@ export class TypeUtils {
     return false;
   }
 
+  /** "s && t", the first operand can be more than one node, "xsdbool( a = b ) && t" or "ref->* && t" */
+  private isConcatenation(node: ExpressionNode): boolean {
+    return node.findDirectTokenByText("&&") !== undefined;
+  }
+
   private isCalculated(node: ExpressionNode): boolean {
 
     if (node.getChildren().length === 4
@@ -516,25 +522,14 @@ export class TypeUtils {
       return true;
     }
 
-    if (node.getChildren().length >= 3) {
-      const second = node.getChildren()[1];
-      if (second.getFirstToken().getStr() === "&&") {
-        return true;
-      }
+    if (this.isConcatenation(node)) {
+      return true;
     }
 
     const calculated = node.findFirstExpression(Expressions.MethodCallChain) !== undefined
       || node.findFirstExpression(Expressions.StringTemplate) !== undefined
       || node.findFirstExpression(Expressions.ArithOperator) !== undefined;
     return calculated;
-  }
-
-  /** "xsdbool( a = b )" alone, not as an operand */
-  private isXsdbool(node: ExpressionNode | undefined): boolean {
-    const first = node?.getFirstChild();
-    return node?.getChildren().length === 4
-      && first instanceof TokenNode
-      && first.concatTokens().toUpperCase() === "XSDBOOL";
   }
 
   /** "( foo )", which is a calculation when it is passed to a numeric parameter, so foo only has to be convertible to a
@@ -715,7 +710,7 @@ export class TypeUtils {
 
     // the result of xsdbool( ) has the type c LENGTH 1, but unlike a field of that type it is converted to a string or a
     // character parameter of another length. The generic type n does not give a type it can be converted to
-    if (builtin === false && this.isXsdbool(node)) {
+    if (builtin === false && booleanFunction(node) === "XSDBOOL") {
       if (target instanceof StringType || target instanceof CharacterType) {
         return true;
       } else if (target instanceof NGenericType) {
@@ -730,6 +725,12 @@ export class TypeUtils {
     }
 
     if (calculated && source instanceof IntegerType && target instanceof DateType) {
+      return false;
+    }
+
+    // the string is converted to an elementary type only, not to a structure, also not to a flat character-like one
+    if (node !== undefined && this.isConcatenation(node)
+        && target instanceof StructureType && target.containsVoid() === false) {
       return false;
     }
 
@@ -983,6 +984,9 @@ export class TypeUtils {
             && !(target.getRowType() instanceof AnyType)) {
           return false;
         }
+        if (this.isPrimaryKeyFieldsCompatible(source, target) === false) {
+          return false;
+        }
         return this.isAssignableStrict(source.getRowType(), target.getRowType());
       } else if (target instanceof UnknownType
           || target instanceof AnyType
@@ -1026,6 +1030,63 @@ export class TypeUtils {
   private isWithoutPrimaryKey(type: TableType): boolean {
     const options = type.getOptions();
     return options.keyType === TableKeyType.user && options.primaryKey?.keyFields.length === 0;
+  }
+
+  // the primary keys must have the same components, it does not matter if they are listed or given by the default key;
+  // returns true whenever this cannot be decided, the sequence and uniqueness are not checked
+  private isPrimaryKeyFieldsCompatible(source: TableType, target: TableType): boolean {
+    if (source.isWithHeader() || target.isWithHeader()) {
+      return true;
+    }
+    const sourceFields = this.primaryKeyFields(source);
+    const targetFields = this.primaryKeyFields(target);
+    if (sourceFields === undefined || targetFields === undefined) {
+      return true;
+    }
+    return sourceFields.size === targetFields.size
+      && [...sourceFields].every(f => targetFields.has(f));
+  }
+
+  // names of the primary key components in upper case, undefined if not known
+  private primaryKeyFields(type: TableType): Set<string> | undefined {
+    const options = type.getOptions();
+    const row = type.getRowType();
+    if (options.keyType === TableKeyType.empty) {
+      return new Set();
+    } else if (options.keyType === TableKeyType.default) {
+      if (row instanceof StructureType) {
+        const fields = new Set<string>();
+        for (const c of row.getComponents()) {
+          const inKey = c.type instanceof StructureType ? undefined : this.hasDefaultKeyComponent(c.type);
+          if (inKey === undefined) {
+            return undefined;
+          } else if (inKey) {
+            fields.add(c.name.toUpperCase());
+          }
+        }
+        return fields;
+      } else if (this.isUndecidedTyping(row) || row instanceof TableType) {
+        return undefined;
+      }
+      return new Set(["TABLE_LINE"]);
+    }
+
+    const fields = (options.primaryKey?.keyFields || []).map(f => f.toUpperCase());
+    if (fields.length === 0) {
+      return undefined;
+    }
+    if (row instanceof StructureType) {
+      for (const f of fields) {
+        // TABLE_LINE, a component of a substructure, or a whole substructure
+        const component = row.getComponentByName(f);
+        if (component === undefined || component instanceof StructureType) {
+          return undefined;
+        }
+      }
+    } else if (this.isUndecidedTyping(row)) {
+      return undefined;
+    }
+    return new Set(fields);
   }
 
   // the empty key, or a default key without components; also true if the type of a component is not known
@@ -1243,12 +1304,11 @@ export class TypeUtils {
     if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
       return true;
     } else if (source instanceof StructureType && target instanceof StructureType) {
-      const sourceComponents = source.getComponents();
-      const targetComponents = target.getComponents();
+      // an include counts as its components, also with a group name. A nested structure is one component
+      const sourceComponents = columns(source);
+      const targetComponents = columns(target);
       if (sourceComponents.length !== targetComponents.length) {
-        // an included or nested structure might be grouped differently, only flat lists of components are compared
-        const nested = (c: {type: AbstractType}) => c.type instanceof StructureType;
-        return sourceComponents.some(nested) || targetComponents.some(nested);
+        return false;
       }
       for (let i = 0; i < sourceComponents.length; i++) {
         if ((names && sourceComponents[i].name.toUpperCase() !== targetComponents[i].name.toUpperCase())

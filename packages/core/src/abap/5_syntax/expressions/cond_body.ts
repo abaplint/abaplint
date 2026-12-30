@@ -3,6 +3,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Let} from "./let";
+import {Throw} from "./throw";
 import {Cond} from "./cond";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {RaiseMessage} from "../_raise_message";
@@ -58,9 +59,9 @@ export class CondBody {
       });
     }
 
-    // the helper fields in front of a THROW
+    // the helper fields in front of a THROW are visible in its parameters
     for (const t of node.findDirectExpressions(Expressions.Throw)) {
-      runResult(t, lets, input, () => undefined);
+      runResult(t, lets, input, () => Throw.runSyntax(t, input));
     }
 
     if (scoped === true) {
