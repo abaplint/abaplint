@@ -21,6 +21,7 @@ export * from "./bdef_check_syntax";
 export * from "./bdef_parser_error";
 export * from "./begin_end_names";
 export * from "./begin_single_include";
+export * from "./block_indentation";
 export * from "./boolean_flag_via_if";
 export * from "./bound_check_after_create";
 export * from "./call_transaction_authority_check";
