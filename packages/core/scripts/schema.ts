@@ -165,6 +165,7 @@ import {NoDynamicStuffConf} from "../src/rules/no_dynamic_stuff";
 import {NoExceptionsConf} from "../src/rules/no_exceptions";
 import {NoExclamationEscapeConf} from "../src/rules/no_exclamation_escape";
 import {NoExternalFormCallsConf} from "../src/rules/no_external_form_calls";
+import {NoInheritanceConf} from "../src/rules/no_inheritance";
 import {NoInlineInOptionalBranchesConf} from "../src/rules/no_inline_in_optional_branches";
 import {NoMacrosConf} from "../src/rules/no_macros";
 import {NoMandtInDatabaseOperationsConf} from "../src/rules/no_mandt_in_database_operations";
@@ -461,6 +462,7 @@ export interface IConfig {
     "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,
+    "no_inheritance"?: NoInheritanceConf | boolean,
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
@@ -746,6 +748,7 @@ export interface IConfig {
     "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,
+    "no_inheritance"?: NoInheritanceConf | boolean,
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
