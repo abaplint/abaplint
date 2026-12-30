@@ -43,7 +43,7 @@ export class ObjectOriented {
       const [compInterface, compName] = alias.getComponent().split("~");
       const compDef = this.scope.findObjectDefinition(compInterface);
       const n = name + "~" + alias.getName();
-      const attribute = this.searchAttributeName(compDef, compName) ?? this.searchConstantName(compDef, compName);
+      const attribute = this.searchAttributeOrConstant(compDef, compName);
       if (attribute) {
         this.scope.addNamedIdentifier(n, attribute);
         continue;
@@ -73,7 +73,7 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getAttributes()!.findByName(comp.split("~")[1]);
+        const found = this.searchAttributeOrConstant(idef, comp.split("~")[1]);
         if (found) {
           this.scope.addNamedIdentifier(alias.getName(), found);
         }
@@ -89,7 +89,7 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
+        const found = this.searchTypeName(idef, comp.split("~")[1]);
         if (found) {
           this.scope.addTypeNamed(alias.getName(), found);
         }
@@ -561,6 +561,14 @@ export class ObjectOriented {
     }
 
     return undefined;
+  }
+
+  /** also finds it via the name of an alias, "ALIASES a FOR lif~b", where b is an alias declared in lif */
+  public searchAttributeOrConstant(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string | undefined): ClassAttribute | ClassConstant | undefined {
+
+    return this.searchAttributeName(def, name) ?? this.searchConstantName(def, name);
   }
 
   // search in via super class, interfaces and aliases
