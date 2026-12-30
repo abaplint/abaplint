@@ -69,6 +69,7 @@ export * from "./definitions_in_module";
 export * from "./definitions_top";
 export * from "./delete_index_in_loop";
 export * from "./description_empty";
+export * from "./double_colon";
 export * from "./double_space";
 export * from "./downport";
 export * from "./downport_unavailable";

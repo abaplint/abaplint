@@ -1965,6 +1965,25 @@
       ],
       "type": "object"
     },
+    "DoubleColonConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "DoubleSpaceConf": {
       "additionalProperties": false,
       "properties": {
@@ -4147,6 +4166,17 @@
                 }
               ],
               "description": "Ensures descriptions in class metadata exist.\nhttps://rules.abaplint.org/description_empty"
+            },
+            "double_colon": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DoubleColonConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for double colons in chained statements, all statements are checked.\nTags: SingleFile\nhttps://rules.abaplint.org/double_colon"
             },
             "double_space": {
               "anyOf": [
@@ -7194,6 +7224,17 @@
                 }
               ],
               "description": "Ensures descriptions in class metadata exist.\nhttps://rules.abaplint.org/description_empty"
+            },
+            "double_colon": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DoubleColonConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for double colons in chained statements, all statements are checked.\nTags: SingleFile\nhttps://rules.abaplint.org/double_colon"
             },
             "double_space": {
               "anyOf": [
