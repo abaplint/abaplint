@@ -21,8 +21,9 @@ export class TypeTable extends Expression {
     const likeType = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")),
                          "TABLE OF",
                          optPrio("REF TO"),
-                         opt(FieldChain),
-                         opt(per(header, initial, plusPrio(TypeTableKey))));
+                         FieldChain,
+                         opt(per(header, initial, plusPrio(TypeTableKey))),
+                         optPrio("VALUE IS INITIAL"));
 
     const rangeType = seq("RANGE OF", TypeName, optPrio(header), optPrio(initial), optPrio("VALUE IS INITIAL"));
     const rangeLike = seq("RANGE OF", FieldChain, optPrio(header), optPrio(initial), optPrio("VALUE IS INITIAL"));
