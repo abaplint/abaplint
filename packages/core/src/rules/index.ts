@@ -41,6 +41,7 @@ export * from "./character_field_literal_blanks";
 export * from "./check_abstract";
 export * from "./check_comments";
 export * from "./check_ddic";
+export * from "./check_error_parameter";
 export * from "./check_include";
 export * from "./check_subrc";
 export * from "./check_syntax";

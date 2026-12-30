@@ -43,6 +43,7 @@ import {CharacterFieldLiteralBlanksConf} from "../src/rules/character_field_lite
 import {CheckAbstractConf} from "../src/rules/check_abstract";
 import {CheckCommentsConf} from "../src/rules/check_comments";
 import {CheckDDICConf} from "../src/rules/check_ddic";
+import {CheckErrorParameterConf} from "../src/rules/check_error_parameter";
 import {CheckIncludeConf} from "../src/rules/check_include";
 import {CheckSubrcConf} from "../src/rules/check_subrc";
 import {CheckSyntaxConf} from "../src/rules/check_syntax";
@@ -337,6 +338,7 @@ export interface IConfig {
     "check_abstract"?: CheckAbstractConf | boolean,
     "check_comments"?: CheckCommentsConf | boolean,
     "check_ddic"?: CheckDDICConf | boolean,
+    "check_error_parameter"?: CheckErrorParameterConf | boolean,
     "check_include"?: CheckIncludeConf | boolean,
     "check_subrc"?: CheckSubrcConf | boolean,
     "check_syntax"?: CheckSyntaxConf | boolean,
@@ -620,6 +622,7 @@ export interface IConfig {
     "check_abstract"?: CheckAbstractConf | boolean,
     "check_comments"?: CheckCommentsConf | boolean,
     "check_ddic"?: CheckDDICConf | boolean,
+    "check_error_parameter"?: CheckErrorParameterConf | boolean,
     "check_include"?: CheckIncludeConf | boolean,
     "check_subrc"?: CheckSubrcConf | boolean,
     "check_syntax"?: CheckSyntaxConf | boolean,
