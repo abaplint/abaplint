@@ -3,6 +3,7 @@ import {DataType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {WParenRight, WParenRightW} from "../../1_lexer/tokens";
 import {Source} from "./source";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -48,71 +49,7 @@ export class MethodCallParam {
     } else if (child instanceof ExpressionNode
         && (child.get() instanceof Expressions.Source
         || child.get() instanceof Expressions.ConstantString)) {
-      if (!(method instanceof VoidType)) {
-        if (method.getParameters().getImporting().length === 0) {
-          const message = "Method \"" + method.getName() + "\" has no importing parameters";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        } else if (method.getParameters().getRequiredParameters().length > 1) {
-          const message = "Method \"" + method.getName() + "\" has more than one importing or changing parameter";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        }
-      }
-      let targetType: AbstractType | undefined = undefined;
-      let parameter: TypedIdentifier | undefined = undefined;
-      if (!(method instanceof VoidType)) {
-        const name = method.getParameters().getDefaultImporting();
-        if (name === undefined) {
-          const message = "No default importing parameter";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-          return;
-        }
-        for (const i of method.getParameters().getImporting()) {
-          if (i.getName().toUpperCase() === name) {
-            targetType = i.getType();
-            parameter = i;
-            break;
-          }
-        }
-      } else {
-        targetType = method;
-      }
-      let sourceType: AbstractType | undefined = undefined;
-      if (child.get() instanceof Expressions.Source) {
-        sourceType = Source.runSyntax(child, input, targetType);
-        if (checkOffsetLength(child, sourceType, method, input)) {
-          return;
-        }
-      } else if (child.get() instanceof Expressions.ConstantString) {
-        sourceType = Constant.runSyntax(child);
-      }
-
-      if (sourceType === undefined) {
-        const message = "No source type determined, method source";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      } else if (checkTextSymbol(child, targetType, input)) {
-        return;
-      } else if (checkHeaderLine(child, sourceType, targetType, method, input)) {
-        return;
-      } else if (checkStringExpression(child, sourceType, parameter?.getName(), targetType, method, input)) {
-        return;
-      } else if (method instanceof BuiltInMethod
-          && targetType instanceof TableType
-          && sourceType instanceof DataType) {
-        // "data" is generic, but not generic enough to be an internal table, eg. "lines( <fs> )"
-        const message = `"${child.concatTokens()}" is not an internal table`;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      } else if (this.isAssignable(sourceType, targetType, child, method, input) === false) {
-        const message = "Method parameter type not compatible";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-        return;
-      } else if (new TypeUtils(input.scope).checkReferenceCompatible(child, sourceType, parameter, method, input)) {
-        return;
-      }
-      return sourceType;
+      return this.runUnnamed(child, node.getFirstToken(), input, method);
     } else if (this.takesOnlyUnnamedArgument(method)) {
       const message = `Built-in function "${method.getName().toLowerCase()}" takes its argument without a parameter name`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -127,6 +64,76 @@ export class MethodCallParam {
       return;
     }
     return undefined;
+  }
+
+  /** the argument without a name, "method( source )", issues are reported at the token. Returns the type of the argument */
+  public static runUnnamed(child: ExpressionNode, token: AbstractToken, input: SyntaxInput,
+                           method: IMethodDefinition | VoidType): AbstractType | undefined {
+    if (!(method instanceof VoidType)) {
+      if (method.getParameters().getImporting().length === 0) {
+        const message = "Method \"" + method.getName() + "\" has no importing parameters";
+        input.issues.push(syntaxIssue(input, token, message));
+        return;
+      } else if (method.getParameters().getRequiredParameters().length > 1) {
+        const message = "Method \"" + method.getName() + "\" has more than one importing or changing parameter";
+        input.issues.push(syntaxIssue(input, token, message));
+        return;
+      }
+    }
+    let targetType: AbstractType | undefined = undefined;
+    let parameter: TypedIdentifier | undefined = undefined;
+    if (!(method instanceof VoidType)) {
+      const name = method.getParameters().getDefaultImporting();
+      if (name === undefined) {
+        const message = "No default importing parameter";
+        input.issues.push(syntaxIssue(input, token, message));
+        return;
+      }
+      for (const i of method.getParameters().getImporting()) {
+        if (i.getName().toUpperCase() === name) {
+          targetType = i.getType();
+          parameter = i;
+          break;
+        }
+      }
+    } else {
+      targetType = method;
+    }
+    let sourceType: AbstractType | undefined = undefined;
+    if (child.get() instanceof Expressions.Source) {
+      sourceType = Source.runSyntax(child, input, targetType);
+      if (checkOffsetLength(child, sourceType, method, input)) {
+        return;
+      }
+    } else if (child.get() instanceof Expressions.ConstantString) {
+      sourceType = Constant.runSyntax(child);
+    }
+
+    if (sourceType === undefined) {
+      const message = "No source type determined, method source";
+      input.issues.push(syntaxIssue(input, token, message));
+      return;
+    } else if (checkTextSymbol(child, targetType, input)) {
+      return;
+    } else if (checkHeaderLine(child, sourceType, targetType, method, input)) {
+      return;
+    } else if (checkStringExpression(child, sourceType, parameter?.getName(), targetType, method, input)) {
+      return;
+    } else if (method instanceof BuiltInMethod
+        && targetType instanceof TableType
+        && sourceType instanceof DataType) {
+      // "data" is generic, but not generic enough to be an internal table, eg. "lines( <fs> )"
+      const message = `"${child.concatTokens()}" is not an internal table`;
+      input.issues.push(syntaxIssue(input, token, message));
+      return;
+    } else if (this.isAssignable(sourceType, targetType, child, method, input) === false) {
+      const message = "Method parameter type not compatible";
+      input.issues.push(syntaxIssue(input, token, message));
+      return;
+    } else if (new TypeUtils(input.scope).checkReferenceCompatible(child, sourceType, parameter, method, input)) {
+      return;
+    }
+    return sourceType;
   }
 
   // "abs( val = i )" is expected to be a syntax error. The argument of boolc( ) is a logical expression,

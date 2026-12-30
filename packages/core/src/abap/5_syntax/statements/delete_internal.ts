@@ -1,5 +1,5 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {StatementNode} from "../../nodes";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {ComponentCompare} from "../expressions/component_compare";
@@ -51,9 +51,12 @@ export class DeleteInternal implements StatementSyntax {
         } else {
           targetType = Target.runSyntax(target, input);
         }
+        // "DELETE itab." deletes the current line of a LOOP, which can be active in a caller. It is an implicit index operation
+        // and does not use a header line
+        const currentLine = node.getChildren().length === 3;
         if (node.findDirectTokenByText("TABLE") === undefined
             && duplicates === false
-            && (node.findDirectTokenByText("FROM") || node.findDirectTokenByText("INDEX"))
+            && (currentLine || node.findDirectTokenByText("FROM") || node.findDirectTokenByText("INDEX"))
             && targetType instanceof TableType
             && targetType.getAccessType() === TableAccessType.hashed
             && usesSecondaryKey(node) === false) {
@@ -61,20 +64,15 @@ export class DeleteInternal implements StatementSyntax {
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
         }
+        // "DELETE TABLE itab." uses the header line, generically typed tables are not checked statically
         if (targetType instanceof TableType
             && targetType.isWithHeader() === false
             && targetType.isGeneric() === false
-            && this.isBodyOfTableWithHeader(target, input) === false) {
-          // short forms, "DELETE itab." deletes the current line inside a LOOP, otherwise both use the header line
-          // generically typed tables are not checked statically
-          const children = node.getChildren().length;
-          const short = children === 3 && input.inLoop !== true;
-          const shortTable = children === 4 && node.findDirectTokenByText("TABLE") !== undefined;
-          if (short || shortTable) {
-            const message = "Table does not have header line";
-            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-            return;
-          }
+            && node.getChildren().length === 4
+            && node.findDirectTokenByText("TABLE") !== undefined) {
+          const message = "Table does not have header line";
+          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          return;
         }
         if (targetType instanceof TableType) {
           tableType = targetType;
@@ -101,15 +99,5 @@ export class DeleteInternal implements StatementSyntax {
 
     readDynamicNames(node, input);
 
-  }
-
-  // "DELETE itab[]." where itab has a header line, eg. a FORM TABLES parameter
-  private isBodyOfTableWithHeader(target: ExpressionNode, input: SyntaxInput): boolean {
-    const children = target.getChildren();
-    if (children.length !== 2 || !(children[1].get() instanceof Expressions.TableBody)) {
-      return false;
-    }
-    const type = input.scope.findVariable(children[0].concatTokens())?.getType();
-    return type instanceof TableType && type.isWithHeader();
   }
 }
