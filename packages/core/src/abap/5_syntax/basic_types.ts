@@ -18,6 +18,8 @@ import {INode} from "../nodes/_inode";
 import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
+import {Dynamic} from "./expressions/dynamic";
+import {TypeUtils} from "./_type_utils";
 import {ComponentName} from "./expressions/component_name";
 import {AttributeName} from "./expressions/attribute_name";
 import {offsetLengthType} from "./expressions/_substring";
@@ -671,8 +673,10 @@ export class BasicTypes {
       if (sub === undefined && node.get() instanceof Statements.Parameter) {
         // not the first field chain of the statement, DEFAULT can be in front of LIKE
         sub = this.findParameterAddition(node, "LIKE");
-        if (sub?.findFirstExpression(Expressions.FieldChain) === undefined) {
-          return undefined; // the name is a literal, "LIKE ('T000-MANDT')"
+        if (sub?.get() instanceof Expressions.Dynamic) {
+          this.checkParameterLikeName(sub);
+          // the type behind the name is only known at runtime, the parameter itself is a text field of fixed length
+          return new Types.CharacterType(132);
         }
       }
       if (sub === undefined) {
@@ -1545,6 +1549,36 @@ export class BasicTypes {
     }
     // the digits of eg. a byte-like constant are not its value
     return /^(['`]?)\d+\1$/.test(value) ? constantNumber(chain, this.input) ?? NaN : 0;
+  }
+
+  /** the name in "PARAMETERS p LIKE (name)", a character literal or a flat character-like data object without a length */
+  private checkParameterLikeName(dynamic: ExpressionNode): void {
+    const chain = dynamic.findDirectExpression(Expressions.FieldChain);
+    const constant = dynamic.findDirectExpression(Expressions.Constant);
+    const name = dynamic.getChildren().slice(1, -1).map(c => c.concatTokens()).join("");
+
+    if (/^text-\w{3}$/i.test(name)) {
+      return; // a text symbol, also with a structure "text", it is parsed as a field chain
+    }
+
+    let type: AbstractType | undefined = undefined; // a number with a sign, "(-1)"
+    if (chain !== undefined) {
+      type = TypeUtils.withoutHeader(Dynamic.runSyntax(dynamic, this.input));
+    } else if (constant !== undefined) {
+      type = Constant.runSyntax(constant, this.input);
+    }
+
+    let message: string | undefined = undefined;
+    if (chain?.findDirectExpression(Expressions.FieldLength) || constant?.findDirectExpression(Expressions.ConcatenatedConstant)) {
+      message = `"${name}" is not possible in parentheses, only a name or a literal`;
+    } else if (type === undefined
+        || type instanceof Types.NumericGenericType
+        || new TypeUtils(this.input.scope).isFlatCharLike(type) === false) {
+      message = `"${name}" cannot hold a name, a flat character-like field or literal is expected in parentheses`;
+    }
+    if (message !== undefined) {
+      this.input.issues.push(syntaxIssue(this.input, dynamic.getFirstToken(), message));
+    }
   }
 
   // finds the expression following a direct keyword token, "VISIBLE LENGTH" is not "LENGTH"

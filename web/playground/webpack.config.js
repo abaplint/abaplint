@@ -3,6 +3,7 @@
 const path = require("path");
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
+const ThirdPartyNotices = require("../../scripts/third-party-notices.cjs");
 
 module.exports = ({mode} = {mode: "development"}) => ({
   entry: {
@@ -62,6 +63,7 @@ module.exports = ({mode} = {mode: "development"}) => ({
     ],
   },
   plugins: [
+    new ThirdPartyNotices(),
     new HtmlWebpackPlugin({
       template: "public/index.html",
     }),

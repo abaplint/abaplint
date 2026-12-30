@@ -148,26 +148,26 @@ describe("syntax.ts, VALUE IS INITIAL of a table type defined in the statement",
     });
   }
 
-  it("any order, with a header line", () => {
-    for (const code of [
-      "TYPE TABLE OF i VALUE IS INITIAL WITH HEADER LINE",
-      "TYPE TABLE OF i WITH HEADER LINE VALUE IS INITIAL WITH DEFAULT KEY",
-      "TYPE TABLE OF i VALUE IS INITIAL WITH DEFAULT KEY WITH HEADER LINE",
-      "TYPE TABLE OF i VALUE IS INITIAL INITIAL SIZE 5 WITH HEADER LINE",
-      "LIKE TABLE OF v VALUE IS INITIAL WITH HEADER LINE",
-      "TYPE RANGE OF i VALUE IS INITIAL WITH HEADER LINE",
-      "TYPE RANGE OF i WITH HEADER LINE VALUE IS INITIAL INITIAL SIZE 5",
-      "TYPE RANGE OF i INITIAL SIZE 5 WITH HEADER LINE",
-      "TYPE RANGE OF i WITH HEADER LINE INITIAL SIZE 5",
-      "LIKE RANGE OF v INITIAL SIZE 5 WITH HEADER LINE",
-    ]) {
+  for (const code of [
+    "TYPE TABLE OF i VALUE IS INITIAL WITH HEADER LINE",
+    "TYPE TABLE OF i WITH HEADER LINE VALUE IS INITIAL WITH DEFAULT KEY",
+    "TYPE TABLE OF i VALUE IS INITIAL WITH DEFAULT KEY WITH HEADER LINE",
+    "TYPE TABLE OF i VALUE IS INITIAL INITIAL SIZE 5 WITH HEADER LINE",
+    "LIKE TABLE OF v VALUE IS INITIAL WITH HEADER LINE",
+    "TYPE RANGE OF i VALUE IS INITIAL WITH HEADER LINE",
+    "TYPE RANGE OF i WITH HEADER LINE VALUE IS INITIAL INITIAL SIZE 5",
+    "TYPE RANGE OF i INITIAL SIZE 5 WITH HEADER LINE",
+    "TYPE RANGE OF i WITH HEADER LINE INITIAL SIZE 5",
+    "LIKE RANGE OF v INITIAL SIZE 5 WITH HEADER LINE",
+  ]) {
+    it("any order, with a header line: " + code, () => {
       expect(run(`DATA x ${code}.\nCLEAR x[].`), code).to.deep.equal([]);
       expect(run(`FORM foo.\n  STATICS x ${code}.\n  CLEAR x[].\nENDFORM.`), code).to.deep.equal([]);
       if (code.includes("VALUE")) {
         expect(run(`CONSTANTS x ${code}.`), code).to.deep.equal(["CONSTANTS cannot have a header line, x"]);
       }
-    }
-  });
+    });
+  }
 
   it("not valid: VALUE IS INITIAL twice, between two keys, or with a literal", () => {
     for (const code of [
