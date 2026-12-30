@@ -15,13 +15,12 @@ export class CorrespondingBodyMapping extends Expression {
 
     const except = seq("EXCEPT", alt(plus(Field), "*"));
 
-    // mapping rule for a sub structure or tabular component, with its own MAPPING and EXCEPT,
-    // behind DISCARDING DUPLICATES at least one of the two is expected
+    // mapping rule for a sub structure or tabular component, with its own MAPPING and EXCEPT, at least one of the two
+    // is expected, and DEFAULT is not possible
     const nested = seq(
       tok(WParenLeftW),
-      altPrio(
-        seq(discarding, altPrio(seq(CorrespondingBodyMapping, optPrio(except)), except)),
-        seq(single, optPrio(CorrespondingBodyMapping), optPrio(except))),
+      altPrio(discarding, seq(ComponentName, "=", ComponentChain)),
+      altPrio(seq(CorrespondingBodyMapping, optPrio(except)), except),
       tok(WParenRightW));
 
     const mapping = seq("MAPPING", plus(altPrio(discarding, single, nested)));

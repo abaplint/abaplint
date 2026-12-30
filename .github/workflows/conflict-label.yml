@@ -1,0 +1,77 @@
+name: Conflict Label
+
+# Adds a label to open PRs with merge conflicts, and removes it again once
+# resolved. There is no event for a PR becoming conflicting, so all open PRs are
+# synced when main changes, and when a PR is updated.
+# PR updates are detected via the "license/cla" commit status, which
+# cla-assistant.io sets on every push to a PR. GitHub blocks pull_request_target
+# in public repositories by default, and pull_request workflows do not run for
+# PRs with conflicts.
+# Runs in the context of abaplint/abaplint with a write token, which is why it
+# must never check out or execute code from the PR.
+on:
+  push:
+    branches: [main]
+  status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    if: >-
+      github.repository == 'abaplint/abaplint' &&
+      (github.event_name != 'status' || github.event.context == 'license/cla')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # On the job, so that statuses from other contexts don't replace a waiting run.
+    # Every run syncs all open PRs, so a waiting run can be replaced by a newer one
+    concurrency:
+      group: conflict-label
+    steps:
+    - name: sync labels
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPO: ${{ github.repository }}
+        LABEL: merge conflicts
+      run: |
+        # Fails if the label already exists, which is fine
+        gh label create "$LABEL" --repo "$REPO" --color fbca04 \
+          --description "Has conflicts with the base branch" || true
+
+        # One line per open PR: number, mergeable state, has label.
+        # GitHub calculates the state in the background, querying it starts the
+        # calculation, so retry while any PR is UNKNOWN.
+        for attempt in 1 2 3 4 5 6 7 8; do
+          gh api graphql --paginate \
+            -f owner="${REPO%/*}" -f name="${REPO#*/}" -f query='
+            query($owner: String!, $name: String!, $endCursor: String) {
+              repository(owner: $owner, name: $name) {
+                pullRequests(first: 50, states: OPEN, after: $endCursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    number
+                    mergeable
+                    labels(first: 100) { nodes { name } }
+                  }
+                }
+              }
+            }' --jq '.data.repository.pullRequests.nodes[]
+              | "\(.number) \(.mergeable) \(any(.labels.nodes[]; .name == env.LABEL))"' > prs.txt
+          grep -q UNKNOWN prs.txt || break
+          echo "attempt $attempt: $(grep -c UNKNOWN prs.txt) PRs not calculated yet"
+          sleep 15
+        done
+
+        # PRs still UNKNOWN are left alone until the next run
+        while read -r number state labeled; do
+          if [ "$state" = "CONFLICTING" ] && [ "$labeled" = "false" ]; then
+            echo "#$number: has conflicts, adding label"
+            gh api --silent "repos/$REPO/issues/$number/labels" -f "labels[]=$LABEL"
+          elif [ "$state" = "MERGEABLE" ] && [ "$labeled" = "true" ]; then
+            echo "#$number: no conflicts, removing label"
+            gh api --silent -X DELETE "repos/$REPO/issues/$number/labels/${LABEL// /%20}"
+          fi
+        done < prs.txt

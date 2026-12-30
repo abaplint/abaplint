@@ -43,7 +43,7 @@ export class ObjectOriented {
       const [compInterface, compName] = alias.getComponent().split("~");
       const compDef = this.scope.findObjectDefinition(compInterface);
       const n = name + "~" + alias.getName();
-      const attribute = this.searchAttributeName(compDef, compName) ?? this.searchConstantName(compDef, compName);
+      const attribute = this.searchAttributeOrConstant(compDef, compName);
       if (attribute) {
         this.scope.addNamedIdentifier(n, attribute);
         continue;
@@ -73,17 +73,10 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getAttributes()!.findByName(comp.split("~")[1]);
+        const found = this.searchAttributeOrConstant(idef, comp.split("~")[1]);
         if (found) {
           this.scope.addNamedIdentifier(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedAttributes(def, true);
       }
     }
   }
@@ -96,17 +89,10 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
+        const found = this.searchTypeName(idef, comp.split("~")[1]);
         if (found) {
-          this.scope.addType(found);
+          this.scope.addTypeNamed(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedTypes(def, true);
       }
     }
   }
@@ -522,8 +508,8 @@ export class ObjectOriented {
     }
 
     if (name.includes("~")) {
-      const interfaceName = name.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName.toUpperCase())) {
+      const interfaceName = name.split("~")[0].toUpperCase();
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchTypeName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
@@ -564,7 +550,7 @@ export class ObjectOriented {
 
     if (name.includes("~")) {
       const interfaceName = upper.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName)) {
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchConstantName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
@@ -575,6 +561,14 @@ export class ObjectOriented {
     }
 
     return undefined;
+  }
+
+  /** also finds it via the name of an alias, "ALIASES a FOR lif~b", where b is an alias declared in lif */
+  public searchAttributeOrConstant(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string | undefined): ClassAttribute | ClassConstant | undefined {
+
+    return this.searchAttributeName(def, name) ?? this.searchConstantName(def, name);
   }
 
   // search in via super class, interfaces and aliases
@@ -688,6 +682,8 @@ export class ObjectOriented {
           this.scope.addType(t.type);
         }
       }
+      this.addAliasedAttributes(cdef, true);
+      this.addAliasedTypes(cdef, true);
       ignore.push(...this.fromInterfaces(cdef, ignore));
       sup = cdef.getSuperClass();
     }

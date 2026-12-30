@@ -14,7 +14,7 @@ import {Visibility} from "../4_file_information/visibility";
 import {IEventDefinition} from "./_event_definition";
 import {IMethodDefinitions} from "./_method_definitions";
 import {ObjectOriented} from "../5_syntax/_object_oriented";
-import {IImplementing} from "./_interface_definition";
+import {IImplementing, IInterfaceDefinition} from "./_interface_definition";
 import {IReference, ReferenceType} from "../5_syntax/_reference";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
@@ -65,9 +65,11 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     const helper = new ObjectOriented(input.scope);
     helper.fromSuperClassesAndInterfaces(this);
 
-    this.attributes = new Attributes(node, input);
+    // all set before parsing, the attributes can refer to the class itself, "LIKE lcl=>attr"
+    this.attributes = new Attributes(input.filename);
     this.types = this.attributes.getTypes();
     this.aliases = this.attributes.getAliases();
+    this.attributes.parse(node, input);
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {
@@ -105,7 +107,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     this.checkInterfaceVisibility(input, node);
     this.checkMethodsFromSuperClasses(input);
     this.checkMethodNameConflicts(input);
-    checkAliasNameConflicts(input, this.aliases, this.methodDefs, this.attributes, this.types);
+    checkAliasNameConflicts(input, this.aliases, this.methodDefs, this.attributes, this.types, this);
     this.checkEventNameConflicts(input);
     this.checkClassNameLength(input);
     this.checkMethodNameLength(input);
@@ -337,6 +339,24 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     }
   }
 
+  /** the names behind ABSTRACT METHODS and FINAL METHODS: a method or an alias declared in the interface itself,
+   * or "zif~m" for a method or alias of an interface it includes */
+  private checkInterfaceMethodNames(input: SyntaxInput, node: StatementNode, intf: IInterfaceDefinition) {
+    const helper = new ObjectOriented(input.scope);
+    for (const list of [Expressions.AbstractMethods, Expressions.FinalMethods]) {
+      for (const m of node.findDirectExpression(list)?.findDirectExpressions(Expressions.MethodName) || []) {
+        const name = m.concatTokens();
+        if (helper.searchMethodName(intf, name).method !== undefined) {
+          continue;
+        } else if (helper.findInterfaces(intf).some(i => input.scope.findInterfaceDefinition(i.name) === undefined)) {
+          continue; // the method can be in the included interface that is not known
+        }
+        const message = `Method "${name}" not found in interface "${intf.getName()}"`;
+        input.issues.push(syntaxIssue(input, m.getFirstToken(), message));
+      }
+    }
+  }
+
   private checkMethodsFromSuperClasses(input: SyntaxInput) {
     const scope = input.scope;
     let sup = this.getSuperClass();
@@ -361,7 +381,9 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
         }
       }
       for (const a of cdef?.getAliases() || []) {
-        names.add(a.getName().toUpperCase());
+        if (a.getVisibility() !== Visibility.Private) {
+          names.add(a.getName().toUpperCase());
+        }
       }
       // attributes, methods, events and aliases share one namespace, which includes
       // the components a class inherits; a private one is not inherited
@@ -471,6 +493,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
       const intf = input.scope.findInterfaceDefinition(name);
       if (intf) {
         input.scope.addReference(token, intf, ReferenceType.ObjectOrientedReference, input.filename, {ooName: name.toUpperCase(), ooType: "INTF"});
+        this.checkInterfaceMethodNames(input, node, intf);
       } else if (input.scope.getDDIC().inErrorNamespace(name) === false) {
         input.scope.addReference(token, undefined, ReferenceType.ObjectOrientedVoidReference, input.filename, {ooName: name.toUpperCase(), ooType: "INTF"});
       } else {

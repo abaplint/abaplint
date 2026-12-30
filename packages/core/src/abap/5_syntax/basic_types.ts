@@ -8,12 +8,18 @@ import {ScopeType} from "./_scope_type";
 import {ObjectOriented} from "./_object_oriented";
 import {ClassConstant} from "../types/class_constant";
 import {constantNumber, findConstant, isConstant} from "./_constant_operand";
+import {findLikeStart, findOpenStructure, isDefinitionOf} from "./_open_structure";
+import {constantComponent, definitionToken, findChainStart} from "./_dashed_variable";
 import {Identifier as TokenIdentifier} from "../1_lexer/tokens/identifier";
+import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StringToken} from "../1_lexer/tokens/string";
+import {Dash, InstanceArrow} from "../1_lexer/tokens";
+import {INode} from "../nodes/_inode";
 import {ReferenceType} from "./_reference";
 import {ITableKey, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../types/basic";
 import {FieldChain} from "./expressions/field_chain";
 import {ComponentName} from "./expressions/component_name";
+import {AttributeName} from "./expressions/attribute_name";
 import {offsetLengthType} from "./expressions/_substring";
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {IClassDefinition} from "../types/_class_definition";
@@ -30,6 +36,9 @@ import {cloneType} from "../types/basic/_clone_type";
 import {EnumType} from "../types/basic/enum_type";
 
 export class BasicTypes {
+  /** the constants found by resolveConstant for chains with "->" */
+  private static readonly behindReference = new WeakMap<ExpressionNode, TypedIdentifier>();
+
   private readonly input: SyntaxInput;
 
   public constructor(input: SyntaxInput) {
@@ -127,6 +136,15 @@ export class BasicTypes {
     return type;
   }
 
+  /** a reference variable that is a component of a data object, eg. "struc-dref->*" or "struc-oref->attr" */
+  private isReferenceInComponent(chain: ExpressionNode | StatementNode): boolean {
+    return chain.getChildren().some(c => c.getFirstToken().getStr() === "->")
+      // table expressions and dynamic components are not possible behind LIKE
+      && chain.findDirectExpression(Expressions.TableExpression) === undefined
+      && chain.findDirectTokenByText("(") === undefined
+      && findLikeStart(chain.getChildren(), this.input.scope).variable !== undefined;
+  }
+
   public resolveLikeName(node: ExpressionNode | StatementNode | undefined, headerLogic = true): AbstractType | undefined {
     if (node === undefined) {
       return undefined;
@@ -157,27 +175,21 @@ export class BasicTypes {
     }
 
     let type: AbstractType | undefined;
-    if (children[1] && (children[1].getFirstToken().getStr() === "=>" || children[1].getFirstToken().getStr() === "->")) {
-      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference);
+    if (children[1]?.getFirstToken().getStr() === "=>"
+        || children[1]?.getFirstToken().getStr() === "->"
+        || this.isReferenceInComponent(chain)) {
+      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference, false, true);
     } else {
-      const name = children.shift()!.getFirstToken().getStr();
-      let found = this.input.scope.findVariable(name);
-
-      const full = this.input.scope.findVariable(fullName); // workaround for eg "sy-repid"
-      if (full) {
-        children = [];
-        found = full;
-      }
+      const name = children[0].getFirstToken().getStr();
+      // the name of the variable can contain dashes, eg. "sy-repid"
+      const start = findLikeStart(children, this.input.scope);
+      const found = start.variable;
+      children = children.slice(start.next);
 
       type = found?.getType();
       if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
         // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
         type = BasicTypes.genericLength(type);
-      }
-
-      if (found === undefined) {
-        found = this.input.scope.findExtraLikeType(name);
-        type = found?.getType();
       }
 
       if (found) {
@@ -206,8 +218,9 @@ export class BasicTypes {
             return type;
           }
         } else if (child.concatTokens() === "[]") {
-          if (type instanceof Types.TableType) {
-            type = new TableType(type.getRowType(), {withHeader: false, keyType: Types.TableKeyType.default});
+          // the body of the table, with the table kind and all keys
+          if (type instanceof Types.TableType && type.isWithHeader()) {
+            type = new TableType(type.getRowType(), {...type.getOptions(), withHeader: false});
           }
         } else if (child instanceof ExpressionNode
             && (child.get() instanceof Expressions.FieldOffset || child.get() instanceof Expressions.FieldLength)) {
@@ -332,10 +345,7 @@ export class BasicTypes {
     if (nameExpr === undefined) {
       return undefined;
     }
-    let name = nameExpr.getFirstToken();
-    if (nameExpr.countTokens() > 1) { // workaround for names with dashes
-      name = new TokenIdentifier(name.getStart(), nameExpr.concatTokens());
-    }
+    const name = definitionToken(nameExpr);
 
     let qualifiedName: string | undefined = undefined;
     if (node.get() instanceof Statements.Type) {
@@ -380,6 +390,12 @@ export class BasicTypes {
     } else if (text.startsWith("TYPE HASHED TABLE ")
         || text.startsWith("LIKE HASHED TABLE ")) {
       type = TableAccessType.hashed;
+    } else if (text.startsWith("TYPE INDEX TABLE OF ")
+        || text.startsWith("LIKE INDEX TABLE OF ")) {
+      type = TableAccessType.index;
+    } else if (text.startsWith("TYPE ANY TABLE OF ")
+        || text.startsWith("LIKE ANY TABLE OF ")) {
+      type = TableAccessType.any;
     }
 
     const typeTableKeys = node.findAllExpressions(TypeTableKey);
@@ -448,15 +464,17 @@ export class BasicTypes {
     };
 
     const initialSize = node.findFirstExpression(Expressions.TypeTable)?.findExpressionAfterToken("SIZE");
-    if (initialSize?.findDirectExpression(Expressions.Integer) !== undefined) {
-      options.initialSize = parseInt(initialSize.concatTokens(), 10);
+    if (initialSize !== undefined) {
+      options.initialSize = this.constantInitialSize(initialSize);
     }
 
     let found: AbstractType | undefined;
     if (text.startsWith("TYPE TABLE OF REF TO ")
         || text.startsWith("TYPE STANDARD TABLE OF REF TO ")
         || text.startsWith("TYPE SORTED TABLE OF REF TO ")
-        || text.startsWith("TYPE HASHED TABLE OF REF TO ")) {
+        || text.startsWith("TYPE HASHED TABLE OF REF TO ")
+        || text.startsWith("TYPE INDEX TABLE OF REF TO ")
+        || text.startsWith("TYPE ANY TABLE OF REF TO ")) {
       found = this.resolveTypeRef(typename);
       if (found) {
         return new Types.TableType(found, options, name);
@@ -464,7 +482,9 @@ export class BasicTypes {
     } else if (text.startsWith("TYPE TABLE OF ")
         || text.startsWith("TYPE STANDARD TABLE OF ")
         || text.startsWith("TYPE SORTED TABLE OF ")
-        || text.startsWith("TYPE HASHED TABLE OF ")) {
+        || text.startsWith("TYPE HASHED TABLE OF ")
+        || text.startsWith("TYPE INDEX TABLE OF ")
+        || text.startsWith("TYPE ANY TABLE OF ")) {
       found = this.resolveTypeName(typename);
       if (found) {
         return new Types.TableType(found, options, name);
@@ -472,7 +492,9 @@ export class BasicTypes {
     } else if (text.startsWith("LIKE TABLE OF ")
         || text.startsWith("LIKE STANDARD TABLE OF ")
         || text.startsWith("LIKE SORTED TABLE OF ")
-        || text.startsWith("LIKE HASHED TABLE OF ")) {
+        || text.startsWith("LIKE HASHED TABLE OF ")
+        || text.startsWith("LIKE INDEX TABLE OF ")
+        || text.startsWith("LIKE ANY TABLE OF ")) {
       found = this.resolveLikeName(node);
       if (found) {
         return new Types.TableType(found, options, name);
@@ -564,7 +586,7 @@ export class BasicTypes {
     if (text === undefined
         && node.get() instanceof Statements.Parameter
         && node.findDirectTokenByText("LIKE")) {
-      text = "LIKE " + typeName?.concatTokens();
+      text = "LIKE " + this.findParameterAddition(node, "LIKE")?.concatTokens();
     }
     if (text === undefined) {
       text = "TYPE";
@@ -646,6 +668,13 @@ export class BasicTypes {
       if (sub === undefined) {
         sub = node.findFirstExpression(Expressions.TypeName);
       }
+      if (sub === undefined && node.get() instanceof Statements.Parameter) {
+        // not the first field chain of the statement, DEFAULT can be in front of LIKE
+        sub = this.findParameterAddition(node, "LIKE");
+        if (sub?.findFirstExpression(Expressions.FieldChain) === undefined) {
+          return undefined; // the name is a literal, "LIKE ('T000-MANDT')"
+        }
+      }
       if (sub === undefined) {
         sub = node.findFirstExpression(Expressions.FieldChain);
       }
@@ -654,7 +683,8 @@ export class BasicTypes {
       if (found && this.isOccurs(node)) {
         found = this.occursTable(found, text.includes("WITH HEADER LINE"), node, qualifiedName);
       } else if (text.endsWith(" WITH HEADER LINE") && found instanceof Types.TableType) {
-        found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default}, qualifiedName);
+        // the table kind and all keys are kept
+        found = new Types.TableType(found.getRowType(), {...found.getOptions(), withHeader: true}, qualifiedName);
       }
     } else if (text.startsWith("TYPE LINE OF ")) {
       const sub = node.findFirstExpression(Expressions.TypeName);
@@ -682,7 +712,7 @@ export class BasicTypes {
       }
       const decimals = this.findDecimals(node);
       if (decimals !== undefined && isNaN(decimals)) {
-        return VoidType.get("PARAMETER-DECIMALS");
+        return VoidType.get(node.get() instanceof Statements.Parameter ? "PARAMETER-DECIMALS" : "DECIMALS-CONSTANT");
       }
       found = this.resolveTypeName(typeName, length, decimals, qualifiedName);
 
@@ -695,7 +725,8 @@ export class BasicTypes {
         } else if (!(found instanceof Types.TableType)) {
           throw new Error("WITH HEADER LINE can only be used with internal table");
         } else {
-          found = new Types.TableType(found.getRowType(), {withHeader: true, keyType: Types.TableKeyType.default});
+          // the table kind and all keys are kept
+          found = new Types.TableType(found.getRowType(), {...found.getOptions(), withHeader: true});
         }
       }
 
@@ -843,10 +874,9 @@ export class BasicTypes {
       const className = split[0];
 
     // the prefix might be itself
-      if ((this.input.scope.getType() === ScopeType.Interface
-          || this.input.scope.getType() === ScopeType.ClassDefinition)
-          && this.input.scope.getName().toUpperCase() === className.toUpperCase()) {
-        const foundId = this.input.scope.findType(subs[0]);
+      if (isDefinitionOf(this.input.scope, className)) {
+        const foundId = findOpenStructure(this.input.scope, "type", subs[0], subs.slice(1))
+          ?? this.input.scope.findType(subs[0]);
         foundType = foundId?.getType();
         if (foundType === undefined) {
           return new Types.UnknownType("Could not resolve type " + chainText);
@@ -913,7 +943,10 @@ export class BasicTypes {
           this.input.scope.addReference(
             expr.getFirstToken(), id, ReferenceType.ObjectOrientedReference, this.input.filename,
             {ooType: type, ooName: id.getName()});
-          const byName = new ObjectOriented(this.input.scope).searchTypeName(id, typeName);
+          const open = isDefinitionOf(this.input.scope, id.getName())
+            ? findOpenStructure(this.input.scope, "type", typeName, subs.slice(1))
+            : undefined;
+          const byName = open ?? new ObjectOriented(this.input.scope).searchTypeName(id, typeName);
           foundType = byName?.getType();
           if (byName === undefined || foundType === undefined) {
             return new Types.UnknownType(typeName + " not found in class or interface");
@@ -931,7 +964,8 @@ export class BasicTypes {
         return new Types.UnknownType("Not an object reference, " + className + ", " + foo.constructor.name);
       }
     } else {
-      const found = this.input.scope.findType(subs[0]);
+      const found = findOpenStructure(this.input.scope, "type", subs[0], subs.slice(1))
+        ?? this.input.scope.findType(subs[0]);
       foundType = found?.getType();
       if (foundType === undefined) {
         const typePoolType = this.input.scope.findTypePoolType(subs[0])?.getType();
@@ -983,18 +1017,30 @@ export class BasicTypes {
     return foundType;
   }
 
-  /** the constant the chain starts with, anything else is reported */
+  /** the constant the chain names, anything else is reported */
   private resolveConstant(expr: ExpressionNode): TypedIdentifier | undefined {
 // todo: rewrite this method
-    if (!(expr.get() instanceof Expressions.SimpleFieldChain)) {
+    if (!(expr.get() instanceof Expressions.SimpleFieldChain2)) {
       throw new Error("resolveConstant");
+    }
+
+    if (this.lastArrow(expr.getChildren()) >= 0) {
+      const found = this.resolveConstantBehindReference(expr);
+      if (found) {
+        BasicTypes.behindReference.set(expr, found);
+      } else {
+        BasicTypes.behindReference.delete(expr);
+      }
+      return found;
     }
 
     const firstNode = expr.getFirstChild()!;
     const firstToken = firstNode.getFirstToken();
     const firstName = firstToken.getStr();
-    if (firstNode.get() instanceof Expressions.Field) {
-      const found = this.input.scope.findVariable(firstName);
+    if (firstNode.get() instanceof Expressions.SourceFieldSymbol) {
+      return this.notConstant(expr, firstToken);
+    } else if (firstNode.get() instanceof Expressions.SourceField) {
+      const found = findChainStart(expr.getChildren(), this.input.scope).variable;
       if (found === undefined) {
         const message = `"${firstName}" not found, findTop`;
         this.input.issues.push(syntaxIssue(this.input, firstToken, message));
@@ -1002,15 +1048,11 @@ export class BasicTypes {
       }
       this.input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, this.input.filename);
       if (isConstant(found, {builtIn: true}) === false) {
-        const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
-        this.input.issues.push(syntaxIssue(this.input, firstToken, message));
-        return undefined;
+        return this.notConstant(expr, firstToken);
       }
       return found;
     } else if (firstNode.get() instanceof Expressions.ClassName
-        && firstName.toLowerCase() === this.input.scope.getName().toLowerCase()
-        && (this.input.scope.getType() === ScopeType.Interface
-        || this.input.scope.getType() === ScopeType.ClassDefinition)) {
+        && isDefinitionOf(this.input.scope, firstName)) {
       const children = expr.getChildren();
       const token = children[2]?.getFirstToken();
       const found = this.input.scope.findVariable(token.getStr());
@@ -1019,11 +1061,12 @@ export class BasicTypes {
         this.input.issues.push(syntaxIssue(this.input, token, message));
         return undefined;
       }
-      this.input.scope.addReference(firstToken, found, ReferenceType.DataReadReference, this.input.filename);
+      // inside its own definition, the same references as for any other class or interface
+      this.input.scope.addReference(firstToken, this.input.scope.existsObject(firstName)?.id, ReferenceType.ObjectOrientedReference,
+                                    this.input.filename, {ooName: firstName});
+      this.input.scope.addReference(token, found, ReferenceType.DataReadReference, this.input.filename);
       if (isConstant(found, {builtIn: true}) === false) {
-        const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
-        this.input.issues.push(syntaxIssue(this.input, token, message));
-        return undefined;
+        return this.notConstant(expr, token);
       }
       return found;
     } else if (firstNode.get() instanceof Expressions.ClassName) {
@@ -1054,9 +1097,7 @@ export class BasicTypes {
       if (attribute) {
         this.input.scope.addReference(firstToken, obj, ReferenceType.ObjectOrientedReference, this.input.filename, {ooName: obj.getName()});
         this.input.scope.addReference(token, attribute, ReferenceType.DataReadReference, this.input.filename);
-        const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
-        this.input.issues.push(syntaxIssue(this.input, token, message));
-        return undefined;
+        return this.notConstant(expr, token);
       }
       const message = `Attribute or constant "${attr}" not found in "${obj.getName()}"`;
       this.input.issues.push(syntaxIssue(this.input, token, message));
@@ -1067,21 +1108,65 @@ export class BasicTypes {
     }
   }
 
+  /** the index of the last "->", -1 if there is none */
+  private lastArrow(children: readonly INode[]): number {
+    return children.map(c => c.get() instanceof InstanceArrow).lastIndexOf(true);
+  }
+
+  /** the constant behind an object reference, "ref->const" or "lcl=>ref->struc-oref->const", its value is known without
+   * an instance. Anything else is reported, also a data reference, which is not possible in a declaration */
+  private resolveConstantBehindReference(expr: ExpressionNode): TypedIdentifier | undefined {
+    const children = expr.getChildren();
+    const last = this.lastArrow(children);
+    let arrow = children.findIndex(c => c.get() instanceof InstanceArrow);
+
+    const start = new ExpressionNode(expr.get()).setChildren(children.slice(0, arrow));
+    let context = FieldChain.runSyntax(start, this.input, ReferenceType.DataReadReference, false, true);
+    while (context instanceof ObjectReferenceType) {
+      const name = children[arrow + 1];
+      if (arrow === last) {
+        const def = this.input.scope.findObjectDefinition(context.getIdentifierName());
+        const helper = new ObjectOriented(this.input.scope);
+        const constant = helper.searchConstantName(def, name.concatTokens());
+        if (constant === undefined && helper.searchAttributeName(def, name.concatTokens()) !== undefined) {
+          return this.notConstant(expr, name.getFirstToken());
+        }
+        // adds the reference, and reports a name that is not found or not visible
+        AttributeName.runSyntax(context, name, this.input, ReferenceType.DataReadReference);
+        return constant;
+      }
+
+      context = AttributeName.runSyntax(context, name, this.input, ReferenceType.DataReadReference);
+      arrow += 2;
+      while (children[arrow].get() instanceof Dash) {
+        const dashed = ComponentName.findDashed(context, children, arrow + 1);
+        context = dashed ? dashed.type : ComponentName.runSyntax(context, children[arrow + 1], this.input);
+        arrow = (dashed?.last ?? arrow + 1) + 1;
+      }
+    }
+    if (context === undefined || context instanceof VoidType || context instanceof Types.UnknownType) {
+      // void, or reported already
+      return undefined;
+    }
+    return this.notConstant(expr, children[arrow].getFirstToken());
+  }
+
+  private notConstant(expr: ExpressionNode, token: AbstractToken): undefined {
+    const message = `VALUE, ${expr.concatTokens().toLowerCase()} is not a constant`;
+    this.input.issues.push(syntaxIssue(this.input, token, message));
+    return undefined;
+  }
+
   /** type and value of the constant, or of the component of a structured constant the chain names,
    * undefined if not known */
   private constantComponent(expr: ExpressionNode, constant: TypedIdentifier) {
-    let type: AbstractType | undefined = constant.getType();
-    let value: string | {[index: string]: string} | undefined = constant.getValue();
-    for (const child of expr.getChildren().slice(1)) {
-      if (child.get() instanceof Expressions.ComponentName) {
-        const name = child.concatTokens().toUpperCase();
-        type = type instanceof Types.StructureType ? type.getComponentByName(name) : undefined;
-        value = typeof value === "object"
-          ? Object.entries(value).find(([key]) => key.toUpperCase() === name)?.[1]
-          : undefined;
-      }
+    const children = expr.getChildren();
+    const arrow = this.lastArrow(children);
+    if (arrow >= 0) {
+      return constantComponent(constant, children, arrow + 2);
     }
-    return {type, value};
+    const isClass = children[0].get() instanceof Expressions.ClassName;
+    return constantComponent(constant, children, isClass ? 3 : findChainStart(children, this.input.scope).next);
   }
 
   private resolveTypeRef(chain: ExpressionNode | undefined): AbstractType | undefined {
@@ -1142,6 +1227,11 @@ export class BasicTypes {
       return undefined;
     }
 
+    return this.findConstantValue(val);
+  }
+
+  /** the value of the literal or constant in the node, undefined if not known. Reports a chain that is not a constant */
+  public findConstantValue(val: ExpressionNode): string | undefined {
     const constant = val.findFirstExpression(Expressions.Constant);
     if (constant) {
       const conc = val.findFirstExpression(Expressions.ConcatenatedConstant);
@@ -1164,7 +1254,7 @@ export class BasicTypes {
       }
     }
 
-    const chain = val.findFirstExpression(Expressions.SimpleFieldChain);
+    const chain = val.findFirstExpression(Expressions.SimpleFieldChain2);
     if (chain) {
 // todo, hardcoded for now, should be a generic check that the chain is a constant
       const concat = chain.concatTokens().toUpperCase();
@@ -1181,7 +1271,7 @@ export class BasicTypes {
       return typeof value === "string" ? value : undefined;
     }
 
-    throw new Error("findValue, unexpected");
+    throw new Error("findConstantValue, unexpected");
   }
 
   /** An enumerated type takes only constants of its own type behind VALUE, and an enumerated constant is the
@@ -1192,7 +1282,7 @@ export class BasicTypes {
       return;
     }
 
-    const chain = val.findDirectExpression(Expressions.SimpleFieldChain);
+    const chain = val.findDirectExpression(Expressions.SimpleFieldChain2);
     const literal = val.findDirectExpression(Expressions.Constant);
     if (chain === undefined && literal === undefined) {
       // VALUE IS INITIAL
@@ -1229,31 +1319,26 @@ export class BasicTypes {
     const children = chain.getChildren();
     const isClass = children[0].get() instanceof Expressions.ClassName;
     let found: TypedIdentifier | undefined;
-    if (isClass) {
+    let next = 3;
+    const arrow = this.lastArrow(children);
+    if (arrow >= 0) {
+      found = BasicTypes.behindReference.get(chain);
+      next = arrow + 2;
+    } else if (isClass) {
       const className = children[0].concatTokens();
       const attribute = children[2].concatTokens();
-      const inside = className.toUpperCase() === this.input.scope.getName().toUpperCase()
-        && (this.input.scope.getType() === ScopeType.Interface || this.input.scope.getType() === ScopeType.ClassDefinition);
+      const inside = isDefinitionOf(this.input.scope, className);
       found = inside
         ? this.input.scope.findVariable(attribute)
         : new ObjectOriented(this.input.scope).searchConstantName(this.input.scope.findObjectDefinition(className), attribute);
     } else {
-      found = this.input.scope.findVariable(children[0].concatTokens());
+      ({variable: found, next} = findChainStart(children, this.input.scope));
     }
     if (found === undefined || isConstant(found, {builtIn: true}) === false) {
       return undefined;
     }
 
-    let type: AbstractType | undefined = found.getType();
-    for (const child of children.slice(isClass ? 3 : 1)) {
-      if (child.get() instanceof Expressions.ComponentName) {
-        if (!(type instanceof StructureType)) {
-          return undefined;
-        }
-        type = type.getComponentByName(child.concatTokens());
-      }
-    }
-    return type;
+    return constantComponent(found, children, next).type;
   }
 
   // the LENGTH and DECIMALS additions of DATA, TYPES, CONSTANTS and STATICS, as a system checks them:
@@ -1331,11 +1416,11 @@ export class BasicTypes {
     return undefined;
   }
 
-  /** the decimals, NaN if they are given by a constant whose value is not known, undefined if there are none */
+  /** the decimals, NaN if their value is not known or not valid, undefined if there are none */
   private findDecimals(node: StatementNode | ExpressionNode): number | undefined {
-    const dec = node.findDirectExpression(Expressions.Decimals)?.findDirectExpression(Expressions.Integer)?.concatTokens();
-    if (dec) {
-      return parseInt(dec, 10);
+    const operand = node.findDirectExpression(Expressions.Decimals)?.getLastChild();
+    if (operand instanceof ExpressionNode) {
+      return this.constantDecimals(operand);
     }
 
     if (node.get() instanceof Statements.Parameter) {
@@ -1346,6 +1431,63 @@ export class BasicTypes {
     }
 
     return undefined;
+  }
+
+  /** DECIMALS of everything but PARAMETERS takes a literal or constant that contains only digits, no sign.
+   * NaN if it does not, which is reported, or if the value of the constant is not known */
+  private constantDecimals(operand: ExpressionNode): number {
+    let text = this.constantText(operand);
+    if (text === undefined) {
+      return NaN;
+    } else if (text === "" && !(operand.get() instanceof Expressions.SimpleFieldChain2)) {
+      // an empty literal stands for 0
+      text = "0";
+    }
+
+    if (/^\d+$/.test(text) === false) {
+      const message = `DECIMALS, ${operand.concatTokens()} is not an unsigned numeric constant`;
+      this.input.issues.push(syntaxIssue(this.input, operand.getFirstToken(), message));
+      return NaN;
+    }
+    return parseInt(text, 10);
+  }
+
+  /** INITIAL SIZE takes a literal or constant that contains only digits, no sign, an empty one stands for 0.
+   * undefined if it does not, which is reported, or if the value of the constant is not known */
+  private constantInitialSize(operand: ExpressionNode): number | undefined {
+    const text = this.constantText(operand);
+    if (text === undefined) {
+      return undefined;
+    } else if (/^\d*$/.test(text) === false) {
+      const message = `INITIAL SIZE, ${operand.concatTokens()} is not an unsigned numeric constant`;
+      this.input.issues.push(syntaxIssue(this.input, operand.getFirstToken(), message));
+      return undefined;
+    }
+    return text === "" ? 0 : parseInt(text, 10);
+  }
+
+  /** the content of a literal, or of the constant the chain names, without quotes. The name for a structure, which has no
+   * single value. undefined if the chain is not a constant, which is reported, or if its value is not known */
+  private constantText(operand: ExpressionNode): string | undefined {
+    if (!(operand.get() instanceof Expressions.SimpleFieldChain2)) {
+      // literals joined by & are one literal
+      return operand.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("");
+    }
+
+    const constant = this.resolveConstant(operand);
+    if (constant === undefined) {
+      return undefined;
+    }
+    const {type, value} = this.constantComponent(operand, constant);
+    if (type instanceof Types.StructureType) {
+      return operand.concatTokens();
+    } else if (typeof value !== "string" || type === undefined || type instanceof VoidType || type instanceof Types.UnknownType) {
+      return undefined;
+    }
+    return value.replace(/^(['`])(.*)\1$/, "$2");
   }
 
   /** PARAMETERS takes any literal or data object behind DECIMALS, but only the digits of a literal
@@ -1436,19 +1578,23 @@ export class BasicTypes {
       return node.get() instanceof Statements.Parameter ? this.findParameterAddition(node, "LENGTH") : undefined;
     }
     return found.findDirectExpression(Expressions.Integer)
+      ?? found.findDirectExpression(Expressions.ConcatenatedConstant)
       ?? found.findDirectExpression(Expressions.ConstantString)
-      ?? found.findDirectExpression(Expressions.SimpleFieldChain);
+      ?? found.findDirectExpression(Expressions.SimpleFieldChain2);
   }
 
   /** the length, NaN if the operand is not a number, undefined if there is no length or it is not known */
   private findLength(node: StatementNode | ExpressionNode): number | undefined {
     const operand = this.findLengthOperand(node);
-    if (operand === undefined || operand.findDirectExpression(Expressions.ConcatenatedConstant)) {
+    if (operand === undefined) {
       return undefined;
-    } else if (!(operand.get() instanceof Expressions.SimpleFieldChain)) {
-      const text = operand.concatTokens();
-      // an empty literal stands for 0
-      return text === "''" || text === "``" ? 0 : this.parseLength(text);
+    } else if (!(operand.get() instanceof Expressions.SimpleFieldChain2)) {
+      // literals joined by & are one literal, an empty literal stands for 0
+      const text = operand.getAllTokens()
+        .filter(t => t.getStr() !== "&")
+        .map(t => t.getStr().replace(/^(['`])(.*)\1$/, "$2"))
+        .join("");
+      return text === "" ? 0 : this.parseLength(text);
     }
 
     const constant = this.resolveConstant(operand);

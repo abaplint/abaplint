@@ -6,12 +6,13 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AnyType, CharacterType, DataType, Integer8Type, IntegerType,
+import {AnyType, CGenericType, CharacterType, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
 import {checkDynamicKeyNames} from "../_using_key";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
+import {booleanFunction} from "../_boolean_function";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
 
@@ -147,6 +148,11 @@ export class InsertInternal implements StatementSyntax {
   /** the types can be converted, but INSERT ... INTO TABLE does not convert the work area */
   private isIncompatible(source: ExpressionNode | undefined, sourceType: AbstractType | undefined,
                          targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    const bool = booleanFunction(source);
+    if (bool !== undefined && targetType !== undefined) {
+      return this.isBooleanIncompatible(bool, targetType);
+    }
+
     if (sourceType instanceof IntegerType && targetType instanceof Integer8Type) {
       return true;
     } else if (source?.getChildren().length === 1
@@ -168,5 +174,19 @@ export class InsertInternal implements StatementSyntax {
       && targetType instanceof CharacterType
       && sourceType.getAbstractTypeData()?.derivedFromConstant === true
       && sourceType.getLength() !== targetType.getLength();
+  }
+
+  /** the result of both functions fits a string row, that of xsdbool( ) also a row of type c LENGTH 1 */
+  private isBooleanIncompatible(name: "BOOLC" | "XSDBOOL", rowType: AbstractType): boolean {
+    if (rowType instanceof CharacterType) {
+      return name === "BOOLC" || rowType.getLength() !== 1;
+    } else if (rowType instanceof CGenericType) {
+      return name === "BOOLC";
+    }
+    return !(rowType instanceof StringType
+      || rowType instanceof AnyType
+      || rowType instanceof DataType
+      || rowType instanceof VoidType
+      || rowType instanceof UnknownType);
   }
 }

@@ -1,8 +1,8 @@
 import {SyntaxInput} from "../_syntax_input";
 import {Data as DataSyntax} from "../statements/data";
-import {IStructureComponent} from "../../types/basic";
 import {StatementNode, StructureNode, TokenNode} from "../../nodes";
-import {Identifier as TokenIdentifier} from "../../1_lexer/tokens/identifier";
+import {OpenStructure} from "../_open_structure";
+import {definitionToken} from "../_dashed_variable";
 import {Type} from "../statements/type";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {Types} from "./types";
@@ -26,16 +26,16 @@ export class Data {
       return undefined;
     }
 
-    const nameExpr = node.findFirstExpression(Expressions.DefinitionName)!;
-    let name = nameExpr.getFirstToken();
-    if (nameExpr.countTokens() > 1) { // workaround for names with dashes
-      name = new TokenIdentifier(name.getStart(), nameExpr.concatTokens());
-    }
+    const name = definitionToken(node.findFirstExpression(Expressions.DefinitionName)!);
+    return input.scope.declareStructure({kind: "data", name, filename: input.filename, components: []},
+                                        open => this.runComponents(node, input, open));
+  }
+
+  private static runComponents(node: StructureNode, input: SyntaxInput, {name, components}: OpenStructure): TypedIdentifier {
     let table: boolean = false;
     let initialSize: number | undefined = undefined;
     const values: {[index: string]: string} = {};
 
-    const components: IStructureComponent[] = [];
     for (const c of node.getChildren()) {
       const ctyp = c.get();
       if (c instanceof StatementNode && ctyp instanceof Statements.Data) {
