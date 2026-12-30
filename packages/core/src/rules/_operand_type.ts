@@ -28,6 +28,26 @@ export interface IOperand {
   isString: boolean;
   /** the result of a calculation with type p, the number of decimals is not known */
   packedResult: boolean;
+  /** set for a date or time, and for the result of "date + 1", which has the type i but still is a date */
+  date: DateType | TimeType | undefined;
+}
+
+export interface ICalculation {
+  operands: IOperand[];
+  /** there is a "**" */
+  power: boolean;
+  result: IOperand;
+  /** the operands of the first operator that makes no sense for a date or time, like "date * 2" */
+  invalidDate: [IOperand, IOperand] | undefined;
+}
+
+export function dateOrTime(type: AbstractType | undefined): DateType | TimeType | undefined {
+  return type instanceof DateType || type instanceof TimeType ? type : undefined;
+}
+
+/** a date or time is a number of days or seconds in a calculation */
+export function asNumber(operand: IOperand): IOperand {
+  return operand.date === undefined ? operand : {...operand, type: IntegerType.get(), date: undefined};
 }
 
 interface ISplit {
@@ -55,7 +75,8 @@ export class OperandTypes {
       return {...this.headOperand(split.head), start: source.getFirstToken().getStart()};
     }
     const isText = split.operator === "&&" || split.operator === "&";
-    const type = isText ? StringType.get() : this.calculationType(source);
+    const calculation = isText ? undefined : this.calculation(source);
+    const type = isText ? StringType.get() : this.calculationType(calculation);
     return {
       start: source.getFirstToken().getStart(),
       end: source.getLastToken().getEnd(),
@@ -63,13 +84,18 @@ export class OperandTypes {
       literal: undefined,
       isString: false,
       packedResult: type instanceof PackedType,
+      date: type instanceof IntegerType ? calculation?.result.date : undefined,
     };
   }
 
   /** the operands of a calculation, also the ones in parentheses, but not the exponents. Undefined if the source is no
    * calculation. The sources that are part of the calculation are added to the set */
-  public calculation(source: ExpressionNode, parts = new Set<ExpressionNode>()): {operands: IOperand[], power: boolean} | undefined {
+  public calculation(source: ExpressionNode, parts = new Set<ExpressionNode>()): ICalculation | undefined {
     const operands: IOperand[] = [];
+    // the operands and operators of this level, with the result of a calculation in parentheses as one operand
+    const terms: IOperand[] = [];
+    const operators: string[] = [];
+    let invalidDate: [IOperand, IOperand] | undefined = undefined;
     let power = false;
     let current: ExpressionNode | undefined = source;
     let isExponent = false;
@@ -87,9 +113,24 @@ export class OperandTypes {
           parts.add(inner);
           operands.push(...nested.operands);
           power = power || nested.power;
+          invalidDate = invalidDate ?? nested.invalidDate;
+          terms.push(nested.result);
         } else {
-          operands.push(this.headOperand(split.head));
+          const operand = this.headOperand(split.head);
+          operands.push(operand);
+          terms.push(operand);
         }
+        const term = terms[terms.length - 1];
+        if (term.date !== undefined && this.isNegated(current)) {
+          // "- date" is "0 - date"
+          invalidDate = invalidDate ?? [{...term, type: IntegerType.get(), date: undefined}, term];
+          terms[terms.length - 1] = {...term, type: IntegerType.get(), date: undefined};
+        }
+      } else {
+        terms.push(this.headOperand(split.head));
+      }
+      if (split.operator !== undefined) {
+        operators.push(split.operator);
       }
       isExponent = split.operator === "**";
       power = power || isExponent;
@@ -98,7 +139,43 @@ export class OperandTypes {
       }
       current = split.rest;
     }
-    return found ? {operands, power} : undefined;
+    if (found === false) {
+      return undefined;
+    }
+
+    for (const level of [["**"], ["*", "/", "DIV", "MOD"], ["+", "-"]]) {
+      for (let i = 0; i < operators.length;) {
+        if (level.includes(operators[i]) === false) {
+          i++;
+          continue;
+        }
+        const [left, right] = [terms[i], terms[i + 1]];
+        if (invalidDate === undefined && this.isInvalidDate(left, operators[i], right)) {
+          invalidDate = [left, right];
+        }
+        terms.splice(i, 2, this.combine(left, operators[i], right));
+        operators.splice(i, 1);
+      }
+    }
+    return {operands, power, result: terms[0], invalidDate};
+  }
+
+  /** A number of days or seconds can be added to a date or time and subtracted from it, and the difference of two dates
+   * or two times is a number. Everything else makes no sense. False if one of the types is not known */
+  public isInvalidDate(left: IOperand, operator: string, right: IOperand): boolean {
+    if (left.type === undefined || right.type === undefined || (left.date ?? right.date) === undefined) {
+      return false;
+    }
+    switch (operator) {
+      case "**":
+        return false;
+      case "+":
+        return left.date !== undefined && right.date !== undefined;
+      case "-":
+        return left.date === undefined || (right.date !== undefined && identicalTypes(left.date, right.date) === false);
+      default:
+        return true;
+    }
   }
 
   /** the type of the parts of a target or a field chain, undefined if it is not known statically */
@@ -113,6 +190,31 @@ export class OperandTypes {
   }
 
 ////////////////////////////////////////
+
+  /** the result of an operator, only used to follow the dates: the type is i, or undefined if it is not known */
+  private combine(left: IOperand, operator: string, right: IOperand): IOperand {
+    const isKnown = operator !== "**" && left.type !== undefined && right.type !== undefined;
+    let date: DateType | TimeType | undefined = undefined;
+    if (operator === "+" && (left.date === undefined || right.date === undefined)) {
+      date = left.date ?? right.date;
+    } else if (operator === "-" && right.date === undefined) {
+      date = left.date;
+    }
+    return {
+      start: left.start,
+      end: right.end,
+      type: isKnown ? IntegerType.get() : undefined,
+      literal: undefined,
+      isString: false,
+      packedResult: false,
+      date,
+    };
+  }
+
+  private isNegated(source: ExpressionNode): boolean {
+    const first = source.getChildren()[0];
+    return first instanceof TokenNode && first.concatTokens() === "-";
+  }
 
   /** "a + b * c" is a, the operator + and the source "b * c" */
   private split(source: ExpressionNode): ISplit {
@@ -146,6 +248,7 @@ export class OperandTypes {
       literal: undefined,
       isString: false,
       packedResult: false,
+      date: undefined,
     };
 
     const inner = this.parenthesized(head);
@@ -156,12 +259,14 @@ export class OperandTypes {
       ret.literal = operand.literal;
       ret.isString = operand.isString;
       ret.packedResult = operand.packedResult;
+      ret.date = operand.date;
     } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.Constant) {
       ret.literal = constantValue(first);
       ret.isString = first.concatTokens().startsWith("`");
       ret.type = ret.literal ? elementaryType(ConstantSyntax.runSyntax(first)) : undefined;
     } else {
       ret.type = elementaryType(this.headType(head));
+      ret.date = dateOrTime(ret.type);
     }
     return ret;
   }
@@ -206,13 +311,12 @@ export class OperandTypes {
   }
 
   /** the type of the result, undefined if the operands do not have the same type, or if it is not known */
-  private calculationType(source: ExpressionNode): AbstractType | undefined {
-    const calculation = this.calculation(source);
+  private calculationType(calculation: ICalculation | undefined): AbstractType | undefined {
     if (calculation === undefined || calculation.power === true) {
       return undefined;
     }
     let type: AbstractType | undefined = undefined;
-    for (const operand of calculation.operands) {
+    for (const operand of calculation.operands.map(asNumber)) {
       if (operand.literal?.integer === true) {
         continue;
       } else if (operand.type === undefined || operand.literal !== undefined) {
@@ -222,7 +326,7 @@ export class OperandTypes {
       }
       type = operand.type;
     }
-    if (type === undefined || type instanceof IntegerType || type instanceof DateType || type instanceof TimeType) {
+    if (type === undefined || type instanceof IntegerType) {
       return IntegerType.get();
     } else if (type instanceof PackedType) {
       return new PackedType(16, 0);

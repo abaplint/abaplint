@@ -22,7 +22,7 @@ import {Release, releaseAtLeast} from "../version";
 import {VirtualPosition} from "../virtual_position";
 import {EditHelper} from "../edit_helper";
 import {findConstructor, methodReferences, positionKey, resolvedAt, typedIdentifierAt} from "./_type_lookup";
-import {IOperand, OperandTypes} from "./_operand_type";
+import {asNumber, dateOrTime, IOperand, OperandTypes} from "./_operand_type";
 import {FunctionModuleIndex} from "./_function_modules";
 import {splitComparison} from "./_compare";
 import {identicalTypes} from "./_procedure_analysis";
@@ -71,8 +71,11 @@ differ, so allowLossless does not matter there. The quick fix uses the type of t
 parameters behind EXPORTING of function modules in the registry, as in the rule function_parameter_type.
 
 With the options comparisons and calculations all operands must have the same type. There is no quick fix, as it is up to the
-developer which operand is converted, and to which type. "date + 1" calculates with an integer, so it is written as
-"CONV i( date ) + 1". Not checked: exponents, bit expressions, operators for character strings like CS and CP, IN, the
+developer which operand is converted, and to which type. Calculations with dates and times are fine where the result is a
+date, a time or a number of days or seconds: "date + 1", "date - 7" and "date2 - date1", with a number of type i. Reported are
+"date1 + date2", "date * 2", "1 - date", "date - time" and numbers of other types. "time + 3600" is not reported, but note that
+a time starts again at midnight, without a sign that a day has passed: use utclong for elapsed time, and "date + 1" for the
+next calendar day. Not checked: exponents, bit expressions, operators for character strings like CS and CP, IN, the
 conditions behind WHERE, and table keys.
 
 Never reported: literals whose value fits the other type, abap_true and abap_false, substrings, references, structures,
@@ -446,43 +449,64 @@ short = CONV #( text ).`,
     // the outer sources come first, one issue for each calculation
     for (const source of statement.findAllExpressionsRecursive(Expressions.Source)) {
       const calculation = parts.has(source) ? undefined : operands.calculation(source, parts);
-      issues.push(...this.checkCalculated(calculation?.operands ?? [], file));
+      issues.push(...this.checkCalculated(calculation?.operands ?? [], calculation?.invalidDate, file));
     }
 
     // "a += b" calculates with a and b
     const target = statement.get() instanceof Statements.Move ? statement.findDirectExpression(Expressions.Target) : undefined;
     const source = statement.findDirectExpression(Expressions.Source);
-    if (target !== undefined && source !== undefined
-        && /^([+-] ?|[*/])=$/.test(statement.getChildren().slice(1, -2).map(c => c.concatTokens()).join(" "))) {
+    const operator = statement.getChildren().slice(1, -2).map(c => c.concatTokens()).join(" ");
+    if (target !== undefined && source !== undefined && /^([+-] ?|[*/])=$/.test(operator)) {
+      const type = elementaryType(operands.typeOfChain(target.getChildren()));
       const first: IOperand = {
         start: target.getFirstToken().getStart(),
         end: target.getLastToken().getEnd(),
-        type: elementaryType(operands.typeOfChain(target.getChildren())),
+        type,
         literal: undefined,
         isString: false,
         packedResult: false,
+        date: dateOrTime(type),
       };
-      issues.push(...this.checkCalculated([first, operands.operand(source)], file));
+      const second = operands.operand(source);
+      const invalidDate: [IOperand, IOperand] | undefined = operands.isInvalidDate(first, operator[0], second)
+        ? [first, second] : undefined;
+      issues.push(...this.checkCalculated([first, second], invalidDate, file));
     }
     return issues;
   }
 
-  private checkCalculated(operands: readonly IOperand[], file: ABAPFile): Issue[] {
-    for (let i = 1; i < operands.length; i++) {
-      const other = operands.slice(0, i).find(o => this.isMixed(o, operands[i]));
-      if (other !== undefined) {
-        const message = `Calculation with "${this.operandName(other)}" and "${this.operandName(operands[i])}", use CONV or EXACT`;
-        return [this.operandIssue(file, operands[i], message)];
-      }
+  private checkCalculated(operands: readonly IOperand[], invalidDate: [IOperand, IOperand] | undefined, file: ABAPFile): Issue[] {
+    let found = invalidDate;
+    for (let i = 1; i < operands.length && found === undefined; i++) {
+      const other = operands.slice(0, i).find(o => this.isMixedCalculation(o, operands[i]));
+      found = other ? [other, operands[i]] : undefined;
     }
-    return [];
+    if (found === undefined) {
+      return [];
+    }
+    const message = `Calculation with "${this.operandName(found[0])}" and "${this.operandName(found[1])}", use CONV or EXACT`;
+    return [this.operandIssue(file, found[1], message)];
+  }
+
+  /** a date or time is a number of type i in a calculation, only a number of that type is added to it */
+  private isMixedCalculation(first: IOperand, second: IOperand): boolean {
+    const isText = (o: IOperand) => o.literal !== undefined && o.literal.integer !== true;
+    if ((first.date && isText(second)) || (second.date && isText(first))) {
+      return true;
+    }
+    return this.isMixed(asNumber(first), asNumber(second));
+  }
+
+  /** "date + 1" is a number, but it is meant as a date where it is compared with one: "date + 1 > + other" */
+  private isSameDate(date: AbstractType | undefined, type: AbstractType | undefined): boolean {
+    return date !== undefined && type !== undefined && identicalTypes(date, type);
   }
 
   /** the two operands have different types, and none is a literal that fits the other one */
   private isMixed(first: IOperand, second: IOperand): boolean {
     if (first.literal !== undefined) {
       return second.literal === undefined && this.isMixed(second, first);
-    } else if (first.type === undefined) {
+    } else if (first.type === undefined || this.isSameDate(first.date, second.date)) {
       return false;
     } else if (first.packedResult === true) {
       // the number of decimals is not known
