@@ -3412,9 +3412,12 @@ ${indentation}    output = ${uniqueName}.\n`;
       body += `DATA ${uniqueName} ${type}.\n`;
       let firstSource = false;
       let inWhen = false;
+      // operand, values and results keep their line breaks, joined onto one line a long one goes past
+      // the 255 characters a line can have
       for (const c of switchBody.getChildren()) {
+        const code = c instanceof ExpressionNode ? c.concatTokensWithLinebreaks() : c.concatTokens();
         if (c.get() instanceof Expressions.Source && firstSource === false) {
-          body += indentation + `CASE ${c.concatTokens()}.`;
+          body += indentation + `CASE ${code}.`;
           firstSource = true;
         } else if (c instanceof TokenNode && c.concatTokens().toUpperCase() === "THEN") {
           inWhen = true;
@@ -3428,9 +3431,9 @@ ${indentation}    output = ${uniqueName}.\n`;
           inWhen = true;
           body += `\n${indentation}  WHEN OTHERS.\n`;
         } else if (inWhen === false) {
-          body += c.concatTokens();
+          body += code;
         } else {
-          body += indentation + "    " + uniqueName + " = " + c.concatTokens() + ".";
+          body += indentation + "    " + uniqueName + " = " + code + ".";
         }
       }
       body += "\n" + indentation + "ENDCASE.\n" + indentation;

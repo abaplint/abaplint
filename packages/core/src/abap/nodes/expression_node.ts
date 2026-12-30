@@ -56,7 +56,8 @@ export class ExpressionNode extends AbstractNode<ExpressionNode | TokenNode> {
         str = str + token.getStr();
       } else {
         if (prev && prev.getRow() !== token.getRow()) {
-          str = str + "\n" + token.getStr();
+          // a "*" in the first column starts a comment
+          str = str + (token.getStr().startsWith("*") ? "\n " : "\n") + token.getStr();
         } else {
           str = str + " " + token.getStr();
         }

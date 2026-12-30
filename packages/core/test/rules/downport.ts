@@ -1666,6 +1666,88 @@ lv_text = temp1.`;
     expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
   });
 
+  it("SWITCH, a multi-line && in the result keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_event
+                    WHEN \`A\`
+                    THEN lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name
+                    ELSE \`x\` ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_event.
+  WHEN \`A\`.
+    temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+  WHEN OTHERS.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("SWITCH, the operand and a WHEN value over several lines keep their line breaks", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_a
+                      && lv_b
+                    WHEN lv_a
+                      && \`1\` THEN \`x\` ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a
+&& lv_b.
+  WHEN lv_a
+&& \`1\`.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  for (const [name, expression, condition, end] of [
+    ["SWITCH", "SWITCH i( lv_a WHEN 1", "CASE lv_a.\n  WHEN 1.\n    ", "\nENDCASE."],
+    ["COND", "COND i( WHEN lv_a = 1", "IF lv_a = 1.\n  ", "\nELSE.\n  CLEAR temp1.\nENDIF."],
+  ]) {
+    it(name + ", a result line starting with * does not become a comment", async () => {
+      const abap = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+lv_b = ${expression} THEN lv_a
+  * 2 ).`;
+
+      const expected = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA temp1 TYPE i.
+${condition}temp1 = lv_a
+ * 2.${end}
+lv_b = temp1.`;
+
+      testFixAll(abap, expected);
+    });
+  }
+
   it("COND, a condition over several lines keeps its line breaks", async () => {
     const abap = `
 DATA lv_a TYPE i.
