@@ -18,6 +18,25 @@ export class MethodParam {
   }
 
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[]): TypedIdentifier {
+    return this.runType(node, input, meta, this.runDefault(node, input));
+  }
+
+  /** the DEFAULT of the parameter, returns the type for the parameter if it cannot be resolved */
+  public static runDefault(node: ExpressionNode, input: SyntaxInput): UnknownType | undefined {
+    const def = node.findDirectExpression(Expressions.TypeParam)?.findDirectExpression(Expressions.Default);
+    if (def) {
+      try {
+        Default.runSyntax(def, input);
+      } catch (e) {
+        return new UnknownType(e.toString());
+      }
+    }
+    return undefined;
+  }
+
+  /** everything but the DEFAULT, "defaultError" is what runDefault( ) returned */
+  public static runType(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[],
+                        defaultError: UnknownType | undefined): TypedIdentifier {
     const name = node.findDirectExpression(Expressions.MethodParamName);
     if (name === undefined) {
       throw new AssertError("MethodParam, todo, handle pass by value and reference");
@@ -28,13 +47,8 @@ export class MethodParam {
       throw new AssertError("MethodParam, unexpected structure");
     }
 
-    const def = type.findDirectExpression(Expressions.Default);
-    if (def) {
-      try {
-        Default.runSyntax(def, input);
-      } catch (e) {
-        return new TypedIdentifier(name.getFirstToken(), input.filename, new UnknownType(e.toString()), meta);
-      }
+    if (defaultError) {
+      return new TypedIdentifier(name.getFirstToken(), input.filename, defaultError, meta);
     }
 
     const concat = type.concatTokens().toUpperCase();

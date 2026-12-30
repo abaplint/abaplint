@@ -92,7 +92,9 @@ export class UnknownTypes implements IRule {
       }
     }
 
-    if (node.getIdentifier().stype !== ScopeType.ClassImplementation) {
+    // the parameters of events are covered by checkParameters()
+    if (node.getIdentifier().stype !== ScopeType.ClassImplementation
+        && node.getIdentifier().stype !== ScopeType.EventDefinition) {
       const vars = nodeData.vars;
       for (const name in vars) {
         const identifier = vars[name];
