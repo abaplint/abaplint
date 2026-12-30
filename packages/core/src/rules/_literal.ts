@@ -62,7 +62,12 @@ export function literalValue(node: ExpressionNode): ILiteral | undefined {
     return undefined;
   }
   const constant = node.findDirectExpression(Expressions.Constant);
-  if (constant === undefined || constant.getChildren().length !== 1) {
+  return constant ? constantValue(constant) : undefined;
+}
+
+/** the content of a Constant that is a character or integer literal, undefined for anything else */
+export function constantValue(constant: ExpressionNode): ILiteral | undefined {
+  if (constant.getChildren().length !== 1) {
     return undefined;
   }
   const integer = constant.findDirectExpression(Expressions.Integer);
