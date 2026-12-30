@@ -5201,6 +5201,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
+            },
             "no_exclamation_escape": {
               "anyOf": [
                 {
@@ -8302,6 +8313,17 @@
                 }
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
+            },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
             },
             "no_exclamation_escape": {
               "anyOf": [
@@ -11562,6 +11584,42 @@
         "internalTable",
         "exportImport",
         "assignOldVariantCloud"
+      ],
+      "type": "object"
+    },
+    "NoExceptionsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowRaisingIn": {
+          "description": "Patterns for the names of interfaces and classes whose methods may raise, eg. \"^IF_\", case insensitive. A method that is declared there, also when it is implemented or redefined in another class, may raise the exceptions of its declaration",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Switches the rule on, nothing is reported if it is false",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowRaisingIn"
       ],
       "type": "object"
     },
