@@ -37,9 +37,8 @@ export class Call implements StatementSyntax {
       // todo, resolve the method definition above and pass, if possible, in case of dynamic pass void
       const dynamic = methodDef instanceof VoidType && methodDef.getVoided() === "Dynamic"
         ? Call.findLiteralMethod(methodSource, input) : undefined;
-      const supplied: ISuppliedParameter[] | undefined = dynamic === undefined ? undefined : [];
-      MethodCallBody.runSyntax(body, input, methodDef || VoidType.get("CallTODO"), supplied);
-      if (dynamic !== undefined && supplied !== undefined) {
+      const supplied = MethodCallBody.runSyntax(body, input, methodDef || VoidType.get("CallTODO"));
+      if (dynamic !== undefined) {
         Call.checkDynamicParameters(dynamic, supplied, input);
       }
     }

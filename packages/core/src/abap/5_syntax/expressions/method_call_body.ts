@@ -9,14 +9,11 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class MethodCallBody {
 
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType,
-                          supplied?: ISuppliedParameter[]): void {
+  /** returns the actual parameters of EXPORTING, IMPORTING, CHANGING and RECEIVING */
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput,
+                          method: IMethodDefinition | VoidType): readonly ISuppliedParameter[] {
     const parameters = node.findDirectExpression(Expressions.MethodParameters);
-    if (parameters) {
-      const helper = new MethodParameters();
-      helper.supplied = supplied;
-      helper.runSyntax(parameters, input, method);
-    }
+    const supplied = parameters ? new MethodParameters().runSyntax(parameters, input, method) : [];
 
     const param = node.findDirectExpression(Expressions.MethodCallParam);
     if (param) {
@@ -28,6 +25,7 @@ export class MethodCallBody {
       Source.runSyntax(s, input);
     }
     MethodCallBody.checkTableOperands(node, input);
+    return supplied;
   }
 
   /** PARAMETER-TABLE and EXCEPTION-TABLE take a data object - a variable, a field symbol, a dereference,
