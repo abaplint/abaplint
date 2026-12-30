@@ -142,6 +142,20 @@ const tests = [
   `data lt type table for update /foo/bar\\\\/bar/moo.`,
   `DATA f#oo# TYPE i.`,
   `DATA a TYPE i VALUE -1.`,
+  "DATA a TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line VALUE IS INITIAL.",
+  "DATA a TYPE STANDARD TABLE OF ty WITH NON-UNIQUE KEY value name VALUE IS INITIAL.",
+  "DATA a TYPE SORTED TABLE OF ty WITH UNIQUE KEY a WITH NON-UNIQUE SORTED KEY s COMPONENTS value VALUE IS INITIAL.",
+  "DATA a LIKE TABLE OF v VALUE IS INITIAL.",
+  "DATA a LIKE TABLE OF value VALUE IS INITIAL.",
+  "DATA a LIKE TABLE OF REF TO v VALUE IS INITIAL.",
+  "DATA a LIKE TABLE OF v INITIAL SIZE 5 VALUE IS INITIAL.",
+  "DATA a LIKE TABLE OF v WITH HEADER LINE VALUE IS INITIAL.",
+  "DATA a LIKE HASHED TABLE OF s WITH UNIQUE KEY value VALUE IS INITIAL.",
+  "DATA a TYPE STANDARD TABLE OF i VALUE IS INITIAL WITH EMPTY KEY.",
+  "DATA a TYPE STANDARD TABLE OF i VALUE IS INITIAL INITIAL SIZE 5.",
+  "DATA a LIKE STANDARD TABLE OF v VALUE IS INITIAL WITH EMPTY KEY.",
+  "DATA a TYPE RANGE OF i VALUE IS INITIAL INITIAL SIZE 5.",
+  "DATA a TYPE RANGE OF i INITIAL SIZE 5 WITH HEADER LINE.",
 ];
 
 statementType(tests, "DATA", Statements.Data);
@@ -317,3 +331,36 @@ statementExpectFail([
   "DATA foo TYPE c LENGTH '1' && '2'.",
   "DATA foo TYPE c LENGTH '12'(001).",
 ], "DATA LENGTH");
+
+statementType([
+  "DATA foo TYPE i VALUE ref->const.",
+  "DATA foo TYPE c LENGTH lcl=>ref->struc-ref->const-comp.",
+  "DATA foo TYPE p LENGTH 8 DECIMALS <ref>->lif~const.",
+  "DATA foo(me->const) TYPE c.",
+], "DATA, constant behind a reference", Statements.Data);
+
+statementExpectFail([
+  "DATA foo TYPE i VALUE dref->*-comp.",
+  "DATA foo TYPE i VALUE tab[ 1 ]->const.",
+  "DATA foo TYPE i VALUE NEW lcl( )->const.",
+  "DATA foo TYPE i VALUE - ref->const.",
+  "DATA foo TYPE i VALUE ref->const + 1.",
+  "DATA foo TYPE i VALUE ( ref->const ).",
+  "DATA foo TYPE c LENGTH ref -> const.",
+  "DATA foo TYPE c LENGTH ref->const+1(1).",
+  "DATA foo TYPE c LENGTH ref->const(2).",
+], "DATA, no constant behind a reference");
+
+statementType([
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const.",
+  "DATA foo TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line INITIAL SIZE struc-comp.",
+  "DATA foo LIKE STANDARD TABLE OF bar INITIAL SIZE lcl=>const.",
+  "DATA foo TYPE RANGE OF i INITIAL SIZE ref->const.",
+], "DATA, INITIAL SIZE with a constant", Statements.Data);
+
+statementExpectFail([
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const + 1.",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE ( const ).",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const(1).",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE NEW lcl( )->const.",
+], "DATA, no constant behind INITIAL SIZE");
