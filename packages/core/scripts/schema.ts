@@ -23,6 +23,7 @@ import {BDEFCheckSyntaxConf} from "../src/rules/bdef_check_syntax";
 import {BDEFParserErrorConf} from "../src/rules/bdef_parser_error";
 import {BeginEndNamesConf} from "../src/rules/begin_end_names";
 import {BeginSingleIncludeConf} from "../src/rules/begin_single_include";
+import {BlockIndentationConf} from "../src/rules/block_indentation";
 import {BooleanFlagViaIfConf} from "../src/rules/boolean_flag_via_if";
 import {BoundCheckAfterCreateConf} from "../src/rules/bound_check_after_create";
 import {CallTransactionAuthorityCheckConf} from "../src/rules/call_transaction_authority_check";
@@ -320,6 +321,7 @@ export interface IConfig {
     "bdef_parser_error"?: BDEFParserErrorConf | boolean,
     "begin_end_names"?: BeginEndNamesConf | boolean,
     "begin_single_include"?: BeginSingleIncludeConf | boolean,
+    "block_indentation"?: BlockIndentationConf | boolean,
     "boolean_flag_via_if"?: BooleanFlagViaIfConf | boolean,
     "bound_check_after_create"?: BoundCheckAfterCreateConf | boolean,
     "call_transaction_authority_check"?: CallTransactionAuthorityCheckConf | boolean,
@@ -606,6 +608,7 @@ export interface IConfig {
     "bdef_parser_error"?: BDEFParserErrorConf | boolean,
     "begin_end_names"?: BeginEndNamesConf | boolean,
     "begin_single_include"?: BeginSingleIncludeConf | boolean,
+    "block_indentation"?: BlockIndentationConf | boolean,
     "boolean_flag_via_if"?: BooleanFlagViaIfConf | boolean,
     "bound_check_after_create"?: BoundCheckAfterCreateConf | boolean,
     "call_transaction_authority_check"?: CallTransactionAuthorityCheckConf | boolean,
