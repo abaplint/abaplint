@@ -1,12 +1,13 @@
-import {INode} from "../nodes/_inode";
+import {ExpressionNode, TokenNode} from "../nodes";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {StructureType, UnknownType, VoidType} from "../types/basic";
 import {ComponentName} from "./expressions/component_name";
 
 type RowComponent = {type: AbstractType, last: number} | "unknown" | undefined;
+type Node = ExpressionNode | TokenNode;
 
 /** resolves a row component, trying a dashed component name before a single component name */
-export function resolveRowComponent(type: AbstractType | undefined, children: readonly INode[], index: number): RowComponent {
+export function resolveRowComponent(type: AbstractType | undefined, children: readonly Node[], index: number): RowComponent {
   const dashed = ComponentName.findDashed(type, children, index);
   if (dashed !== undefined) {
     return dashed;
@@ -18,7 +19,7 @@ export function resolveRowComponent(type: AbstractType | undefined, children: re
   return component === undefined ? undefined : {type: component, last: index};
 }
 
-export function isTableLine(node: INode): boolean {
+export function isTableLine(node: Node): boolean {
   return node.concatTokens().toUpperCase() === "TABLE_LINE";
 }
 
