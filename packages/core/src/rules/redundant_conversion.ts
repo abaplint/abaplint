@@ -19,6 +19,7 @@ import {EditHelper} from "../edit_helper";
 import {Release, releaseAtLeast} from "../version";
 import {chainType, typedIdentifierAt} from "./_type_lookup";
 import {identicalTypes} from "./_procedure_analysis";
+import {builtinResultType} from "./_builtin_result";
 
 export class RedundantConversionConf extends BasicRuleConfig {
   /** Also report a CONV that is the whole right-hand side of an assignment whose target already has the
@@ -29,16 +30,6 @@ export class RedundantConversionConf extends BasicRuleConfig {
 export class RedundantConversion implements IRule {
   private reg: IRegistry;
   private conf = new RedundantConversionConf();
-
-  // built-in functions that always return a string, whatever their arguments
-  private static readonly stringResult = new Set([
-    "BOOLC", "CONCAT_LINES_OF", "CONDENSE", "ESCAPE", "FROM_MIXED", "INSERT", "REPEAT", "REPLACE",
-    "REVERSE", "SEGMENT", "SHIFT_LEFT", "SHIFT_RIGHT", "SUBSTRING", "SUBSTRING_AFTER", "SUBSTRING_BEFORE",
-    "SUBSTRING_FROM", "SUBSTRING_TO", "TO_LOWER", "TO_MIXED", "TO_UPPER", "TRANSLATE"]);
-  // built-in functions that always return an i
-  private static readonly integerResult = new Set([
-    "CHARLEN", "COUNT", "COUNT_ANY_NOT_OF", "COUNT_ANY_OF", "DBMAXLEN", "DISTANCE", "FIND", "FIND_ANY_NOT_OF",
-    "FIND_ANY_OF", "FIND_END", "LINES", "NUMOFCHAR", "STRLEN", "XSTRLEN"]);
 
   public getMetadata(): IRuleMetadata {
     return {
@@ -363,7 +354,7 @@ text = text.`,
         if (source.getChildren().length !== 1) {
           return undefined;
         }
-        context = this.builtinResultType(child, scope);
+        context = builtinResultType(child, scope);
         if (context === undefined) {
           return undefined;
         }
@@ -386,33 +377,6 @@ text = text.`,
       return StringType.get();
     }
     return context;
-  }
-
-  /** The result type of a call to a built-in function whose result type does not depend on its arguments,
-   *  undefined for anything else, e.g. abs( ) or xsdbool( ), or a method of the same name */
-  private builtinResultType(chain: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
-    const children = chain.getChildren();
-    if (children.length !== 1 || !(children[0].get() instanceof Expressions.MethodCall)) {
-      return undefined;
-    }
-    const name = (children[0] as ExpressionNode).findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    if (name === undefined) {
-      return undefined;
-    }
-    const isBuiltin = scope.getData().references.some(reference =>
-      reference.referenceType === ReferenceType.BuiltinMethodReference
-      && reference.position.getStart().equals(name.getStart()));
-    if (isBuiltin === false) {
-      return undefined;
-    }
-
-    const upper = name.getStr().toUpperCase();
-    if (RedundantConversion.stringResult.has(upper)) {
-      return StringType.get();
-    } else if (RedundantConversion.integerResult.has(upper)) {
-      return IntegerType.get();
-    }
-    return undefined;
   }
 
   private infer(context: AbstractType | undefined, found: AbstractType | undefined): AbstractType | undefined {
