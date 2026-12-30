@@ -51,7 +51,7 @@ export class Write implements StatementSyntax {
       FieldChain.runSyntax(s, input, ReferenceType.DataReadReference);
     }
 
-    for (const s of node.findAllExpressions(Expressions.Dynamic)) {
+    for (const s of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(s, input);
     }
 

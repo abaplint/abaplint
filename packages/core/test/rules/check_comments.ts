@@ -150,3 +150,43 @@ const checkCommentsTests = [
 ];
 
 testRuleWithVariableConfig(checkCommentsTests, CheckComments);
+const configForbidden = new CheckCommentsConf();
+configForbidden.allowEndOfLine = true;
+configForbidden.forbiddenPatterns = ["use this source file for abap unit classes"];
+
+const configSpace = new CheckCommentsConf();
+configSpace.allowEndOfLine = true;
+configSpace.requireSpaceAfterQuote = true;
+
+testRuleWithVariableConfig([
+  {
+    abap: `" use this source file for abap unit classes\nWRITE 2.`,
+    description: "forbidden pattern comment",
+    config: configForbidden,
+    issueLength: 1,
+  },
+  {
+    abap: `" a normal comment\nWRITE 2.`,
+    description: "forbidden pattern not matching",
+    config: configForbidden,
+    issueLength: 0,
+  },
+  {
+    abap: `"This is a comment\nWRITE 2.`,
+    description: "no space after quote",
+    config: configSpace,
+    issueLength: 1,
+  },
+  {
+    abap: `" This is a comment\nWRITE 2.`,
+    description: "space after quote",
+    config: configSpace,
+    issueLength: 0,
+  },
+  {
+    abap: `"!abapdoc\nWRITE 2.`,
+    description: "abapdoc exempt from space check",
+    config: configSpace,
+    issueLength: 0,
+  },
+], CheckComments);

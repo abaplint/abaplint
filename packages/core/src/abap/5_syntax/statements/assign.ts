@@ -84,7 +84,7 @@ export class Assign implements StatementSyntax {
     if (sourceType === undefined || assignSource?.findDirectExpression(Expressions.Dynamic)) {
       sourceType = AnyType.get();
     }
-    for (const d of assignSource?.findAllExpressions(Expressions.Dynamic) || []) {
+    for (const d of assignSource ? Dynamic.findOutsideTableExpressions(assignSource) : []) {
       Dynamic.runSyntax(d, input);
     }
     // CASTING TYPE (name) and CASTING LIKE (name)

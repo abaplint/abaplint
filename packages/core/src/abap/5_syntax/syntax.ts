@@ -48,6 +48,7 @@ import {Move} from "./statements/move";
 import {Compute} from "./statements/compute";
 import {MoveCorresponding} from "./statements/move_corresponding";
 import {Catch} from "./statements/catch";
+import {Cleanup as CleanupStatement} from "./statements/cleanup";
 import {Loop} from "./statements/loop";
 import {ReadTable} from "./statements/read_table";
 import {Select} from "./statements/select";
@@ -178,6 +179,7 @@ import {SetDataset} from "./statements/set_dataset";
 import {CheckSyntaxKey, SyntaxInput} from "./_syntax_input";
 import {AssertError} from "./assert_error";
 import {FieldGroup} from "./statements/field_group";
+import {MergeDatabase} from "./statements/merge_database";
 import {Position as PositionStatement} from "./statements/position";
 import {Uline} from "./statements/uline";
 import {AssignLocalCopy} from "./statements/assign_local_copy";
@@ -266,6 +268,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new TruncateDataset());
   addToMap(new Assert());
   addToMap(new Catch());
+  addToMap(new CleanupStatement());
   addToMap(new Loop());
   addToMap(new LoopAtScreen());
   addToMap(new SetPFStatus());
@@ -393,6 +396,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new DeleteMemory());
   addToMap(new Retry());
   addToMap(new Hide());
+  addToMap(new MergeDatabase());
   addToMap(new PositionStatement());
   addToMap(new Uline());
   addToMap(new AssignLocalCopy());
@@ -873,6 +877,7 @@ export class SyntaxLogic {
 
   private isSelectionEventBoundaryStructure(structure: IStructure): boolean {
     return structure instanceof Structures.ClassDefinition
+      || structure instanceof Structures.ClassImplementation
       || structure instanceof Structures.Interface;
   }
 

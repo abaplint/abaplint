@@ -6,7 +6,8 @@ function run(statement: string): string[] {
 TYPES: BEGIN OF ty_row,
          field TYPE c LENGTH 1,
        END OF ty_row.
-DATA tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA tab TYPE ty_tab.
 DATA row TYPE ty_row.
 DATA name TYPE string.
 DATA int TYPE i.
@@ -30,6 +31,27 @@ describe("syntax.ts, names in parentheses", () => {
     "row-($NAME) = 'A'.",
     "tab[ 1 ]-($NAME) = 'A'.",
     "ref->($NAME) = 'A'.",
+    "row = tab[ ($NAME) = 'A' ].",
+    "row = tab[ field = 'A' ($NAME) = 'A' ].",
+    "tab[ ($NAME) = 'A' ]-field = 'B'.",
+    "WRITE tab[ ($NAME) = 'A' ]-field.",
+    "WRITE / tab[ field = tab[ ($NAME) = 'A' ]-field ]-field.",
+    "ASSIGN tab[ ($NAME) = 'A' ] TO <any>.",
+    "ASSIGN tab[ ($NAME) = 'A' ]-field TO <any>.",
+    "int = lines( VALUE ty_tab( ( tab[ ($NAME) = 'A' ] ) ) ).",
+    "IF line_exists( tab[ ($NAME) = 'A' ] ). ENDIF.",
+    "INSERT t000 FROM @( tab[ ($NAME) = 'A' ] ).",
+    "MODIFY t000 FROM @( tab[ ($NAME) = 'A' ] ).",
+    "UPDATE t000 FROM @( tab[ ($NAME) = 'A' ] ).",
+    "DELETE t000 FROM @( tab[ ($NAME) = 'A' ] ).",
+    "UPDATE t000 SET mandt = @( tab[ ($NAME) = 'A' ]-field ).",
+    "DELETE FROM t000 WHERE mandt = @( tab[ ($NAME) = 'A' ]-field ).",
+    "CALL TRANSFORMATION id SOURCE data = tab[ ($NAME) = 'A' ] RESULT XML name.",
+    "ASSIGN LOCAL COPY OF tab[ ($NAME) = 'A' ] TO <any>.",
+    "SELECT * FROM t000 WHERE mandt = @( tab[ ($NAME) = 'A' ]-field ) INTO TABLE @DATA(res).",
+    "READ TABLE tab INTO row WITH KEY field = tab[ ($NAME) = 'A' ]-field.",
+    "WRITE tab[ field = row-($NAME) ]-field.",
+    "ASSIGN tab[ field = row-($NAME) ] TO <any>.",
   ];
   for (const position of positions) {
     const fine = position.replace("$NAME", "name");

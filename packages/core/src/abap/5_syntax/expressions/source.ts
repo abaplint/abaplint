@@ -25,6 +25,7 @@ import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
+import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_character_function_operand";
 import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
@@ -93,6 +94,11 @@ export class Source {
         targetType = undefined;
         first = children[index];
         children.splice(0, index + 1);
+      } else if (this.isBooleanFunction(children[index])) {
+        // "- xsdbool( ... )", continue with the function to check its condition
+        signed = true;
+        first = children[index];
+        children.splice(0, index + 1);
       } else if (bitArithmetic === true && children[index] instanceof TokenNode) {
         // "- boolx( ... )" or "- BIT-NOT bit-set( 1 )", continue with the operand to check the arguments
         first = children[index];
@@ -132,19 +138,14 @@ export class Source {
           first = children.shift();
           break;
         case "BOOLC":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return StringType.get();
-        }
+          called = this.runBuiltinCall(tok, token, children, input);
+          first = children.shift();
+          break;
         case "XSDBOOL":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
-        }
+          this.runBuiltinCall(tok, token, children, input);
+          called = new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
+          first = children.shift();
+          break;
         case "REDUCE":
         {
           const foundType = this.determineType(node, input, targetType);
@@ -431,6 +432,9 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           context = this.infer(context, found, arithmetic && bit === false);
+          if (arithmetic === true && bit === false && bitArithmetic === false && checkNextCalculationOperand(first, input)) {
+            context = VoidType.get(CheckSyntaxKey);
+          }
         } else if (get instanceof Expressions.Constant) {
           const concatenated = first.findDirectExpression(Expressions.ConcatenatedConstant);
           if (concatenated) {
@@ -451,6 +455,10 @@ export class Source {
           const operator = first.concatTokens().toUpperCase();
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
             return VoidType.get(CheckSyntaxKey);
+          }
+          if (!operator.startsWith("BIT-") && bitArithmetic === false && checkFirstCalculationOperand(node, input)) {
+            // the operands that follow are still checked, for their own errors and references
+            context = VoidType.get(CheckSyntaxKey);
           }
           if (arithmetic === false) {
             recordOperandType(node, context);
@@ -518,7 +526,7 @@ export class Source {
     }
 
     if (signed === true && arithmetic === false) {
-      if (this.reportNonNumericOperand(context, operand, input)) {
+      if (this.reportNonNumericOperand(context, operand, input) || checkFirstCalculationOperand(node, input)) {
         return VoidType.get(CheckSyntaxKey);
       }
       return this.signedType(context);
@@ -577,6 +585,11 @@ export class Source {
 
   private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {
     return node instanceof TokenNode && ["-", "+"].includes(node.getFirstToken().getStr());
+  }
+
+  // boolc( ) and xsdbool( ) are parsed as part of the source
+  private static isBooleanFunction(node: ExpressionNode | TokenNode | undefined): boolean {
+    return node instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(node.getFirstToken().getStr().toUpperCase());
   }
 
   // the keyword of a constructor expression that is parsed as part of the source
@@ -689,7 +702,8 @@ export class Source {
   }
 
   // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of BIT-NOT
-  // in front of a bit-set( ) or boolx( ) call or a constructor expression, 0 if there is none or none of these follows
+  // in front of a bit-set( ), boolx( ), boolc( ) or xsdbool( ) call or a constructor expression, 0 if there is none or
+  // none of these follows
   private static bitNotsOfTokenOperand(first: ExpressionNode | TokenNode | undefined,
                                        children: (ExpressionNode | TokenNode)[]): number {
     if (!(first instanceof TokenNode)) {
@@ -702,7 +716,8 @@ export class Source {
       count++;
     }
     const call = count * 3;
-    if (count > 0 && (this.isConstructor(nodes[call]) || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+    if (count > 0 && (this.isConstructor(nodes[call]) || this.isBooleanFunction(nodes[call])
+        || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
       return count;
     }
     return 0;
@@ -719,7 +734,7 @@ export class Source {
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
-        Cond.runSyntax(child, input);
+        Cond.runSyntax(child, input, children[0]?.concatTokens() !== ")");
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
         if (method instanceof BuiltInMethod) {

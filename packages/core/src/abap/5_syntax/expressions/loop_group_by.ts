@@ -152,7 +152,7 @@ export class LoopGroupBy {
     let name: string | undefined;
     if (inline) {
       name = (inline.findFirstExpression(Expressions.TargetField)
-        ?? inline.findFirstExpression(Expressions.TargetFieldSymbol))?.getFirstToken().getStr();
+        ?? inline.findFirstExpression(Expressions.TargetFieldSymbol))?.concatTokens();
     } else if (node.getChildren().length === 1) {
       name = node.getFirstToken().getStr();
     }
