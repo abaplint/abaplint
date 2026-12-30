@@ -11,6 +11,8 @@ export class TypeTable extends Expression {
     const header = "WITH HEADER LINE";
     const initial = seq("INITIAL SIZE", altPrio(Constant, SimpleFieldChain2));
     const value = "VALUE IS INITIAL";
+    // only for attributes, the syntax check reports it in TYPES, STATICS, CONSTANTS and FIELD-SYMBOLS
+    const readOnly = "READ-ONLY";
 
     const generic = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")), "TABLE");
 
@@ -22,7 +24,7 @@ export class TypeTable extends Expression {
     // the additions can be in any order, but the keys are next to each other
     // a maximum of 15 secondary table keys can be defined
     // "WITH" is not allowed as a field name in keys
-    const additions = opt(per(header, initial, plusPrio(TypeTableKey), value));
+    const additions = opt(per(header, initial, plusPrio(TypeTableKey), value, readOnly));
 
     const likeType = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")),
                          "TABLE OF",
@@ -30,8 +32,8 @@ export class TypeTable extends Expression {
                          FieldChain,
                          additions);
 
-    const rangeType = seq("RANGE OF", TypeName, opt(per(header, initial, value)));
-    const rangeLike = seq("RANGE OF", FieldChain, opt(per(header, initial, value)));
+    const rangeType = seq("RANGE OF", TypeName, opt(per(header, initial, value, readOnly)));
+    const rangeLike = seq("RANGE OF", FieldChain, opt(per(header, initial, value, readOnly)));
 
     const typetable = alt(generic, seq(normal1, additions));
 
@@ -45,7 +47,7 @@ export class TypeTable extends Expression {
       ver(Release.v787, seq("EVENT", entity), {also: AlsoIn.OpenABAP}),
     );
 
-    const derived = ver(Release.v770, seq("TABLE FOR", derivedTypes, optPrio(value)),
+    const derived = ver(Release.v770, seq("TABLE FOR", derivedTypes, opt(per(value, readOnly))),
                         {also: AlsoIn.OpenABAP});
 
     const oldType = seq(opt("REF TO"), TypeName, alt(seq(occurs, opt(header)), header));

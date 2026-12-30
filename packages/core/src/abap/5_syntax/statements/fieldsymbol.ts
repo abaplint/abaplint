@@ -31,6 +31,7 @@ export class FieldSymbol implements StatementSyntax {
     }
 
     TypeTable.checkNoValue(node, "FIELD-SYMBOLS", input);
+    TypeTable.checkNoReadOnly(node, "FIELD-SYMBOLS", input);
 
     if (node.getChildren().length === 5) {
       // no type specified
