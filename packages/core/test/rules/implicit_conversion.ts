@@ -64,7 +64,8 @@ ${body}
   ENDMETHOD.
 ENDCLASS.`;
 
-const all: ImplicitConversionConf = {assignments: true, valueComponents: true, allowLossless: false};
+const off = {assignments: false, valueComponents: false, parameters: false, comparisons: false, calculations: false, allowLossless: false};
+const all: ImplicitConversionConf = {...off, assignments: true, valueComponents: true};
 
 // input and output are the body of a method
 const fixes: {input: string, output: string, cnt: number}[] = [
@@ -272,5 +273,379 @@ c = 'abcd'.`;
 
   it("nothing for releases without CONV and EXACT", () => {
     expect(run(Config.getDefault(Version.v702))).to.deep.equal([]);
+  });
+});
+
+const calls = (body: string) => `CLASS cx_root DEFINITION ABSTRACT.
+ENDCLASS.
+CLASS cx_root IMPLEMENTATION.
+ENDCLASS.
+CLASS cx_static_check DEFINITION ABSTRACT INHERITING FROM cx_root.
+ENDCLASS.
+CLASS cx_static_check IMPLEMENTATION.
+ENDCLASS.
+CLASS lcx DEFINITION INHERITING FROM cx_static_check.
+  PUBLIC SECTION.
+    TYPES ty_c3 TYPE c LENGTH 3.
+    METHODS constructor IMPORTING text TYPE ty_c3.
+ENDCLASS.
+CLASS lcx IMPLEMENTATION.
+  METHOD constructor.
+    super->constructor( ).
+  ENDMETHOD.
+ENDCLASS.
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    TYPES ty_c3 TYPE c LENGTH 3.
+    TYPES ty_p2 TYPE p LENGTH 8 DECIMALS 2.
+    TYPES ty_p3 TYPE p LENGTH 8 DECIMALS 3.
+    METHODS constructor IMPORTING int TYPE i OPTIONAL.
+    CLASS-METHODS mi IMPORTING par TYPE i RETURNING VALUE(ret) TYPE i.
+    CLASS-METHODS mp IMPORTING par TYPE ty_p2 opt TYPE i OPTIONAL PREFERRED PARAMETER par.
+    CLASS-METHODS ms IMPORTING par TYPE string.
+    CLASS-METHODS mc IMPORTING par TYPE ty_c3.
+    CLASS-METHODS mgen IMPORTING par TYPE csequence.
+    CLASS-METHODS mgenc IMPORTING par TYPE c.
+    CLASS-METHODS many IMPORTING par TYPE any.
+    CLASS-METHODS gi RETURNING VALUE(ret) TYPE i.
+    CLASS-METHODS gp RETURNING VALUE(ret) TYPE ty_p3.
+    CLASS-METHODS gc RETURNING VALUE(ret) TYPE ty_c3.
+    CLASS-METHODS gs RETURNING VALUE(ret) TYPE string.
+    CLASS-METHODS run RAISING lcx.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD mi.
+  ENDMETHOD.
+  METHOD mp.
+  ENDMETHOD.
+  METHOD ms.
+  ENDMETHOD.
+  METHOD mc.
+  ENDMETHOD.
+  METHOD mgen.
+  ENDMETHOD.
+  METHOD mgenc.
+  ENDMETHOD.
+  METHOD many.
+  ENDMETHOD.
+  METHOD gi.
+  ENDMETHOD.
+  METHOD gp.
+  ENDMETHOD.
+  METHOD gc.
+  ENDMETHOD.
+  METHOD gs.
+  ENDMETHOD.
+  METHOD run.
+    DATA i TYPE i.
+    DATA s TYPE string.
+    DATA p2 TYPE ty_p2.
+    DATA d TYPE d.
+    DATA obj TYPE REF TO lcl.
+${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+const parameterFixes: {input: string, output: string}[] = [
+  {input: "mi( gp( ) ).", output: "mi( CONV #( gp( ) ) )."},
+  {input: "lcl=>mi( lcl=>gp( ) ).", output: "lcl=>mi( CONV #( lcl=>gp( ) ) )."},
+  {input: "mi( p2 + 1 ).", output: "mi( CONV #( p2 + 1 ) )."},
+  {input: "mi( ( p2 + 1 ) * p2 ).", output: "mi( CONV #( ( p2 + 1 ) * p2 ) )."},
+  {input: "mi( - gp( ) ).", output: "mi( CONV #( - gp( ) ) )."},
+  {input: "mp( gi( ) ).", output: "mp( CONV #( gi( ) ) )."},
+  {input: "mp( gp( ) ).", output: "mp( CONV #( gp( ) ) )."},
+  {input: "mp( i + 1 ).", output: "mp( CONV #( i + 1 ) )."},
+  {input: "mp( strlen( s ) ).", output: "mp( CONV #( strlen( s ) ) )."},
+  {input: "mp( par = p2 opt = gp( ) ).", output: "mp( par = p2 opt = CONV #( gp( ) ) )."},
+  {input: "mc( |abcd| ).", output: "mc( CONV #( |abcd| ) )."},
+  {input: "mc( s && s ).", output: "mc( CONV #( s && s ) )."},
+  {input: "mc( to_upper( s ) ).", output: "mc( CONV #( to_upper( s ) ) )."},
+  {input: "ms( gc( ) ).", output: "ms( CONV #( gc( ) ) )."},
+  {input: "mi( EXPORTING par = gp( ) ).", output: "mi( EXPORTING par = CONV #( gp( ) ) )."},
+  {input: "i = mi( par = gp( ) ).", output: "i = mi( par = CONV #( gp( ) ) )."},
+  {input: "CALL METHOD mi EXPORTING par = gp( ).", output: "CALL METHOD mi EXPORTING par = CONV #( gp( ) )."},
+  {input: "CALL METHOD lcl=>mi( gp( ) ).", output: "CALL METHOD lcl=>mi( CONV #( gp( ) ) )."},
+  {input: "obj = NEW #( gp( ) ).", output: "obj = NEW #( CONV #( gp( ) ) )."},
+  {input: "obj = NEW lcl( int = gp( ) ).", output: "obj = NEW lcl( int = CONV #( gp( ) ) )."},
+  {input: "CREATE OBJECT obj EXPORTING int = gp( ).", output: "CREATE OBJECT obj EXPORTING int = CONV #( gp( ) )."},
+  {input: "RAISE EXCEPTION TYPE lcx EXPORTING text = |{ i }|.", output: "RAISE EXCEPTION TYPE lcx EXPORTING text = CONV #( |{ i }| )."},
+  {input: "mi( mi( gp( ) ) ).", output: "mi( mi( CONV #( gp( ) ) ) )."},
+];
+
+const parameterNone = [
+  "mi( i ).", "mi( gi( ) ).", "mi( i + 1 ).", "mi( 1 ).", "mi( strlen( s ) ).", "mi( d - d ).",
+  "mi( CONV #( gp( ) ) ).", "mi( EXACT #( s ) ).",
+  "mp( p2 ).", "mp( p2 + 1 ).", "mp( '1.50' ).", "mp( 1 ).",
+  "ms( |abc| ).", "ms( s && s ).", "ms( gs( ) ).", "ms( `abc` ).", "mc( 'abc' ).", "mc( gc( ) ).",
+  // generic
+  "mgen( |abc| ).", "mgen( gc( ) ).", "mgenc( gc( ) ).", "many( i + 1 ).", "many( gp( ) ).",
+  // the type of the result is not known
+  "mp( i ** 2 ).", "mi( gi( ) + zcl_void=>get( ) ).",
+  "zcl_void=>run( gp( ) ).",
+  "obj = NEW #( ).",
+  "i = p2.", "IF i = p2. ENDIF.", "i = i + p2.",
+];
+
+const onlyParameters: ImplicitConversionConf = {...off, parameters: true};
+testRule([
+  ...parameterFixes.map(f => ({abap: calls(f.input), cnt: 1, fix: true})),
+  ...parameterNone.map(abap => ({abap: calls(abap), cnt: 0})),
+], ImplicitConversion, onlyParameters, "implicit_conversion, parameters");
+testRule([
+  {abap: calls("mp( i + 1 )."), cnt: 0},
+  {abap: calls("ms( gc( ) )."), cnt: 0},
+  {abap: calls("mi( gp( ) )."), cnt: 1},
+  {abap: calls("mc( |abcd| )."), cnt: 1},
+], ImplicitConversion, {...onlyParameters, allowLossless: true}, "implicit_conversion, parameters with allowLossless");
+
+const comparisons: [string, number][] = [
+  // different types
+  ["IF i = s. ENDIF.", 1],
+  ["IF s EQ i. ENDIF.", 1],
+  ["IF NOT i <> p2. ENDIF.", 1],
+  ["IF i8 > i. ENDIF.", 1],
+  ["IF p2 <= p3. ENDIF.", 1],
+  ["IF c3 = c30. ENDIF.", 1],
+  ["IF d = s OR i = 1. ENDIF.", 1],
+  ["IF d = s AND ( i = s OR t = c3 ). ENDIF.", 3],
+  ["IF i = 1. ELSEIF i = s. ENDIF.", 1],
+  ["IF i BETWEEN p2 AND 10. ENDIF.", 1],
+  ["IF i NOT BETWEEN p2 AND s. ENDIF.", 2],
+  ["IF get( ) = i. ENDIF.", 1],
+  ["IF strlen( s ) > p2. ENDIF.", 1],
+  ["IF |{ i }| = c3. ENDIF.", 1],
+  ["IF p2 + 1 > i. ENDIF.", 1],
+  ["IF CONV string( i ) = c3. ENDIF.", 1],
+  ["IF row-i = row-p. ENDIF.", 1],
+  ["IF sy-datum = c30. ENDIF.", 1],
+  ["WHILE i < p2. ENDWHILE.", 1],
+  ["CHECK i = s.", 1],
+  ["ASSERT i = s.", 1],
+  ["c1 = xsdbool( i = s ).", 1],
+  ["i = COND #( WHEN i = s THEN 1 ELSE 2 ).", 1],
+  ["CASE i. WHEN 1 OR s. WHEN p2. ENDCASE.", 2],
+  ["CASE i. WHEN 1. CASE s. WHEN i. WHEN `a`. ENDCASE. WHEN 2. WHEN s. ENDCASE.", 2],
+  ["i = SWITCH #( i WHEN 1 THEN 2 WHEN 'a' OR '1.5' THEN 3 ELSE 4 ).", 2],
+  // literals that do not fit
+  ["IF c3 = 'abcd'. ENDIF.", 1],
+  ["IF 'abcd' = c3. ENDIF.", 1],
+  ["IF i = '1.5'. ENDIF.", 1],
+  ["IF s = 1. ENDIF.", 1],
+  ["IF d = 0. ENDIF.", 1],
+  // the same type
+  ["IF i = i. ENDIF.", 0],
+  ["IF i = CONV i( s ). ENDIF.", 0],
+  ["IF EXACT i( s ) = i. ENDIF.", 0],
+  ["IF i = 1 AND i = '10' AND -1 < i. ENDIF.", 0],
+  ["IF c3 = 'abc' OR c3 = '' OR s = `abc`. ENDIF.", 0],
+  ["IF get( ) = s. ENDIF.", 0],
+  ["IF p2 * 2 > p2 OR p2 * 2 > 10 OR p2 * 2 > '10.25'. ENDIF.", 0],
+  ["IF i BETWEEN 1 AND 10. ENDIF.", 0],
+  ["IF 1 = 1. ENDIF.", 0],
+  ["IF s = |abc|. ENDIF.", 0],
+  ["CASE i. WHEN 1 OR 2. WHEN CONV #( s ). WHEN OTHERS. ENDCASE.", 0],
+  ["i = SWITCH #( i WHEN 1 THEN 2 ELSE 3 ).", 0],
+  // not checked
+  ["IF c1 = abap_true OR s = abap_false. ENDIF.", 0],
+  ["IF s CS c3 OR s CO 'abc' OR c30 CP s. ENDIF.", 0],
+  ["IF i IS INITIAL. ENDIF.", 0],
+  ["IF i IN VALUE lcl=>ty_range( ). ENDIF.", 0],
+  ["IF <any> = i OR <c> = s OR gen = s. ENDIF.", 0],
+  ["IF c30(2) = s. ENDIF.", 0],
+  ["IF obj = other OR row = row OR tab = tab OR enum = one. ENDIF.", 0],
+  ["i = s.", 0],
+  ["i = i + p2.", 0],
+];
+
+const calculations: [string, number][] = [
+  // different types
+  ["i = i + p2.", 1],
+  ["i = i + i8.", 1],
+  ["p2 = p2 + p3.", 1],
+  ["i = i + p2 + f + s.", 1],
+  ["i = i * ( p2 + 1 ).", 1],
+  ["i = ( i + 1 ) * ( i - p2 ).", 1],
+  ["i = i + c3.", 1],
+  ["i = i + n5.", 1],
+  ["i = sy-datum + 1.", 1],
+  ["i = s + 1.", 1],
+  ["i = i + '1.5'.", 1],
+  ["i = i DIV p2.", 1],
+  ["i = i + strlen( s ) + p2.", 1],
+  ["i = i + CONV f( s ).", 1],
+  ["IF i + p2 > 1. ENDIF.", 1],
+  ["i = abs( i + p2 ).", 1],
+  ["i = i + abs( i + p2 ).", 1],
+  ["i = i ** ( i + p2 ).", 1],
+  ["i += p2.", 1],
+  ["i -= s.", 1],
+  ["i *= '1.5'.", 1],
+  ["p2 /= p3.", 1],
+  ["i += i + p2.", 1],
+  // the same type
+  ["i = i + 1.", 0],
+  ["i = 1 + i * 2 - i / 7.", 0],
+  ["i = i + CONV i( p2 ).", 0],
+  ["i = CONV i( sy-datum ) + 1.", 0],
+  ["i = sy-datum - d.", 0],
+  ["i = i + strlen( s ) + lines( tab ).", 0],
+  ["p2 = p2 * 2 + '1.50'.", 0],
+  ["f = f * '1.5'.", 0],
+  ["i += 1.", 0],
+  ["p2 += p2 * 2.", 0],
+  ["i = 1 + 2.", 0],
+  // not checked
+  ["f = f ** i.", 0],
+  ["x2 = x2 BIT-AND xs.", 0],
+  ["s = s && c3.", 0],
+  ["s &&= c3.", 0],
+  ["i = i + <any>.", 0],
+  ["i = i + gen.", 0],
+  ["i = p2.", 0],
+  ["IF i = p2. ENDIF.", 0],
+];
+
+const operands = (body: string) => source(body).replace(
+  "    CONSTANTS const", "    TYPES ty_range TYPE RANGE OF i.\n    CONSTANTS const");
+testRule(comparisons.map(c => ({abap: operands(c[0]), cnt: c[1], fix: c[1] ? false : undefined})),
+         ImplicitConversion, {...off, comparisons: true}, "implicit_conversion, comparisons");
+testRule(calculations.map(c => ({abap: operands(c[0]), cnt: c[1], fix: c[1] ? false : undefined})),
+         ImplicitConversion, {...off, calculations: true}, "implicit_conversion, calculations");
+testRule([
+  // one of the types takes all values of the other one
+  {abap: operands("IF i8 > i OR c3 = c30 OR s = c3 OR p2 + 1 > i. ENDIF."), cnt: 0},
+  {abap: operands("i = i + i8 + p2."), cnt: 1},
+  {abap: operands("p2 = i + p2."), cnt: 0},
+  {abap: operands("IF i = s OR c3 = 'abcd' OR p2 = p3. ENDIF."), cnt: 3},
+], ImplicitConversion, {...off, comparisons: true, calculations: true, allowLossless: true},
+         "implicit_conversion, comparisons and calculations with allowLossless");
+
+describe("implicit_conversion, parameter fixes", () => {
+  for (const f of parameterFixes) {
+    it(f.input, () => {
+      const rule = new ImplicitConversion();
+      rule.setConfig(onlyParameters);
+      testRuleFixAll(calls(f.input), calls(f.output), rule);
+    });
+  }
+});
+
+describe("implicit_conversion, function modules", () => {
+  const rsimp = (name: string, type: string) => `<RSIMP><PARAMETER>${name}</PARAMETER>${type}<OPTIONAL>X</OPTIONAL></RSIMP>`;
+  const fugr = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>test</AREAT>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_SET</FUNCNAME>
+     <IMPORT>
+      ${rsimp("NAME", "<TYP>ZCHAR3</TYP>")}
+      ${rsimp("COUNT", "<TYP>I</TYP>")}
+      ${rsimp("COUNT8", "<TYP>INT8</TYP>")}
+      ${rsimp("TEXT", "<TYP>STRING</TYP>")}
+      ${rsimp("GENERIC", "<TYP>C</TYP>")}
+      ${rsimp("UNTYPED", "")}
+      ${rsimp("VOIDED", "<TYP>CHAR30</TYP>")}
+     </IMPORT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  const dtel = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V>
+    <ROLLNAME>ZCHAR3</ROLLNAME>
+    <DATATYPE>CHAR</DATATYPE>
+    <LENG>000003</LENG>
+   </DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  function run(statement: string, allowLossless = false): string[] {
+    const abap = `DATA i TYPE i.
+DATA s TYPE string.
+DATA name TYPE zchar3.
+DATA p2 TYPE p LENGTH 8 DECIMALS 2.
+${statement}`;
+    const reg = new Registry()
+      .addFile(new MemoryFile("zfoo.prog.abap", abap))
+      .addFile(new MemoryFile("zset.fugr.xml", fugr))
+      .addFile(new MemoryFile("zchar3.dtel.xml", dtel)).parse();
+    const rule = new ImplicitConversion();
+    rule.setConfig({...onlyParameters, allowLossless});
+    return rule.initialize(reg).run(reg.getObject("PROG", "ZFOO")!).map(issue => {
+      const edits = Object.values(issue.getDefaultFix()!)[0];
+      return edits.map(e => e.newText).reverse().join("...");
+    });
+  }
+
+  const tests: [string, string[]][] = [
+    ["name = s", ["CONV zchar3( ... )"]],
+    ["name = |abc|", ["CONV zchar3( ... )"]],
+    ["name = 'abcd'", ["CONV zchar3( ... )"]],
+    ["name = 1", ["CONV zchar3( ... )"]],
+    ["count = p2 + 1", ["CONV i( ... )"]],
+    ["count8 = i", ["CONV int8( ... )"]],
+    ["text = name count = s", ["CONV string( ... )", "CONV i( ... )"]],
+    ["name = name", []],
+    ["name = 'abc'", []],
+    ["name = CONV zchar3( s )", []],
+    ["count = i + 1", []],
+    ["count = 5", []],
+    ["count = strlen( s )", []],
+    ["text = |abc|", []],
+    ["generic = i untyped = i voided = i", []],
+    ["unknown = i", []],
+  ];
+  for (const [parameters, expected] of tests) {
+    it(parameters, () => {
+      expect(run(`CALL FUNCTION 'Z_SET' EXPORTING ${parameters}.`)).to.deep.equal(expected);
+    });
+  }
+
+  it("the types must be the same, also with allowLossless", () => {
+    expect(run("CALL FUNCTION 'Z_SET' EXPORTING count8 = i.", true).length).to.equal(1);
+  });
+  it("not checked, RFC and unknown function modules", () => {
+    expect(run("CALL FUNCTION 'Z_SET' DESTINATION 'FOO' EXPORTING name = s.")).to.deep.equal([]);
+    expect(run("CALL FUNCTION 'Z_OTHER' EXPORTING name = s.")).to.deep.equal([]);
+  });
+});
+
+describe("implicit_conversion, messages of parameters, comparisons and calculations", () => {
+  it("messages and positions", () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING i TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.
+DATA i TYPE i.
+DATA p TYPE p LENGTH 8 DECIMALS 2.
+START-OF-SELECTION.
+  lcl=>run( p + 1 ).
+  IF i = p.
+    i = i + p.
+  ENDIF.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+    const rule = new ImplicitConversion();
+    rule.setConfig({...off, parameters: true, comparisons: true, calculations: true});
+    const issues = rule.initialize(reg).run(reg.getFirstObject()!)
+      .map(i => i.getStart().getRow() + "," + i.getStart().getCol() + ": " + i.getMessage());
+    expect(issues).to.deep.equal([
+      `12,13: Implicit conversion from "p" to "i", use CONV or EXACT`,
+      `13,10: Comparison of "i" with "p LENGTH 8 DECIMALS 2", use CONV or EXACT`,
+      `14,13: Calculation with "i" and "p LENGTH 8 DECIMALS 2", use CONV or EXACT`,
+    ]);
   });
 });

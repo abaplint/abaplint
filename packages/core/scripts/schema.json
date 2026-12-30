@@ -10035,6 +10035,16 @@
           "type": "boolean",
           "default": false
         },
+        "calculations": {
+          "description": "Report calculations with operands of different types",
+          "type": "boolean",
+          "default": false
+        },
+        "comparisons": {
+          "description": "Report comparisons of operands with different types, also in CASE and SWITCH",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -10042,6 +10052,11 @@
           },
           "type": "array",
           "default": []
+        },
+        "parameters": {
+          "description": "Report actual parameters of another type than the parameter, in method calls, constructor calls and CALL FUNCTION",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -10057,6 +10072,9 @@
       "required": [
         "assignments",
         "valueComponents",
+        "parameters",
+        "comparisons",
+        "calculations",
         "allowLossless"
       ],
       "type": "object"
