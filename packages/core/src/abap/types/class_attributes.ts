@@ -22,7 +22,9 @@ import {Type} from "../5_syntax/statements/type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {ReferenceType} from "../5_syntax/_reference";
 import {Alias} from "./alias";
+import {checkDataValues} from "./_data_values";
 import {IInterfaceDefinition} from "./_interface_definition";
+import {ObjectOriented} from "../5_syntax/_object_oriented";
 
 export class Attributes implements IAttributes {
   private readonly static: ClassAttribute[];
@@ -228,6 +230,8 @@ export class Attributes implements IAttributes {
           this.addStatic(this.parseAttribute(c, visibility, input));
         } else if (ctyp instanceof Statements.Aliases) {
           this.parseAlias(c, visibility, input);
+        } else if (ctyp instanceof Statements.InterfaceDef) {
+          checkDataValues(c, input);
         } else if (ctyp instanceof Statements.Constant) {
           const found = new ConstantStatement().runSyntax(c, input);
           if (found) {
@@ -259,12 +263,14 @@ export class Attributes implements IAttributes {
       if (idef) {
         input.scope.addReference(compToken, idef, ReferenceType.ObjectOrientedReference, input.filename, {ooName: name.toUpperCase(), ooType: "INTF"});
 
-        const foundType = idef.getTypeDefinitions()!.getByName(compName.split("~")[1]);
+        // the component can be an alias declared in the interface
+        const helper = new ObjectOriented(input.scope);
+        const foundType = helper.searchTypeName(idef, compName.split("~")[1]);
         if (foundType) {
           input.scope.addTypeNamed(aliasName.getStr(), foundType);
         }
 
-        const foundAttribute = idef.getAttributes().findByName(compName.split("~")[1]);
+        const foundAttribute = helper.searchAttributeOrConstant(idef, compName.split("~")[1]);
         if (foundAttribute) {
           input.scope.addNamedIdentifier(aliasName.getStr(), foundAttribute);
         }
