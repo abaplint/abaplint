@@ -71,6 +71,7 @@ import {DefinitionsInModuleConf} from "../src/rules/definitions_in_module";
 import {DefinitionsTopConf} from "../src/rules/definitions_top";
 import {DeleteIndexInLoopConf} from "../src/rules/delete_index_in_loop";
 import {DescriptionEmptyConf} from "../src/rules/description_empty";
+import {DoubleColonConf} from "../src/rules/double_colon";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
 import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
@@ -361,6 +362,7 @@ export interface IConfig {
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
+    "double_colon"?: DoubleColonConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
@@ -640,6 +642,7 @@ export interface IConfig {
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
+    "double_colon"?: DoubleColonConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
