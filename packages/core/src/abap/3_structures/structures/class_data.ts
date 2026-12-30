@@ -7,7 +7,9 @@ export class ClassData implements IStructure {
 
   public getMatcher(): IStructureRunnable {
     return beginEnd(sta(Statements.ClassDataBegin),
-                    star(alt(sta(Statements.ClassData), sub(ClassData))),
+                    star(alt(sta(Statements.ClassData),
+                             sub(ClassData),
+                             sta(Statements.IncludeType))),
                     sta(Statements.ClassDataEnd));
   }
 

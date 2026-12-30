@@ -25,7 +25,7 @@ export function withoutParentheses(source: ExpressionNode): ExpressionNode {
   return inner === undefined ? source : withoutParentheses(inner);
 }
 
-function startsWithParenthesis(source: ExpressionNode): boolean {
+export function startsWithParenthesis(source: ExpressionNode): boolean {
   const first = source.getFirstChild();
   return first instanceof TokenNode && first.getFirstToken().getStr() === "(";
 }

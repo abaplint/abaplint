@@ -203,6 +203,7 @@ export class Normal implements IStructure {
                sta(Statements.Tables),
                sta(Statements.Transfer),
                sta(Statements.Translate),
+               sta(Statements.TruncateDataset),
                sta(Statements.Type),
                sta(Statements.TypePools),
                sta(Statements.Uline),

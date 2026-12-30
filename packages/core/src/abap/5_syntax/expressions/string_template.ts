@@ -1,5 +1,6 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DecFloatType, NumericGenericType, NumericType, SimpleType, StringType, StructureType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
+import {AnyType, CGenericType, CLikeType, CSequenceType, CharacterType, DataType, DateType, DecFloatType, EnumType, NumericGenericType,
+  NumericType, PGenericType, PackedType, SimpleType, StringType, StructureType, TimeType, UTCLongType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
@@ -10,7 +11,14 @@ import * as Tokens from "../../1_lexer/tokens";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {BuiltInCall} from "../_builtin_call";
 
+// options with keywords, "ALIGN = LEFT", their value can also be given dynamically
+const KEYWORD_OPTIONS = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
+const CONSTRUCTOR_KEYWORDS = ["CONV", "VALUE", "COND", "SWITCH", "REF", "EXACT", "CAST", "NEW", "CORRESPONDING", "REDUCE", "FILTER"];
+
 export class StringTemplate {
+  private static readonly XSD_EXCLUDES = ["SIGN", "EXPONENT", "STYLE", "CURRENCY", "NUMBER", "DECIMALS", "COUNTRY",
+    "ALPHA", "DATE", "TIME", "TIMESTAMP", "TIMEZONE"];
+
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): AbstractType {
     const typeUtils = new TypeUtils(input.scope);
     const ret = StringType.get();
@@ -42,16 +50,22 @@ export class StringTemplate {
 
         const format = child.findDirectExpression(Expressions.StringTemplateFormatting);
         const formatConcat = format?.concatTokens();
-        for (const formatSource of format?.findDirectExpressions(Expressions.Source) || []) {
-          Source.runSyntax(formatSource, input);
-        }
-        for (const dynamic of format?.findDirectExpressions(Expressions.Dynamic) || []) {
-          Dynamic.runSyntax(dynamic, input);
+        const valueIssue = format ? this.checkOptionValues(format, input) : undefined;
+        if (valueIssue) {
+          input.issues.push(syntaxIssue(input, valueIssue.node.getFirstToken(), valueIssue.message));
+          return VoidType.get(CheckSyntaxKey);
         }
         const blankParen = format ? this.findBlankDynamic(format) : undefined;
         if (blankParen) {
           const message = "Dynamic format option, no blanks inside the parentheses: \"(dobj)\"";
           input.issues.push(syntaxIssue(input, blankParen, message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+
+        // an enumerated type has no asXML representation
+        if (format?.findDirectTokenByText("XSD") && type instanceof EnumType) {
+          const message = `Cannot apply XSD to this type (${type.constructor.name})`;
+          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
         }
 
@@ -73,14 +87,8 @@ export class StringTemplate {
           return VoidType.get(CheckSyntaxKey);
         }
 
-        if (format && this.hasOption(format, "NUMBER") && this.isGenericNotNumeric(type)) {
-          const message = "Format directive \"NUMBER\" cannot be applied to the embedded expression, its static type is generic";
-          input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
-          return VoidType.get(CheckSyntaxKey);
-        }
-
         if (format) {
-          const message = this.checkStyleExponent(format, type, this.isCalculated(s, input));
+          const message = this.checkCombinations(format, type, this.isCalculated(s, input));
           if (message) {
             input.issues.push(syntaxIssue(input, format.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
@@ -116,6 +124,10 @@ export class StringTemplate {
           && child.concatTokens() === "#"
           && previous instanceof TokenNode
           && ["CONV", "VALUE"].includes(previous.concatTokens().toUpperCase())) {
+        if (children[i - 2]?.concatTokens().toUpperCase() === "NOT") {
+          // "BIT-NOT CONV #( x )" is reported by Source
+          return undefined;
+        }
         if (previous.concatTokens().toUpperCase() === "VALUE" && this.isTableExpressionBody(children[i + 2])) {
           continue;
         }
@@ -149,14 +161,13 @@ export class StringTemplate {
   // directly around the data object, "ALIGN = ( c )" is expected to be a syntax error. Options without
   // keywords, like WIDTH, take a numeric or character expression, where "( n )" is fine
   private static findBlankDynamic(format: ExpressionNode) {
-    const keywordOptions = ["ALIGN", "CASE", "SIGN", "ZERO", "XSD", "STYLE", "ALPHA", "NUMBER", "DATE", "TIME", "TIMESTAMP"];
     const children = format.getChildren();
     for (let i = 2; i < children.length; i++) {
       const c = children[i];
       if (c instanceof ExpressionNode
           && c.get() instanceof Expressions.Source
           && children[i - 1].concatTokens() === "="
-          && keywordOptions.includes(children[i - 2].concatTokens().toUpperCase())
+          && KEYWORD_OPTIONS.includes(children[i - 2].concatTokens().toUpperCase())
           && c.getFirstToken() instanceof Tokens.WParenLeftW) {
         return c.getFirstToken();
       }
@@ -164,30 +175,101 @@ export class StringTemplate {
     return undefined;
   }
 
-  private static hasOption(format: ExpressionNode, name: string): boolean {
+  // runs the syntax of the option values and checks them, returns the first problem
+  private static checkOptionValues(format: ExpressionNode, input: SyntaxInput): {node: ExpressionNode, message: string} | undefined {
+    let issue: {node: ExpressionNode, message: string} | undefined = undefined;
     const children = format.getChildren();
-    for (let i = 0; i < children.length - 1; i++) {
-      const c = children[i];
-      if (c instanceof TokenNode
-          && c.concatTokens().toUpperCase() === name
-          && children[i + 1].concatTokens() === "=") {
-        return true;
+    for (let i = 2; i < children.length; i++) {
+      const value = children[i];
+      if (!(value instanceof ExpressionNode) || children[i - 1].concatTokens() !== "=") {
+        continue;
       }
+      const option = children[i - 2].concatTokens().toUpperCase();
+      let type: AbstractType | undefined = undefined;
+      if (value.get() instanceof Expressions.Dynamic) {
+        type = Dynamic.runSyntax(value, input);
+      } else if (value.get() instanceof Expressions.Source) {
+        type = Source.runSyntax(value, input);
+        // "ALIGN = ( dobj )" with blanks is reported by findBlankDynamic
+        if (issue === undefined
+            && KEYWORD_OPTIONS.includes(option)
+            && !(value.getFirstToken() instanceof Tokens.WParenLeftW)
+            && !this.isKeywordOptionSource(value, input)) {
+          issue = {node: value, message: this.keywordOptionMessage(option, value)};
+        } else if (issue === undefined && option === "PAD" && !this.isPadDataObject(value, type)) {
+          issue = {node: value, message: "PAD takes a data object of type c or string"};
+        }
+      }
+      // the value is converted to a number
+      if (issue === undefined
+          && type instanceof UTCLongType
+          && (KEYWORD_OPTIONS.includes(option) || ["WIDTH", "DECIMALS", "EXPONENT"].includes(option))) {
+        issue = {node: value, message: `The value of ${option} cannot be converted to a number, ${type.constructor.name}`};
+      }
+    }
+    return issue;
+  }
+
+  // after an option with keywords, like ALIGN, a data object without parentheses is taken for an unknown keyword,
+  // only a functional method call, a constructor expression or a table expression is evaluated.
+  // Not a built-in function or an arithmetic expression
+  private static isKeywordOptionSource(source: ExpressionNode, input: SyntaxInput): boolean {
+    const children = source.getChildren();
+    const first = children[0];
+    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined
+        || source.findDirectTokenByText("&&") !== undefined) {
+      return false;
+    } else if (first instanceof TokenNode) {
+      return CONSTRUCTOR_KEYWORDS.includes(first.concatTokens().toUpperCase());
+    } else if (first.get() instanceof Expressions.MethodCallChain) {
+      return BuiltInCall.fromChain(first as ExpressionNode, input) === undefined;
+    } else if (first.get() instanceof Expressions.FieldChain) {
+      return (first as ExpressionNode).findDirectExpression(Expressions.TableExpression) !== undefined;
     }
     return false;
   }
 
-  // NUMBER takes an operand whose static type is numeric, a system refuses a generic one like
-  // any, data, simple, clike or csequence, even when the data object at runtime is numeric
-  private static isGenericNotNumeric(type: AbstractType): boolean {
-    return type instanceof AnyType
-      || type instanceof DataType
-      || type instanceof SimpleType
-      || type instanceof CLikeType
-      || type instanceof CSequenceType;
+  private static keywordOptionMessage(option: string, source: ExpressionNode): string {
+    const first = source.getFirstChild()?.get();
+    if (source.getChildren().length === 1
+        && (first instanceof Expressions.FieldChain || first instanceof Expressions.Constant)) {
+      return `Unknown format "${source.concatTokens().toUpperCase()}" for ${option}, a data object goes in parentheses, "(dobj)"`;
+    }
+    return `${option} takes a keyword, "(dobj)", a functional method call, a constructor expression or a table expression`;
   }
 
-  private static checkStyleExponent(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
+  // PAD takes a data object, a literal, a text symbol, a field or a field symbol, of type c or string
+  private static isPadDataObject(source: ExpressionNode, type: AbstractType | undefined): boolean {
+    // a dereference, "ref->*", is a sibling of the field chain
+    const children = source.getChildren().filter(c => !(c.get() instanceof Expressions.Dereference));
+    const first = children[0];
+    if (children.length !== 1 || !(first instanceof ExpressionNode)) {
+      return false;
+    } else if (first.get() instanceof Expressions.FieldChain
+        && first.findDirectExpression(Expressions.TableExpression) !== undefined) {
+      return false;
+    } else if (first.get() instanceof Expressions.Constant
+        && first.findDirectExpression(Expressions.Integer) !== undefined) {
+      return false;
+    } else if (!(first.get() instanceof Expressions.FieldChain)
+        && !(first.get() instanceof Expressions.Constant)
+        && !(first.get() instanceof Expressions.TextElement)) {
+      return false;
+    }
+    return type === undefined
+      || type instanceof CharacterType
+      || type instanceof StringType
+      || type instanceof CLikeType
+      || type instanceof CSequenceType
+      || type instanceof CGenericType
+      || type instanceof SimpleType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type instanceof UnknownType
+      || type instanceof VoidType;
+  }
+
+  private static checkCombinations(format: ExpressionNode, type: AbstractType, calculated: boolean): string | undefined {
     // option name -> the node following "=", only keyword options are direct tokens
     const children = format.getChildren();
     const options: {[name: string]: ExpressionNode | TokenNode | undefined} = {};
@@ -195,6 +277,14 @@ export class StringTemplate {
       const c = children[i];
       if (c instanceof TokenNode && children[i + 1].concatTokens() === "=") {
         options[c.concatTokens().toUpperCase()] = children[i + 2];
+      }
+    }
+
+    // XSD excludes these whatever its value, also XSD = NO and a dynamic value
+    if (options["XSD"] !== undefined) {
+      const excluded = StringTemplate.XSD_EXCLUDES.find(o => options[o] !== undefined);
+      if (excluded !== undefined) {
+        return `XSD cannot be combined with ${excluded}`;
       }
     }
 
@@ -208,11 +298,8 @@ export class StringTemplate {
         return "EXPONENT can only be combined with STYLE = SCIENTIFIC";
       }
       const floating = TypeUtils.isFloatingPoint(type) || type instanceof DecFloatType;
-      const generic = type instanceof UnknownType
-        || type instanceof VoidType
-        || type instanceof AnyType
-        || type instanceof NumericGenericType;
-      const numeric = floating || TypeUtils.isNumeric(type);
+      const generic = type instanceof UnknownType || type instanceof VoidType;
+      const numeric = floating || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
       // STYLE = SCIENTIFIC, also a dynamic STYLE, takes every numeric type. Without STYLE, an arithmetic
       // expression or a numeric function takes EXPONENT whatever its type, a data object only if it is floating point
       const ok = generic || floating
@@ -223,15 +310,75 @@ export class StringTemplate {
       }
     }
 
+    const notApplicable = this.findNotApplicable(options, type, calculated);
+    if (notApplicable !== undefined) {
+      return `Cannot apply ${notApplicable} to this type (${type.constructor.name})`;
+    }
+
+    // ALPHA goes only with WIDTH and CASE
+    if (options["ALPHA"] !== undefined) {
+      const other = Object.keys(options).find(o => !["ALPHA", "WIDTH", "CASE"].includes(o));
+      if (other !== undefined) {
+        return `ALPHA cannot be combined with ${other}`;
+      }
+    }
+
     return undefined;
   }
 
-  // an arithmetic expression, "i + 1", or a numeric built-in function, "abs( p )", not a data object or a literal
+  // The options for numbers take a numeric operand, DECIMALS also utclong, COUNTRY also utclong, d and t. A generic
+  // operand only if every type it can have is numeric: numeric, p and decfloat, not data, any, simple, clike or
+  // csequence. DATE takes d, TIME takes t, TIMESTAMP and TIMEZONE take utclong and a packed number of the type of a
+  // time stamp, but not a calculation with one. Returns the option
+  private static findNotApplicable(options: {[name: string]: unknown}, type: AbstractType, calculated: boolean): string | undefined {
+    if (type instanceof UnknownType || type instanceof VoidType) {
+      return undefined;
+    }
+    const numeric = calculated || TypeUtils.isNumeric(type) || this.isGenericNumeric(type);
+    const utclong = type instanceof UTCLongType;
+    const date = type instanceof DateType && calculated === false;
+    const time = type instanceof TimeType && calculated === false;
+    const timestamp = utclong || (calculated === false && this.isTimestamp(type));
+    const applicable: {[name: string]: boolean} = {
+      "SIGN": numeric,
+      "ZERO": numeric,
+      "STYLE": numeric,
+      "NUMBER": numeric,
+      "CURRENCY": numeric,
+      "DECIMALS": numeric || utclong,
+      "COUNTRY": numeric || utclong || date || time,
+      "DATE": date,
+      "TIME": time,
+      "TIMESTAMP": timestamp,
+      "TIMEZONE": timestamp,
+    };
+    return Object.keys(applicable).find(option => options[option] !== undefined && applicable[option] === false);
+  }
+
+  private static isGenericNumeric(type: AbstractType): boolean {
+    return type instanceof NumericGenericType || type instanceof PGenericType || type instanceof DecFloatType;
+  }
+
+  // the types of TIMESTAMP and TIMESTAMPL, and the generic types which can have them
+  private static isTimestamp(type: AbstractType): boolean {
+    return type instanceof NumericGenericType
+      || type instanceof PGenericType
+      || (type instanceof PackedType && type.getLength() === 8 && type.getDecimals() === 0)
+      || (type instanceof PackedType && type.getLength() === 11 && type.getDecimals() === 7);
+  }
+
+  // an arithmetic expression, "i + 1" or "- i", or a numeric built-in function, "abs( p )", not a data object or a literal
   private static isCalculated(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
     if (source === undefined) {
       return false;
     }
-    if (source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    const operator = source.findDirectExpression(Expressions.ArithOperator);
+    if (operator !== undefined) {
+      // a bit expression gives a byte string
+      return operator.concatTokens().toUpperCase().startsWith("BIT-") === false;
+    }
+    const first = source.getFirstChild();
+    if (first instanceof TokenNode && ["-", "+"].includes(first.concatTokens())) {
       return true;
     }
     const call = BuiltInCall.fromSource(source, input);

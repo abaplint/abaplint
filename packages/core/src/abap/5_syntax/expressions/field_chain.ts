@@ -2,12 +2,14 @@ import {ExpressionNode} from "../../nodes";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {INode} from "../../nodes/_inode";
 import * as Expressions from "../../2_statements/expressions";
-import {Dash, DashW, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
-import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, UnknownType, GenericObjectReferenceType} from "../../types/basic";
+import {Dash, DashW, InstanceArrow, ParenLeft, Plus} from "../../1_lexer/tokens";
+import {StructureType, ObjectReferenceType, VoidType, DataReference, TableType, UnknownType, GenericObjectReferenceType,
+  IntegerType} from "../../types/basic";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
+import {findLikeStart, findOpenAttribute} from "../_open_structure";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -17,6 +19,13 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} f
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 
 export class FieldChain {
+  private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
+
+  /** the type of the whole field the offset or length at the end of the chain belongs to, as found by runSyntax, undefined
+   * for a chain without an offset or length, or if the offset or length is reported as an error */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node);
+  }
 
   public static runSyntax(
     node: ExpressionNode,
@@ -24,29 +33,33 @@ export class FieldChain {
     refType?: ReferenceType | ReferenceType[] | undefined,
     allowGenericDeference = false): AbstractType | undefined {
 
-    if (node.getFirstChild()?.get() instanceof Expressions.SourceField
-        && node.findDirectExpression(Expressions.ComponentName)) {
-      // workaround for names with dashes, eg. "sy-repid"
-      const concat = node.concatTokens().replace(/ /g, "");
-      const offset = node.findDirectExpression(Expressions.FieldOffset)?.concatTokens().replace(/ /g, "") || "";
-      const length = node.findDirectExpression(Expressions.FieldLength)?.concatTokens().replace(/ /g, "") || "";
-      const found = input.scope.findVariable(concat.replace(offset, "").replace(length, ""));
-      if (found) {
-        if (refType) {
-          input.scope.addReference(node.getFirstToken(), found, refType, input.filename);
-        }
-        // this is not completely correct, but will work, dashes in names is a mess anyhow
-        return found.getType();
-      }
+    const extractField = this.extractField(node, input);
+    if (extractField !== undefined) {
+      return extractField;
     }
 
     let context: AbstractType | undefined;
     const children = node.getChildren();
-    context = this.findTop(children[0], input, refType);
+    // the name of the variable can contain dashes, eg. "sy-repid"
+    const start = children[0].get() instanceof Expressions.SourceField ? findLikeStart(children, input.scope) : undefined;
+    const first = start?.next ?? 1;
+    if (start?.variable && (first > 1 || start.isOpen === true)) {
+      context = start.variable.getType();
+      if (refType) {
+        input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);
+      }
+    } else {
+      context = this.findTop(children[0], input, refType);
+    }
 
-    let prev = children[0].concatTokens();
+    if (TableExpression.checkOffsetAfter(input, children)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    let prev = children.slice(0, first).map(c => c.concatTokens()).join("");
     let afterTableExpression = false;
-    for (let i = 1; i < children.length; i++) {
+    let whole: AbstractType | undefined = undefined;
+    for (let i = first; i < children.length; i++) {
       const current = children[i];
       if (current === undefined) {
         break;
@@ -133,19 +146,64 @@ export class FieldChain {
       } else if (current.get() instanceof Expressions.TableBody && context instanceof TableType) {
         context = new TableType(context.getRowType(), {...context.getOptions(), withHeader: false});
       } else if (current.get() instanceof Expressions.AttributeName) {
-        context = AttributeName.runSyntax(context, current, input, refType);
+        const open = findOpenAttribute(context, children, i, input.scope);
+        if (open) {
+          input.scope.addReference(current.getFirstToken(), open, refType, input.filename);
+          context = open.getType();
+        } else {
+          context = AttributeName.runSyntax(context, current, input, refType);
+        }
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
+        whole = whole ?? context;
         context = offsetLengthType(context, current, children, input);
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
 
       prev = current.concatTokens();
+    }
+
+    if (whole !== undefined && !(context instanceof VoidType)) {
+      this.substrings.set(node, whole);
     }
 
     return context;
   }
 
   ////////////////
+
+  // In a LOOP over the extract dataset, "sum(field)" and "cnt(field)" without an offset are the fields the
+  // extract dataset has for the field at the control level: "sum" the total, it has the type of the field,
+  // "cnt" the number of different values, type i. This also applies when a data object named "sum" or "cnt"
+  // exists, outside of such a LOOP it is a substring of that data object. Returns undefined for any other chain
+  private static extractField(node: ExpressionNode, input: SyntaxInput): AbstractType | undefined {
+    if (input.inExtractLoop !== true) {
+      return undefined;
+    }
+    const children = node.getChildren();
+    const [name, length] = children;
+    const upper = name?.getFirstToken().getStr().toUpperCase();
+    if (children.length !== 2
+        || !(name.get() instanceof Expressions.SourceField)
+        || (upper !== "SUM" && upper !== "CNT")
+        || !(length instanceof ExpressionNode)
+        || !(length.get() instanceof Expressions.FieldLength)
+        || length.getChildren().some(c => c.get() instanceof Plus)) {
+      return undefined;
+    }
+    const field = length.findDirectExpression(Expressions.SimpleFieldChain2);
+    if (field === undefined) {
+      return undefined;
+    }
+    const type = FieldChain.runSyntax(field, input, ReferenceType.DataReadReference);
+    return upper === "CNT" ? IntegerType.get() : type;
+  }
 
   private static findTop(
     node: INode | undefined,

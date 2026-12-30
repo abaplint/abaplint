@@ -48,6 +48,7 @@ CLASS lcl IMPLEMENTATION.
   METHOD run.
     DATA it LIKE mt_attr.
     DATA it2 LIKE mt_attr.
+    DATA wa LIKE LINE OF it2.
     DATA lt_t000 TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
 ${body}
   ENDMETHOD.

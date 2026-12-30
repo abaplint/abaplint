@@ -58,7 +58,9 @@ MODIFY TABLE foo FROM bar.`,
 
       if (statement.get() instanceof Statements.DeleteDatabase) {
         match = this.tryMatch(statement, this.reg, Statements.DeleteInternal);
-      } else if (statement.get() instanceof Statements.DeleteInternal) {
+      } else if (statement.get() instanceof Statements.DeleteInternal
+          // "DELETE DUPLICATES FROM itab", not the deletion from a table named "duplicates"
+          && statement.findDirectTokenByText("DUPLICATES") === undefined) {
         match = this.tryMatch(statement, this.reg, Statements.DeleteDatabase);
       } else if (statement.get() instanceof Statements.ModifyInternal) {
         match = this.tryMatch(statement, this.reg, Statements.ModifyDatabase) || this.isBareStatement(statement);

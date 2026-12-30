@@ -63,6 +63,12 @@ const tests = [
   "DATA foo10(1) TYPE c READ-ONLY VALUE 'A'.",
   "DATA foo11 TYPE p DECIMALS 2.",
   "DATA foo12 DECIMALS 2 TYPE p.",
+  "DATA foo12 DECIMALS k2 TYPE p.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS cs-i VALUE 1.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS lif=>k2.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS '2'.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS `2`.",
+  "DATA foo12 TYPE p LENGTH 8 DECIMALS '1' & '2'.",
   "DATA foo13 LENGTH 5 TYPE p DECIMALS 2.",
   "DATA foo14 DECIMALS 2 TYPE p LENGTH 5.",
   "DATA foo15 TYPE p DECIMALS 2 VALUE 1.",
@@ -78,6 +84,9 @@ const tests = [
   "DATA ls_/moo/boo TYPE t_/moo/boo.",
   "DATA ls_/moo/boo TYPE STANDARD TABLE OF t_/moo/boo.",
   "DATA foo TYPE c LENGTH '5'.",
+  "DATA foo TYPE c LENGTH '1' & '2'.",
+  "DATA foo TYPE c LENGTH `1` & `2` VALUE 'A'.",
+  "DATA foo LENGTH '1' & '2' TYPE c.",
   "DATA gt_tab TYPE HASHED TABLE OF f_cut->type WITH UNIQUE KEY name1 name2.",
   "DATA moo LIKE STANDARD TABLE OF bar WITH DEFAULT KEY WITH HEADER LINE.",
   "data foo-bar type string.", // yes, this works in SAP, only gives a warning, tested on 751
@@ -288,3 +297,42 @@ statementVersionOk([
 statementExpectFail([
   `DATA foo TYPE ANY STRUCTURE.`,
 ], "DATA generic type not allowed");
+
+statementExpectFail([
+  `DATA foo TYPE p LENGTH 8 DECIMALS k3 + 1.`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS ( 3 ).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS (k3).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS lines( tab ).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS n3+2(1).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS '3'(001).`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS TEXT-001 & '3'.`,
+  `DATA foo TYPE p LENGTH 8 DECIMALS 3 DECIMALS 3.`,
+], "DATA DECIMALS");
+
+statementExpectFail([
+  "DATA foo TYPE c LENGTH '1' & `2`.",
+  "DATA foo TYPE c LENGTH '1' & k2.",
+  "DATA foo TYPE c LENGTH k2 & '1'.",
+  "DATA foo TYPE c LENGTH 1 & 2.",
+  "DATA foo TYPE c LENGTH '1' && '2'.",
+  "DATA foo TYPE c LENGTH '12'(001).",
+], "DATA LENGTH");
+
+statementType([
+  "DATA foo TYPE i VALUE ref->const.",
+  "DATA foo TYPE c LENGTH lcl=>ref->struc-ref->const-comp.",
+  "DATA foo TYPE p LENGTH 8 DECIMALS <ref>->lif~const.",
+  "DATA foo(me->const) TYPE c.",
+], "DATA, constant behind a reference", Statements.Data);
+
+statementExpectFail([
+  "DATA foo TYPE i VALUE dref->*-comp.",
+  "DATA foo TYPE i VALUE tab[ 1 ]->const.",
+  "DATA foo TYPE i VALUE NEW lcl( )->const.",
+  "DATA foo TYPE i VALUE - ref->const.",
+  "DATA foo TYPE i VALUE ref->const + 1.",
+  "DATA foo TYPE i VALUE ( ref->const ).",
+  "DATA foo TYPE c LENGTH ref -> const.",
+  "DATA foo TYPE c LENGTH ref->const+1(1).",
+  "DATA foo TYPE c LENGTH ref->const(2).",
+], "DATA, no constant behind a reference");

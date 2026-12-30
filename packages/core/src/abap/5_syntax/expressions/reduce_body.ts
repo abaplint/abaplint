@@ -8,7 +8,7 @@ import {UnknownType} from "../../types/basic/unknown_type";
 import {ReduceNext} from "./reduce_next";
 import {Let} from "./let";
 import {ScopeType} from "../_scope_type";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class ReduceBody {
   public static runSyntax(
@@ -62,6 +62,8 @@ export class ReduceBody {
       ReduceNext.runSyntax(s, input);
     }
 
+    this.checkInitAssigned(node, input);
+
     if (scoped === true) {
       input.scope.pop(node.getLastToken().getEnd());
     }
@@ -74,6 +76,24 @@ export class ReduceBody {
       return first;
     } else {
       return new UnknownType("todo, ReduceBody");
+    }
+  }
+
+  // every variable and field symbol declared behind INIT must be assigned behind NEXT
+  private static checkInitAssigned(node: ExpressionNode, input: SyntaxInput): void {
+    const assigned = new Set<string>();
+    for (const next of node.findDirectExpressions(Expressions.ReduceNext)) {
+      for (const target of next.findDirectExpressions(Expressions.SimpleTarget)) {
+        assigned.add(target.getFirstToken().getStr().toUpperCase());
+      }
+    }
+
+    for (const init of node.findDirectExpressions(Expressions.ReduceInitDefinition)) {
+      const name = init.getFirstToken();
+      if (assigned.has(name.getStr().toUpperCase()) === false) {
+        input.issues.push(syntaxIssue(input, name, "INIT variable " + name.getStr() + " must be assigned behind NEXT"));
+        return;
+      }
     }
   }
 }

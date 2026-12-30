@@ -385,7 +385,9 @@ export class SpaghettiScope implements ISpaghettiScope {
     for (const n of this.allNodes()) {
       if (n.getIdentifier().filename === filename) {
         for (const v of n.getData().references) {
-          if (v.referenceType === ReferenceType.DataWriteReference && v.position.getFilename() === filename) {
+          if (v.referenceType === ReferenceType.DataWriteReference
+              && v.extra?.implicit !== true
+              && v.position.getFilename() === filename) {
             ret.push(v.position);
           }
         }

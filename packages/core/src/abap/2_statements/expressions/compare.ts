@@ -1,5 +1,5 @@
 import {seq, ver, tok, plus, optPrio, star, altPrio, Expression, AlsoIn} from "../combi";
-import {FieldSub, ClassName, Constant, Source, MethodCallChain, CompareOperator, SourceFieldSymbolChain} from ".";
+import {FieldSub, ClassName, Constant, Source, MethodCallChain, CompareOperator, SourceFieldSymbolChain, SelectionTable} from ".";
 import {WParenLeft, ParenRightW} from "../../1_lexer/tokens";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -32,7 +32,7 @@ export class Compare extends Expression {
 
     const fsassign = seq(SourceFieldSymbolChain, "IS", optPrio("NOT"), "ASSIGNED");
 
-    const ret = seq(star("NOT"), altPrio(rett, predicate, fsassign));
+    const ret = seq(star("NOT"), altPrio(rett, predicate, fsassign, SelectionTable));
 
     return ret;
   }
