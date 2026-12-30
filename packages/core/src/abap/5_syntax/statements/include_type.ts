@@ -98,7 +98,7 @@ export class IncludeType {
         || arrow?.startsWith("->")
         || node.getFirstChild()?.get() instanceof Expressions.SourceFieldSymbol
         || findLikeStart(node.getChildren(), input.scope).variable !== undefined) {
-      return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference);
+      return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference, false, true);
     }
     return new BasicTypes(input).resolveTypeName(node);
   }
