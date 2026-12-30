@@ -1,4 +1,4 @@
-import {ExpressionNode, TokenNode} from "../../nodes";
+import {ExpressionNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
 import {DecFloatType, NumericGenericType, PGenericType, SimpleType, StringType, VoidType, XSequenceType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -6,15 +6,8 @@ import {IMethodDefinition} from "../../types/_method_definition";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
+import {booleanFunction} from "../_boolean_function";
 import {Compare} from "./compare";
-
-// "boolc( a = b )" or "xsdbool( a = b )", which are parsed as part of the source
-function isBooleanFunction(source: ExpressionNode): boolean {
-  const children = source.getChildren();
-  return children.length === 4
-    && children[0] instanceof TokenNode
-    && ["BOOLC", "XSDBOOL"].includes(children[0].concatTokens().toUpperCase());
-}
 
 // "s && t", a string template, or a single built-in function with a character-like result, like substring( ) or boolc( )
 function isStringExpression(source: ExpressionNode, sourceType: AbstractType | undefined): boolean {
@@ -23,7 +16,7 @@ function isStringExpression(source: ExpressionNode, sourceType: AbstractType | u
   }
   const children = source.getChildren();
   // the operand in front of "&&" can be more than one node, "boolc( a = b ) && t" or "ref->* && t"
-  if (isBooleanFunction(source) || source.findDirectTokenByText("&&") !== undefined) {
+  if (booleanFunction(source) !== undefined || source.findDirectTokenByText("&&") !== undefined) {
     return true;
   }
   if (children.length !== 1 || !(children[0] instanceof ExpressionNode)) {

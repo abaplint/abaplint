@@ -1304,12 +1304,11 @@ export class TypeUtils {
     if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
       return true;
     } else if (source instanceof StructureType && target instanceof StructureType) {
-      const sourceComponents = source.getComponents();
-      const targetComponents = target.getComponents();
+      // an include counts as its components, also with a group name. A nested structure is one component
+      const sourceComponents = columns(source);
+      const targetComponents = columns(target);
       if (sourceComponents.length !== targetComponents.length) {
-        // an included or nested structure might be grouped differently, only flat lists of components are compared
-        const nested = (c: {type: AbstractType}) => c.type instanceof StructureType;
-        return sourceComponents.some(nested) || targetComponents.some(nested);
+        return false;
       }
       for (let i = 0; i < sourceComponents.length; i++) {
         if ((names && sourceComponents[i].name.toUpperCase() !== targetComponents[i].name.toUpperCase())

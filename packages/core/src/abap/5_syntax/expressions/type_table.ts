@@ -7,7 +7,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {ScopeType} from "../_scope_type";
 import {definitionToken} from "../_dashed_variable";
 import {TypeTableKey} from "./type_table_key";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class TypeTable {
   public static runSyntax(node: ExpressionNode | StatementNode, input: SyntaxInput,
@@ -47,6 +47,16 @@ export class TypeTable {
     }
 
     return new TypedIdentifier(name, input.filename, type);
+  }
+
+  /** "VALUE IS INITIAL" is part of the type in DATA, STATICS and CONSTANTS, but a type and a field symbol have no value */
+  public static checkNoValue(node: StatementNode, statement: string, input: SyntaxInput): void {
+    const type = node.findDirectExpression(Expressions.TypeTable) ?? node.findDirectExpression(Expressions.TypeStructure);
+    const value = type?.findDirectTokenByText("VALUE");
+    if (value) {
+      const message = "VALUE is not possible in " + statement;
+      input.issues.push(syntaxIssue(input, value, message));
+    }
   }
 
   private static checkUniqueness(keys: readonly ExpressionNode[], type: AbstractType): void {
