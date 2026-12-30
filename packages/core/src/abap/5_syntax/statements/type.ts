@@ -24,6 +24,7 @@ export class Type {
       Type.checkName(name, input, qualifiedNamePrefix);
     }
     TypeTable.checkNoValue(node, "TYPES", input);
+    TypeTable.checkNoReadOnly(node, "TYPES", input);
     const tt = node.findFirstExpression(Expressions.TypeTable);
     if (tt) {
       return TypeTable.runSyntax(node, input, qualifiedNamePrefix);

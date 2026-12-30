@@ -51,11 +51,21 @@ export class TypeTable {
 
   /** "VALUE IS INITIAL" is part of the type in DATA, STATICS and CONSTANTS, but a type and a field symbol have no value */
   public static checkNoValue(node: StatementNode, statement: string, input: SyntaxInput): void {
+    this.checkNoAddition(node, "VALUE", "VALUE", statement, input);
+  }
+
+  /** "READ-ONLY" is part of the type in DATA and CLASS-DATA, it is only for attributes */
+  public static checkNoReadOnly(node: StatementNode, statement: string, input: SyntaxInput): void {
+    // three tokens, and READ is also in "TABLE FOR READ RESULT"
+    this.checkNoAddition(node, "ONLY", "READ-ONLY", statement, input);
+  }
+
+  private static checkNoAddition(node: StatementNode, keyword: string, addition: string, statement: string, input: SyntaxInput): void {
     const type = node.findDirectExpression(Expressions.TypeTable) ?? node.findDirectExpression(Expressions.TypeStructure);
-    const value = type?.findDirectTokenByText("VALUE");
-    if (value) {
-      const message = "VALUE is not possible in " + statement;
-      input.issues.push(syntaxIssue(input, value, message));
+    const token = type?.findDirectTokenByText(keyword);
+    if (token) {
+      const message = addition + " is not possible in " + statement;
+      input.issues.push(syntaxIssue(input, token, message));
     }
   }
 

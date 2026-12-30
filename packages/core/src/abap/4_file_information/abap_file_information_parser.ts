@@ -337,9 +337,12 @@ export class ABAPFileInformationParser {
 
   private isReadOnly(statement: StatementNode): boolean {
     const definition = statement.findDirectExpression(Expressions.DataDefinition);
-    const nodes = definition ? [definition, ...definition.findAllExpressions(Expressions.TypeTableKey)] : [statement];
-    // In these grammar nodes, a direct READ token only occurs in the READ-ONLY modifier.
-    return nodes.some(node => node.findDirectTokenByText("READ") !== undefined);
+    const nodes = definition
+      ? [definition, ...definition.findDirectExpressions(Expressions.TypeTable),
+        ...definition.findDirectExpressions(Expressions.TypeStructure)]
+      : [statement];
+    // In these grammar nodes, a direct ONLY token only occurs in the READ-ONLY modifier, READ also in TABLE FOR READ RESULT.
+    return nodes.some(node => node.findDirectTokenByText("ONLY") !== undefined);
   }
 
   private parseMethodDefinition(node: StructureNode | undefined, visibility: Visibility): InfoMethodDefinition[] {
