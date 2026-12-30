@@ -1061,9 +1061,22 @@
           "type": "array",
           "default": []
         },
+        "forbiddenPatterns": {
+          "description": "Regular expressions matching comment text that is not allowed, case insensitive. The quickfix removes the entire comment.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
         "maxIssuesPerFile": {
           "type": "number",
           "default": 10
+        },
+        "requireSpaceAfterQuote": {
+          "description": "Require a space after the opening quote in comments, e.g. \" comment instead of \"comment. ABAP Doc (\"!), pseudo comments (\"#EC) and pragmas (\"##) are exempt.",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -1072,7 +1085,9 @@
         }
       },
       "required": [
-        "allowEndOfLine"
+        "allowEndOfLine",
+        "forbiddenPatterns",
+        "requireSpaceAfterQuote"
       ],
       "type": "object"
     },
@@ -1639,6 +1654,25 @@
       },
       "type": "object"
     },
+    "CreateObjectRedundantTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "CyclicOOConf": {
       "additionalProperties": false,
       "properties": {
@@ -1929,6 +1963,25 @@
         "domain",
         "class"
       ],
+      "type": "object"
+    },
+    "DoubleColonConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "DoubleSpaceConf": {
@@ -4015,6 +4068,17 @@
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
             },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
+            },
             "cyclic_oo": {
               "anyOf": [
                 {
@@ -4102,6 +4166,17 @@
                 }
               ],
               "description": "Ensures descriptions in class metadata exist.\nhttps://rules.abaplint.org/description_empty"
+            },
+            "double_colon": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DoubleColonConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for double colons in chained statements, all statements are checked.\nTags: SingleFile\nhttps://rules.abaplint.org/double_colon"
             },
             "double_space": {
               "anyOf": [
@@ -4861,6 +4936,17 @@
                 }
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
+            },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
             },
             "max_one_method_parameter_per_line": {
               "anyOf": [
@@ -7040,6 +7126,17 @@
               ],
               "description": "Finds assignments from a local variable that is always initial\nTags: Quickfix\nhttps://rules.abaplint.org/copy_of_initial_variable"
             },
+            "create_object_redundant_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CreateObjectRedundantTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Finds CREATE OBJECT with a TYPE that is the same class as the type of the variable\nTags: Quickfix\nhttps://rules.abaplint.org/create_object_redundant_type"
+            },
             "cyclic_oo": {
               "anyOf": [
                 {
@@ -7127,6 +7224,17 @@
                 }
               ],
               "description": "Ensures descriptions in class metadata exist.\nhttps://rules.abaplint.org/description_empty"
+            },
+            "double_colon": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DoubleColonConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks for double colons in chained statements, all statements are checked.\nTags: SingleFile\nhttps://rules.abaplint.org/double_colon"
             },
             "double_space": {
               "anyOf": [
@@ -7886,6 +7994,17 @@
                 }
               ],
               "description": "Searches for expressions where extra parentheses can safely be removed\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/many_parentheses"
+            },
+            "max_one_method_output_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MaxOneMethodOutputParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Report methods declaring more than one EXPORTING, CHANGING or RETURNING parameter.\nTags: Styleguide, SingleFile\nhttps://rules.abaplint.org/max_one_method_output_parameter"
             },
             "max_one_method_parameter_per_line": {
               "anyOf": [
@@ -10697,6 +10816,25 @@
       },
       "type": "object"
     },
+    "MaxOneMethodOutputParameterConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "MaxOneMethodParameterPerLineConf": {
       "additionalProperties": false,
       "properties": {
@@ -11798,6 +11936,11 @@
           "type": "boolean",
           "default": true
         },
+        "offsetAndLength": {
+          "description": "Checks for obsolete offset and length specifications, e.g. field(*), field(+2), field+0",
+          "type": "boolean",
+          "default": true
+        },
         "pack": {
           "description": "Checks for PACK",
           "type": "boolean",
@@ -11913,7 +12056,8 @@
         "loopExtract",
         "sortExtract",
         "translate",
-        "getReference"
+        "getReference",
+        "offsetAndLength"
       ],
       "type": "object"
     },
@@ -13915,6 +14059,11 @@
           "type": "boolean",
           "default": true
         },
+        "booleanEquals": {
+          "description": "Report assert_equals with abap_true or abap_false for exp, use assert_true or assert_false",
+          "type": "boolean",
+          "default": true
+        },
         "cannotFail": {
           "description": "Report assertions that cannot fail: assert_equals or assert_equals_float with the same operand for act and exp, assert_true with abap_true or 'X', assert_false with abap_false, space or ' '",
           "type": "boolean",
@@ -13948,7 +14097,8 @@
         "cannotFail",
         "assertStatement",
         "missingAssertion",
-        "missingFail"
+        "missingFail",
+        "booleanEquals"
       ],
       "type": "object"
     },

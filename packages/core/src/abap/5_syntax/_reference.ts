@@ -31,6 +31,8 @@ export interface IReferenceExtras {
   ooName?: string,
   ooType?: "CLAS" | "INTF" | "Void",
   foundQualified?: boolean,
+  /** the position is a keyword and not the name of the resolved identifier, eg. RETURN with an expression */
+  implicit?: boolean,
 }
 
 export interface IReference {

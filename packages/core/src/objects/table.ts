@@ -287,9 +287,10 @@ export class Table extends AbstractObject {
         }
       } else if (comptype === "R") {
         if (field.ROLLNAME === undefined) {
-          throw new Error("Expected ROLLNAME");
-        }
-        if (field.ROLLNAME === "DATA") {
+          components.push({
+            name: field.FIELDNAME,
+            type: new Types.UnknownType("Table " + this.getName() + ", ROLLNAME undefined, " + field.FIELDNAME)});
+        } else if (field.ROLLNAME === "DATA") {
           components.push({
             name: field.FIELDNAME,
             type: new DataReference(AnyType.get())});
@@ -337,19 +338,18 @@ export class Table extends AbstractObject {
           }
         }
         const datatype = field.DATATYPE;
-        if (datatype === undefined) {
-          throw new Error("Expected DATATYPE, while parsing TABL " + this.getName());
-        }
         const length = field.LENG ? field.LENG : field.INTLEN;
         components.push({
           name: field.FIELDNAME,
-          type: ddic.textToType({
-            text: datatype,
-            length: length,
-            decimals: field.DECIMALS,
-            infoText: this.getName() + "-" + field.FIELDNAME,
-            description: field.DDTEXT,
-          })});
+          type: datatype === undefined
+            ? new Types.UnknownType("Table " + this.getName() + ", DATATYPE undefined, " + field.FIELDNAME)
+            : ddic.textToType({
+              text: datatype,
+              length: length,
+              decimals: field.DECIMALS,
+              infoText: this.getName() + "-" + field.FIELDNAME,
+              description: field.DDTEXT,
+            })});
       } else {
         components.push({
           name: field.FIELDNAME,

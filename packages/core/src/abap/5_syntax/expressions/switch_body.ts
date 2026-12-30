@@ -7,6 +7,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {VoidType} from "../../types/basic";
 import {Let} from "./let";
+import {Throw} from "./throw";
 import {resultLets, runResult} from "../_result_let";
 import {isConstant} from "../_constant_operand";
 import {ObjectOriented} from "../_object_oriented";
@@ -77,9 +78,9 @@ export class SwitchBody {
       previous = undefined;
     }
 
-    // the helper fields in front of a THROW
+    // the helper fields in front of a THROW are visible in its parameters
     for (const t of node.findDirectExpressions(Expressions.Throw)) {
-      runResult(t, lets, input, () => undefined);
+      runResult(t, lets, input, () => Throw.runSyntax(t, input));
     }
 
     if (scoped === true) {

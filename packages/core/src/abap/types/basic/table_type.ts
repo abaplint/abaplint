@@ -87,6 +87,11 @@ export class TableType extends AbstractType {
   }
 
   public isGeneric() {
+    const access = this.getAccessType();
+    if (access === TableAccessType.index || access === TableAccessType.any) {
+      // the table kind is left open, also when the key is given
+      return true;
+    }
     if (this.options.primaryKey?.type !== TableAccessType.standard
         && this.options.keyType === TableKeyType.user
         && this.options.primaryKey?.keyFields.length === 0) {
