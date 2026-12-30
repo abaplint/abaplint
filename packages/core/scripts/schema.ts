@@ -212,6 +212,7 @@ import {SelectSingleFullKeyConf} from "../src/rules/select_single_full_key";
 import {SelectionScreenEmptyBlockConf} from "../src/rules/selection_screen_empty_block";
 import {SelectionScreenNamingConf} from "../src/rules/selection_screen_naming";
 import {SelectionScreenTextsMissingConf} from "../src/rules/selection_screen_texts_missing";
+import {SelfReferenceConf} from "../src/rules/self_reference";
 import {SequentialBlankConf} from "../src/rules/sequential_blank";
 import {SequentialReadSortedConf} from "../src/rules/sequential_read_sorted";
 import {ShortCaseConf} from "../src/rules/short_case";
@@ -228,6 +229,7 @@ import {SQLValueConversionConf} from "../src/rules/sql_value_conversion";
 import {StaleSubrcConf} from "../src/rules/stale_subrc";
 import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
+import {StaticComponentPrefixConf} from "../src/rules/static_component_prefix";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
 import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
@@ -503,6 +505,7 @@ export interface IConfig {
     "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
+    "self_reference"?: SelfReferenceConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
     "sequential_read_sorted"?: SequentialReadSortedConf | boolean,
     "short_case"?: ShortCaseConf | boolean,
@@ -519,6 +522,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
@@ -783,6 +787,7 @@ export interface IConfig {
     "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
+    "self_reference"?: SelfReferenceConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
     "sequential_read_sorted"?: SequentialReadSortedConf | boolean,
     "short_case"?: ShortCaseConf | boolean,
@@ -799,6 +804,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
