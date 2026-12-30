@@ -246,28 +246,22 @@ export class Table extends AbstractObject {
           found = found.getType();
         }
         if (found instanceof Types.StructureType) {
+          // Note: "--AP" are .APPENDS and get no suffix
+          const append = field.FIELDNAME === ".INCLU--AP";
+          // the components of an .INCLUDE or append are aligned like a substructure, one object per
+          // .INCLUDE keeps two includes of the same structure apart
+          const include: Types.IStructureInclude = append
+            ? {name: field.PRECFIELD, type: found, append: true}
+            : {name: field.PRECFIELD, type: found};
           if (field.GROUPNAME !== undefined) {
-            components.push({name: field.GROUPNAME, type: found, asInclude: true});
+            components.push({name: field.GROUPNAME, type: found, asInclude: true, includes: [include]});
           }
 
-          // the components of an .INCLUDE are aligned like a substructure, one object per .INCLUDE
-          // keeps two includes of the same structure apart
-          const include: Types.IStructureInclude = {name: field.PRECFIELD};
-          // Note: "--AP" are .APPENDS
-          if (field.FIELDNAME === ".INCLU--AP") {
-            // copy all of the component, a group of the included structure stays a group
-            for (const c of found.getComponents()) {
-              components.push({...c});
-            }
-          } else if (field.FIELDNAME.startsWith(".INCLU-") === false) {
-            for (const c of found.getComponents()) {
-              components.push({...c, includes: [include, ...c.includes ?? []]});
-            }
-          } else {
-            const postfix = field.FIELDNAME.substring(".INCLU-".length);
-            for (const c of found.getComponents()) {
-              components.push({...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]});
-            }
+          const postfix = append === false && field.FIELDNAME.startsWith(".INCLU-")
+            ? field.FIELDNAME.substring(".INCLU-".length) : "";
+          // copy all of the component, a group of the included structure stays a group
+          for (const c of found.getComponents()) {
+            components.push({...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]});
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))
             && found instanceof Types.UnknownType) {
