@@ -178,23 +178,18 @@ export class BasicTypes {
     if (children[1]?.getFirstToken().getStr() === "=>"
         || children[1]?.getFirstToken().getStr() === "->"
         || this.isReferenceInComponent(chain)) {
-      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference);
+      type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference, false, true);
     } else {
       const name = children[0].getFirstToken().getStr();
       // the name of the variable can contain dashes, eg. "sy-repid"
       const start = findLikeStart(children, this.input.scope);
-      let found = start.variable;
+      const found = start.variable;
       children = children.slice(start.next);
 
       type = found?.getType();
       if (children.length === 0 && found?.getMeta().includes(IdentifierMeta.GenericLength)) {
         // a field symbol TYPE c, n, x or p without a length is generic, LIKE it gives no complete type
         type = BasicTypes.genericLength(type);
-      }
-
-      if (found === undefined) {
-        found = this.input.scope.findExtraLikeType(name);
-        type = found?.getType();
       }
 
       if (found) {
@@ -1130,7 +1125,7 @@ export class BasicTypes {
     let arrow = children.findIndex(c => c.get() instanceof InstanceArrow);
 
     const start = new ExpressionNode(expr.get()).setChildren(children.slice(0, arrow));
-    let context = FieldChain.runSyntax(start, this.input, ReferenceType.DataReadReference);
+    let context = FieldChain.runSyntax(start, this.input, ReferenceType.DataReadReference, false, true);
     while (context instanceof ObjectReferenceType) {
       const name = children[arrow + 1];
       if (arrow === last) {
