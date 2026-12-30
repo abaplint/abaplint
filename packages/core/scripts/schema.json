@@ -544,6 +544,25 @@
       },
       "type": "object"
     },
+    "BlockIndentationConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "BooleanFlagViaIfConf": {
       "additionalProperties": false,
       "properties": {
@@ -1108,6 +1127,39 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "CheckErrorParameterConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "parameterName": {
+          "description": "Pattern for the name of the EXPORTING parameter that returns the error, eg. \"^E_ERROR$\", case insensitive. Nothing is reported if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "parameterType": {
+          "description": "Optional pattern for the type of the parameter, eg. \"^ZCL_ERROR$\", case insensitive. For references it is matched against the name of the class or interface. Every type is accepted if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "parameterName",
+        "parameterType"
+      ],
       "type": "object"
     },
     "CheckIncludeConf": {
@@ -3639,6 +3691,17 @@
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
             },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
+            },
             "boolean_flag_via_if": {
               "anyOf": [
                 {
@@ -3858,6 +3921,17 @@
                 }
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
+            },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
             },
             "check_include": {
               "anyOf": [
@@ -5157,6 +5231,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
+            },
             "no_exclamation_escape": {
               "anyOf": [
                 {
@@ -5178,6 +5263,17 @@
                 }
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
+            },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
             },
             "no_inline_in_optional_branches": {
               "anyOf": [
@@ -6730,6 +6826,17 @@
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
             },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
+            },
             "boolean_flag_via_if": {
               "anyOf": [
                 {
@@ -6949,6 +7056,17 @@
                 }
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
+            },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
             },
             "check_include": {
               "anyOf": [
@@ -8248,6 +8366,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
+            },
             "no_exclamation_escape": {
               "anyOf": [
                 {
@@ -8269,6 +8398,17 @@
                 }
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
+            },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
             },
             "no_inline_in_optional_branches": {
               "anyOf": [
@@ -10035,6 +10175,16 @@
           "type": "boolean",
           "default": false
         },
+        "calculations": {
+          "description": "Report calculations with operands of different types",
+          "type": "boolean",
+          "default": false
+        },
+        "comparisons": {
+          "description": "Report comparisons of operands with different types, also in CASE and SWITCH",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -10042,6 +10192,11 @@
           },
           "type": "array",
           "default": []
+        },
+        "parameters": {
+          "description": "Report actual parameters of another type than the parameter, in method calls, constructor calls and CALL FUNCTION",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -10057,6 +10212,9 @@
       "required": [
         "assignments",
         "valueComponents",
+        "parameters",
+        "comparisons",
+        "calculations",
         "allowLossless"
       ],
       "type": "object"
@@ -11510,6 +11668,42 @@
       ],
       "type": "object"
     },
+    "NoExceptionsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowRaisingIn": {
+          "description": "Patterns for the names of interfaces and classes whose methods may raise, eg. \"^IF_\", case insensitive. A method that is declared there, also when it is implemented or redefined in another class, may raise the exceptions of its declaration",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Switches the rule on, nothing is reported if it is false",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowRaisingIn"
+      ],
+      "type": "object"
+    },
     "NoExclamationEscapeConf": {
       "additionalProperties": false,
       "properties": {
@@ -11546,6 +11740,48 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoInheritanceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowedSuperClasses": {
+          "description": "Patterns for the names of superclasses that are allowed, eg. \"^CX_\" for exception classes, case insensitive. Classes with these names may also be ABSTRACT and not FINAL",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Nothing is reported if it is false",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "requireFinal": {
+          "description": "Also report classes that are not FINAL",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowedSuperClasses",
+        "requireFinal"
+      ],
       "type": "object"
     },
     "NoInlineInOptionalBranchesConf": {
