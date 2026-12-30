@@ -1061,9 +1061,22 @@
           "type": "array",
           "default": []
         },
+        "forbiddenPatterns": {
+          "description": "Regular expressions matching comment text that is not allowed, case insensitive. The quickfix removes the entire comment.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
         "maxIssuesPerFile": {
           "type": "number",
           "default": 10
+        },
+        "requireSpaceAfterQuote": {
+          "description": "Require a space after the opening quote in comments, e.g. \" comment instead of \"comment. ABAP Doc (\"!), pseudo comments (\"#EC) and pragmas (\"##) are exempt.",
+          "type": "boolean",
+          "default": false
         },
         "severity": {
           "$ref": "#/definitions/Severity",
@@ -1072,7 +1085,9 @@
         }
       },
       "required": [
-        "allowEndOfLine"
+        "allowEndOfLine",
+        "forbiddenPatterns",
+        "requireSpaceAfterQuote"
       ],
       "type": "object"
     },
