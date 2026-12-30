@@ -336,3 +336,17 @@ statementExpectFail([
   "DATA foo TYPE c LENGTH ref->const+1(1).",
   "DATA foo TYPE c LENGTH ref->const(2).",
 ], "DATA, no constant behind a reference");
+
+statementType([
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const.",
+  "DATA foo TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line INITIAL SIZE struc-comp.",
+  "DATA foo LIKE STANDARD TABLE OF bar INITIAL SIZE lcl=>const.",
+  "DATA foo TYPE RANGE OF i INITIAL SIZE ref->const.",
+], "DATA, INITIAL SIZE with a constant", Statements.Data);
+
+statementExpectFail([
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const + 1.",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE ( const ).",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE const(1).",
+  "DATA foo TYPE STANDARD TABLE OF i INITIAL SIZE NEW lcl( )->const.",
+], "DATA, no constant behind INITIAL SIZE");

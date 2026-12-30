@@ -1,9 +1,9 @@
 import {ExpressionNode, TokenNode} from "../nodes";
 import * as Expressions from "../2_statements/expressions";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {CharacterType, StructureType, TableType, UnknownType, VoidType} from "../types/basic";
+import {CharacterType, StructureType, TableType} from "../types/basic";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
-import {ComponentName} from "./expressions/component_name";
+import {isKnown, isTableLine, resolveRowComponent} from "./_corresponding_common";
 
 type Node = ExpressionNode | TokenNode;
 
@@ -137,20 +137,16 @@ export class CorrespondingMapping {
         // the length does not matter here
         return isKnown(type) ? new CharacterType(1) : undefined;
       } else if (child.get() instanceof Expressions.ComponentName) {
-        const dashed = ComponentName.findDashed(type, children, i);
-        if (dashed) {
-          type = dashed.type;
-          i = dashed.last;
-          continue;
-        } else if (isKnown(type) === false) {
+        const component = resolveRowComponent(type, children, i);
+        if (component === "unknown") {
           type = undefined;
           continue;
-        }
-        type = type instanceof StructureType ? type.getComponentByName(child.concatTokens()) : undefined;
-        if (type === undefined) {
+        } else if (component === undefined) {
           this.report(chain, name);
           return "reported";
         }
+        type = component.type;
+        i = component.last;
       } else if (child.concatTokens() !== "-") {
         // only components of the row itself, no "ref->a", "tab[ 1 ]" and "tab[]"
         this.report(chain, name);
@@ -169,12 +165,4 @@ export class CorrespondingMapping {
 /** a mapping rule can combine a structure with an internal table, the names are always those of the row */
 function rowOf(type: AbstractType | undefined): AbstractType | undefined {
   return type instanceof TableType ? type.getRowType() : type;
-}
-
-function isTableLine(node: Node): boolean {
-  return node.concatTokens().toUpperCase() === "TABLE_LINE";
-}
-
-function isKnown(type: AbstractType | undefined): boolean {
-  return type !== undefined && !(type instanceof VoidType) && !(type instanceof UnknownType);
 }

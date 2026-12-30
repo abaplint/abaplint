@@ -1,5 +1,5 @@
 import {seq, opt, alt, per, Expression, altPrio, optPrio, plusPrio, plus, ver, AlsoIn} from "../combi";
-import {Constant, TypeName, Integer, EntityAssociation} from ".";
+import {Constant, TypeName, Integer, EntityAssociation, SimpleFieldChain2} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 import {FieldChain} from "./field_chain";
 import {TypeTableKey} from "./type_table_key";
@@ -9,7 +9,7 @@ import {derivedTypesAlt} from "./_derived_types";
 export class TypeTable extends Expression {
   public getRunnable(): IStatementRunnable {
     const header = "WITH HEADER LINE";
-    const initial = seq("INITIAL SIZE", Constant);
+    const initial = seq("INITIAL SIZE", altPrio(Constant, SimpleFieldChain2));
 
     const generic = seq(opt(alt("STANDARD", "HASHED", "INDEX", "SORTED", "ANY")), "TABLE");
 
