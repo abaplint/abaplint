@@ -57,11 +57,12 @@ function openType(open: readonly OpenStructure[], path: readonly string[]): Abst
   return current.unknownInclude;
 }
 
-/** Like findChainStart, for the operand of LIKE and INCLUDE STRUCTURE, which can also start with the structure
+/** Like findChainStart, for the names in a declaration, eg. the operand of LIKE and INCLUDE STRUCTURE. These can
+ * also start with an instance attribute in a static method, as only its type is used, or with the structure
  * being declared. In a definition of a class or interface a variable of the program that has the components
  * comes first, everywhere else the structure being declared */
 export function findLikeStart(children: readonly INode[], scope: CurrentScope): ChainStart {
-  const outer = findChainStart(children, scope);
+  const outer = findInstanceAttribute(children, scope) ?? findChainStart(children, scope);
   if (scope.getOpenStructures().length === 0) {
     return outer;
   }
@@ -76,10 +77,22 @@ export function findLikeStart(children: readonly INode[], scope: CurrentScope): 
   for (let count = names.length - 1; count > 0; count--) {
     const variable = findOpenStructure(scope, "data", names.slice(0, count).join("-"), names.slice(count));
     if (variable) {
-      return {variable, next: count * 2 - 1, isOpen: true};
+      return {variable, next: count * 2 - 1, notInScope: true};
     }
   }
   return outer;
+}
+
+/** The instance attribute a chain in a static method starts with. It hides a variable of the program with the
+ * same name, unless only that one has the components */
+function findInstanceAttribute(children: readonly INode[], scope: CurrentScope): ChainStart | undefined {
+  const [name, ...path] = chainNames(children);
+  const variable = scope.findExtraLikeType(name);
+  if (variable === undefined
+      || hasComponents(variable.getType(), path) === false && scope.findVariable(name) !== undefined) {
+    return undefined;
+  }
+  return {variable, next: 1, notInScope: true};
 }
 
 /** "lcl=>struc-f" and "ref->struc-f" inside the declaration of the attribute "struc" of lcl, children[index] is "struc" */
