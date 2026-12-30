@@ -15,7 +15,7 @@ export class SQLField extends Expression {
 
     const as = seq("AS", SQLAsName);
 
-    const parenFieldName = seq(tok(WParenLeftW), SQLFieldName, altPrio(tok(WParenRightW), tok(WParenRight)));
+    const parenFieldName = seq(tok(WParenLeftW), altPrio(SQLFieldName, Constant), altPrio(tok(WParenRightW), tok(WParenRight)));
 
     const fieldNoAgg = altPrio(SQLCase,
                                SQLFunction,

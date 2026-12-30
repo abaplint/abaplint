@@ -1,5 +1,5 @@
 import {ver, seq, optPrio, altPrio, Expression, plusPrio, tok, AlsoIn} from "../combi";
-import {SQLSource, SQLFieldName, SQLAliasField, Dynamic, SQLIn, SQLCompareOperator, SQLFunction, SQLAggregation, SQLCase, Source, SimpleSource3, SQLPathForColumn, ConstantString} from ".";
+import {SQLSource, SQLFieldName, SQLAliasField, Dynamic, SQLIn, SQLCompareOperator, SQLFunction, SQLAggregation, SQLCase, Source, SimpleSource3, SQLPathForColumn, ConstantString, Integer} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 import {DashW, ParenLeftW, WAt, WDash, WDashW, WParenLeftW, WParenRightW} from "../../1_lexer/tokens";
@@ -28,14 +28,15 @@ export class SQLCompare extends Expression {
 
     // a dash without whitespace on either side is a component selector, eg. "host-comp"
     const minus = altPrio(tok(WDashW), tok(WDash), tok(DashW));
-    const arithmetic = seq(altPrio("+", minus, "*", "/"), SQLFieldName);
+    const arithmetic = seq(altPrio("+", minus, "*", "/"), altPrio(SQLFieldName, Integer));
     const arith = ver(Release.v750, plusPrio(arithmetic), {also: AlsoIn.OpenABAP});
     // the left hand side can also concatenate with &&, the right hand side can not
-    const concat = seq("&&", altPrio(SQLFieldName, ConstantString, at));
+    const concat = seq("&&", altPrio(SQLFieldName, Integer, ConstantString, at));
     const arithLeft = ver(Release.v750, plusPrio(altPrio(arithmetic, concat)), {also: AlsoIn.OpenABAP});
 
     const lhs = altPrio(SQLCase, SQLAggregation, SQLFunction, seq(ConstantString, optPrio(arithLeft)),
-                        seq(altPrio(SQLPathForColumn, SQLAliasField, SQLFieldName), optPrio(arithLeft)), seq(at, optPrio(arithLeft)));
+                        seq(altPrio(SQLPathForColumn, SQLAliasField, SQLFieldName, Integer), optPrio(arithLeft)),
+                        seq(at, optPrio(arithLeft)));
     // SQL expressions on the right side of a WHERE comparison, from 7.55, "param EQ ( CASE ... END )"
     const parenCase = ver(Release.v755, seq(tok(WParenLeftW), SQLCase, tok(WParenRightW)), {also: AlsoIn.OpenABAP});
     const rhs = altPrio(seq(SQLCompareOperator, altPrio(sub, SQLCase, parenCase, SQLAggregation, SQLFunction, seq(source, optPrio(arith)))),

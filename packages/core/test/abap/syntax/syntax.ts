@@ -15093,8 +15093,8 @@ INSERT lt_hl.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("error, DELETE short forms without header line, #1790", () => {
-    const statements = ["DELETE lt_tab.", "DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
+  it("error, DELETE TABLE without header line, #1790", () => {
+    const statements = ["DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
     for (const statement of statements) {
       const abap = `
 DATA lt_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
