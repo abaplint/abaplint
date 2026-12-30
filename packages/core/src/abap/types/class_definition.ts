@@ -107,7 +107,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     this.checkInterfaceVisibility(input, node);
     this.checkMethodsFromSuperClasses(input);
     this.checkMethodNameConflicts(input);
-    checkAliasNameConflicts(input, this.aliases, this.methodDefs, this.attributes, this.types);
+    checkAliasNameConflicts(input, this.aliases, this.methodDefs, this.attributes, this.types, this);
     this.checkEventNameConflicts(input);
     this.checkClassNameLength(input);
     this.checkMethodNameLength(input);
