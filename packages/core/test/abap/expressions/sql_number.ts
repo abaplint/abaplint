@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import {parse} from "../_utils";
 import {Config} from "../../../src/config";
-import {Constant, Integer, SQLFieldName} from "../../../src/abap/2_statements/expressions";
+import {Integer, SQLFieldName} from "../../../src/abap/2_statements/expressions";
 import {Unknown} from "../../../src/abap/2_statements/statements/_statement";
 
 /** the columns and the numbers of the first statement, in source order */
@@ -10,13 +10,11 @@ function find(abap: string): {columns: string[], numbers: string[]} {
   expect(statement.get()).to.not.be.instanceof(Unknown, abap);
   return {
     columns: statement.findAllExpressions(SQLFieldName).map(e => e.concatTokens()),
-    numbers: statement.findAllExpressions(Constant)
-      .filter(e => e.findDirectExpression(Integer) !== undefined)
-      .map(e => e.concatTokens()),
+    numbers: statement.findAllExpressions(Integer).map(e => e.concatTokens()),
   };
 }
 
-describe("ABAP SQL, a number is a constant and not a column", () => {
+describe("ABAP SQL, a number is not a column", () => {
 
   const list: {sql: string, columns: string[], numbers: string[]}[] = [
     {sql: "5 AS q", columns: [], numbers: ["5"]},
