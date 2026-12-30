@@ -1,8 +1,10 @@
 import * as Expressions from "../../2_statements/expressions";
-import {StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode} from "../../nodes";
 import {BasicTypes} from "../basic_types";
+import {TypeTable} from "../expressions/type_table";
+import {voidIfGeneric, withStandardKey} from "../_generic_definition";
 import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
-import {Integer8Type, IntegerType, NumericType, PackedType, UnknownType} from "../../types/basic";
+import {Integer8Type, IntegerType, NumericType, PackedType, TableType, UnknownType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {definitionToken} from "../_dashed_variable";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -12,9 +14,10 @@ import {VoidType} from "../../types/basic";
 export class Constant {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier {
     const basic = new BasicTypes(input);
-    const found = basic.simpleType(node);
+    const table = node.findDirectExpression(Expressions.TypeTable);
+    const found = table ? this.tableType(node, table, input) : basic.simpleType(node);
     if (found) {
-      const val = basic.findValue(node) ?? this.initialNumber(node, found.getType());
+      const val = table ? undefined : basic.findValue(node) ?? this.initialNumber(node, found.getType());
       basic.checkEnumValue(node, found.getType());
       const meta = [IdentifierMeta.ReadOnly, IdentifierMeta.Static];
       if (this.isOnlyDigits(found.getName()) && this.allowOnlyDigitsName(node, input) === false) {
@@ -43,6 +46,29 @@ export class Constant {
     }
 
     throw new AssertError("Statement Constant: unexpected structure");
+  }
+
+  /** a table type defined in the statement, it takes only VALUE IS INITIAL */
+  private tableType(node: StatementNode, table: ExpressionNode, input: SyntaxInput): TypedIdentifier | undefined {
+    const values = node.concatTokens().toUpperCase().split(" VALUE IS INITIAL").length - 1;
+    if (values === 0) {
+      throw new Error("VALUE missing in expression");
+    } else if (values > 1) {
+      throw new Error("VALUE IS INITIAL can only be specified once");
+    } else if (input.scope.isAnyOO() && table.findDirectTokenByText("OCCURS")) {
+      throw new Error("OCCURS is not supported in the OO context");
+    }
+
+    const found = TypeTable.runSyntax(node, input);
+    if (found === undefined) {
+      return undefined;
+    }
+    const type = found.getType();
+    if (type instanceof TableType && type.isWithHeader()) {
+      throw new Error("CONSTANTS cannot have a header line, " + found.getName());
+    }
+    const message = "CONSTANTS definition cannot be generic, " + found.getName();
+    return voidIfGeneric(found.getToken(), type, message, node, input) ?? withStandardKey(found);
   }
 
   // the value of VALUE IS INITIAL is known for the types of whole numbers

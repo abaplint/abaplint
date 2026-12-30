@@ -1121,4 +1121,88 @@ ENDCLASS.`;
     expect(issues[0].getMessage()).to.equals("Implement method \"lock\" from interface \"zif_unit\"");
   });
 
+
+  describe("INTERFACES, abstract methods of included interfaces", () => {
+    const interfaces = `
+INTERFACE lif_a.
+  METHODS m.
+ENDINTERFACE.
+INTERFACE lif_c.
+  INTERFACES lif_a.
+  ALIASES cm FOR lif_a~m.
+ENDINTERFACE.
+INTERFACE lif_d.
+  INTERFACES lif_c.
+  ALIASES dm FOR lif_c~cm.
+ENDINTERFACE.
+INTERFACE lif_e.
+  INTERFACES lif_a.
+  METHODS e.
+  ALIASES em FOR lif_a~m.
+ENDINTERFACE.
+INTERFACE lif_f.
+  INTERFACES lif_a.
+  METHODS m.
+ENDINTERFACE.
+`;
+
+    const run = async (definition: string, method = "", sub = "") => {
+      const contents = `${interfaces}
+CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    ${definition}
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  ${method === "" ? "" : `METHOD ${method}.
+  ENDMETHOD.`}
+ENDCLASS.
+${sub === "" ? "" : `CLASS lsub DEFINITION ABSTRACT INHERITING FROM lcl.
+  PUBLIC SECTION.
+    ${sub}
+ENDCLASS.
+CLASS lsub IMPLEMENTATION.
+ENDCLASS.`}`;
+      const issues = await runMulti([{filename: "zfoobar.prog.abap", contents}]);
+      return issues.map(i => i.getMessage());
+    };
+
+    const missingM = `Implement method "m" from interface "lif_a"`;
+
+    const tests: {definition: string, method?: string, sub?: string, expected?: string[]}[] = [
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS lif_a~m."},
+      {definition: "INTERFACES lif_c ALL METHODS ABSTRACT."},
+      {definition: "INTERFACES lif_c.", expected: [missingM]},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e em."},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e.", expected: [missingM]},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS e.", method: "lif_a~m"},
+      {definition: "INTERFACES lif_e ABSTRACT METHODS em.", expected: [`Implement method "e" from interface "lif_e"`]},
+      // lif_f has a method m of its own
+      {definition: "INTERFACES lif_f ABSTRACT METHODS m.", expected: [missingM]},
+      {definition: "INTERFACES lif_f ABSTRACT METHODS lif_a~m.", expected: [`Implement method "m" from interface "lif_f"`]},
+      {definition: "INTERFACES lif_f ABSTRACT METHODS m lif_a~m."},
+      // more than one INTERFACES statement
+      {definition: "INTERFACES lif_a.\n    INTERFACES lif_c ABSTRACT METHODS cm."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.\n    INTERFACES lif_a."},
+      {definition: "INTERFACES lif_a ABSTRACT METHODS m.\n    INTERFACES lif_c."},
+      {definition: "INTERFACES lif_c ALL METHODS ABSTRACT.\n    INTERFACES lif_a."},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS dm."},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS lif_a~m.", expected: [missingM]},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_d ABSTRACT METHODS lif_c~cm.", expected: [missingM]},
+      {definition: "INTERFACES lif_c.\n    INTERFACES lif_a ABSTRACT METHODS m.", expected: [missingM]},
+      {definition: "INTERFACES lif_a.\n    INTERFACES lif_c ALL METHODS ABSTRACT.", expected: [missingM]},
+      // abstract in the super class
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.", sub: "INTERFACES lif_a."},
+      {definition: "INTERFACES lif_c ABSTRACT METHODS cm.", sub: "INTERFACES lif_d."},
+      {definition: "INTERFACES lif_a ALL METHODS ABSTRACT.", sub: "INTERFACES lif_c."},
+    ];
+
+    for (const t of tests) {
+      const title = [t.definition.replace(/\s+/g, " "), t.method, t.sub].filter(p => p !== undefined).join(", ");
+      it(title, async () => {
+        expect(await run(t.definition, t.method, t.sub)).to.deep.equal(t.expected ?? []);
+      });
+    }
+  });
+
 });
