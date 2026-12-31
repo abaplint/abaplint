@@ -157,10 +157,18 @@ export class SQLExpressionType {
     const name = node.getFirstToken().getStr().toUpperCase();
     const literal = node.getLastToken().getStr();
     const length = literal.substring(1, literal.length - 1).replace(/``/g, "`").length;
-    if (["DEC", "CURR", "QUAN", "UNIT"].includes(name) || length === 0) {
+    if (["DEC", "CURR", "QUAN"].includes(name) || length === 0) {
       return undefined;
     }
+    if (name === "UNIT") {
+      return this.unitType(Math.max(2, length));
+    }
     return this.dictionaryType(name, name === "RAW" ? Math.ceil(length / 2) : length);
+  }
+
+  /** the dictionary type UNIT has 2 or 3 characters */
+  private unitType(length: number | undefined): AbstractType | undefined {
+    return length === 2 || length === 3 ? new CharacterType(length) : undefined;
   }
 
   private dictionaryType(name: string, length?: number, decimals?: number): AbstractType {
@@ -371,21 +379,41 @@ export class SQLExpressionType {
     const children = node.getChildren();
     const as = children.findIndex(c => !(c instanceof ExpressionNode) && c.concatTokens().toUpperCase() === "AS");
     const name = children[as + 1].concatTokens().toUpperCase();
-    if (node.findDirectTokenByText("@")) {
+    if (name === "SSTRING") {
+      return StringType.get();
+    } else if (node.findDirectTokenByText("@")) {
       // the length is a constant
       return undefined;
     }
 
-    const [length, decimals] = node.findDirectExpressions(Expressions.Integer).map(i => this.numberOf(i));
-    if (length === undefined && ["CHAR", "NUMC", "DEC", "CURR", "QUAN"].includes(name)) {
-      const type = this.infer(children.slice(2, as));
-      const text = SQLExpressionType.textLength(type);
-      if (name === "CHAR" || name === "NUMC") {
-        return text === undefined ? undefined : this.dictionaryType(name, text);
-      }
-      return type instanceof PackedType ? type : undefined;
+    const lengths = node.findDirectExpressions(Expressions.Integer);
+    if (lengths.length === 0) {
+      return this.castTypeWithoutLength(name, this.infer(children.slice(2, as)));
     }
-    return length === 0 ? undefined : this.dictionaryType(name, length, decimals);
+    const [length, decimals] = lengths.map(i => this.numberOf(i));
+    if (length === undefined || length === 0) {
+      return undefined;
+    }
+    return name === "UNIT" ? this.unitType(length) : this.dictionaryType(name, length, decimals);
+  }
+
+  private castTypeWithoutLength(name: string, operand: AbstractType | undefined): AbstractType | undefined {
+    const text = SQLExpressionType.textLength(operand);
+    switch (name) {
+      case "CHAR":
+      case "NUMC":
+        return text === undefined ? undefined : this.dictionaryType(name, text);
+      case "UNIT":
+        return this.unitType(text);
+      case "RAW":
+        return operand instanceof HexType ? operand : undefined;
+      case "DEC":
+      case "CURR":
+      case "QUAN":
+        return operand instanceof PackedType ? operand : undefined;
+      default:
+        return this.dictionaryType(name);
+    }
   }
 
   /** DIVISION( dividend, divisor, decimals ) with integers, packed with the digits of the dividend and the decimals */
