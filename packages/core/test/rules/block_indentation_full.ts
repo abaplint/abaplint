@@ -1234,6 +1234,82 @@ ENDFORM.
 `,
   },
   {
+    title: "long declarations and parameters",
+    input: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+TYPES t_items TYPE STANDARD TABLE OF zshop_order_item WITH NON-UNIQUE DEFAULT KEY WITH UNIQUE HASHED
+KEY by_id COMPONENTS id WITH NON-UNIQUE SORTED KEY by_name COMPONENTS first_name last_name.
+TYPES: t_items2 TYPE STANDARD TABLE OF zshop_order_item_type WITH DEFAULT KEY WITH UNIQUE KEY bb COMPONENTS id.
+TYPES t_short TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+TYPES t_long_key TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_component
+second_component third_component fourth_component INITIAL SIZE 10.
+TYPES: BEGIN OF ty_s, a TYPE i, t_items TYPE STANDARD TABLE OF zshop_order_item WITH NON-UNIQUE
+DEFAULT KEY WITH UNIQUE HASHED KEY by_id COMPONENTS id, longer TYPE i, END OF ty_s.
+CONSTANTS c_a_constant_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name VALUE zcl_some_class=>c_a_constant.
+DATA mv_an_attribute_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name VALUE IS INITIAL READ-ONLY.
+METHODS read IMPORTING i_first_parameter_name TYPE zshop_order=>t_a_type_with_a_long_name DEFAULT
+zshop_order=>a_default_with_a_long_name i_b TYPE i VALUE(i_second_parameter_name) TYPE
+zshop_order=>t_a_type_with_a_long_name_that_is_longer_still OPTIONAL PREFERRED PARAMETER i_b.
+EVENTS e EXPORTING VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still OPTIONAL VALUE(b) TYPE i.
+ENDCLASS.
+DATA value TYPE i " comment
+VALUE 1.
+DATA read TYPE i.
+CONCATENATE: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy' lv_text INTO lv_name SEPARATED BY space_long_nm.
+`,
+    output: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+  TYPES t_items TYPE STANDARD TABLE OF zshop_order_item
+    WITH NON-UNIQUE DEFAULT KEY
+    WITH UNIQUE HASHED KEY by_id COMPONENTS id
+    WITH NON-UNIQUE SORTED KEY by_name COMPONENTS first_name last_name.
+  TYPES: t_items2 TYPE STANDARD TABLE OF zshop_order_item_type
+    WITH DEFAULT KEY
+    WITH UNIQUE KEY bb COMPONENTS id.
+  TYPES t_short TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  TYPES t_long_key TYPE SORTED TABLE OF zshop_order_item
+    WITH UNIQUE KEY
+      first_component
+      second_component
+      third_component
+      fourth_component
+    INITIAL SIZE 10.
+  TYPES:
+    BEGIN OF ty_s,
+      a TYPE i,
+      t_items TYPE STANDARD TABLE OF zshop_order_item
+        WITH NON-UNIQUE DEFAULT KEY
+        WITH UNIQUE HASHED KEY by_id COMPONENTS id,
+      longer TYPE i,
+    END OF ty_s.
+  CONSTANTS c_a_constant_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name
+    VALUE zcl_some_class=>c_a_constant.
+  DATA mv_an_attribute_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name
+    VALUE IS INITIAL
+    READ-ONLY.
+  METHODS read
+    IMPORTING
+      i_first_parameter_name TYPE zshop_order=>t_a_type_with_a_long_name
+        DEFAULT zshop_order=>a_default_with_a_long_name
+      i_b TYPE i
+      VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still
+        OPTIONAL
+      PREFERRED PARAMETER i_b.
+  EVENTS e
+    EXPORTING
+      VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still
+        OPTIONAL
+      VALUE(b) TYPE i.
+ENDCLASS.
+DATA value TYPE i " comment
+  VALUE 1.
+DATA read TYPE i.
+CONCATENATE: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy' lv_text
+  INTO lv_name
+  SEPARATED BY space_long_nm.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,

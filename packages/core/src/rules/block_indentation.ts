@@ -109,7 +109,7 @@ and PUBLIC SECTION of CLASS
 - in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE of declarations,
 TYPE of the parameters of METHODS, EVENTS and FORM, and the "=" of arguments and components, if these have a line of their own.
 LIKE is in the column of TYPE. Declarations that are not in a chain are only in one column if they have the same keyword, like DATA.
-An argument with more lines is not aligned and ends the column, like an empty line or a comment. Only for these there can be more
+One with more lines is not aligned and ends the column, like an empty line or a comment. Only for these there can be more
 than one blank, so not in statements like "a = 1."
 - keywords and pragmas are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
@@ -120,7 +120,8 @@ most one in a row, none at the start of the file, no blanks at the end of a line
 - the line breaks in the source do not matter, only the ones at comments. A statement is on one line if it has at most 100 characters
 with its indentation, and otherwise it has line breaks at these places, from the outside to the inside, until the lines are short enough:
 the clauses of the statement, AND, OR and EQUIV in conditions, the operators with the lowest priority in calculations and
-concatenations, and the parts of lists. So a line can be longer, for example because of a long literal
+concatenations, the parts of lists, and the additions of declarations and parameters, like WITH KEY, INITIAL SIZE, VALUE, READ-ONLY,
+DEFAULT and OPTIONAL. So a line can be longer, for example because of a long literal
 - the text of a string template is never split, as ABAP does not allow a line break there. The expressions in its curly brackets have
 the layout of all others, so a long call in a template has a line for each parameter. A variable in front of the template is easier to read
 - brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
@@ -604,7 +605,15 @@ l_text = me->reader(
     }
 
     const indent = place?.indentInChain ?? place?.indent ?? this.indentation(rows[tokens[0].getRow() - 1]);
-    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows, indent);
+    let prefix = 0;
+    if (place && place.indentInChain === undefined && place.previousInChain === undefined) {
+      // the first one is on the line of the keyword, like "DATA: a TYPE i."
+      tokens.slice(0, start).forEach((t, i) => {
+        const isJoined = i === 0 || t === colon || t.getStart().equals(tokens[i - 1].getEnd());
+        prefix += t.getStr().length + (isJoined ? 0 : 1) + (t === colon ? 1 : 0);
+      });
+    }
+    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows, indent, prefix);
     if (place === undefined && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
@@ -665,6 +674,7 @@ l_text = me->reader(
       problems.push(gap.problem);
     }
 
+    const isSplit = (first: number, last: number) => texts.slice(first + 1, last + 1).some(t => t.includes("\n"));
     if (place) {
       const value = hasColumn ? this.findValue(statement, tokens) : -1;
       const typed = texts.indexOf(TYPE_MARK);
@@ -673,16 +683,20 @@ l_text = me->reader(
       } else if (value > 0 && texts[value] === " ") {
         texts[value] = VALUE_MARK;
       }
-      for (const parameter of layout.parameters) {
+      if (hasColumn && isSplit(start, tokens.length - 2)) {
+        // with more than one line it is not in the columns
+        texts.forEach((t, i) => texts[i] = t === TYPE_MARK || t === VALUE_MARK ? " " : t);
+      }
+      for (const {first, last} of layout.parameters) {
         // behind the name, which can be "type" or "VALUE(type)" too
-        const type = texts.findIndex((t, i) => i > parameter && t !== "");
-        if (texts[parameter].includes("\n") && texts[type] === " " && /^(TYPE|LIKE)$/i.test(tokens[type].getStr())) {
+        const type = texts.findIndex((t, i) => i > first && t !== "");
+        if (texts[first].includes("\n") && isSplit(first, last) === false && texts[type] === " " && /^(TYPE|LIKE)$/i.test(tokens[type].getStr())) {
           texts[type] = TYPE_MARK;
         }
       }
       for (const {name, operator, end} of layout.pairs) {
         // it has a line of its own, also after the fix, like in gofmt a value with more lines is not in the column
-        if (texts[name].includes("\n") && texts[operator] === " " && texts.slice(name + 1, end + 1).some(t => t.includes("\n")) === false) {
+        if (texts[name].includes("\n") && texts[operator] === " " && isSplit(name, end) === false) {
           texts[operator] = PAIR_MARK;
         }
       }
@@ -745,9 +759,9 @@ l_text = me->reader(
   }
 
   private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number,
-                     rows: readonly string[], indent: number): Layout {
+                     rows: readonly string[], indent: number, prefix = 0): Layout {
     const gaps = full ? tokens.map((t, i) => i > 0 ? this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()) : "") : [];
-    return new Layout(statement, tokens, full, start, gaps, indent);
+    return new Layout(statement, tokens, full, start, gaps, indent, prefix);
   }
 
   /** the text in front of the first token of a statement */

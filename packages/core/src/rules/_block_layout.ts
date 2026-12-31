@@ -87,8 +87,8 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
-  /** the first tokens of the parameters in a definition, for these the TYPE is in a column */
-  public readonly parameters: number[] = [];
+  /** the parameters in a definition, for these the TYPE is in a column */
+  public readonly parameters: {first: number, last: number}[] = [];
   /** the first token behind the first line of the statement */
   private firstEnd = 0;
   /** the statement opens a block, so its other lines are indented by one more step than the block */
@@ -104,7 +104,9 @@ export class Layout {
                      /** the text in front of each token, only for the full format */
                      private readonly gaps: readonly string[] = [],
                      /** the column where the statement starts, only for the full format */
-                     private readonly indent = 0) {
+                     private readonly indent = 0,
+                     /** the length of the text in front of the first token of the statement on the same line, like "DATA: " */
+                     private readonly prefix = 0) {
     this.opensBlock = full && this.isOpeningBlock(statement);
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
@@ -253,7 +255,7 @@ export class Layout {
 
   /** the tokens at the start of the lines, with the column where the line ends */
   private findLines(): {start: number, end: number}[] {
-    const lines = [{start: this.start, end: this.indent}];
+    const lines = [{start: this.start, end: this.indent + this.prefix}];
     const indents: number[] = [];
     for (let i = this.start; i < this.tokens.length; i++) {
       const {line, join} = this.expected[i];
@@ -632,8 +634,44 @@ export class Layout {
           this.addBracket({open, close: children[i + 1].getFirstToken(), content: [c], isCalculation: false, isList: false});
         }
       });
+    } else if (this.isDeclaration(statement)) {
+      this.addDeclaration(statement);
     } else {
       this.addWords(statement);
+    }
+  }
+
+  /** the additions behind the type start a line if the declaration is too long for one line */
+  private addDeclaration(statement: StatementNode) {
+    const parts: IPart[] = [];
+    const lists: Node[][] = [];
+    const add = (nodes: readonly Node[]) => {
+      nodes.forEach((n, i) => {
+        const type = n.get();
+        // a name like "value" is a TokenNodeRegex
+        const words = [n, nodes[i + 1]].map(w => w instanceof TokenNode && !(w instanceof TokenNodeRegex)
+          ? w.getFirstToken().getStr().toUpperCase() : "").join(" ");
+        if (type instanceof Expressions.TypeTableKey) {
+          parts.push({first: n.getFirstToken(), steps: 1});
+          lists.push((n.getChildren() as readonly Node[]).filter(c => c.get() instanceof Expressions.FieldSub));
+        } else if (type instanceof Expressions.Value || /^(WITH HEADER|INITIAL SIZE|VALUE .*|READ|READ .*)$/.test(words)) {
+          parts.push({first: n.getFirstToken(), steps: 1});
+        } else if (n instanceof ExpressionNode) {
+          add(n.getChildren() as readonly Node[]);
+        }
+      });
+    };
+    add(statement.getChildren() as readonly Node[]);
+
+    const inStatement = parts.filter(p => (this.index.get(p.first) ?? this.start) > this.start);
+    this.addGroup(inStatement, this.start, this.tokens.length - 2, this.start, {isOuter: true});
+    for (const list of lists.filter(l => l.length > 0)) {
+      const first = this.index.get(list[0].getFirstToken());
+      const last = this.index.get(list[list.length - 1].getLastToken());
+      if (first !== undefined && last !== undefined) {
+        this.addGroup(list.map(c => ({first: c.getFirstToken(), steps: 2})), first, last, this.start,
+                      {isSplit: this.isShort(first, last, list) === false});
+      }
     }
   }
 
@@ -653,9 +691,6 @@ export class Layout {
 
   /** for all other statements, a word behind an operand starts a clause, as in "REPLACE a IN b WITH c" */
   private addWords(statement: StatementNode) {
-    if (this.isDeclaration(statement)) {
-      return;
-    }
     const isWord = (n: Node | undefined) => n instanceof TokenNode && !(n instanceof TokenNodeRegex)
       && /^\w{2,}/.test(n.getFirstToken().getStr());
     const nodes = this.flatten(statement.getChildren() as readonly Node[]);
@@ -895,6 +930,25 @@ export class Layout {
     return {parts, end, nodes};
   }
 
+  /** DEFAULT and OPTIONAL start a line if the parameter is too long for one line */
+  private addParameters(sections: {parts: readonly IPart[], end: number, nodes: readonly Node[]}) {
+    sections.parts.forEach((part, i) => {
+      if (part.steps !== 2) {
+        return;
+      }
+      const next = sections.parts[i + 1];
+      const first = this.index.get(part.first)!;
+      const last = next ? this.index.get(next.first)! - 1 : sections.end;
+      this.parameters.push({first, last});
+
+      const node = sections.nodes.find(n => n.getFirstToken() === part.first);
+      if (node instanceof ExpressionNode) {
+        const additions = [node.findFirstExpression(Expressions.Default)?.getFirstToken(), node.findDirectTokenByText("OPTIONAL")];
+        this.addGroup(additions.filter(t => t !== undefined).map(t => ({first: t, steps: 3})), first, last, this.start);
+      }
+    });
+  }
+
   private addSections(list: readonly Node[], isDefinition = false) {
     const sections = this.findSections(list);
     if (sections === undefined) {
@@ -904,10 +958,10 @@ export class Layout {
     if (list.some(n => this.done.has(n))) {
       return; // it is in a bracket
     }
-    if (isDefinition) {
-      this.parameters.push(...sections.parts.filter(p => p.steps === 2).map(p => this.index.get(p.first)!));
-    }
     this.addGroup(sections.parts, first, sections.end, this.start, {isSplit: this.isShort(first, sections.end, sections.nodes) === false});
+    if (isDefinition) {
+      this.addParameters(sections);
+    }
     this.addAssignments(sections.nodes);
   }
 
