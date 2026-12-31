@@ -104,18 +104,6 @@ export class Raise implements StatementSyntax {
       MessageSource.runSyntax(s, input);
     }
 
-    const id = node.findExpressionAfterToken("ID")?.concatTokens();
-    let number = node.findDirectExpression(Expressions.MessageNumber)?.concatTokens();
-    if (number === undefined) {
-      const num = node.findExpressionAfterToken("NUMBER")?.concatTokens();
-      if (num?.startsWith("'")) {
-        number = num.substring(1, num.length - 1).toUpperCase();
-      }
-    }
-    if (id?.startsWith("'") && number) {
-      const messageClass = id.substring(1, id.length - 1).toUpperCase();
-      input.scope.getMSAGReferences().addUsing(input.filename, node.getFirstToken(), messageClass, number);
-    }
-
+    MessageSource.addIdReference(node, input);
   }
 }

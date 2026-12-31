@@ -3,6 +3,7 @@ import {ExpressionNode} from "../../nodes";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {findUnderivableInOperand} from "../_in_operand";
+import {addInstanceOfReference} from "../_instance_of";
 import {checkOperandParentheses} from "../_parenthesized_operand";
 import {ComponentChain} from "./component_chain";
 import {ComponentName} from "./component_name";
@@ -54,6 +55,8 @@ export class ComponentCompare {
         }
       }
     }
+
+    addInstanceOfReference(node, input);
 
     return {fieldType, sourceType};
   }

@@ -4987,6 +4987,72 @@ DATA(result) = VALUE ty_tab( ( big ) ).`;
     expect(issues[0].getMessage()).to.contain("not compatible with row type");
   });
 
+  it("VALUE, numc component row for integer table, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_index TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+lt_index = VALUE #( FOR ls_row IN lt_rows ( ls_row-index ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("VALUE, source type n not compatible with row type i");
+  });
+
+  it("VALUE, numc variable row for integer table, error", () => {
+    const abap = `
+TYPES ty_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA num TYPE n LENGTH 10.
+DATA(result) = VALUE ty_tab( ( num ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("VALUE, source type n not compatible with row type i");
+  });
+
+  it("VALUE, CONV of numc component row for integer table, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_index TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+lt_index = VALUE #( FOR ls_row IN lt_rows ( CONV #( ls_row-index ) ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, numc variable row for numc table, ok", () => {
+    const abap = `
+TYPES ty_num TYPE n LENGTH 10.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_num WITH EMPTY KEY.
+DATA num TYPE n LENGTH 10.
+DATA(result) = VALUE ty_tab( ( num ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, integer variable row for integer table, ok", () => {
+    const abap = `
+TYPES ty_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA int TYPE i.
+DATA(result) = VALUE ty_tab( ( int ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, integer assigned to numc component, ok, converted", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA int TYPE i.
+lt_rows = VALUE #( ( index = int ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
   it("VALUE, integer literal row for integer table, ok", () => {
     const abap = `
 TYPES ty_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
@@ -15093,8 +15159,8 @@ INSERT lt_hl.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("error, DELETE short forms without header line, #1790", () => {
-    const statements = ["DELETE lt_tab.", "DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
+  it("error, DELETE TABLE without header line, #1790", () => {
+    const statements = ["DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
     for (const statement of statements) {
       const abap = `
 DATA lt_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.

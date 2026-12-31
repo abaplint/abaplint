@@ -3,7 +3,7 @@ import {ExpressionNode, StatementNode} from "../../nodes";
 import {IStructureComponent, IStructureInclude, StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {FieldChain} from "../expressions/field_chain";
-import {findChainStart} from "../_dashed_variable";
+import {findLikeStart} from "../_open_structure";
 import {BasicTypes} from "../basic_types";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -27,6 +27,9 @@ export class IncludeType {
       // the name is the header line
       ityp = ityp.getRowType();
     }
+
+    // the type of the include, without the name of the group and the suffix
+    const included = ityp;
 
     const as = node.findExpressionAfterToken("AS")?.concatTokens();
     if (as && ityp instanceof StructureType) {
@@ -74,9 +77,9 @@ export class IncludeType {
         && ityp instanceof TypedIdentifier
         && ityp.getType() instanceof StructureType) {
       const stru = ityp.getType() as StructureType;
-      components.push(...IncludeType.tag(stru, name));
+      components.push(...IncludeType.tag(stru, {name, type: stru}));
     } else if (ityp && ityp instanceof StructureType) {
-      components.push(...IncludeType.tag(ityp, name));
+      components.push(...IncludeType.tag(ityp, {name, type: included instanceof StructureType ? included : ityp}));
     } else if (ityp && ityp instanceof VoidType) {
       return ityp;
     } else if (input.scope.getDDIC().inErrorNamespace(name) === false) {
@@ -97,16 +100,15 @@ export class IncludeType {
     if (arrow === "=>"
         || arrow?.startsWith("->")
         || node.getFirstChild()?.get() instanceof Expressions.SourceFieldSymbol
-        || findChainStart(node.getChildren(), input.scope).variable !== undefined) {
-      return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference);
+        || findLikeStart(node.getChildren(), input.scope).variable !== undefined) {
+      return FieldChain.runSyntax(node, input, ReferenceType.DataReadReference, false, true);
     }
     return new BasicTypes(input).resolveTypeName(node);
   }
 
   // the included components are aligned like a substructure, one object per statement keeps two
   // includes of the same type apart
-  private static tag(structure: StructureType, name: string): IStructureComponent[] {
-    const include: IStructureInclude = {name};
+  private static tag(structure: StructureType, include: IStructureInclude): IStructureComponent[] {
     return structure.getComponents().map(c => ({...c, includes: [include, ...c.includes ?? []]}));
   }
 }

@@ -246,28 +246,22 @@ export class Table extends AbstractObject {
           found = found.getType();
         }
         if (found instanceof Types.StructureType) {
+          // Note: "--AP" are .APPENDS and get no suffix
+          const append = field.FIELDNAME === ".INCLU--AP";
+          // the components of an .INCLUDE or append are aligned like a substructure, one object per
+          // .INCLUDE keeps two includes of the same structure apart
+          const include: Types.IStructureInclude = append
+            ? {name: field.PRECFIELD, type: found, append: true}
+            : {name: field.PRECFIELD, type: found};
           if (field.GROUPNAME !== undefined) {
-            components.push({name: field.GROUPNAME, type: found, asInclude: true});
+            components.push({name: field.GROUPNAME, type: found, asInclude: true, includes: [include]});
           }
 
-          // the components of an .INCLUDE are aligned like a substructure, one object per .INCLUDE
-          // keeps two includes of the same structure apart
-          const include: Types.IStructureInclude = {name: field.PRECFIELD};
-          // Note: "--AP" are .APPENDS
-          if (field.FIELDNAME === ".INCLU--AP") {
-            // copy all of the component, a group of the included structure stays a group
-            for (const c of found.getComponents()) {
-              components.push({...c});
-            }
-          } else if (field.FIELDNAME.startsWith(".INCLU-") === false) {
-            for (const c of found.getComponents()) {
-              components.push({...c, includes: [include, ...c.includes ?? []]});
-            }
-          } else {
-            const postfix = field.FIELDNAME.substring(".INCLU-".length);
-            for (const c of found.getComponents()) {
-              components.push({...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]});
-            }
+          const postfix = append === false && field.FIELDNAME.startsWith(".INCLU-")
+            ? field.FIELDNAME.substring(".INCLU-".length) : "";
+          // copy all of the component, a group of the included structure stays a group
+          for (const c of found.getComponents()) {
+            components.push({...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]});
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))
             && found instanceof Types.UnknownType) {
@@ -287,9 +281,10 @@ export class Table extends AbstractObject {
         }
       } else if (comptype === "R") {
         if (field.ROLLNAME === undefined) {
-          throw new Error("Expected ROLLNAME");
-        }
-        if (field.ROLLNAME === "DATA") {
+          components.push({
+            name: field.FIELDNAME,
+            type: new Types.UnknownType("Table " + this.getName() + ", ROLLNAME undefined, " + field.FIELDNAME)});
+        } else if (field.ROLLNAME === "DATA") {
           components.push({
             name: field.FIELDNAME,
             type: new DataReference(AnyType.get())});
@@ -337,19 +332,18 @@ export class Table extends AbstractObject {
           }
         }
         const datatype = field.DATATYPE;
-        if (datatype === undefined) {
-          throw new Error("Expected DATATYPE, while parsing TABL " + this.getName());
-        }
         const length = field.LENG ? field.LENG : field.INTLEN;
         components.push({
           name: field.FIELDNAME,
-          type: ddic.textToType({
-            text: datatype,
-            length: length,
-            decimals: field.DECIMALS,
-            infoText: this.getName() + "-" + field.FIELDNAME,
-            description: field.DDTEXT,
-          })});
+          type: datatype === undefined
+            ? new Types.UnknownType("Table " + this.getName() + ", DATATYPE undefined, " + field.FIELDNAME)
+            : ddic.textToType({
+              text: datatype,
+              length: length,
+              decimals: field.DECIMALS,
+              infoText: this.getName() + "-" + field.FIELDNAME,
+              description: field.DDTEXT,
+            })});
       } else {
         components.push({
           name: field.FIELDNAME,

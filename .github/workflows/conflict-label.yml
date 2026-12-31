@@ -3,13 +3,16 @@ name: Conflict Label
 # Adds a label to open PRs with merge conflicts, and removes it again once
 # resolved. There is no event for a PR becoming conflicting, so all open PRs are
 # synced when main changes, and when a PR is updated.
+# PR updates are detected via the "license/cla" commit status, which
+# cla-assistant.io sets on every push to a PR. GitHub blocks pull_request_target
+# in public repositories by default, and pull_request workflows do not run for
+# PRs with conflicts.
 # Runs in the context of abaplint/abaplint with a write token, which is why it
 # must never check out or execute code from the PR.
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  status:
   workflow_dispatch:
 
 permissions:
@@ -18,9 +21,12 @@ permissions:
 
 jobs:
   label:
-    if: github.repository == 'abaplint/abaplint'
+    if: >-
+      github.repository == 'abaplint/abaplint' &&
+      (github.event_name != 'status' || github.event.context == 'license/cla')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # On the job, so that statuses from other contexts don't replace a waiting run.
     # Every run syncs all open PRs, so a waiting run can be replaced by a newer one
     concurrency:
       group: conflict-label
