@@ -1474,6 +1474,11 @@
     "ClearExportingParametersConf": {
       "additionalProperties": false,
       "properties": {
+        "allPaths": {
+          "description": "Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
