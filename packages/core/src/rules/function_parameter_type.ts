@@ -7,15 +7,13 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ABAPObject} from "../objects/_abap_object";
 import {IRegistry} from "../_iregistry";
-import {DDIC} from "../ddic";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {CurrentScope} from "../abap/5_syntax/_current_scope";
 import {TypeUtils} from "../abap/5_syntax/_type_utils";
 import {FunctionModuleDefinition, FunctionModuleParameterDirection} from "../abap/types";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {StructureType, UnknownType, VoidType} from "../abap/types/basic";
-import {ExpressionNode, StatementNode} from "../abap/nodes";
+import {ExpressionNode} from "../abap/nodes";
 import {nodeChainType, operandChain} from "./_type_lookup";
 import {FunctionModuleIndex} from "./_function_modules";
 
@@ -95,7 +93,7 @@ CALL FUNCTION 'Z_SET'
     const typeUtils = new TypeUtils(CurrentScope.buildDefault(this.reg, obj));
     const issues: Issue[] = [];
     for (const call of calls) {
-      const module = this.findLocalCall(call);
+      const module = this.functionModules.findLocalCall(call);
       const parameters = call.findDirectExpression(Expressions.FunctionParameters);
       if (module === undefined || parameters === undefined) {
         continue;
@@ -105,19 +103,6 @@ CALL FUNCTION 'Z_SET'
     return issues;
   }
 
-  /** the function module of a plain call by a literal name, if it is in the registry. A call by a variable is not
-   *  checked, nor an RFC, update or background call, which pass the parameters differently */
-  private findLocalCall(node: StatementNode): FunctionModuleDefinition | undefined {
-    const name = node.findDirectExpression(Expressions.FunctionName);
-    if (name === undefined
-        || node.findDirectExpression(Expressions.Destination) !== undefined
-        || node.findDirectTokenByText("IN") !== undefined
-        || node.findDirectTokenByText("STARTING") !== undefined) {
-      return undefined;
-    }
-    return this.functionModules.findByNameNode(name);
-  }
-
   private checkParameters(node: ExpressionNode, module: FunctionModuleDefinition, typeUtils: TypeUtils,
                           spaghetti: ISpaghettiScope, file: ABAPFile): Issue[] {
     const issues: Issue[] = [];
@@ -125,7 +110,7 @@ CALL FUNCTION 'Z_SET'
     // EXPORTING passes the actual parameter to an IMPORTING parameter of the function module
     for (const param of node.findAllExpressions(Expressions.FunctionExportingParameter)) {
       const source = param.findDirectExpression(Expressions.Source) || param.findDirectExpression(Expressions.SimpleSource3);
-      const formal = this.formalType(param, FunctionModuleParameterDirection.importing, module);
+      const formal = this.functionModules.formalType(param, FunctionModuleParameterDirection.importing, module)?.type;
       const actual = this.actualType(source, spaghetti, file);
       if (source && formal && actual && typeUtils.isAssignableStrict(actual, formal, source) === false) {
         issues.push(this.issue(param, source, file));
@@ -144,7 +129,7 @@ CALL FUNCTION 'Z_SET'
         : FunctionModuleParameterDirection.changing;
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const target = param.findDirectExpression(Expressions.Target);
-        const formal = this.formalType(param, direction, module);
+        const formal = this.functionModules.formalType(param, direction, module)?.type;
         const actual = this.actualType(target, spaghetti, file);
         if (target && formal && actual && typeUtils.isAssignableStrict(formal, actual) === false) {
           issues.push(this.issue(param, target, file));
@@ -164,38 +149,6 @@ CALL FUNCTION 'Z_SET'
       return undefined;
     }
     return type;
-  }
-
-  /** the type of a formal parameter of the function module, if it is typed with a data element,
-   *  structure, table type or table field of the registry, or with a complete built-in type.
-   *  Anything else is not checked: a generic typing, a type from the function group, a type pool,
-   *  a class or a void object */
-  private formalType(param: ExpressionNode, direction: FunctionModuleParameterDirection,
-                     module: FunctionModuleDefinition): AbstractType | undefined {
-    const name = param.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
-    const typeName = module.getParameters().find(p => p.direction === direction && p.name.toUpperCase() === name)?.type?.toUpperCase();
-    if (typeName === undefined) {
-      return undefined;
-    }
-
-    const ddic = new DDIC(this.reg);
-    let found = ddic.lookupNoVoid(typeName)?.type;
-    if (found === undefined && typeName.includes("-")) {
-      const [table, field] = typeName.split("-");
-      const structure = ddic.lookupNoVoid(table)?.type;
-      if (structure instanceof StructureType) {
-        found = structure.getComponentByName(field);
-      }
-    } else if (found === undefined && ["C", "N", "X", "P"].includes(typeName) === false) {
-      // c, n, x and p without a length are generic in a function module signature
-      found = ddic.lookupBuiltinType(typeName);
-    }
-
-    if (found === undefined || found.isGeneric() || found.containsVoid()
-        || found instanceof UnknownType || found instanceof VoidType) {
-      return undefined;
-    }
-    return found;
   }
 
   private issue(param: ExpressionNode, actual: ExpressionNode, file: ABAPFile): Issue {
