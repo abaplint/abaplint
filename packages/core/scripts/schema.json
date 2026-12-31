@@ -2031,6 +2031,11 @@
           "description": "Check for double space after start parenthesis",
           "type": "boolean",
           "default": true
+        },
+        "stringTemplates": {
+          "description": "Check for double space after string templates, requires keywords to be enabled",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

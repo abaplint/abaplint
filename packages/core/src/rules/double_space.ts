@@ -19,6 +19,8 @@ export class DoubleSpaceConf extends BasicRuleConfig {
   public keywords: boolean = true;
   /** list of keywords to skip, case insensitive */
   public skipKeywords?: string[] = ["CHANGING", "EXPORTING", "OTHERS"];
+  /** Check for double space after string templates, requires keywords to be enabled */
+  public stringTemplates?: boolean = false;
   /** Check for double space after start parenthesis */
   public startParen: boolean = true;
   /** Check for double space before end parenthesis */
@@ -181,6 +183,13 @@ export class DoubleSpace extends ABAPRule {
     return ret;
   }
 
+  private isStringTemplate(token: AbstractToken): boolean {
+    return token instanceof StringTemplate
+      || token instanceof StringTemplateBegin
+      || token instanceof StringTemplateMiddle
+      || token instanceof StringTemplateEnd;
+  }
+
   private checkKeywords(s: StatementNode, file: ABAPFile): Issue[] {
     const issues: Issue[] = [];
     let prev: TokenNode | undefined = undefined;
@@ -198,10 +207,7 @@ export class DoubleSpace extends ABAPRule {
 
       const upper = prev.get().getStr().toUpperCase();
       if (prev instanceof TokenNodeRegex
-          || prev.get() instanceof StringTemplate
-          || prev.get() instanceof StringTemplateBegin
-          || prev.get() instanceof StringTemplateMiddle
-          || prev.get() instanceof StringTemplateEnd
+          || (this.getConfig().stringTemplates !== true && this.isStringTemplate(prev.get()))
           || upper === "("
           || upper === ")"
           || this.getConfig().skipKeywords!.some(e => e.toUpperCase() === upper)) {

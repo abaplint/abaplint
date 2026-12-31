@@ -57,6 +57,8 @@ your_var_2    = 0.`, cnt: 0},
   {abap: `APPEND VALUE #( content = |20180304 |         format = |YYYYMMDD | output = '20180304' ) TO tested_set.`, cnt: 0},
   {abap: `DATA foo TYPE string.
 foo = |bar { foo }|  .`, cnt: 0},
+  {abap: `foo = |moo {    bar }|.`, cnt: 0},
+  {abap: `foo = |{ bar } moo {    baz }|.`, cnt: 0},
   {abap: `CLASS lcl DEFINITION.
   PUBLIC SECTION.
     INTERFACES if_amdp_marker_hdb.
@@ -79,6 +81,17 @@ const testsSkips = [
 const skipConf = new DoubleSpaceConf();
 skipConf.skipKeywords = ["write"];
 testRule(testsSkips, DoubleSpace, skipConf);
+
+const testsStringTemplates = [
+  {abap: `APPEND VALUE #( content = |20180304 |         format = |YYYYMMDD | output = '20180304' ) TO tested_set.`, cnt: 1},
+  {abap: `foo = |moo { bar }|    && 'a'.`, cnt: 1},
+  {abap: `foo = |moo {    bar }|.`, cnt: 1},
+  {abap: `foo = |{ bar } moo {    baz }|.`, cnt: 1},
+  {abap: `APPEND VALUE #( content = '201834'            format = 'YYYYMMDD' ) TO tested_set.`, cnt: 0},
+];
+const stringTemplatesConf = new DoubleSpaceConf();
+stringTemplatesConf.stringTemplates = true;
+testRule(testsStringTemplates, DoubleSpace, stringTemplatesConf);
 
 
 const fixes = [
