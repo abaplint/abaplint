@@ -280,6 +280,7 @@ import {UseClassBasedExceptionsConf} from "../src/rules/use_class_based_exceptio
 import {UseLineExistsConf} from "../src/rules/use_line_exists";
 import {UseMessageClassConf} from "../src/rules/use_message_class";
 import {UseNewConf} from "../src/rules/use_new";
+import {ValueDuplicateKeyConf} from "../src/rules/value_duplicate_key";
 import {WhenOthersLastConf} from "../src/rules/when_others_last";
 import {WhitespaceEndConf} from "../src/rules/whitespace_end";
 import {WrongAbapdocPositionConf} from "../src/rules/wrong_abapdoc_position";
@@ -580,6 +581,7 @@ export interface IConfig {
     "use_line_exists"?: UseLineExistsConf | boolean,
     "use_message_class"?: UseMessageClassConf | boolean,
     "use_new"?: UseNewConf | boolean,
+    "value_duplicate_key"?: ValueDuplicateKeyConf | boolean,
     "when_others_last"?: WhenOthersLastConf | boolean,
     "whitespace_end"?: WhitespaceEndConf | boolean,
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,
@@ -868,6 +870,7 @@ export interface IConfig {
     "use_line_exists"?: UseLineExistsConf | boolean,
     "use_message_class"?: UseMessageClassConf | boolean,
     "use_new"?: UseNewConf | boolean,
+    "value_duplicate_key"?: ValueDuplicateKeyConf | boolean,
     "when_others_last"?: WhenOthersLastConf | boolean,
     "whitespace_end"?: WhitespaceEndConf | boolean,
     "wrong_abapdoc_position"?: WrongAbapdocPositionConf | boolean,

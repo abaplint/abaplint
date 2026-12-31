@@ -277,6 +277,7 @@ export * from "./use_class_based_exceptions";
 export * from "./use_line_exists";
 export * from "./use_message_class";
 export * from "./use_new";
+export * from "./value_duplicate_key";
 export * from "./when_others_last";
 export * from "./whitespace_end";
 export * from "./wrong_abapdoc_position";
