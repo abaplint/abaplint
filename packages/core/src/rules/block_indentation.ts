@@ -30,6 +30,27 @@ interface IPlace {
   indent: number | undefined;
   /** the indentation of the part of the chain, undefined if there is no chain or if it is on one line */
   indentInChain: number | undefined;
+  /** its TYPE is in a column, it is a component of a structure or in a chain, and starts a line */
+  hasColumn: boolean;
+}
+
+/** in front of these are as many blanks as needed for a column, they are replaced when all lines are known */
+const COMMENT_MARK = "\uE000";
+const TYPE_MARK = "\uE001";
+
+/** a part of the file, and the texts for it, the marks in them are replaced later */
+interface IPiece {
+  from: Position;
+  to: Position;
+  texts: string[];
+  /** the text of the piece, depends on the texts */
+  getText: () => string;
+  getIssue: () => Issue | undefined;
+}
+
+/** the new text of a statement */
+interface IDraft extends IPiece {
+  fixable: boolean;
 }
 
 interface IGap {
@@ -70,13 +91,16 @@ together with the argument.
 At most one issue is reported per statement, the quick fix changes the whole statement.
 
 The option fullFormat checks the full format of the code. There is one format and no options for its details, so code looks the
-same everywhere. Nothing is aligned with other lines, and one step is always two blanks. In addition to the above:
+same everywhere. One step is always two blanks. In addition to the above:
 - there is one statement per line, and the statements in a block are indented by one step
-- a branch is in the column of the statement that it belongs to: ELSE of IF, CATCH and CLEANUP of TRY, and WHEN of CASE
-- keywords are upper case and identifiers lower case, like the default of the rule keyword_case
+- a branch or section is in the column of the statement that it belongs to: ELSE of IF, CATCH and CLEANUP of TRY, WHEN of CASE,
+and PUBLIC SECTION of CLASS
+- comments behind the code in consecutive lines are in one column, and so is TYPE in consecutive lines of a chain or
+structure, if the lines have the same indentation. Nothing else is aligned
+- keywords are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
 with *", *{, *} or *$, which are from tools
-- there is one blank where the code has more than one, also in front of a comment, and none in front of the end of the statement
+- there is one blank where the code has more than one, and none in front of the end of the statement
 - there is at most one empty line in a row, none at the start of the file, no blanks at the end of a line, and one line break at
 the end of the file
 - if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line
@@ -86,7 +110,8 @@ the end of the file
 each BEGIN OF around it
 - if the parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on are not on one line, then
 words like EXPORTING are alone on their lines, with each parameter on a line of its own
-- if a SELECT is not on one line, then each clause starts a line, and also each field if the fields are not on one line
+- if a SELECT, or a LOOP, READ, MODIFY or DELETE of an internal table is not on one line, then each
+clause starts a line, and also each field or key component if these are not on one line
 - all other lines are indented by one step from the start of the statement or argument
 
 Line breaks are only added for these cases, there is no maximum length of a line. Native SQL, the content of macros,
@@ -150,7 +175,7 @@ l_text = me->reader(
         continue;
       }
       rows = rows ?? file.getRawRows();
-      const issue = this.checkStatement(file, rows, statement);
+      const issue = this.checkStatement(file, rows, statement)?.getIssue();
       if (issue) {
         issues.push(issue);
       }
@@ -160,12 +185,12 @@ l_text = me->reader(
 
   private runFullFormat(file: ABAPFile): Issue[] {
     const rows = file.getRawRows();
-    if (rows.some(r => /\r./.test(r))) {
-      return []; // not a line break, so the positions of the tokens are not reliable
+    if (rows.some(r => /\r.|[\uE000\uE001]/.test(r))) {
+      return []; // not a line break, so the positions of the tokens are not reliable, or a mark of alignColumns
     }
     const statements = file.getStatements().filter(s => !(s.getFirstToken().getStart() instanceof VirtualPosition));
     // without a structure there is a syntax error, and the indentation is not known
-    const indent = new Indent({strict: true, alignTryCatch: true, alignCaseWhen: true});
+    const indent = new Indent({strict: true, alignTryCatch: true, selectionScreenBlockIndentation: true});
     const indents = file.getStructure() === undefined ? [] : indent.getExpectedIndents(file);
     const expected = new Map<StatementNode, number>();
     statements.forEach((s, i) => {
@@ -184,21 +209,80 @@ l_text = me->reader(
       }
     }
 
-    const issues: Issue[] = [];
+    const pieces: IPiece[] = [];
     const keywordCase = new KeywordCase();
     for (const statement of code) {
       const type = statement.get();
       if (type instanceof Unknown || type instanceof NativeSQL || type instanceof MacroContent) {
         continue; // blanks can have a meaning
       }
-      const issue = this.checkStatement(file, rows, statement, places.get(statement), keywordCase.findFixes(statement));
-      if (issue) {
-        issues.push(issue);
+      const draft = this.checkStatement(file, rows, statement, places.get(statement), keywordCase.findFixes(statement));
+      if (draft) {
+        pieces.push(draft);
       }
     }
-    issues.push(...this.checkComments(file, rows, statements, expected, inside));
-    issues.push(...this.checkLines(file, rows, inside));
+    pieces.push(...this.checkComments(file, rows, statements, expected, inside));
+    pieces.push(...this.checkLines(file, rows, inside));
+    this.alignColumns(rows, pieces);
+
+    const issues = pieces.map(p => p.getIssue()).filter(i => i !== undefined);
     return issues.sort((a, b) => a.getStart().getRow() - b.getStart().getRow() || a.getStart().getCol() - b.getStart().getCol());
+  }
+
+  /** replaces the marks, the columns depend on all pieces, as these can change the length of a line */
+  private alignColumns(rows: readonly string[], pieces: IPiece[]) {
+    const offsets = [0];
+    rows.forEach((r, i) => offsets.push(offsets[i] + r.length + 1));
+    const offset = (p: Position) => offsets[p.getRow() - 1] + p.getCol() - 1;
+
+    pieces.sort((a, b) => offset(a.from) - offset(b.from) || offset(a.to) - offset(b.to));
+    const raw = rows.join("\n");
+    let text = "";
+    let end = 0;
+    for (const piece of pieces) {
+      text += raw.substring(end, offset(piece.from)) + piece.getText();
+      end = offset(piece.to);
+    }
+    const lines = (text + raw.substring(end)).split("\n");
+
+    const types = this.findColumns(lines, TYPE_MARK, false);
+    const aligned = lines.map((l, i) => l.replace(TYPE_MARK, () => " ".repeat(types[i])));
+    const comments = this.findColumns(aligned, COMMENT_MARK, true);
+    const blanks = lines.flatMap((l, i) => [
+      ...l.includes(TYPE_MARK) ? [types[i]] : [],
+      ...l.includes(COMMENT_MARK) ? [comments[i]] : [],
+    ]);
+
+    let next = 0;
+    for (const piece of pieces) {
+      piece.texts = piece.texts.map(t => t.replace(/[\uE000\uE001]/g, () => " ".repeat(blanks[next++])));
+    }
+  }
+
+  /** the number of blanks for the mark in each line, consecutive lines with the same indentation have the same column */
+  private findColumns(lines: readonly string[], mark: string, isComment: boolean): number[] {
+    const ret = lines.map(() => 0);
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes(mark) === false) {
+        continue;
+      }
+      const indent = this.indentation(lines[i]);
+      let last = i;
+      // the end of a block, or a branch, is not in the same column as the lines behind it
+      let previous = i - 1;
+      while (previous >= 0 && lines[previous].trim() === "") {
+        previous--;
+      }
+      const isEnd = isComment && previous >= 0 && this.indentation(lines[previous]) > indent;
+      while (isEnd === false && lines[last + 1]?.includes(mark) && this.indentation(lines[last + 1]) === indent) {
+        last++;
+      }
+      const widths = lines.slice(i, last + 1).map(l => l.indexOf(mark));
+      const column = Math.max(...widths) + 1;
+      widths.forEach((w, j) => ret[i + j] = column - w);
+      i = last;
+    }
+    return ret;
   }
 
   private findChains(statements: readonly StatementNode[]): StatementNode[][] {
@@ -231,12 +315,19 @@ l_text = me->reader(
   private findPlaces(statements: readonly StatementNode[], rows: readonly string[], expected: ReadonlyMap<StatementNode, number>) {
     const ret = new Map<StatementNode, IPlace>();
     let previous: Position | undefined = undefined;
+    let structures = 0;
     for (const statement of statements) {
+      if (Indent.isBeginOfStructure(statement)) {
+        structures++;
+      } else if (Indent.isEndOfStructure(statement)) {
+        structures--;
+      }
       ret.set(statement, {
         previousInChain: undefined,
         previousOnLine: previous?.getRow() === statement.getFirstToken().getRow() ? previous : undefined,
         indent: expected.get(statement),
         indentInChain: undefined,
+        hasColumn: structures > 0 && this.isDeclaration(statement),
       });
       previous = statement.getLastToken().getEnd();
     }
@@ -248,13 +339,14 @@ l_text = me->reader(
       let steps = 1;
       let last: AbstractToken | undefined = undefined;
       for (const statement of chain) {
-        if (this.isEndOfStructure(statement)) {
+        if (Indent.isEndOfStructure(statement)) {
           steps = Math.max(1, steps - 1);
         }
         const place: IPlace = ret.get(statement)!;
         place.previousInChain = last;
         place.indentInChain = oneLine ? undefined : indent + steps * STEP;
-        if (this.isBeginOfStructure(statement)) {
+        place.hasColumn = oneLine === false && this.isDeclaration(statement);
+        if (Indent.isBeginOfStructure(statement)) {
           steps++;
         }
         last = statement.getLastToken();
@@ -263,9 +355,19 @@ l_text = me->reader(
     return ret;
   }
 
+  private isDeclaration(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.Type
+      || type instanceof Statements.Data
+      || type instanceof Statements.ClassData
+      || type instanceof Statements.Static
+      || type instanceof Statements.Constant
+      || type instanceof Statements.FieldSymbol;
+  }
+
   private checkComments(file: ABAPFile, rows: readonly string[], statements: readonly StatementNode[],
-                        expected: ReadonlyMap<StatementNode, number>, inside: readonly boolean[]): Issue[] {
-    const issues: Issue[] = [];
+                        expected: ReadonlyMap<StatementNode, number>, inside: readonly boolean[]): IPiece[] {
+    const pieces: IPiece[] = [];
     let previous: StatementNode | undefined = undefined;
     /** the statement that follows, for each comment */
     const next = new Map<StatementNode, StatementNode | undefined>();
@@ -295,7 +397,7 @@ l_text = me->reader(
       const before = rows[row - 1].substring(0, token.getCol() - 1);
       const code = before.trimEnd();
       let blanks = 1;
-      let message = "Use one blank in front of the comment";
+      let message = "Use one blank in front of the comment, or more to align it with the lines around it";
       if (code === "") {
         const block = expected.get(statement);
         if (block === undefined) {
@@ -309,12 +411,31 @@ l_text = me->reader(
       if (text !== token.getStr()) {
         message = "Start the comment with a quotation mark";
       }
-      if (before !== code + " ".repeat(blanks) || text !== token.getStr()) {
-        const fix = EditHelper.replaceRange(file, new Position(row, code.length + 1), token.getEnd(), " ".repeat(blanks) + text);
-        issues.push(Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity, fix));
-      }
+      pieces.push(this.buildPiece(file, rows, new Position(row, code.length + 1), token.getEnd(),
+                                  (code === "" ? " ".repeat(blanks) : COMMENT_MARK) + text, message, token));
     }
-    return issues;
+    return pieces;
+  }
+
+  /** a piece without statements */
+  private buildPiece(file: ABAPFile, rows: readonly string[], from: Position, to: Position, text: string, message: string,
+                     token?: AbstractToken): IPiece {
+    const piece: IPiece = {
+      from,
+      to,
+      texts: [text],
+      getText: () => piece.texts[0],
+      getIssue: () => {
+        if (this.rawText(rows, from, to) === piece.texts[0]) {
+          return undefined;
+        }
+        const fix = EditHelper.replaceRange(file, from, to, piece.texts[0]);
+        return token
+          ? Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity, fix)
+          : Issue.atRange(file, from, to, message, this.getMetadata().key, this.conf.severity, fix);
+      },
+    };
+    return piece;
   }
 
   /** a comment that starts with "*" gets a quotation mark instead, so it can be indented */
@@ -332,11 +453,10 @@ l_text = me->reader(
   }
 
   /** blanks at the end of lines, and empty lines, the ones in statements are checked with the statement */
-  private checkLines(file: ABAPFile, rows: readonly string[], inside: readonly boolean[]): Issue[] {
-    const issues: Issue[] = [];
+  private checkLines(file: ABAPFile, rows: readonly string[], inside: readonly boolean[]): IPiece[] {
+    const pieces: IPiece[] = [];
     const add = (start: Position, end: Position, text: string, message: string) => {
-      const fix = EditHelper.replaceRange(file, start, end, text);
-      issues.push(Issue.atRange(file, start, end, message, this.getMetadata().key, this.conf.severity, fix));
+      pieces.push(this.buildPiece(file, rows, start, end, text, message));
     };
 
     const trimmed = rows.map(r => r.trimEnd());
@@ -369,38 +489,16 @@ l_text = me->reader(
       add(new Position(last + 1, trimmed[last].length + 1), new Position(rows.length, rows[rows.length - 1].length + 1),
           this.newline(rows), "End the file with one line break");
     }
-    return issues;
+    return pieces;
   }
 
   private newline(rows: readonly string[]): string {
     return rows[0].endsWith("\r") ? "\r\n" : "\n";
   }
 
-  private isBeginOfStructure(statement: StatementNode): boolean {
-    const type = statement.get();
-    return type instanceof Statements.DataBegin
-      || type instanceof Statements.ClassDataBegin
-      || type instanceof Statements.StaticBegin
-      || type instanceof Statements.ConstantBegin
-      || type instanceof Statements.TypeBegin
-      || type instanceof Statements.TypeEnumBegin
-      || type instanceof Statements.TypeMeshBegin;
-  }
-
-  private isEndOfStructure(statement: StatementNode): boolean {
-    const type = statement.get();
-    return type instanceof Statements.DataEnd
-      || type instanceof Statements.ClassDataEnd
-      || type instanceof Statements.StaticEnd
-      || type instanceof Statements.ConstantEnd
-      || type instanceof Statements.TypeEnd
-      || type instanceof Statements.TypeEnumEnd
-      || type instanceof Statements.TypeMeshEnd;
-  }
-
   /** "place" and "cased" are for the full format */
   private checkStatement(file: ABAPFile, rows: readonly string[], statement: StatementNode, place?: IPlace,
-                         cased?: ReadonlyMap<AbstractToken, string>): Issue | undefined {
+                         cased?: ReadonlyMap<AbstractToken, string>): IDraft | undefined {
     const colon = statement.getColon();
     const all = statement.getTokens().filter(t => !(t instanceof Pragma));
     // the tokens in front of the colon belong to all statements of the chain
@@ -441,62 +539,87 @@ l_text = me->reader(
     const moved: number[] = [lead.indent - this.indentation(rows[tokens[0].getRow() - 1])];
     let column = tokens[0].getCol() - 1 + moved[0];
 
-    let problem = lead.problem ? {token: tokens[0], message: lead.problem} : undefined;
+    const hasColumn = place !== undefined && place.hasColumn;
     let fixable = true;
-    let firstChange = lead.problem ? 0 : Infinity;
-    let lastChange = 0;
+    const befores: string[] = [""];
+    const problems: (string | undefined)[] = [lead.problem];
 
-    for (let i = 0; i < tokens.length; i++) {
-      if (i > 0) {
-        const before = this.rawText(rows, tokens[i - 1].getEnd(), tokens[i].getStart());
-        const gap = place
-          ? this.checkGapFull(before, layout, i, indents, moved, newline, tokens[i], statement.get() instanceof MacroCall)
-          : this.checkGap(before, layout, i, indents, moved, newline, tokens[i]);
+    for (let i = 1; i < tokens.length; i++) {
+      const before = this.rawText(rows, tokens[i - 1].getEnd(), tokens[i].getStart());
+      const gap = place
+        ? this.checkGapFull(before, layout, i, indents, moved, newline, tokens[i], statement.get() instanceof MacroCall)
+        : this.checkGap(before, layout, i, indents, moved, newline, tokens[i]);
+      befores.push(before);
+      fixable = fixable && gap.fixable;
 
-        if (gap.problem && problem === undefined) {
-          problem = {token: tokens[i], message: gap.problem};
-        }
-        fixable = fixable && gap.fixable;
-        if (gap.text !== before) {
-          firstChange = Math.min(firstChange, i);
-          lastChange = i;
-        }
-        texts.push(gap.text);
-
-        const lastLine = gap.text.substring(gap.text.lastIndexOf("\n") + 1);
-        if (gap.text.includes("\n")) {
-          column = lastLine.length;
-          indents.push(this.indentation(lastLine));
-        } else {
-          column += tokens[i - 1].getStr().length + lastLine.length;
-          indents.push(indents[i - 1]);
-        }
-        let columns = column - (tokens[i].getCol() - 1);
-        if (columns !== 0 && layout.partOf[i] === i) {
-          // an argument from the middle of a line, its other lines must not end up to the left of it
-          columns = Math.max(columns, column + STEP - this.leftmostLine(tokens, layout, i));
-        }
-        moved.push(columns);
+      const lastLine = gap.text.substring(gap.text.lastIndexOf("\n") + 1);
+      if (gap.text.includes("\n")) {
+        column = lastLine.length;
+        indents.push(this.indentation(lastLine));
+      } else {
+        column += tokens[i - 1].getStr().length + lastLine.length;
+        indents.push(indents[i - 1]);
       }
+      let columns = column - (tokens[i].getCol() - 1);
+      if (columns !== 0 && layout.partOf[i] === i) {
+        // an argument from the middle of a line, its other lines must not end up to the left of it
+        columns = Math.max(columns, column + STEP - this.leftmostLine(tokens, layout, i));
+      }
+      moved.push(columns);
 
-      if (strs[i] !== tokens[i].getStr()) {
-        problem = problem ?? {token: tokens[i], message: `Write "${tokens[i].getStr()}" as "${strs[i]}"`};
+      // the name is in front of TYPE, and can be "type" too
+      const isType = hasColumn && gap.text === " " && i > (colon ? start : start + 1)
+        && /^(TYPE|LIKE)$/i.test(tokens[i].getStr()) && texts.includes(TYPE_MARK) === false;
+      texts.push(isType ? TYPE_MARK : gap.text);
+      problems.push(isType ? `Align "${tokens[i].getStr()}" with the lines around it` : gap.problem);
+    }
+
+    const draft: IDraft = {
+      from: lead.from,
+      to: tokens[tokens.length - 1].getStart(),
+      // without a fix the statement stays as it is, and its lines have no columns
+      texts: fixable ? texts : texts.map(t => t.replace(/[\uE000\uE001]/g, " ")),
+      fixable,
+      getText: () => fixable
+        ? draft.texts.map((t, i) => i === 0 ? t : strs[i - 1] + t).join("")
+        : this.rawText(rows, lead.from, tokens[tokens.length - 1].getStart()),
+      getIssue: () => this.buildIssue(file, tokens, strs, befores, problems, draft, place !== undefined),
+    };
+    return draft;
+  }
+
+  private buildIssue(file: ABAPFile, tokens: readonly AbstractToken[], strs: readonly string[], befores: readonly string[],
+                     problems: readonly (string | undefined)[], draft: IDraft, full: boolean): Issue | undefined {
+    const {texts} = draft;
+    let problem = problems[0] ? {token: tokens[0], message: problems[0]} : undefined;
+    let firstChange = problem ? 0 : Infinity;
+    let lastChange = 0;
+    tokens.forEach((token, i) => {
+      if (i > 0 && texts[i] !== befores[i]) {
+        const message = problems[i] ?? (full ? `Format the lines or comments in front of "${token.getStr()}"` : undefined);
+        problem = problem ?? (message ? {token, message} : undefined);
+        firstChange = Math.min(firstChange, i);
+        lastChange = i;
+      } else if (i > 0 && problems[i] && draft.fixable === false) {
+        problem = problem ?? {token, message: problems[i]!};
+      }
+      if (strs[i] !== token.getStr()) {
+        problem = problem ?? {token, message: `Write "${token.getStr()}" as "${strs[i]}"`};
         firstChange = Math.min(firstChange, i);
         lastChange = i + 1;
       }
-    }
-
-    if (problem === undefined || (fixable && firstChange === Infinity)) {
+    });
+    if (problem === undefined || (draft.fixable && firstChange === Infinity)) {
       return undefined;
     }
 
     let fix: IEdit | undefined = undefined;
-    if (fixable) {
+    if (draft.fixable) {
       let text = texts[firstChange];
       for (let i = firstChange + 1; i <= lastChange; i++) {
         text += strs[i - 1] + texts[i];
       }
-      const from = firstChange === 0 ? lead.from : tokens[firstChange - 1].getEnd();
+      const from = firstChange === 0 ? draft.from : tokens[firstChange - 1].getEnd();
       fix = EditHelper.replaceRange(file, from, tokens[lastChange].getStart(), text);
     }
     return Issue.atToken(file, problem.token, problem.message, this.getMetadata().key, this.conf.severity, fix);
@@ -590,10 +713,8 @@ l_text = me->reader(
       gap = this.joinLine(before, join ?? {blanks: before === "" ? 0 : 1, type: Join.KeepComment}, token);
     }
 
-    const text = this.formatComments(gap.text, newline, isEnd || token.getStr() === ")", isEnd);
-    if (text !== gap.text) {
-      gap = {text, problem: gap.problem ?? `Format the lines or comments in front of "${token.getStr()}"`, fixable: gap.fixable};
-    }
+    // the marks for the columns are replaced later, so if this is a problem is not known yet
+    gap.text = this.formatComments(gap.text, newline, isEnd || token.getStr() === ")", isEnd);
     return gap;
   }
 
@@ -610,7 +731,7 @@ l_text = me->reader(
     const pragmas = comment >= 0 ? lines[0].substring(0, comment) : lines[0];
     let first = pragmas.split(/\s+/).filter(p => p !== "").map(p => " " + p).join("");
     if (comment >= 0) {
-      first += " " + lines[0].substring(comment).trimEnd();
+      first += COMMENT_MARK + lines[0].substring(comment).trimEnd();
     }
     if (last === undefined) {
       return first + (isEnd || /\s$/.test(text) === false ? "" : " ");

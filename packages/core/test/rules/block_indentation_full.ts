@@ -51,11 +51,12 @@ x = xsdbool( a = 1
     y = 2
   ) = 3.
 ENDIF.
-LOOP AT tab INTO row WHERE a = 1
-  AND (
-    b = 2
-    OR c = 3
-  ).
+LOOP AT tab INTO row
+  WHERE a = 1
+    AND (
+      b = 2
+      OR c = 3
+    ).
 ENDLOOP.
 x = xsdbool(
   a = 1
@@ -245,7 +246,8 @@ z = COND #( WHEN a = 1 THEN THROW cx( textid = 1
     output: `READ TABLE tab INTO row
   WITH TABLE KEY k COMPONENTS
     a = 1
-    b = 2 TRANSPORTING NO FIELDS.
+    b = 2
+  TRANSPORTING NO FIELDS.
 x = tab[
   KEY k
   a = 1
@@ -287,7 +289,7 @@ WRITE: / foo( a = 1 ), bar( a = 1
   b = 2 ).
 `,
     output: `DATA:
-  a TYPE i,
+  a   TYPE i,
   bcd TYPE string, " comment
   " other
   e TYPE i ##NEEDED,
@@ -327,34 +329,34 @@ WRITE:
 ENDCLASS.
 `,
     output: `CLASS lcl DEFINITION ABSTRACT.
-  PUBLIC SECTION.
-    EVENTS changed
-      EXPORTING
-        VALUE(a) TYPE i
-        VALUE(b) TYPE i OPTIONAL.
-    METHODS foo ABSTRACT
+PUBLIC SECTION.
+  EVENTS changed
+    EXPORTING
+      VALUE(a) TYPE i
+      VALUE(b) TYPE i OPTIONAL.
+  METHODS foo ABSTRACT
+    IMPORTING
+      !a TYPE i
+      VALUE(bcd) TYPE i DEFAULT 2
+      c TYPE i OPTIONAL
+      PREFERRED PARAMETER a
+    EXPORTING
+      d TYPE i
+    CHANGING
+      e TYPE i
+    RAISING
+      cx_static_check
+      RESUMABLE(cx_dynamic_check).
+  METHODS:
+    bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
+    moo
+      EXCEPTIONS
+        failed
+        other,
+    on_event FOR EVENT changed OF lcl
       IMPORTING
-        !a TYPE i
-        VALUE(bcd) TYPE i DEFAULT 2
-        c TYPE i OPTIONAL
-        PREFERRED PARAMETER a
-      EXPORTING
-        d TYPE i
-      CHANGING
-        e TYPE i
-      RAISING
-        cx_static_check
-        RESUMABLE(cx_dynamic_check).
-    METHODS:
-      bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
-      moo
-        EXCEPTIONS
-          failed
-          other,
-      on_event FOR EVENT changed OF lcl
-        IMPORTING
-          a
-          b.
+        a
+        b.
 ENDCLASS.
 `,
   },
@@ -362,12 +364,12 @@ ENDCLASS.
     title: "indentation, comments, case and lines",
     input: "\n\nclass lcl DEFINITION.\npublic section.\n\" about foo\nmethods FOO.   \" trailing\ntypes begin of ty.\n  include type bar.\ntypes end of ty.\nendclass.\nCLASS lcl IMPLEMENTATION.\nMETHOD foo.\nif a = 1. b = 2.\" x\n\" in the block\nelse.\n\" else\n   \n\n\ntry.\nfoo( ).   \n* star\n\" in front of catch\ncatch cx.\nendtry.\ncase a.\nwhen 1.\n      \" about the next one\n      when 2.\nendcase.\nendif.\n\tbar( ).\nENDMETHOD.\nENDCLASS.\n\n",
     output: `CLASS lcl DEFINITION.
-  PUBLIC SECTION.
-    " about foo
-    METHODS foo. " trailing
-    TYPES BEGIN OF ty.
+PUBLIC SECTION.
+  " about foo
+  METHODS foo. " trailing
+  TYPES BEGIN OF ty.
     INCLUDE TYPE bar.
-    TYPES END OF ty.
+  TYPES END OF ty.
 ENDCLASS.
 CLASS lcl IMPLEMENTATION.
   METHOD foo.
@@ -431,13 +433,220 @@ a = 2.
     title: "a line break that is added is a reason for more",
     input: "READ TABLE tab ASSIGNING\n  <row> WITH KEY\n  a = 1.\nREAD TABLE tab INTO row WITH KEY a = foo( b = 1\n  c = 2 ).\n",
     output: `READ TABLE tab ASSIGNING
-  <row> WITH KEY
+  <row>
+  WITH KEY
     a = 1.
-READ TABLE tab INTO row WITH KEY
+READ TABLE tab INTO row
+  WITH KEY
     a = foo(
       b = 1
       c = 2
     ).
+`,
+  },
+  {
+    title: "internal tables",
+    input: `LOOP AT tab INTO row USING KEY sorted FROM 1 TO 5 WHERE a = 1
+ AND b = 2.
+ENDLOOP.
+LOOP AT tab
+ INTO row WHERE a = 1 GROUP BY ( a = row-a
+ size = GROUP SIZE )
+ ASCENDING ASSIGNING <group>.
+ENDLOOP.
+LOOP AT tab INTO row
+ GROUP BY row-a INTO key.
+ENDLOOP.
+READ TABLE tab INTO row WITH KEY a = 1
+  b = 2 TRANSPORTING NO FIELDS.
+READ TABLE tab INTO row WITH KEY a = 1 b = 2
+  BINARY SEARCH.
+DELETE TABLE tab WITH TABLE KEY a = 1
+  b = 2.
+DELETE ADJACENT DUPLICATES FROM tab
+  COMPARING a.
+MODIFY tab FROM row TRANSPORTING a b WHERE a = 1
+  AND b = 2.
+x = VALUE #( FOR GROUPS g OF w IN t WHERE ( a = 1 ) GROUP BY ( a = w-a
+  b = w-b ) ( g ) ).
+`,
+    output: `LOOP AT tab INTO row
+  USING KEY sorted
+  FROM 1 TO 5
+  WHERE a = 1
+    AND b = 2.
+ENDLOOP.
+LOOP AT tab INTO row
+  WHERE a = 1
+  GROUP BY (
+    a = row-a
+    size = GROUP SIZE
+  ) ASCENDING
+  ASSIGNING <group>.
+ENDLOOP.
+LOOP AT tab INTO row
+  GROUP BY row-a
+  INTO key.
+ENDLOOP.
+READ TABLE tab INTO row
+  WITH KEY
+    a = 1
+    b = 2
+  TRANSPORTING NO FIELDS.
+READ TABLE tab INTO row
+  WITH KEY a = 1 b = 2
+  BINARY SEARCH.
+DELETE TABLE tab
+  WITH TABLE KEY
+    a = 1
+    b = 2.
+DELETE ADJACENT DUPLICATES FROM tab
+  COMPARING a.
+MODIFY tab FROM row
+  TRANSPORTING a b
+  WHERE a = 1
+    AND b = 2.
+x = VALUE #(
+  FOR GROUPS g OF w IN t
+  WHERE ( a = 1 )
+  GROUP BY (
+    a = w-a
+    b = w-b
+  )
+  ( g )
+).
+`,
+  },
+  {
+    title: "columns",
+    input: `TYPES BEGIN OF ty. " open
+TYPES a TYPE i. " one
+TYPES longer LIKE b. " two
+INCLUDE TYPE x.
+TYPES type TYPE i.
+TYPES END OF ty. " close
+DATA x TYPE i. " x
+DATA longer TYPE i.
+DATA: a TYPE i, " a
+longer TYPE string,   " longer
+" comment
+b(10) TYPE c, BEGIN OF sub, c TYPE i, dd TYPE i, END OF sub, e(3).
+FIELD-SYMBOLS: <a> TYPE i,
+  <bcd> TYPE i.
+IF a = 1. " if
+foo( ). " one
+foobar( ). " two
+
+bar( ).      " three
+ENDIF. " end
+baz( ). " baz
+`,
+    output: `TYPES BEGIN OF ty. " open
+  TYPES a      TYPE i. " one
+  TYPES longer LIKE b. " two
+  INCLUDE TYPE x.
+  TYPES type TYPE i.
+TYPES END OF ty. " close
+DATA x TYPE i. " x
+DATA longer TYPE i.
+DATA:
+  a      TYPE i,      " a
+  longer TYPE string, " longer
+  " comment
+  b(10) TYPE c,
+  BEGIN OF sub,
+    c  TYPE i,
+    dd TYPE i,
+  END OF sub,
+  e(3).
+FIELD-SYMBOLS:
+  <a>   TYPE i,
+  <bcd> TYPE i.
+IF a = 1. " if
+  foo( ).    " one
+  foobar( ). " two
+
+  bar( ). " three
+ENDIF. " end
+baz( ). " baz
+`,
+  },
+  {
+    title: "all blocks are indented, sections and branches are not",
+    input: `CLASS LCL DEFINITION.
+PUBLIC SECTION.
+METHODS foo.
+PRIVATE SECTION.
+DATA a TYPE i.
+ENDCLASS.
+CLASS LCL IMPLEMENTATION.
+METHOD FOO.
+ENDMETHOD.
+ENDCLASS.
+ON CHANGE OF a.
+foo( ).
+ENDON.
+PROVIDE FIELDS a FROM b INTO c VALID d BOUNDS e AND f BETWEEN g AND h.
+foo( ).
+ENDPROVIDE.
+ENHANCEMENT 1 zfoo.
+foo( ).
+ENDENHANCEMENT.
+ENHANCEMENT-SECTION a SPOTS b.
+foo( ).
+END-ENHANCEMENT-SECTION.
+SELECTION-SCREEN BEGIN OF BLOCK a.
+PARAMETERS p TYPE i.
+SELECTION-SCREEN END OF BLOCK a.
+WITH +a AS ( SELECT a FROM t ) SELECT a FROM +a INTO @x.
+foo( ).
+ENDWITH.
+`,
+    output: `CLASS lcl DEFINITION.
+PUBLIC SECTION.
+  METHODS foo.
+PRIVATE SECTION.
+  DATA a TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+  ENDMETHOD.
+ENDCLASS.
+ON CHANGE OF a.
+  foo( ).
+ENDON.
+PROVIDE FIELDS a FROM b INTO c VALID d BOUNDS e AND f BETWEEN g AND h.
+  foo( ).
+ENDPROVIDE.
+ENHANCEMENT 1 zfoo.
+  foo( ).
+ENDENHANCEMENT.
+ENHANCEMENT-SECTION a SPOTS b.
+  foo( ).
+END-ENHANCEMENT-SECTION.
+SELECTION-SCREEN BEGIN OF BLOCK a.
+  PARAMETERS p TYPE i.
+SELECTION-SCREEN END OF BLOCK a.
+WITH +a AS ( SELECT a FROM t ) SELECT a FROM +a INTO @x.
+  foo( ).
+ENDWITH.
+`,
+  },
+  {
+    title: "keywords that are names for the parser",
+    input: `call function 'X' exceptions others = 1.
+loop at screen.
+modify screen.
+endloop.
+x = text-001.
+Text-foo = Y.
+`,
+    output: `CALL FUNCTION 'X' EXCEPTIONS OTHERS = 1.
+LOOP AT SCREEN.
+  MODIFY SCREEN.
+ENDLOOP.
+x = TEXT-001.
+text-foo = y.
 `,
   },
   {
@@ -507,7 +716,7 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "  a = 1.\n", row: 1, col: 3, message: `Indent "a" to column 1`},
   {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
   {abap: "WHILE a = 1\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
-  {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment`},
+  {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment, or more to align it with the lines around it`},
   {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},
   {abap: "a = 1.  \nb = 1.\n", row: 1, col: 7, message: `Remove the blanks at the end of the line`},
   {abap: "a = 1.\n\n\nb = 1.\n", row: 3, col: 1, message: `Use at most one empty line, and none at the start`},

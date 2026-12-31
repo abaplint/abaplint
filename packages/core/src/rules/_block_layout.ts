@@ -88,6 +88,7 @@ export class Layout {
       }
       if (this.full) {
         this.addCalculation(node);
+        this.addGroupBy(node);
         const type = node.get();
         if (type instanceof Expressions.MethodParameters
             || type instanceof Expressions.FunctionParameters
@@ -353,18 +354,100 @@ export class Layout {
         || type instanceof Statements.GetBadi
         || type instanceof Statements.CallDatabase) {
       this.addSections(children);
-    } else if (type instanceof Statements.ReadTable) {
-      const key = children.find(c => c.get() instanceof Expressions.ComponentCompareSimple);
-      const first = key ? this.index.get(key.getFirstToken()) : undefined;
-      if (key && first && this.rows[first - 1] !== this.rows[this.index.get(key.getLastToken())!]) {
-        this.addParts(this.findComponents(key.getChildren() as readonly Node[], 2), this.start, this.index.get(key.getLastToken())! + 1);
-      }
+    } else if (type instanceof Statements.Loop
+        || type instanceof Statements.ReadTable
+        || type instanceof Statements.DeleteInternal
+        || type instanceof Statements.ModifyInternal) {
+      this.addClauses(statement);
     } else if (type instanceof Statements.With || type instanceof Statements.WithLoop) {
       children.forEach((c, i) => {
         if (c.get() instanceof Expressions.SelectCTE) {
           const open = children[i - 1].getFirstToken();
           this.addBracket({open, close: children[i + 1].getFirstToken(), content: [c], isCalculation: false});
         }
+      });
+    }
+  }
+
+  /** the statements for internal tables */
+  private addClauses(statement: StatementNode) {
+    const children = statement.getChildren() as readonly Node[];
+    let end = this.tokens.length;
+    if (/^[.,]$/.test(this.tokens[end - 1].getStr())) {
+      end--;
+    }
+    if (this.rows[this.start] === this.rows[end - 1]) {
+      return;
+    }
+
+    const parts: IPart[] = [];
+    const words = children.map(c => c instanceof TokenNode && !(c instanceof TokenNodeRegex) ? c.getFirstToken().getStr().toUpperCase() : "");
+    let clause = "";
+    let withRow = 0;
+    children.forEach((c, i) => {
+      const first = this.index.get(c.getFirstToken());
+      if (first === undefined || first === this.start || first >= end) {
+        return;
+      }
+      const type = c.get();
+      const isTarget = type instanceof Expressions.LoopTarget
+        || type instanceof Expressions.ReadTableTarget
+        || /^(ASSIGNING|REFERENCE)$/.test(words[i])
+        || (words[i] === "FROM" && statement.get() instanceof Statements.ModifyInternal);
+      const isClause = isTarget
+        || /^(WHERE|USING|INDEX|WITH|COMPARING|TRANSPORTING|BINARY|STEP)$/.test(words[i])
+        || (words[i] === "GROUP" && words[i + 1] === "BY")
+        || (words[i] === "FROM" && words[i - 1] !== "DUPLICATES")
+        || (words[i] === "TO" && clause !== "FROM");
+
+      if (isClause && (isTarget === false || clause !== "")) {
+        parts.push({first: c.getFirstToken(), steps: 1});
+      } else if (type instanceof Expressions.ComponentCompareSimple || type instanceof Expressions.ComponentCompare) {
+        const nodes = children.filter(n => n.get() instanceof Expressions.ComponentCompare);
+        const last = this.index.get((nodes.length > 0 ? nodes[nodes.length - 1] : c).getLastToken())!;
+        if (this.rows[last] === withRow) {
+          this.expected[first].join = {blanks: 1, type: Join.KeepComment};
+        } else if (nodes.length > 0) {
+          parts.push({first: c.getFirstToken(), steps: 2});
+        } else {
+          parts.push(...this.findComponents(c.getChildren() as readonly Node[], 2));
+        }
+      } else {
+        this.expected[first].join = {blanks: 1, type: Join.KeepComment};
+      }
+      if (isClause) {
+        clause = isTarget ? "target" : words[i];
+      }
+      if (words[i] === "WITH") {
+        withRow = this.rows[first];
+      }
+
+      if (type instanceof Expressions.LoopGroupBy) {
+        for (const word of c.getChildren().slice(1)) {
+          if (word instanceof TokenNode && /^(ASCENDING|DESCENDING|AS|TEXT|WITHOUT|MEMBERS)$/i.test(word.getFirstToken().getStr())) {
+            this.expected[this.index.get(word.getFirstToken())!].join = {blanks: 1, type: Join.KeepComment};
+          }
+        }
+        const target = c.getChildren().find(n => n.get() instanceof Expressions.LoopGroupByTarget && n.getChildren().length > 0);
+        if (target) {
+          parts.push({first: target.getFirstToken(), steps: 1});
+        }
+      }
+    });
+    this.addParts(parts, this.start, end);
+  }
+
+  /** the components of GROUP BY ( ... ) */
+  private addGroupBy(node: ExpressionNode) {
+    const children = node.getChildren() as readonly Node[];
+    const content = children.filter(c => c.get() instanceof Expressions.LoopGroupByComponent);
+    if (content.length > 0) {
+      const open = children.indexOf(content[0]) - 1;
+      this.addBracket({
+        open: children[open].getFirstToken(),
+        close: children[open + content.length + 1].getFirstToken(),
+        content,
+        isCalculation: false,
       });
     }
   }
@@ -540,12 +623,15 @@ export class Layout {
         (node.getChildren() as readonly Node[]).forEach((c, j) => {
           if (j === 0
               || c.get() instanceof Expressions.Let
+              || (this.full && c.getFirstToken().getStr().toUpperCase() === "GROUP"
+                && node.getChildren()[j + 1]?.getFirstToken().getStr().toUpperCase() === "BY")
               || (c instanceof TokenNode && c.getFirstToken().getStr().toUpperCase() === "WHERE")) {
             add(c);
           }
         });
       } else if (i === 0
           || type instanceof Expressions.FieldAssignment
+          || type instanceof Expressions.LoopGroupByComponent
           || type instanceof Expressions.ValueBodyLine
           || type instanceof Expressions.ValueBase
           || type instanceof Expressions.ReduceNext

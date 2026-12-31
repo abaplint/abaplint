@@ -78,8 +78,12 @@ export class Indent {
         || type instanceof Statements.ElseIf
         || type instanceof Statements.EndFunction
         || type instanceof Statements.EndInterface
-        || type instanceof Statements.EndDo) {
+        || type instanceof Statements.EndDo
+        || (this.options.strict === true && this.isStrictEnd(statement))) {
         indent = indent - 2;
+        if (this.options.strict === true) {
+          indent = Math.max(indent, init);
+        }
       } else if (type instanceof Statements.StartOfSelection
         || type instanceof Statements.AtSelectionScreen
         || type instanceof Statements.AtLineSelection
@@ -108,8 +112,9 @@ export class Indent {
         indent = stack.peek() - 2;
       } else if (type instanceof Statements.Public
         || type instanceof Statements.Protected
-        || type instanceof Statements.Private
-        || type instanceof Statements.WhenType
+        || type instanceof Statements.Private) {
+        indent = stack.peek() - (this.options.strict === true ? 2 : 0);
+      } else if (type instanceof Statements.WhenType
         || type instanceof Statements.WhenOthers
         || type instanceof Statements.When) {
         indent = stack.peek();
@@ -117,7 +122,7 @@ export class Indent {
         indent = stack.pop() - (this.options.alignTryCatch ? 2 : 4);
       } else if (type instanceof Statements.EndClass
         || type instanceof Statements.EndCase) {
-        indent = stack.pop() - (type instanceof Statements.EndCase && this.options.alignCaseWhen === true ? 0 : 2);
+        indent = stack.pop() - (type instanceof Statements.EndCase && this.options.strict === true ? 0 : 2);
         indent = Math.max(indent, init); // maybe move this out of switch before ret.push(indent)
       } else if ((type instanceof Comment && this.options.strict !== true)
         || (type instanceof Statements.IncludeType && this.options.strict !== true)
@@ -185,7 +190,8 @@ export class Indent {
         || type instanceof Statements.EndOfSelection
         || type instanceof Statements.Public
         || type instanceof Statements.Protected
-        || type instanceof Statements.Private) {
+        || type instanceof Statements.Private
+        || (this.options.strict === true && this.isStrictBegin(statement))) {
         indent = indent + 2;
       } else if (type instanceof Statements.Try) {
         indent = indent + (this.options.alignTryCatch ? 2 : 4);
@@ -195,13 +201,56 @@ export class Indent {
         || type instanceof Statements.CaseType
         || type instanceof Statements.ClassImplementation) {
         const isCase = type instanceof Statements.Case || type instanceof Statements.CaseType;
-        const skip = isCase ? this.options.alignCaseWhen === true : this.skipIndentForGlobalClass(statement);
+        const skip = isCase ? this.options.strict === true : this.skipIndentForGlobalClass(statement);
         indent = indent + (skip ? 0 : 2);
         stack.push(indent);
       }
       previousStatement = statement;
     }
     return ret;
+  }
+
+  /** the blocks that the standard pretty printer does not indent */
+  private isStrictBegin(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.OnChange
+      || type instanceof Statements.Provide
+      || type instanceof Statements.Enhancement
+      || type instanceof Statements.EnhancementSection
+      || type instanceof Statements.WithLoop
+      || Indent.isBeginOfStructure(statement);
+  }
+
+  private isStrictEnd(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.EndOn
+      || type instanceof Statements.EndProvide
+      || type instanceof Statements.EndEnhancement
+      || type instanceof Statements.EndEnhancementSection
+      || type instanceof Statements.EndWith
+      || Indent.isEndOfStructure(statement);
+  }
+
+  public static isBeginOfStructure(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.DataBegin
+      || type instanceof Statements.ClassDataBegin
+      || type instanceof Statements.StaticBegin
+      || type instanceof Statements.ConstantBegin
+      || type instanceof Statements.TypeBegin
+      || type instanceof Statements.TypeEnumBegin
+      || type instanceof Statements.TypeMeshBegin;
+  }
+
+  public static isEndOfStructure(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.DataEnd
+      || type instanceof Statements.ClassDataEnd
+      || type instanceof Statements.StaticEnd
+      || type instanceof Statements.ConstantEnd
+      || type instanceof Statements.TypeEnd
+      || type instanceof Statements.TypeEnumEnd
+      || type instanceof Statements.TypeMeshEnd;
   }
 
   private skipIndentForGlobalClass(statement: StatementNode): boolean {
