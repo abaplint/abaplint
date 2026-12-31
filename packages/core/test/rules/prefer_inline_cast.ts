@@ -193,7 +193,7 @@ testRuleFix(positives.map(use => ({
 testRuleFix([
   {input: fixture(declaration + " target = t."), output: fixture(" target = CAST lcl( object ).")},
   {input: fixture("DATA(T) = CAST lcl( object ).\ntarget = t."), output: fixture("\ntarget = CAST lcl( object ).")},
-  {input: fixture("DATA(t) = CAST lcl(\n object ).\ntarget = t."), output: fixture("\ntarget = CAST lcl(\n object ).")},
+  {input: fixture("DATA(t) = CAST lcl(\n object ).\ntarget = t."), output: fixture("\ntarget = CAST lcl(\nobject ).")},
 ], PreferInlineCast);
 
 describe("prefer_inline_cast syntax and versions", () => {
