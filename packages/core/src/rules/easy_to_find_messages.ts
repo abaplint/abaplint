@@ -5,8 +5,9 @@ import {IRegistry} from "../_iregistry";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IMSAGReferences} from "../_imsag_references";
 import {Position} from "../position";
-import {MessageClass} from "../objects";
-import {buildMessageReferences} from "./_message_references";
+import {Class, Interface, MessageClass} from "../objects";
+import {SyntaxLogic} from "../abap/5_syntax/syntax";
+import {ABAPObject} from "../objects/_abap_object";
 
 export class EasyToFindMessagesConf extends BasicRuleConfig {
 }
@@ -42,20 +43,15 @@ https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#make-messag
   public initialize(reg: IRegistry): IRule {
     this.msagReferences = reg.getMSAGReferences();
 
-    // only message classes outside dependencies are checked, so a dependency can only contribute
-    // references if its source mentions one of their names
-    const names: string[] = [];
-    for (const obj of reg.getObjectsByType("MSAG")) {
-      if (reg.isDependency(obj) === false) {
-        names.push(obj.getName().replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"));
+    // the SyntaxLogic builds the references, without method bodies the classes and interfaces of dependencies have none
+    const skip = reg.getConfig().getGlobal().skipDependencyProcedures !== false;
+    for (const obj of reg.getObjects()) {
+      if (skip && (obj instanceof Class || obj instanceof Interface) && reg.isDependency(obj)) {
+        continue;
+      } else if (obj instanceof ABAPObject) {
+        new SyntaxLogic(reg, obj).run();
       }
     }
-    const mentions = names.length > 0 ? new RegExp(names.join("|"), "i") : undefined;
-
-    // the SyntaxLogic builds the references
-    buildMessageReferences(reg, mentions === undefined
-      ? undefined
-      : obj => obj.getABAPFiles().some(f => mentions.test(f.getRaw())));
 
     return this;
   }
