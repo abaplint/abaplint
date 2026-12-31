@@ -15,17 +15,24 @@ import {Position} from "../position";
 import {Unknown} from "../abap/2_statements/statements/_statement";
 import {Assign, GetReference} from "../abap/2_statements/statements";
 import {Compare} from "../abap/2_statements/expressions";
+import {StatementNode} from "../abap/nodes";
+import {ObjectAnalysis, Procedure} from "./_procedure_analysis";
+import {UnassignedPaths} from "./_unassigned_paths";
 
 export class ClearExportingParametersConf extends BasicRuleConfig {
   /** Skip specific parameter names, case insensitive
    * @uniqueItems true
    */
   public skipNames?: string[] = [];
+  /** Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN */
+  public allPaths?: boolean = false;
 }
 
 export class ClearExportingParameters implements IRule {
   private conf = new ClearExportingParametersConf();
   private reg: IRegistry;
+  /** only with the option allPaths */
+  private analysis: ObjectAnalysis | undefined = undefined;
 
   public getMetadata(): IRuleMetadata {
     return {
@@ -47,7 +54,17 @@ Objects containing parser or syntax errors are not reported.
 "IS SUPPLIED"/"IS REQUESTED" checks are not considered reads, and "GET REFERENCE OF" plus
 "ASSIGN ... TO <fs>" are considered writes, as the value can be written via the reference.
 
-Class and interface method implementations and function modules are checked.`,
+Class and interface method implementations and function modules are checked.
+
+With the option allPaths, a parameter that is assigned on some paths only is reported too, at the first RETURN, CHECK, EXIT or end
+of the procedure that is reached without clearing or assigning it, as the caller then gets back the old value of the variable.
+- Every statement that writes to the parameter, or to a part of it, counts as an assignment, also if it might find nothing,
+eg. "SELECT SINGLE" and "READ TABLE"
+- The body of a loop might not be run, and a CATCH block is reached from every statement of the TRY block that can raise an exception
+- Paths that end with an exception, and paths where the parameter "IS NOT SUPPLIED", are not reported. A call of
+a method that always raises an exception is not recognized as such an end
+- Parameters that are never assigned are not reported
+- Objects with macros, and procedures with dynamic parts, includes, test seams, enhancements or native SQL are skipped`,
       tags: [RuleTag.Styleguide],
       badExample: `CLASS lcl DEFINITION.
   PUBLIC SECTION.
@@ -105,6 +122,8 @@ ENDCLASS.`,
       return []; // contains syntax errors
     }
 
+    this.analysis = this.conf.allPaths === true ? ObjectAnalysis.run(this.reg, obj) : undefined;
+
     const issues: Issue[] = [];
     this.traverse(syntax.spaghetti.getTop(), obj, issues);
     return issues;
@@ -127,8 +146,10 @@ ENDCLASS.`,
       return;
     }
 
+    const procedure = this.findProcedure(node);
     for (const parameter of parameters) {
-      const issue = this.checkParameter(parameter, references, obj);
+      const issue = this.checkParameter(parameter, references, obj)
+        ?? this.checkPaths(parameter, references, procedure);
       if (issue !== undefined) {
         issues.push(issue);
       }
@@ -177,9 +198,7 @@ ENDCLASS.`,
     let earliestWrite: IReference | undefined = undefined;
 
     for (const reference of references) {
-      if (reference.resolved === undefined
-          || parameter.equals(reference.resolved) === false
-          || parameter.getName().toUpperCase() !== reference.resolved.getName().toUpperCase()) {
+      if (this.refersTo(reference, parameter) === false) {
         continue;
       }
       const pos = reference.position.getStart();
@@ -217,6 +236,57 @@ ENDCLASS.`,
 
     const message = `EXPORTING parameter "${parameter.getName().toLowerCase()}" read before it is cleared or assigned`;
     return Issue.atIdentifier(firstRead.position, message, this.getMetadata().key, this.conf.severity);
+  }
+
+  private refersTo(reference: IReference, parameter: TypedIdentifier): boolean {
+    return reference.resolved !== undefined
+      && parameter.equals(reference.resolved)
+      && parameter.getName().toUpperCase() === reference.resolved.getName().toUpperCase();
+  }
+
+  /** undefined without the option allPaths, or if the procedure cannot be analyzed */
+  private findProcedure(node: ISpaghettiScopeNode): Procedure | undefined {
+    const identifier = node.getIdentifier();
+    return this.analysis?.procedures.find(p => p.supported
+      && p.file.getFilename() === identifier.filename
+      && p.getStart().equals(identifier.start));
+  }
+
+  private checkPaths(parameter: TypedIdentifier, references: IReference[], procedure: Procedure | undefined): Issue | undefined {
+    if (procedure === undefined) {
+      return undefined;
+    }
+
+    const assigning = new Set<StatementNode>();
+    for (const reference of references) {
+      const statement = this.refersTo(reference, parameter)
+        ? procedure.statementOf(reference.position.getToken()) : undefined;
+      if (statement === undefined) {
+        continue;
+      }
+      const type = statement.get();
+      if (reference.referenceType === ReferenceType.DataWriteReference) {
+        const tokens = procedure.tokensOf(statement);
+        const index = tokens.findIndex(t => t.getStart().equals(reference.position.getStart()));
+        if (tokens[index + 1]?.getStr() !== "->") { // "ref->attribute = 1" does not change the reference
+          assigning.add(statement);
+        }
+      } else if (reference.referenceType === ReferenceType.DataReadReference
+          && (type instanceof GetReference || type instanceof Assign)) {
+        assigning.add(statement);
+      }
+    }
+    if (assigning.size === 0) {
+      return undefined;
+    }
+
+    const name = parameter.getName();
+    const found = new UnassignedPaths(procedure, name, assigning).find();
+    if (found === undefined) {
+      return undefined;
+    }
+    const message = `EXPORTING parameter "${name.toLowerCase()}" is not cleared or assigned on every path to this statement`;
+    return Issue.atStatement(procedure.file, found, message, this.getMetadata().key, this.conf.severity);
   }
 
   private isReferenceOrAssign(reference: IReference, obj: ABAPObject): boolean {
