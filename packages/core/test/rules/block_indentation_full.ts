@@ -1083,6 +1083,33 @@ ENDFORM.
 `,
   },
   {
+    title: "calls in string templates, the text is not split",
+    input: `lv_text = |Name: { lo_reader->get_name( iv_id = lv_id iv_langu = sy-langu ) }|.
+lv_text = |Name: { lo_reader->get_name( iv_id = lv_customer_id
+ iv_langu = sy-langu iv_fallback = abap_true ) }, city: { lv_city }|.
+lv_text = |Name: { lo_reader->get_name( iv_id = lv_customer_id
+ iv_langu = sy-langu iv_fallback = abap_true )
+ }, city: { lo_reader->get_city(
+ iv_id = lv_customer_id iv_langu = sy-langu iv_fallback = abap_true ) }|.
+`,
+    output: `lv_text = |Name: { lo_reader->get_name( iv_id = lv_id iv_langu = sy-langu ) }|.
+lv_text = |Name: { lo_reader->get_name(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }, city: { lv_city }|.
+lv_text = |Name: { lo_reader->get_name(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }, city: { lo_reader->get_city(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }|.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,

@@ -116,6 +116,8 @@ most one in a row, none at the start of the file, no blanks at the end of a line
 with its indentation, and otherwise it has line breaks at these places, from the outside to the inside, until the lines are short enough:
 the clauses of the statement, AND, OR and EQUIV in conditions, the operators with the lowest priority in calculations and
 concatenations, and the parts of lists. So a line can be longer, for example because of a long literal
+- the text of a string template is never split, as ABAP does not allow a line break there. The expressions in its curly brackets have
+the layout of all others, so a long call in a template has a line for each parameter. A variable in front of the template is easier to read
 - brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
 - in a chain with more than one declaration, like "DATA: a TYPE i, b TYPE i.", each part starts a line, indented by one more step
 for each BEGIN OF around it. The parts of other chains, like "CLEAR: a, b.", are on one line if they have at most 60 characters
