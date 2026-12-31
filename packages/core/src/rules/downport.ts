@@ -3432,6 +3432,8 @@ ${indentation}    output = ${uniqueName}.\n`;
           body += `\n${indentation}  WHEN OTHERS.\n`;
         } else if (inWhen === false) {
           body += code;
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Throw) {
+          body += indentation + "    " + this.outlineThrow(c) + ".";
         } else {
           body += indentation + "    " + uniqueName + " = " + code + ".";
         }
@@ -3446,6 +3448,10 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  private outlineThrow(node: ExpressionNode): string {
+    return node.concatTokensWithLinebreaks(true).replace(/^THROW\s+/i, "RAISE EXCEPTION NEW ");
   }
 
   private outlineReduce(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -4277,7 +4283,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       } else if (c.get() instanceof Expressions.Source) {
         code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks(true) + ".\n";
       } else if (c.get() instanceof Expressions.Throw) {
-        code += indent + "  " + c.concatTokens().replace(/THROW /i, "RAISE EXCEPTION NEW ") + ".\n";
+        code += indent + "  " + this.outlineThrow(c) + ".\n";
       } else {
         throw "buildCondBody, unexpected expression, " + c.get().constructor.name;
       }

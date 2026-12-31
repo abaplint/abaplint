@@ -7830,6 +7830,55 @@ INTO @ls_db.`;
     testFix(abap, expected);
   });
 
+  it("SWITCH with THROW in ELSE", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( lv_a WHEN \`A\` THEN \`B\` ELSE THROW cx_sy_zerodivide( ) ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a.
+  WHEN \`A\`.
+    temp1 = \`B\`.
+  WHEN OTHERS.
+    DATA temp2 TYPE REF TO cx_sy_zerodivide.
+    CREATE OBJECT temp2 TYPE cx_sy_zerodivide.
+    RAISE EXCEPTION temp2.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("SWITCH with THROW after THEN, with parameters over several lines", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( lv_a
+  WHEN \`A\` THEN throw cx_sy_zerodivide(
+    operation = lv_a )
+  WHEN \`B\` THEN \`C\` ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a.
+  WHEN \`A\`.
+    DATA temp2 TYPE REF TO cx_sy_zerodivide.
+    CREATE OBJECT temp2 TYPE cx_sy_zerodivide EXPORTING operation = lv_a.
+    RAISE EXCEPTION temp2.
+  WHEN \`B\`.
+    temp1 = \`C\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
   it("COND with THROW, lower case", async () => {
     const abap = `
 DATA(x) = COND i( WHEN 1 = 1 THEN throw cx_smime( ) ).`;
