@@ -1301,6 +1301,15 @@ export class BuiltIn {
     return BuiltIn.methods[name.toUpperCase()]?.calculationArguments?.map(n => n.toUpperCase());
   }
 
+  /** the type of the result if it is a string or an i whatever the arguments are, else undefined, e.g. for "abs" */
+  public static fixedResultType(name: string): StringType | IntegerType | undefined {
+    const def = BuiltIn.methods[name.toUpperCase()];
+    if (def === undefined || def.calculationArguments !== undefined) {
+      return undefined;
+    }
+    return def.return instanceof StringType || def.return instanceof IntegerType ? def.return : undefined;
+  }
+
   /** the result is a decimal floating point number if the argument is one, else of type f */
   public static isDecimalFloatingFunction(name: string | undefined): boolean {
     return name !== undefined && BuiltIn.methods[name.toUpperCase()]?.decimalFloating === true;

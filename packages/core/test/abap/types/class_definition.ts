@@ -234,6 +234,9 @@ CLASS zcl_moo DEFINITION.
     DATA mv_ro TYPE i READ-ONLY.
     DATA mv_ro_first READ-ONLY TYPE string.
     DATA mt_ro TYPE STANDARD TABLE OF i WITH DEFAULT KEY READ-ONLY.
+    DATA mt_ro_key TYPE STANDARD TABLE OF i READ-ONLY WITH DEFAULT KEY.
+    DATA mt_ro_range TYPE RANGE OF i READ-ONLY.
+    DATA ms_ro_derived TYPE STRUCTURE FOR CREATE zentity READ-ONLY.
     CLASS-DATA gv_ro TYPE i READ-ONLY.
     DATA: BEGIN OF ms_ro READ-ONLY,
             field TYPE i,
@@ -242,6 +245,7 @@ CLASS zcl_moo DEFINITION.
                   field TYPE i,
                 END OF gs_ro.
     DATA mv_rw TYPE i.
+    DATA mt_rw TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mv_text TYPE string VALUE 'READ-ONLY'.
     CLASS-DATA gv_rw TYPE i.
     DATA: BEGIN OF ms_rw,
@@ -254,13 +258,13 @@ ENDCLASS.`;
     const def = run(reg);
     expect(def).to.not.equal(undefined);
     const attributes = def!.getAttributes();
-    for (const name of ["mv_ro", "mv_ro_first", "mt_ro", "gv_ro", "ms_ro", "gs_ro"]) {
+    for (const name of ["mv_ro", "mv_ro_first", "mt_ro", "mt_ro_key", "mt_ro_range", "ms_ro_derived", "gv_ro", "ms_ro", "gs_ro"]) {
       const found = attributes.findByName(name);
       expect(found, name).to.not.equal(undefined);
       expect(found!.getMeta(), name).to.include(IdentifierMeta.AttributeReadOnly);
       expect(found!.getMeta(), name).to.not.include(IdentifierMeta.ReadOnly);
     }
-    for (const name of ["mv_rw", "mv_text", "gv_rw", "ms_rw"]) {
+    for (const name of ["mv_rw", "mt_rw", "mv_text", "gv_rw", "ms_rw"]) {
       const found = attributes.findByName(name);
       expect(found, name).to.not.equal(undefined);
       expect(found!.getMeta(), name).to.not.include(IdentifierMeta.AttributeReadOnly);

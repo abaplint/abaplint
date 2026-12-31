@@ -13,6 +13,7 @@ import {VoidType} from "../../types/basic";
 
 export class Constant {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier {
+    TypeTable.checkNoReadOnly(node, "CONSTANTS", input);
     const basic = new BasicTypes(input);
     const table = node.findDirectExpression(Expressions.TypeTable);
     const found = table ? this.tableType(node, table, input) : basic.simpleType(node);
