@@ -8,10 +8,40 @@ import {isKnown, isTableLine, resolveRowComponent} from "./_corresponding_common
 type Node = ExpressionNode | TokenNode;
 
 /** "t1 = s1" or "t1 = DEFAULT val", in parentheses it is followed by its own MAPPING and EXCEPT */
-type Rule = {target: Node, source?: ExpressionNode, nested?: Level};
+type Rule = {target: Node, source?: ExpressionNode, nested?: MappingLevel};
 
 /** the MAPPING and EXCEPT of the operands, or of a component in parentheses */
-type Level = {rules: Rule[], except: Node[], all?: Node};
+export type MappingLevel = {rules: Rule[], except: Node[], all?: Node};
+
+/** the MAPPING and EXCEPT in the children of a CorrespondingBody */
+export function parseMapping(children: readonly Node[]): MappingLevel {
+  const mapping = children.find(c => c.get() instanceof Expressions.CorrespondingBodyMapping);
+  const except = children.findIndex(c => c instanceof TokenNode && c.concatTokens().toUpperCase() === "EXCEPT");
+  const names = except < 0 ? [] : children.slice(except + 1);
+  return {
+    rules: mapping instanceof ExpressionNode ? parseRules(mapping.getChildren()) : [],
+    except: names.filter(c => c.get() instanceof Expressions.Field),
+    all: names.find(c => c.concatTokens() === "*"),
+  };
+}
+
+function parseRules(children: readonly Node[]): Rule[] {
+  const rules: Rule[] = [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child instanceof TokenNode && child.concatTokens() === "(") {
+      const end = children.findIndex((c, index) => index > i && c instanceof TokenNode && c.concatTokens() === ")");
+      const inner = children.slice(i + 1, end);
+      rules.push({...parseRules(inner)[0], nested: parseMapping(inner)});
+      i = end;
+    } else if (child.get() instanceof Expressions.ComponentName) {
+      rules.push({target: child});
+    } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.ComponentChain) {
+      rules[rules.length - 1].source = child;
+    }
+  }
+  return rules;
+}
 
 /** The names in MAPPING and EXCEPT of CORRESPONDING. The left side of a rule and the names behind EXCEPT are components
  *  of the target, the right side is a component of the source */
@@ -31,7 +61,7 @@ export class CorrespondingMapping {
       return;
     }
 
-    const level = this.parse(this.node.getChildren());
+    const level = parseMapping(this.node.getChildren());
     if (this.node.findDirectTokenByText("FROM") !== undefined) {
       // the values come from the lookup table and are written to the rows of the first table, whatever the target is
       this.checkLevel(level, rowOf(sources[1]), rowOf(sources[0]));
@@ -40,37 +70,8 @@ export class CorrespondingMapping {
     }
   }
 
-  private parse(children: readonly Node[]): Level {
-    const mapping = children.find(c => c.get() instanceof Expressions.CorrespondingBodyMapping);
-    const except = children.findIndex(c => c instanceof TokenNode && c.concatTokens().toUpperCase() === "EXCEPT");
-    const names = except < 0 ? [] : children.slice(except + 1);
-    return {
-      rules: mapping instanceof ExpressionNode ? this.parseRules(mapping.getChildren()) : [],
-      except: names.filter(c => c.get() instanceof Expressions.Field),
-      all: names.find(c => c.concatTokens() === "*"),
-    };
-  }
-
-  private parseRules(children: readonly Node[]): Rule[] {
-    const rules: Rule[] = [];
-    for (let i = 0; i < children.length; i++) {
-      const child = children[i];
-      if (child instanceof TokenNode && child.concatTokens() === "(") {
-        const end = children.findIndex((c, index) => index > i && c instanceof TokenNode && c.concatTokens() === ")");
-        const inner = children.slice(i + 1, end);
-        rules.push({...this.parseRules(inner)[0], nested: this.parse(inner)});
-        i = end;
-      } else if (child.get() instanceof Expressions.ComponentName) {
-        rules.push({target: child});
-      } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.ComponentChain) {
-        rules[rules.length - 1].source = child;
-      }
-    }
-    return rules;
-  }
-
   /** returns true if an issue is reported */
-  private checkLevel(level: Level, source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+  private checkLevel(level: MappingLevel, source: AbstractType | undefined, target: AbstractType | undefined): boolean {
     const used = new Set<string>();
     for (const rule of level.rules) {
       if (this.checkTarget(rule.target, target, used)

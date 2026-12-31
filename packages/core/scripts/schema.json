@@ -555,6 +555,11 @@
           "type": "array",
           "default": []
         },
+        "fullFormat": {
+          "description": "Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -1474,6 +1479,11 @@
     "ClearExportingParametersConf": {
       "additionalProperties": false,
       "properties": {
+        "allPaths": {
+          "description": "Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -1561,6 +1571,57 @@
       },
       "required": [
         "allowIncludeInFugr"
+      ],
+      "type": "object"
+    },
+    "CompleteStructureConversionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowEntityMapping": {
+          "description": "With byName, allow an incomplete CORRESPONDING with MAPPING FROM ENTITY, MAPPING TO ENTITY or a control structure",
+          "type": "boolean",
+          "default": false
+        },
+        "byName": {
+          "description": "Report CORRESPONDING, MOVE-CORRESPONDING and INTO CORRESPONDING FIELDS OF if a component of the target gets no value",
+          "type": "boolean",
+          "default": false
+        },
+        "byPosition": {
+          "description": "Report structures that are assigned, compared or passed by position, and do not have the same component names and types in the same order",
+          "type": "boolean",
+          "default": true
+        },
+        "completeValues": {
+          "description": "Report VALUE if it does not name all components of the structure and has no BASE, \"VALUE #( )\" is allowed",
+          "type": "boolean",
+          "default": false
+        },
+        "differentTypes": {
+          "description": "With byPosition, also report assignments between two different types with the same components",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "byPosition",
+        "byName",
+        "differentTypes",
+        "completeValues",
+        "allowEntityMapping"
       ],
       "type": "object"
     },
@@ -4095,6 +4156,17 @@
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
             },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
+            },
             "constant_classes": {
               "anyOf": [
                 {
@@ -4742,7 +4814,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -5337,6 +5409,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -7241,6 +7324,17 @@
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
             },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
+            },
             "constant_classes": {
               "anyOf": [
                 {
@@ -7888,7 +7982,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -8483,6 +8577,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -11880,6 +11985,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoNestedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowSimpleCalls": {
+          "description": "Allow nested method calls with at most one parameter, up to two levels below the outermost call or constructor expression",
+          "type": "boolean",
+          "default": false
+        },
+        "declarations": {
+          "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
+          "type": "boolean",
+          "default": true
+        },
+        "enabled": {
+          "description": "Nothing is reported unless it is set",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "expressions": {
+          "description": "Report method calls and constructor expressions inside the parentheses of another call or constructor expression",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "expressions",
+        "declarations",
+        "allowSimpleCalls"
+      ],
       "type": "object"
     },
     "NoPrefixesConf": {
