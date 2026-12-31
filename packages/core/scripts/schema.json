@@ -4385,7 +4385,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
             "dynamic_name_exists": {
               "anyOf": [
@@ -7553,7 +7553,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: SingleFile\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
             },
             "dynamic_name_exists": {
               "anyOf": [

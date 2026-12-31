@@ -75,7 +75,90 @@ const tests = [
   CALL METHOD ('LCL')=>('RUN') PARAMETER-TABLE lt_params.`, cnt: 0},
 ];
 
-testRule(tests, DynamicCallParameterType);
+const refs = `INTERFACE lif.
+ENDINTERFACE.
+CLASS lcl_super DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+    METHODS inherited IMPORTING iv_text TYPE string.
+ENDCLASS.
+CLASS lcl_super IMPLEMENTATION.
+  METHOD inherited.
+  ENDMETHOD.
+ENDCLASS.
+CLASS lcl_sub DEFINITION INHERITING FROM lcl_super.
+ENDCLASS.
+CLASS lcl_sub IMPLEMENTATION.
+ENDCLASS.
+CLASS lcl_other DEFINITION.
+ENDCLASS.
+CLASS lcl_other IMPLEMENTATION.
+ENDCLASS.
+CLASS lcl_call DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take
+      IMPORTING io_super TYPE REF TO lcl_super OPTIONAL
+                io_intf  TYPE REF TO lif OPTIONAL
+                iv_text  TYPE string OPTIONAL
+      EXPORTING eo_sub   TYPE REF TO lcl_sub.
+    METHODS inside IMPORTING iv_string TYPE string.
+    METHODS text RETURNING VALUE(rv_text) TYPE string.
+    METHODS count RETURNING VALUE(rv_count) TYPE i.
+ENDCLASS.
+CLASS lcl_call IMPLEMENTATION.
+  METHOD take.
+  ENDMETHOD.
+  METHOD text.
+  ENDMETHOD.
+  METHOD count.
+  ENDMETHOD.
+  METHOD inside.
+    DATA lv_c10 TYPE c LENGTH 10.
+    $INSIDE$
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  DATA lo_super TYPE REF TO lcl_super.
+  DATA lo_sub TYPE REF TO lcl_sub.
+  DATA lo_other TYPE REF TO lcl_other.
+  DATA lo_call TYPE REF TO lcl_call.
+  DATA lv_c10 TYPE c LENGTH 10.
+  DATA lv_string TYPE string.
+`;
+
+const report = (code: string) => refs.replace("$INSIDE$", "") + "  " + code;
+const inside = (code: string) => refs.replace("$INSIDE$", code);
+
+const referenceTests = [
+  // references to local classes and interfaces
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING io_super = lo_super.`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING io_super = lo_sub.`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING io_super = lo_other.`), cnt: 1},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING io_intf = lo_sub.`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING io_intf = lo_other.`), cnt: 1},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') IMPORTING eo_sub = lo_super.`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') IMPORTING eo_sub = lo_other.`), cnt: 1},
+  // an inherited method
+  {abap: report(`CALL METHOD lo_sub->('INHERITED') EXPORTING iv_text = lv_c10.`), cnt: 1},
+  {abap: report(`CALL METHOD lo_sub->('INHERITED') EXPORTING iv_text = lv_string.`), cnt: 0},
+  // a method of the class the call is in
+  {abap: inside(`CALL METHOD ('TAKE') EXPORTING iv_text = lv_c10.`), cnt: 1},
+  {abap: inside(`CALL METHOD ('TAKE') EXPORTING iv_text = iv_string.`), cnt: 0},
+  {abap: inside(`CALL METHOD me->('TAKE') EXPORTING iv_text = lv_c10.`), cnt: 1},
+  // expressions as actual parameters
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = lo_call->text( ).`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = lo_call->count( ).`), cnt: 1},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = lv_c10 && lv_string.`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = |{ lv_c10 }|.`), cnt: 0},
+  // a calculation is accepted for a string, as in a static call
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = lo_call->count( ) + 1.`), cnt: 0},
+  // the type is not known, the name is still checked
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_text = lv_c10(4).`), cnt: 0},
+  {abap: report(`CALL METHOD ('LCL_CALL')=>('TAKE') EXPORTING iv_other = lv_c10(4).`), cnt: 1},
+];
+
+testRule([...tests, ...referenceTests], DynamicCallParameterType);
 
 describe("Rule dynamic_call_parameter_type, messages", () => {
 

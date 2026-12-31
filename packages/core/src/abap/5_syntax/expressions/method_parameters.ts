@@ -36,17 +36,6 @@ interface IListItemS {
   sourceType: AbstractType | undefined;
 }
 
-/** an actual parameter as the call supplies it */
-export interface ISuppliedParameter {
-  kind: "EXPORTING" | "IMPORTING" | "CHANGING" | "RECEIVING";
-  /** undefined for RECEIVING without a name */
-  name: string | undefined;
-  token: AbstractToken;
-  node: ExpressionNode;
-  /** undefined for an inline declaration */
-  type: AbstractType | undefined;
-}
-
 function normalizeParameterName(name: string): string {
   return name.replace(/^!/, "").toUpperCase();
 }
@@ -107,10 +96,8 @@ function isNotFixedLengthCase(method: IMethodDefinition, name: string,
 export class MethodParameters {
 
   private requiredParameters: Set<string> | undefined = undefined;
-  private readonly supplied: ISuppliedParameter[] = [];
 
-  /** returns the actual parameters */
-  public runSyntax(node: INode, input: SyntaxInput, method: IMethodDefinition | VoidType): readonly ISuppliedParameter[] {
+  public runSyntax(node: INode, input: SyntaxInput, method: IMethodDefinition | VoidType): void {
     if (!(node.get() instanceof Expressions.MethodParameters)) {
       throw new AssertError("MethodParameters, unexpected input");
     }
@@ -153,7 +140,6 @@ export class MethodParameters {
     }
 
     this.reportErrors(node, input);
-    return this.supplied;
   }
 
 ///////////////////////
@@ -186,8 +172,6 @@ export class MethodParameters {
       InlineData.runSyntax(inline, input, type);
     } else if (target) {
       const targetType = Target.runSyntax(target, input);
-      this.supplied.push({kind: "RECEIVING", name, token: nameNode?.getFirstToken() ?? target.getFirstToken(),
-        node: target, type: targetType});
       if (targetType && new TypeUtils(input.scope).isAssignable(type, targetType) === false) {
         const message = "Method returning value not type compatible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -198,9 +182,6 @@ export class MethodParameters {
 
   private checkImporting(node: INode, input: SyntaxInput, method: IMethodDefinition | VoidType) {
     for (const item of this.parameterListT(node, input)) {
-      const isInline = item.target.findDirectExpression(Expressions.InlineData) !== undefined;
-      this.supplied.push({kind: "IMPORTING", name: item.name, token: item.nameToken, node: item.target,
-        type: isInline ? undefined : item.targetType});
       let parameterType: AbstractType | undefined;
       if (method instanceof VoidType) {
         parameterType = method;
@@ -232,7 +213,6 @@ export class MethodParameters {
 
   private checkChanging(node: INode, input: SyntaxInput, method: IMethodDefinition | VoidType) {
     for (const item of this.parameterListT(node, input)) {
-      this.supplied.push({kind: "CHANGING", name: item.name, token: item.nameToken, node: item.target, type: item.targetType});
       if (item.target.findFirstExpression(Expressions.InlineData) !== undefined) {
         const message = "CHANGING cannot be inlined";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -276,7 +256,6 @@ export class MethodParameters {
       if (item.sourceType !== undefined) {
         types?.set(item.name, item.sourceType);
       }
-      this.supplied.push({kind: "EXPORTING", name: item.name, token: item.nameToken, node: item.source, type: item.sourceType});
     }
     if (method instanceof VoidType) {
       return;

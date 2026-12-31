@@ -1,6 +1,6 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
-import {ISuppliedParameter, MethodParameters} from "./method_parameters";
+import {MethodParameters} from "./method_parameters";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {VoidType} from "../../types/basic/void_type";
 import {Source} from "./source";
@@ -9,11 +9,11 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 export class MethodCallBody {
 
-  /** returns the actual parameters of EXPORTING, IMPORTING, CHANGING and RECEIVING */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput,
-                          method: IMethodDefinition | VoidType): readonly ISuppliedParameter[] {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, method: IMethodDefinition | VoidType): void {
     const parameters = node.findDirectExpression(Expressions.MethodParameters);
-    const supplied = parameters ? new MethodParameters().runSyntax(parameters, input, method) : [];
+    if (parameters) {
+      new MethodParameters().runSyntax(parameters, input, method);
+    }
 
     const param = node.findDirectExpression(Expressions.MethodCallParam);
     if (param) {
@@ -25,7 +25,6 @@ export class MethodCallBody {
       Source.runSyntax(s, input);
     }
     MethodCallBody.checkTableOperands(node, input);
-    return supplied;
   }
 
   /** PARAMETER-TABLE and EXCEPTION-TABLE take a data object - a variable, a field symbol, a dereference,
