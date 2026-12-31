@@ -1,12 +1,10 @@
 import {IObject} from "./objects/_iobject";
-import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
-
-type WhereUsed = ReturnType<IDDICReferences["listWhereUsed"]>[number];
+import {IDDICReferences, IObjectAndToken, IWhereUsed} from "./_iddic_references";
 
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   /** reverse of nameTypeIndex, name and type of a used object, to the references of each user */
-  private readonly whereUsedIndex: { [name: string]: { [type: string]: { [user: string]: WhereUsed[] } } } = {};
+  private readonly whereUsedIndex: { [name: string]: { [type: string]: { [user: string]: IWhereUsed[] } } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
   /** upper case name that was not found, to the objects that looked it up, only for cache invalidation */
   private readonly unresolvedIndex: { [name: string]: {type: string, name: string}[] } = {};
@@ -107,7 +105,7 @@ export class DDICReferences implements IDDICReferences {
     }
   }
 
-  public listWhereUsed(obj: IObject) {
+  public listWhereUsed(obj: IObject): IWhereUsed[] {
     return Object.values(this.whereUsedIndex[obj.getName().toUpperCase()]?.[obj.getType()] || {}).flat();
   }
 

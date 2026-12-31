@@ -7,6 +7,13 @@ export interface IObjectAndToken {
   filename?: string;
 }
 
+export interface IWhereUsed {
+  type: string;
+  name: string;
+  token?: AbstractToken;
+  filename?: string;
+}
+
 export interface IDDICReferences {
   /** unresolved: names looked up without finding an object, adding an object with one of them sets obj dirty */
   setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: readonly string[]): void;
@@ -16,6 +23,5 @@ export interface IDDICReferences {
   clear(obj: IObject): void;
   listUsing(obj: IObject): readonly IObjectAndToken[];
   listByFilename(filename: string, line: number): readonly IObjectAndToken[];
-  listWhereUsed(obj: IObject): {type: string, name: string, token?: AbstractToken;
-    filename?: string;}[];
+  listWhereUsed(obj: IObject): IWhereUsed[];
 }
