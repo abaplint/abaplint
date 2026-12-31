@@ -71,7 +71,8 @@ At most one issue is reported per statement, the quick fix changes the whole sta
 
 The option fullFormat checks the full format of the code. There is one format and no options for its details, so code looks the
 same everywhere. Nothing is aligned with other lines, and one step is always two blanks. In addition to the above:
-- statements, chains and comments are indented like the default of the rule indentation, with one statement per line
+- there is one statement per line, and the statements in a block are indented by one step
+- a branch is in the column of the statement that it belongs to: ELSE of IF, CATCH and CLEANUP of TRY, and WHEN of CASE
 - keywords are upper case and identifiers lower case, like the default of the rule keyword_case
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
 with *", *{, *} or *$, which are from tools
@@ -93,9 +94,9 @@ and statements with syntax errors are not changed. The indentation, also of comm
 
 Rules to switch off with fullFormat, as this rule decides the layout:
 - these contradict it, their quick fixes and the one of this rule undo each other: align_parameters, align_pseudo_comments,
-align_type_expressions, in_statement_indentation, line_only_punc, and also indentation and keyword_case with other options
-than the default
-- these are not needed: colon_missing_space, contains_tab, double_space, final_newline, indentation,
+align_type_expressions, in_statement_indentation, indentation, line_only_punc, and also keyword_case with other options than
+the default
+- these are not needed: colon_missing_space, contains_tab, double_space, final_newline,
 keep_single_parameter_on_one_line, keyword_case, line_break_multiple_parameters, max_one_method_parameter_per_line,
 max_one_statement, sequential_blank, space_before_colon, space_before_dot, start_at_tab, whitespace_end
 
@@ -164,7 +165,8 @@ l_text = me->reader(
     }
     const statements = file.getStatements().filter(s => !(s.getFirstToken().getStart() instanceof VirtualPosition));
     // without a structure there is a syntax error, and the indentation is not known
-    const indents = file.getStructure() === undefined ? [] : new Indent({strict: true}).getExpectedIndents(file);
+    const indent = new Indent({strict: true, alignTryCatch: true, alignCaseWhen: true});
+    const indents = file.getStructure() === undefined ? [] : indent.getExpectedIndents(file);
     const expected = new Map<StatementNode, number>();
     statements.forEach((s, i) => {
       if (indents[i] > 0) {

@@ -117,7 +117,7 @@ export class Indent {
         indent = stack.pop() - (this.options.alignTryCatch ? 2 : 4);
       } else if (type instanceof Statements.EndClass
         || type instanceof Statements.EndCase) {
-        indent = stack.pop() - 2;
+        indent = stack.pop() - (type instanceof Statements.EndCase && this.options.alignCaseWhen === true ? 0 : 2);
         indent = Math.max(indent, init); // maybe move this out of switch before ret.push(indent)
       } else if ((type instanceof Comment && this.options.strict !== true)
         || (type instanceof Statements.IncludeType && this.options.strict !== true)
@@ -194,7 +194,9 @@ export class Indent {
         || type instanceof Statements.Case
         || type instanceof Statements.CaseType
         || type instanceof Statements.ClassImplementation) {
-        indent = indent + (this.skipIndentForGlobalClass(statement) ? 0 : 2);
+        const isCase = type instanceof Statements.Case || type instanceof Statements.CaseType;
+        const skip = isCase ? this.options.alignCaseWhen === true : this.skipIndentForGlobalClass(statement);
+        indent = indent + (skip ? 0 : 2);
         stack.push(indent);
       }
       previousStatement = statement;

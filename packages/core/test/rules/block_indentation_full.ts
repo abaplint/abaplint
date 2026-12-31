@@ -378,15 +378,15 @@ CLASS lcl IMPLEMENTATION.
       " else
 
       TRY.
-          foo( ).
-          " star
-          " in front of catch
-        CATCH cx.
+        foo( ).
+        " star
+        " in front of catch
+      CATCH cx.
       ENDTRY.
       CASE a.
-        WHEN 1.
-          " about the next one
-        WHEN 2.
+      WHEN 1.
+      " about the next one
+      WHEN 2.
       ENDCASE.
     ENDIF.
     bar( ).
@@ -495,7 +495,8 @@ const good = [
   "DEFINE foo.\n* comment\n  a = 1.\nEND-OF-DEFINITION.\n",
   "EXEC SQL.\n  SELECT   a   FROM b\nENDEXEC.\n",
   // a comment in front of WHEN is about the block or about the next WHEN
-  "CASE a.\n  WHEN 1.\n  \" two\n  WHEN 2.\n    foo( ).\n    \" foo\n  WHEN 3.\nENDCASE.\n",
+  "CASE a.\nWHEN 1.\n\" two\nWHEN 2.\n  foo( ).\n  \" foo\nWHEN 3.\nENDCASE.\n",
+  "CASE a.\nWHEN 1.\n  CASE TYPE OF b.\n  WHEN TYPE cl.\n    TRY.\n      foo( ).\n    CLEANUP.\n      foo( ).\n    ENDTRY.\n  ENDCASE.\nENDCASE.\nfoo( ).\n",
 ];
 
 const bad: {abap: string, row: number, col: number, message: string}[] = [
