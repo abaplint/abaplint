@@ -6625,6 +6625,17 @@
               ],
               "description": "Checks for deprecated CREATE OBJECT statements.\nTags: Upport, Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/use_new"
             },
+            "value_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ValueDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports rows of a VALUE expression with the same values for the unique primary key of the table\nhttps://rules.abaplint.org/value_duplicate_key"
+            },
             "when_others_last": {
               "anyOf": [
                 {
@@ -9803,6 +9814,17 @@
                 }
               ],
               "description": "Checks for deprecated CREATE OBJECT statements.\nTags: Upport, Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/use_new"
+            },
+            "value_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ValueDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports rows of a VALUE expression with the same values for the unique primary key of the table\nhttps://rules.abaplint.org/value_duplicate_key"
             },
             "when_others_last": {
               "anyOf": [
@@ -15206,6 +15228,25 @@
       "type": "object"
     },
     "UseNewConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "ValueDuplicateKeyConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
