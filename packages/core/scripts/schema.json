@@ -11958,6 +11958,11 @@
           "type": "boolean",
           "default": false
         },
+        "allowSimpleConstructors": {
+          "description": "Allow CONV, EXACT, CORRESPONDING, REF and CAST inside other expressions, and any constructor expression directly behind BASE",
+          "type": "boolean",
+          "default": false
+        },
         "declarations": {
           "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
           "type": "boolean",
@@ -11991,7 +11996,8 @@
         "enabled",
         "expressions",
         "declarations",
-        "allowSimpleCalls"
+        "allowSimpleCalls",
+        "allowSimpleConstructors"
       ],
       "type": "object"
     },
