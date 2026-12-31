@@ -12,6 +12,7 @@ import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
 import {StringTemplate} from "./string_template";
 import {ValueBody} from "./value_body";
+import {NewObject} from "./new_object";
 import {Cond} from "./cond";
 import {ReduceBody} from "./reduce_body";
 import {ReferenceType} from "../_reference";
@@ -224,6 +225,9 @@ export class Source {
           if (TableExpression.checkOffsetInChain(input, sources[0], "REF")) {
             return VoidType.get(CheckSyntaxKey);
           }
+          if (NewObject.reportWithoutTarget(sources[0], undefined, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const s = Source.runSyntax(sources[0], input);
           // neither the target nor the operand gives a complete type, "DATA(ref) = REF #( <generic>[ 1 ] DEFAULT foo )"
           const open = named === false && s?.isGeneric() === true && (foundType === undefined || foundType.isGeneric())
@@ -313,7 +317,8 @@ export class Source {
           const argument = node.findDirectExpression(Expressions.Source);
           checkParenthesizedOperand(argument, input);
           const checkExact = prepareExact(node, argument, input);
-          const argumentType = Source.runSyntax(argument, input, foundType);
+          const argumentType = NewObject.reportWithoutTarget(argument, foundType, input)
+            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(argument, input, foundType);
           if (scoped === true) {
             input.scope.pop(node.getLastToken().getEnd());
           }

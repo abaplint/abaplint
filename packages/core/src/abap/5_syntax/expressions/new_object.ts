@@ -1,10 +1,12 @@
 import {ExpressionNode} from "../../nodes";
-import {ObjectReferenceType, VoidType, DataReference, DataType, UnknownType, StructureType, TableType} from "../../types/basic";
+import {ObjectReferenceType, VoidType, DataReference, DataType, UnknownType, StructureType, TableType, AnyType, TableAccessType} from "../../types/basic";
 import {Let} from "./let";
 import {ValueBody} from "./value_body";
 import {parenthesized} from "../_parenthesized_operand";
+import {hasOwnType} from "../_in_operand";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {ReferenceType} from "../_reference";
 import {Source} from "./source";
 import {ObjectOriented} from "../_object_oriented";
@@ -61,9 +63,11 @@ export class NewObject {
           return VoidType.get(CheckSyntaxKey);
         }
       }
-    } else if (typeName === "#" && targetType instanceof DataReference && targetType.getType() instanceof DataType
-        && node.findDirectExpression(Expressions.ValueBase) === undefined) {
-      // the operand behind BASE gives a type, "dref = NEW #( BASE row comp = 1 )"
+    } else if (typeName === "#"
+        && node.findDirectExpression(Expressions.ValueBase) !== undefined
+        && this.givesNoType(targetType)) {
+      return this.fromBase(node, typeToken, input);
+    } else if (typeName === "#" && targetType instanceof DataReference && targetType.getType() instanceof DataType) {
       const message = "NewObject, REF TO data gives no type for #";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
@@ -127,6 +131,78 @@ export class NewObject {
     }
 
     return ret;
+  }
+
+  /** "NEW #( ... )" as the first result of COND #( ) or SWITCH #( ), as the operand of REF or EXACT #( ), or as a statement
+   * needs a type from the target, the operand behind BASE is not enough. Returns true if reported */
+  public static reportWithoutTarget(source: ExpressionNode | undefined, targetType: AbstractType | undefined,
+                                    input: SyntaxInput): boolean {
+    const chain = source?.get() instanceof Expressions.Source && source.getChildren().length === 1
+      ? source.findDirectExpression(Expressions.MethodCallChain) : source;
+    const neww = chain?.getChildren().length === 1 ? chain.findDirectExpression(Expressions.NewObject) : undefined;
+    if (neww === undefined || neww.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#") {
+      return false;
+    }
+    const hasBase = neww.findDirectExpression(Expressions.ValueBase) !== undefined;
+    const generic = targetType instanceof AnyType || targetType instanceof DataType;
+    if (targetType !== undefined && !(hasBase && generic)) {
+      return false;
+    }
+    const message = "NewObject, no type for #, a target with a type is needed";
+    input.issues.push(syntaxIssue(input, neww.getFirstToken(), message));
+    return true;
+  }
+
+  /** without a target, and for REF TO data and a generic parameter, only the operand behind BASE can give a type */
+  private static givesNoType(targetType: AbstractType | undefined): boolean {
+    return targetType === undefined
+      || targetType instanceof AnyType
+      || targetType instanceof DataType
+      || (targetType instanceof DataReference && targetType.getType() instanceof DataType);
+  }
+
+  /** "NEW #( BASE row comp = 1 )" and "NEW #( BASE itab ( 1 ) )", a reference to the type of the operand behind BASE */
+  private static fromBase(node: ExpressionNode, typeToken: AbstractToken, input: SyntaxInput): AbstractType {
+    const base = node.findDirectExpression(Expressions.ValueBase)?.findDirectExpression(Expressions.Source);
+    if (node.findDirectExpression(Expressions.Let) !== undefined || hasOwnType(base) === false) {
+      const message = "NewObject, no type for #, BASE behind LET or with another #";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    let type = Source.runSyntax(base, input) ?? new UnknownType("NewObject, BASE");
+    if (type instanceof TableType && type.isWithHeader()) {
+      // the name stands for the header line, "itab[]" for the table
+      type = type.getRowType();
+    }
+
+    const open = type instanceof VoidType || type instanceof UnknownType;
+    if (open === false && this.isGenericBase(type)) {
+      const message = "NewObject, no type for #, the operand behind BASE is generic";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+    const hasRows = node.findDirectExpression(Expressions.ValueBodyLine) !== undefined;
+    if (open === false && !(hasRows ? type instanceof TableType : type instanceof StructureType)) {
+      const message = "NewObject, the operand behind BASE is not " + (hasRows ? "an internal table" : "a structure");
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    const ret = open ? type : new DataReference(type);
+    const tid = new TypedIdentifier(typeToken, input.filename, ret);
+    input.scope.addReference(typeToken, tid, ReferenceType.InferredType, input.filename);
+    ValueBody.runSyntax(node, input, type, true);
+    return ret;
+  }
+
+  /** a variable of a standard table type without a key gets the default key, so that is not reported */
+  private static isGenericBase(type: AbstractType): boolean {
+    if (type instanceof TableType) {
+      const access = type.getAccessType();
+      return access === TableAccessType.any || access === TableAccessType.index || type.getRowType().isGeneric();
+    }
+    return type.isGeneric();
   }
 
   /** NEW takes a single value or named parameters, or the components and rows VALUE takes, all optionally after LET */
