@@ -126,6 +126,8 @@ from top to bottom. The same applies to the parameters of METHODS, EVENTS, FORM,
 on a line of its own
 - if the fields of a SELECT, or the key components of READ and DELETE, have more than 60 characters, then each of them starts a line
 - all other lines are indented by one step from the start of the statement or argument
+- if the statement opens a block, like IF, LOOP, WHEN or CATCH, its other lines are indented by one more step, so they are not in the
+column of the block. This does not apply to the content of a bracket, as the closing bracket separates it from the block
 
 Native SQL, the content of macros, and statements with syntax errors are not changed.
 The indentation, also of comments, is not checked in files with syntax errors.
@@ -799,7 +801,8 @@ l_text = me->reader(
     } else if (before.includes("\n") && (join === undefined || (join.type === Join.KeepComment && before.trim() !== ""))) {
       // all other lines are indented by one step from the start of the statement or argument
       const start = i < layout.start ? 0 : layout.start;
-      const indent = isEnd ? indents[start] : indents[layout.partOf[i] ?? start] + STEP;
+      const open = layout.partOf[i] ?? start;
+      const indent = isEnd ? indents[start] : indents[open] + layout.findSteps(open) * STEP;
       gap = this.startLine(before, indent, newline, token);
     } else {
       // blanks are optional in some places, so none are added
