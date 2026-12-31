@@ -1204,6 +1204,70 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  it("CONV with LET, two variables, the second uses the first", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = CONV string( LET lv_x = lv_a lv_y = lv_x && \`1\` IN |{ lv_x }{ lv_y }| ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+DATA lv_x TYPE string.
+lv_x = lv_a.
+DATA lv_y TYPE string.
+lv_y = lv_x && \`1\`.
+temp1 = |{ lv_x }{ lv_y }|.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("CONV # with LET, indented", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+IF lv_n = 1.
+  lv_text = CONV #( LET lv_x = lv_n IN lv_x + 1 ).
+ENDIF.`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+IF lv_n = 1.
+  DATA temp1 TYPE string.
+  DATA lv_x TYPE i.
+  lv_x = lv_n.
+  temp1 = lv_x + 1.
+  lv_text = temp1.
+ENDIF.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("CAST with LET", async () => {
+    const abap = `
+DATA lo_obj TYPE REF TO object.
+DATA lx_root TYPE REF TO cx_root.
+lx_root = CAST cx_root( LET lo_x = lo_obj IN lo_x ).`;
+
+    const expected = `
+DATA lo_obj TYPE REF TO object.
+DATA lx_root TYPE REF TO cx_root.
+DATA temp1 TYPE REF TO cx_root.
+DATA lo_x TYPE REF TO object.
+lo_x = lo_obj.
+temp1 ?= lo_x.
+lx_root = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
   it("CONV d", async () => {
     const abap = `
     DATA char8 TYPE c LENGTH 8.
