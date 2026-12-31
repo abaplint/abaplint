@@ -5370,6 +5370,17 @@
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
             },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
+            },
             "no_prefixes": {
               "anyOf": [
                 {
@@ -8515,6 +8526,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -11912,6 +11934,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoNestedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowSimpleCalls": {
+          "description": "Allow nested method calls with at most one parameter, up to two levels below the outermost call or constructor expression",
+          "type": "boolean",
+          "default": false
+        },
+        "declarations": {
+          "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
+          "type": "boolean",
+          "default": true
+        },
+        "enabled": {
+          "description": "Nothing is reported unless it is set",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "expressions": {
+          "description": "Report method calls and constructor expressions inside the parentheses of another call or constructor expression",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "expressions",
+        "declarations",
+        "allowSimpleCalls"
+      ],
       "type": "object"
     },
     "NoPrefixesConf": {
