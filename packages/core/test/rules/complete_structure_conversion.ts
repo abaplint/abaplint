@@ -121,8 +121,9 @@ function check(title: string, conf: Partial<CompleteStructureConversionConf>, te
 
 const assigned = "by position, use CORRESPONDING or VALUE";
 
-check("off by default", {}, [
-  {abap: "line = order.", issues: []},
+check("only by position by default", {}, [
+  {abap: "line = order.", issues: [assigned]},
+  {abap: "order = same.", issues: []},
   {abap: "line = CORRESPONDING #( order ).", issues: []},
   {abap: "line = VALUE #( id = 1 ).", issues: []},
 ]);
@@ -177,7 +178,7 @@ check("different types", {byPosition: true, differentTypes: true}, [
   {abap: "IF order = same. ENDIF.", issues: []},
 ]);
 
-check("by name", {byName: true}, [
+check("by name", {byPosition: false, byName: true}, [
   {abap: "line = CORRESPONDING #( order ).", issues: [`No value by its name for "position"`]},
   {abap: "line = CORRESPONDING t_line( order ).", issues: [`"position"`]},
   {abap: "lines = CORRESPONDING #( orders ).", issues: [`"position"`]},
@@ -226,12 +227,12 @@ check("by name", {byName: true}, [
   {abap: "line = VALUE #( id = 1 ).", issues: []},
 ]);
 
-check("entity mapping", {byName: true, allowEntityMapping: true}, [
+check("entity mapping", {byPosition: false, byName: true, allowEntityMapping: true}, [
   {abap: "line = CORRESPONDING #( order MAPPING FROM ENTITY ).", issues: []},
   {abap: "line = CORRESPONDING #( order ).", issues: [`"position"`]},
 ]);
 
-check("complete VALUE", {completeValues: true}, [
+check("complete VALUE", {byPosition: false, completeValues: true}, [
   {abap: "line = VALUE #( id = 1 ).", issues: [`"price", "position"`]},
   {abap: "line = VALUE #( id = 1 price = 2 position = 3 ).", issues: []},
   {abap: "line = VALUE #( ).", issues: []},

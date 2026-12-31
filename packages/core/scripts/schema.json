@@ -1580,7 +1580,7 @@
         "byPosition": {
           "description": "Report structures that are assigned, compared or passed by position, and do not have the same component names and types in the same order",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "completeValues": {
           "description": "Report VALUE if it does not name all components of the structure and has no BASE, \"VALUE #( )\" is allowed",

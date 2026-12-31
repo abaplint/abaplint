@@ -30,7 +30,7 @@ import {componentPaths, convertedStructures, notFilled, sameShape, withoutNames}
 export class CompleteStructureConversionConf extends BasicRuleConfig {
   /** Report structures that are assigned, compared or passed by position, and do not have the same component names and types
    * in the same order */
-  public byPosition: boolean = false;
+  public byPosition: boolean = true;
   /** Report CORRESPONDING, MOVE-CORRESPONDING and INTO CORRESPONDING FIELDS OF if a component of the target gets no value */
   public byName: boolean = false;
   /** With byPosition, also report assignments between two different types with the same components */
@@ -67,7 +67,7 @@ export class CompleteStructureConversion implements IRule {
 move from one component into the next, and the rest is cut off or initial. CORRESPONDING goes by name, but leaves the components
 initial that only the target has, also after a component is renamed. Nothing of this shows in the source.
 
-All options are off by default, so the rule reports nothing until one of them is switched on.
+Only byPosition is on by default, the other options are off.
 
 byPosition: checked are assignments, components and rows in VALUE, BASE, comparisons, and the parameters of methods, constructors
 and function modules in the registry. The two structures, also substructures and the rows of tables, must have the same component
