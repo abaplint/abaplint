@@ -556,7 +556,7 @@
           "default": []
         },
         "fullFormat": {
-          "description": "Checks the full format of the code: also blanks, conditions and the parameters of CALL FUNCTION",
+          "description": "Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule",
           "type": "boolean",
           "default": false
         },

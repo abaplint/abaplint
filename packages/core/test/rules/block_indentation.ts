@@ -3,7 +3,7 @@ import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
 import {BlockIndentation, BlockIndentationConf} from "../../src/rules";
 import {Issue} from "../../src/issue";
-import {testRule, testRuleFix} from "./_utils";
+import {testRule, testRuleFix, testRuleFixAll} from "./_utils";
 
 function findIssues(abap: string, conf = new BlockIndentationConf()): readonly Issue[] {
   const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
@@ -206,6 +206,10 @@ const goodFull = [
   "a = b+1(2).",
   "EXEC SQL.\n  SELECT   a   FROM b\nENDEXEC.",
   "parser   error   .",
+  "DATA: a TYPE i, b TYPE i.",
+  "DATA:\n  a TYPE i, \" comment\n\n  \" comment\n  b TYPE i.",
+  "METHODS foo IMPORTING a TYPE i RETURNING VALUE(r) TYPE i RAISING cx_root.",
+  "METHODS foo\n  REDEFINITION.",
   "DEFINE _foo.\n  foo( a = &1\n       b = 2 ).\nEND-OF-DEFINITION.\n_foo 2.",
 ];
 
@@ -221,10 +225,6 @@ const badFull: {abap: string, row: number, col: number, message: string}[] = [
 ];
 
 const fixesFull = [
-  {
-    input: "DATA:   a   TYPE   i  ,\n  bcd TYPE i.",
-    output: "DATA:   a TYPE i,\n  bcd TYPE i.",
-  },
   { // the operator moves to the start of the line, and all of them start a line
     input: `  IF a   = 1 AND
      b = 2 AND NOT ( c = 3
@@ -313,11 +313,122 @@ ENDIF.`,
   },
 ];
 
+const fixesChains = [
+  {
+    input: "DATA :   a   TYPE   i  ,b TYPE i.",
+    output: "DATA: a TYPE i, b TYPE i.",
+  },
+  {
+    input: `  DATA: a      TYPE i,
+        bcd    TYPE string, " comment
+          " other
+        e TYPE i ##NEEDED, f TYPE i
+        .`,
+    output: `  DATA:
+    a TYPE i,
+    bcd TYPE string, " comment
+    " other
+    e TYPE i ##NEEDED,
+    f TYPE i.`,
+  },
+  {
+    input: `TYPES: BEGIN OF ty,
+  a TYPE i,
+  BEGIN OF sub,
+  b TYPE i,
+  END OF sub,
+  END OF ty,
+  tt TYPE STANDARD TABLE OF ty
+     WITH EMPTY KEY.`,
+    output: `TYPES:
+  BEGIN OF ty,
+    a TYPE i,
+    BEGIN OF sub,
+      b TYPE i,
+    END OF sub,
+  END OF ty,
+  tt TYPE STANDARD TABLE OF ty
+     WITH EMPTY KEY.`,
+  },
+  {
+    input: `WRITE: / foo( a = 1 ), bar( a = 1
+  b = 2 ).`,
+    output: `WRITE:
+  / foo( a = 1 ),
+  bar(
+    a = 1
+    b = 2
+  ).`,
+  },
+  {
+    input: "DATA: a TYPE i,\r\n      b TYPE i.\r\n",
+    output: "DATA:\r\n  a TYPE i,\r\n  b TYPE i.\r\n",
+  },
+  {
+    input: `CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    EVENTS changed EXPORTING VALUE(a) TYPE i
+      VALUE(b) TYPE i OPTIONAL.
+    METHODS foo ABSTRACT IMPORTING !a   TYPE i
+                         VALUE(bcd) TYPE i DEFAULT 2
+                         c TYPE i OPTIONAL PREFERRED PARAMETER a
+               EXPORTING d TYPE i CHANGING e TYPE i
+               RAISING cx_static_check RESUMABLE(cx_dynamic_check).
+    METHODS: bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i, moo
+      EXCEPTIONS failed other,
+      on_event FOR EVENT changed OF lcl
+        IMPORTING a b.
+ENDCLASS.`,
+    output: `CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    EVENTS changed
+      EXPORTING
+        VALUE(a) TYPE i
+        VALUE(b) TYPE i OPTIONAL.
+    METHODS foo ABSTRACT
+      IMPORTING
+        !a TYPE i
+        VALUE(bcd) TYPE i DEFAULT 2
+        c TYPE i OPTIONAL
+        PREFERRED PARAMETER a
+      EXPORTING
+        d TYPE i
+      CHANGING
+        e TYPE i
+      RAISING
+        cx_static_check
+        RESUMABLE(cx_dynamic_check).
+    METHODS:
+      bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
+      moo
+        EXCEPTIONS
+          failed
+          other,
+      on_event FOR EVENT changed OF lcl
+        IMPORTING
+          a
+          b.
+ENDCLASS.`,
+  },
+];
+
+describe("Rule: block_indentation, full format, chains and definitions", () => {
+  for (const test of fixesChains) {
+    it(JSON.stringify(test.input), () => {
+      const rule = new BlockIndentation();
+      rule.setConfig(full);
+      testRuleFixAll(test.input, test.output, rule);
+      expect(findIssues(test.output, full).length).to.equal(0);
+    });
+  }
+});
+
 testRule(good.map(abap => ({abap, cnt: 0})), BlockIndentation, undefined, "block_indentation, no issues");
 testRuleFix(fixes, BlockIndentation);
 testRule(goodFull.map(abap => ({abap, cnt: 0})), BlockIndentation, full, "block_indentation, full format, no issues");
 testRuleFix(fixesFull, BlockIndentation, full, "block_indentation, full format, fixes");
-testRuleFix(fixes.map(f => ({...f, output: f.output.replace("price  = 2", "price = 2")})), BlockIndentation, full,
+// a chain has an issue for each of its parts, see fixesChains
+testRuleFix(fixes.filter(f => f.input.startsWith("WRITE:") === false).map(f => ({...f, output: f.output.replace("price  = 2", "price = 2")})), BlockIndentation, full,
             "block_indentation, full format, fixes of the default");
 
 describe("Rule: block_indentation", () => {
