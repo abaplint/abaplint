@@ -79,7 +79,11 @@ Reported are method calls with
 Fix: copy the argument to a variable, and pass the variable.
 
 Not reported: parameters defined with VALUE( ), constants, and the results of methods and expressions, as these are copies.
-The rule does not find arguments that are attributes of an object, if the method changes the attribute itself.`,
+The rule does not find arguments that are attributes of an object, if the method changes the attribute itself.
+
+Two object references can point to the same object, but this is not reported, eg. \`lo_first->ms_order-bonus\` and
+\`lo_second->ms_order\`, or \`lo_first->ms_order-bonus\` and \`ms_order\`. Calls without CHANGING are not checked, also if the same
+variable is passed to an IMPORTING and an EXPORTING parameter of the method.`,
       tags: [RuleTag.Syntax],
       badExample: `CLASS lcl_order DEFINITION.
   PUBLIC SECTION.
@@ -288,8 +292,8 @@ function findLocation(parameter: IActualParameter, file: ABAPFile, spaghetti: IS
     names.push(node);
   }
 
-  // an importing parameter cannot be changed by its method, but it can be a part of other data
-  if (root === undefined || root.getMeta().includes(IdentifierMeta.ReadOnly)) {
+  // for a read-only reference, eg. an importing parameter, the data it points to can still be changed
+  if (root === undefined || (root.getMeta().includes(IdentifierMeta.ReadOnly) && !steps.some(isReference))) {
     return undefined;
   }
 
@@ -345,7 +349,6 @@ function findOverlap(first: ILocation, second: ILocation): Overlap {
 
 /** for two parts of the same variable, undefined if it depends on where a reference points to */
 function comparePaths(first: ILocation, second: ILocation): Overlap | undefined {
-  const isReference = (s: IStep) => s.kind === StepKind.Dereference || s.kind === StepKind.Object;
   let ret = Overlap.Certain;
   let i = 0;
   for (; i < first.steps.length && i < second.steps.length; i++) {
@@ -371,6 +374,11 @@ function comparePaths(first: ILocation, second: ILocation): Overlap | undefined 
     return Overlap.None;
   }
   return rest.some(isReference) ? undefined : ret;
+}
+
+/** the step leaves the variable, and goes to the data or object it points to */
+function isReference(step: IStep): boolean {
+  return step.kind === StepKind.Dereference || step.kind === StepKind.Object;
 }
 
 /** a table expression with a number, "[ 2 ]" */

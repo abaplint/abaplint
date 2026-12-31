@@ -34,12 +34,13 @@ CLASS lcl DEFINITION INHERITING FROM lcl_data.
     CLASS-METHODS text IMPORTING iv TYPE clike CHANGING cv TYPE clike.
     CLASS-METHODS number IMPORTING iv TYPE i CHANGING cv TYPE i.
     CLASS-METHODS output EXPORTING ev TYPE i CHANGING cs TYPE ty_order.
+    CLASS-METHODS convert IMPORTING iv TYPE i EXPORTING ev TYPE i.
     CLASS-METHODS swap CHANGING ca TYPE i cb TYPE i.
     CLASS-METHODS row IMPORTING is TYPE ty_item CHANGING ct TYPE ty_items.
     CLASS-METHODS two_rows IMPORTING is TYPE ty_item CHANGING cs TYPE ty_item.
     CLASS-METHODS ref IMPORTING is TYPE ty_order CHANGING cr TYPE REF TO ty_order.
     CLASS-METHODS result IMPORTING iv TYPE i RETURNING VALUE(rv) TYPE i.
-    METHODS run.
+    METHODS run IMPORTING ir_order TYPE REF TO ty_order io_object TYPE REF TO lcl_data is_order TYPE ty_order.
 ENDCLASS.
 CLASS lcl IMPLEMENTATION.
   METHOD add.
@@ -63,6 +64,8 @@ CLASS lcl IMPLEMENTATION.
   METHOD number.
   ENDMETHOD.
   METHOD output.
+  ENDMETHOD.
+  METHOD convert.
   ENDMETHOD.
   METHOD swap.
   ENDMETHOD.
@@ -154,6 +157,22 @@ const tests: {call: string, expected: string[]}[] = [
   {call: "add( EXPORTING iv = oref->bonus CHANGING cs = order ).", expected: [possible("oref->bonus", "order")]},
   {call: "number( EXPORTING iv = oref->bonus CHANGING cv = oref->count ).", expected: []},
   {call: "ref( EXPORTING is = oref->* CHANGING cr = oref ).", expected: []},
+  // references that are read-only, the data they point to is not
+  {call: "add( EXPORTING iv = ir_order->bonus CHANGING cs = ir_order->* ).", expected: [certain("ir_order->bonus", "ir_order->*")]},
+  {call: "add( EXPORTING iv = ir_order->bonus CHANGING cs = order ).", expected: [possible("ir_order->bonus", "order")]},
+  {call: "number( EXPORTING iv = ir_order->bonus CHANGING cv = ir_order->count ).", expected: []},
+  {call: "add( EXPORTING iv = io_object->ms_order-bonus CHANGING cs = io_object->ms_order ).",
+    expected: [certain("io_object->ms_order-bonus", "io_object->ms_order")]},
+  {call: "FINAL(fref) = oref. add( EXPORTING iv = fref->bonus CHANGING cs = fref->* ).", expected: [certain("fref->bonus", "fref->*")]},
+  {call: "FINAL(fobj) = object. add( EXPORTING iv = fobj->ms_order-bonus CHANGING cs = fobj->ms_order ).",
+    expected: [certain("fobj->ms_order-bonus", "fobj->ms_order")]},
+  {call: "add( EXPORTING iv = is_order-bonus CHANGING cs = order ).", expected: []},
+  {call: "FINAL(fnumber) = order-bonus. add( EXPORTING iv = fnumber CHANGING cs = <order> ).", expected: []},
+  // two object references, a documented limit
+  {call: "add( EXPORTING iv = object->ms_order-bonus CHANGING cs = io_object->ms_order ).", expected: []},
+  {call: "add( EXPORTING iv = object->ms_order-bonus CHANGING cs = ms_order ).", expected: []},
+  // no CHANGING, a documented limit
+  {call: "convert( EXPORTING iv = number IMPORTING ev = number ).", expected: []},
   // generic types
   {call: "any( EXPORTING ig = <any> CHANGING cs = order ).", expected: [possible("<any>", "order")]},
   {call: "any( EXPORTING ig = string CHANGING cs = order ).", expected: []},
