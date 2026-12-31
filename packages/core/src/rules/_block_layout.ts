@@ -12,10 +12,10 @@ export const STEP = 2;
 export const MAX_LIST = 60;
 
 /** a statement that is longer than this is broken at fixed places, including its indentation */
-const MAX_LINE = 100;
+export const MAX_LINE = 100;
 
 /** ABAP does not allow longer lines */
-const MAX_ABAP_LINE = 255;
+export const MAX_ABAP_LINE = 255;
 
 type Node = ExpressionNode | TokenNode;
 
@@ -80,6 +80,14 @@ export interface IPair {
   end: number;
 }
 
+/** a declaration, parameter or argument with a column in it, positions are indexes of the tokens */
+export interface IColumn {
+  first: number;
+  last: number;
+  /** the blanks that the column adds to the line, as long as it is on one line */
+  blanks: number;
+}
+
 /** finds the layout of the brackets, conditions and parameters of one statement, positions are indexes of the tokens */
 export class Layout {
   public readonly expected: IExpected[];
@@ -87,6 +95,8 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
+  /** the parameters in a definition, for these the TYPE is in a column */
+  public readonly parameters: {first: number, last: number}[] = [];
   /** the first token behind the first line of the statement */
   private firstEnd = 0;
   /** the statement opens a block, so its other lines are indented by one more step than the block */
@@ -102,7 +112,11 @@ export class Layout {
                      /** the text in front of each token, only for the full format */
                      private readonly gaps: readonly string[] = [],
                      /** the column where the statement starts, only for the full format */
-                     private readonly indent = 0) {
+                     private readonly indent = 0,
+                     /** the length of the text in front of the first token of the statement on the same line, like "DATA: " */
+                     private readonly prefix = 0,
+                     /** the ones that are too long for one line because of their column */
+                     private readonly columns: readonly IColumn[] = []) {
     this.opensBlock = full && this.isOpeningBlock(statement);
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
@@ -208,7 +222,7 @@ export class Layout {
       this.splitOuterGroups();
       this.applyGroups();
       const lines = this.findLines();
-      const group = this.findNextGroup(lines, MAX_LINE, false) ?? this.findNextGroup(lines, MAX_ABAP_LINE, true);
+      const group = this.findNextGroup(this.addColumns(lines), MAX_LINE, false) ?? this.findNextGroup(lines, MAX_ABAP_LINE, true);
       if (group === undefined) {
         this.breakLongLine(lines);
         return;
@@ -251,7 +265,7 @@ export class Layout {
 
   /** the tokens at the start of the lines, with the column where the line ends */
   private findLines(): {start: number, end: number}[] {
-    const lines = [{start: this.start, end: this.indent}];
+    const lines = [{start: this.start, end: this.indent + this.prefix}];
     const indents: number[] = [];
     for (let i = this.start; i < this.tokens.length; i++) {
       const {line, join} = this.expected[i];
@@ -273,6 +287,15 @@ export class Layout {
       lines[lines.length - 1].end += this.tokens[i].getStr().length;
     }
     return lines;
+  }
+
+  /** something with more than one line is not in the column, so no blanks are added */
+  private addColumns(lines: readonly {start: number, end: number}[]) {
+    return lines.map((l, i) => {
+      const next = lines[i + 1]?.start ?? this.tokens.length;
+      const column = this.columns.find(c => c.first === l.start && c.last < next);
+      return {start: l.start, end: l.end + (column?.blanks ?? 0)};
+    });
   }
 
   /** the outermost group with a line break in the first line that is too long, or the longest one if these are next to each other */
@@ -610,7 +633,9 @@ export class Layout {
     const children = statement.getChildren() as readonly Node[];
     const list = this.findSectionList(statement);
     if (list) {
-      this.addSections(list);
+      this.addSections(list, type instanceof Statements.MethodDef
+        || type instanceof Statements.Events
+        || type instanceof Statements.Form);
     }
     if (type instanceof Statements.When) {
       const last = this.index.get(statement.getLastToken())! - 1;
@@ -628,8 +653,44 @@ export class Layout {
           this.addBracket({open, close: children[i + 1].getFirstToken(), content: [c], isCalculation: false, isList: false});
         }
       });
+    } else if (this.isDeclaration(statement)) {
+      this.addDeclaration(statement);
     } else {
       this.addWords(statement);
+    }
+  }
+
+  /** the additions behind the type start a line if the declaration is too long for one line */
+  private addDeclaration(statement: StatementNode) {
+    const parts: IPart[] = [];
+    const lists: Node[][] = [];
+    const add = (nodes: readonly Node[]) => {
+      nodes.forEach((n, i) => {
+        const type = n.get();
+        // a name like "value" is a TokenNodeRegex
+        const words = [n, nodes[i + 1]].map(w => w instanceof TokenNode && !(w instanceof TokenNodeRegex)
+          ? w.getFirstToken().getStr().toUpperCase() : "").join(" ");
+        if (type instanceof Expressions.TypeTableKey) {
+          parts.push({first: n.getFirstToken(), steps: 1});
+          lists.push((n.getChildren() as readonly Node[]).filter(c => c.get() instanceof Expressions.FieldSub));
+        } else if (type instanceof Expressions.Value || /^(WITH HEADER|INITIAL SIZE|VALUE .*|READ|READ .*)$/.test(words)) {
+          parts.push({first: n.getFirstToken(), steps: 1});
+        } else if (n instanceof ExpressionNode) {
+          add(n.getChildren() as readonly Node[]);
+        }
+      });
+    };
+    add(statement.getChildren() as readonly Node[]);
+
+    const inStatement = parts.filter(p => (this.index.get(p.first) ?? this.start) > this.start);
+    this.addGroup(inStatement, this.start, this.tokens.length - 2, this.start, {isOuter: true});
+    for (const list of lists.filter(l => l.length > 0)) {
+      const first = this.index.get(list[0].getFirstToken());
+      const last = this.index.get(list[list.length - 1].getLastToken());
+      if (first !== undefined && last !== undefined) {
+        this.addGroup(list.map(c => ({first: c.getFirstToken(), steps: 2})), first, last, this.start,
+                      {isSplit: this.isShort(first, last, list) === false});
+      }
     }
   }
 
@@ -649,9 +710,6 @@ export class Layout {
 
   /** for all other statements, a word behind an operand starts a clause, as in "REPLACE a IN b WITH c" */
   private addWords(statement: StatementNode) {
-    if (this.isDeclaration(statement)) {
-      return;
-    }
     const isWord = (n: Node | undefined) => n instanceof TokenNode && !(n instanceof TokenNodeRegex)
       && /^\w{2,}/.test(n.getFirstToken().getStr());
     const nodes = this.flatten(statement.getChildren() as readonly Node[]);
@@ -891,7 +949,26 @@ export class Layout {
     return {parts, end, nodes};
   }
 
-  private addSections(list: readonly Node[]) {
+  /** DEFAULT and OPTIONAL start a line if the parameter is too long for one line */
+  private addParameters(sections: {parts: readonly IPart[], end: number, nodes: readonly Node[]}) {
+    sections.parts.forEach((part, i) => {
+      if (part.steps !== 2) {
+        return;
+      }
+      const next = sections.parts[i + 1];
+      const first = this.index.get(part.first)!;
+      const last = next ? this.index.get(next.first)! - 1 : sections.end;
+      this.parameters.push({first, last});
+
+      const node = sections.nodes.find(n => n.getFirstToken() === part.first);
+      if (node instanceof ExpressionNode) {
+        const additions = [node.findFirstExpression(Expressions.Default)?.getFirstToken(), node.findDirectTokenByText("OPTIONAL")];
+        this.addGroup(additions.filter(t => t !== undefined).map(t => ({first: t, steps: 3})), first, last, this.start);
+      }
+    });
+  }
+
+  private addSections(list: readonly Node[], isDefinition = false) {
     const sections = this.findSections(list);
     if (sections === undefined) {
       return;
@@ -901,6 +978,9 @@ export class Layout {
       return; // it is in a bracket
     }
     this.addGroup(sections.parts, first, sections.end, this.start, {isSplit: this.isShort(first, sections.end, sections.nodes) === false});
+    if (isDefinition) {
+      this.addParameters(sections);
+    }
     this.addAssignments(sections.nodes);
   }
 
