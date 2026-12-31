@@ -3404,11 +3404,6 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      for (const l of switchBody?.findDirectExpression(Expressions.Let)?.findDirectExpressions(Expressions.InlineFieldDefinition) || []) {
-        const name = l.getFirstToken().getStr();
-        body += indentation + `DATA(${name}) = ${switchBody.findFirstExpression(Expressions.Source)?.concatTokens()}.\n`;
-      }
-
       body += `DATA ${uniqueName} ${type}.\n`;
       let firstSource = false;
       let inWhen = false;
@@ -3416,7 +3411,10 @@ ${indentation}    output = ${uniqueName}.\n`;
       // the 255 characters a line can have
       for (const c of switchBody.getChildren()) {
         const code = c instanceof ExpressionNode ? c.concatTokensWithLinebreaks(true) : c.concatTokens();
-        if (c.get() instanceof Expressions.Source && firstSource === false) {
+        if (c instanceof ExpressionNode && c.get() instanceof Expressions.Let) {
+          // in front of the operand, or in front of a result
+          body += this.outlineLet(c, inWhen ? indentation + "    " : indentation, highSyntax, lowFile);
+        } else if (c.get() instanceof Expressions.Source && firstSource === false) {
           body += indentation + `CASE ${code}.`;
           firstSource = true;
         } else if (c instanceof TokenNode && c.concatTokens().toUpperCase() === "THEN") {
