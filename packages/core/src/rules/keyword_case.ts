@@ -235,6 +235,18 @@ export class KeywordCase extends ABAPRule {
       fix);
   }
 
+  /** returns the tokens of the statement with the wrong case, and the text for them */
+  public findFixes(statement: StatementNode): Map<AbstractToken, string> {
+    const ret = new Map<AbstractToken, string>();
+    if (new Skip(this.conf).skipStatement(statement) === false) {
+      for (const {token, keyword} of this.traverse(statement, statement.get())) {
+        const upper = keyword && this.conf.style === KeywordCaseStyle.Upper;
+        ret.set(token, upper ? token.getStr().toUpperCase() : token.getStr().toLowerCase());
+      }
+    }
+    return ret;
+  }
+
   /** returns a list of tokens which violates the keyword_case rule */
   private traverse(s: StatementNode | ExpressionNode, parent: IStatement): TokenAndKeyword[] {
     let ret: TokenAndKeyword[] = [];

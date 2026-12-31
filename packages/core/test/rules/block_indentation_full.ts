@@ -1,0 +1,515 @@
+import {expect} from "chai";
+import {MemoryFile} from "../../src/files/memory_file";
+import {Registry} from "../../src/registry";
+import {BlockIndentation, BlockIndentationConf} from "../../src/rules";
+import {Issue} from "../../src/issue";
+import {testRuleFixAll} from "./_utils";
+
+const full: BlockIndentationConf = {...new BlockIndentationConf(), fullFormat: true};
+
+function findIssues(abap: string, conf = full): readonly Issue[] {
+  const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+  const rule = new BlockIndentation();
+  rule.setConfig(conf);
+  return rule.initialize(reg).run(reg.getFirstObject()!);
+}
+
+const fixes: {title: string, input: string, output: string}[] = [
+  {
+    title: "blanks",
+    input: `a   = 1 +   2 .
+DATA :  b   TYPE i  ,c TYPE i.
+foo(   a = |x   { b }   y| ).
+`,
+    output: `a = 1 + 2.
+DATA: b TYPE i, c TYPE i.
+foo( a = |x   { b }   y| ).
+`,
+  },
+  {
+    title: "conditions",
+    input: `IF a   = 1 AND
+ b = 2 AND NOT ( c = 3
+ OR d = 4 ) OR foo( x = 1
+  y = 2 ) = 3.
+ENDIF.
+LOOP AT tab INTO row WHERE a = 1
+                       AND ( b = 2 OR
+ c = 3 ).
+ENDLOOP.
+x = xsdbool( a = 1
+ AND b = 2 ).
+`,
+    output: `IF a = 1
+  AND b = 2
+  AND NOT (
+    c = 3
+    OR d = 4
+  )
+  OR foo(
+    x = 1
+    y = 2
+  ) = 3.
+ENDIF.
+LOOP AT tab INTO row WHERE a = 1
+  AND (
+    b = 2
+    OR c = 3
+  ).
+ENDLOOP.
+x = xsdbool(
+  a = 1
+  AND b = 2
+).
+`,
+  },
+  {
+    title: "comments in a condition",
+    input: `IF a = 1 AND " first
+     b = 2
+* second
+     AND c = 3 " third
+     .
+ENDIF.
+`,
+    output: `IF a = 1
+  AND " first
+    b = 2
+* second
+  AND c = 3 " third
+.
+ENDIF.
+`,
+  },
+  {
+    title: "calculations",
+    input: `x = |a| &&
+ |b| && |c| &&
+      |d|.
+x = ( a + b
+ * c ) * 2 -
+  3.
+x = 'a' &
+  'b'.
+foo( a = 1 +
+  2 b = 3 ).
+x =
+      y.
+`,
+    output: `x = |a|
+  && |b| && |c|
+  && |d|.
+x = (
+  a + b
+  * c
+) * 2
+  - 3.
+x = 'a'
+  & 'b'.
+foo(
+  a = 1
+    + 2
+  b = 3
+).
+x =
+  y.
+`,
+  },
+  {
+    title: "parameters without brackets",
+    input: `FORM foo USING a TYPE i
+   b CHANGING c RAISING cx.
+  PERFORM bar USING a
+     b IF FOUND.
+  CREATE OBJECT x TYPE y EXPORTING a   = 1
+ b = 2 EXCEPTIONS foo = 1.
+  RAISE EXCEPTION TYPE cx EXPORTING a = 1
+ textid = 2.
+  CALL METHOD foo->bar EXPORTING a = 1
+  IMPORTING b = c.
+  CALL FUNCTION 'FOO' DESTINATION dest EXPORTING a   = 1
+      bcd = foo( x = 1
+                 y = 2 ) TABLES t = tab
+    EXCEPTIONS system_failure = 1 MESSAGE text OTHERS = 2
+    .
+ENDFORM.
+`,
+    output: `FORM foo
+  USING
+    a TYPE i
+    b
+  CHANGING
+    c
+  RAISING
+    cx.
+  PERFORM bar
+    USING
+      a
+      b IF FOUND.
+  CREATE OBJECT x TYPE y
+    EXPORTING
+      a = 1
+      b = 2
+    EXCEPTIONS
+      foo = 1.
+  RAISE EXCEPTION TYPE cx
+    EXPORTING
+      a = 1
+      textid = 2.
+  CALL METHOD foo->bar
+    EXPORTING
+      a = 1
+    IMPORTING
+      b = c.
+  CALL FUNCTION 'FOO' DESTINATION dest
+    EXPORTING
+      a = 1
+      bcd = foo(
+        x = 1
+        y = 2
+      )
+    TABLES
+      t = tab
+    EXCEPTIONS
+      system_failure = 1 MESSAGE text
+      OTHERS = 2.
+ENDFORM.
+`,
+  },
+  {
+    title: "select",
+    input: `SELECT SINGLE a b
+     INTO (x, y) FROM tab
+ WHERE a = 1   AND b IN (
+ SELECT c FROM d
+   WHERE e = 1 ).
+SELECT a~f, b~g AS h,
+    COUNT( * ) AS cnt
+ FROM tab AS a INNER JOIN tob AS b ON a~x = b~x
+     AND a~y = b~y
+   FOR ALL ENTRIES IN @lt WHERE a~z = @lt-z GROUP BY a~f
+    ORDER BY a~f INTO TABLE @DATA(res) UP TO 10 ROWS.
+SELECT a FROM t
+UNION ALL
+SELECT b FROM u INTO TABLE @DATA(v).
+WITH +a AS ( SELECT x,
+ y FROM t ) SELECT * FROM +a INTO TABLE @DATA(w).
+`,
+    output: `SELECT SINGLE a b
+  INTO (x, y)
+  FROM tab
+  WHERE a = 1 AND b IN (
+    SELECT c
+      FROM d
+      WHERE e = 1
+  ).
+SELECT
+    a~f,
+    b~g AS h,
+    COUNT( * ) AS cnt
+  FROM tab AS a
+  INNER JOIN tob AS b ON a~x = b~x
+    AND a~y = b~y
+  FOR ALL ENTRIES IN @lt
+  WHERE a~z = @lt-z
+  GROUP BY a~f
+  ORDER BY a~f
+  INTO TABLE @DATA(res)
+  UP TO 10 ROWS.
+SELECT a
+  FROM t
+  UNION ALL
+  SELECT b
+    FROM u
+  INTO TABLE @DATA(v).
+WITH +a AS (
+  SELECT
+      x,
+      y
+    FROM t
+) SELECT * FROM +a INTO TABLE @DATA(w).
+`,
+  },
+  {
+    title: "components",
+    input: `READ TABLE tab INTO row
+  WITH TABLE KEY k COMPONENTS a = 1
+     b   = 2 TRANSPORTING NO FIELDS.
+x = tab[ KEY k a = 1
+  b = 2 ]-c.
+y = CORRESPONDING #( foo MAPPING a = b
+  ( c = d MAPPING e = f ) g = h EXCEPT i j ).
+z = COND #( WHEN a = 1 THEN THROW cx( textid = 1
+  b = 2 ) ELSE 2 ).
+`,
+    output: `READ TABLE tab INTO row
+  WITH TABLE KEY k COMPONENTS
+    a = 1
+    b = 2 TRANSPORTING NO FIELDS.
+x = tab[
+  KEY k
+  a = 1
+  b = 2
+]-c.
+y = CORRESPONDING #(
+  foo
+  MAPPING
+    a = b
+    ( c = d MAPPING e = f )
+    g = h
+  EXCEPT i j
+).
+z = COND #(
+  WHEN a = 1 THEN THROW cx(
+    textid = 1
+    b = 2
+  )
+  ELSE 2
+).
+`,
+  },
+  {
+    title: "chains",
+    input: `DATA: a      TYPE i,
+        bcd    TYPE string, " comment
+          " other
+        e TYPE i ##NEEDED, f TYPE i
+        .
+TYPES: BEGIN OF ty,
+  a TYPE i,
+  BEGIN OF sub,
+  b TYPE i,
+  END OF sub,
+  END OF ty,
+  tt TYPE STANDARD TABLE OF ty
+     WITH EMPTY KEY.
+WRITE: / foo( a = 1 ), bar( a = 1
+  b = 2 ).
+`,
+    output: `DATA:
+  a TYPE i,
+  bcd TYPE string, " comment
+  " other
+  e TYPE i ##NEEDED,
+  f TYPE i.
+TYPES:
+  BEGIN OF ty,
+    a TYPE i,
+    BEGIN OF sub,
+      b TYPE i,
+    END OF sub,
+  END OF ty,
+  tt TYPE STANDARD TABLE OF ty
+    WITH EMPTY KEY.
+WRITE:
+  / foo( a = 1 ),
+  bar(
+    a = 1
+    b = 2
+  ).
+`,
+  },
+  {
+    title: "definitions of methods and events",
+    input: `CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    EVENTS changed EXPORTING VALUE(a) TYPE i
+      VALUE(b) TYPE i OPTIONAL.
+    METHODS foo ABSTRACT IMPORTING !a   TYPE i
+                         VALUE(bcd) TYPE i DEFAULT 2
+                         c TYPE i OPTIONAL PREFERRED PARAMETER a
+               EXPORTING d TYPE i CHANGING e TYPE i
+               RAISING cx_static_check RESUMABLE(cx_dynamic_check).
+    METHODS: bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i, moo
+      EXCEPTIONS failed other,
+      on_event FOR EVENT changed OF lcl
+        IMPORTING a b.
+ENDCLASS.
+`,
+    output: `CLASS lcl DEFINITION ABSTRACT.
+  PUBLIC SECTION.
+    EVENTS changed
+      EXPORTING
+        VALUE(a) TYPE i
+        VALUE(b) TYPE i OPTIONAL.
+    METHODS foo ABSTRACT
+      IMPORTING
+        !a TYPE i
+        VALUE(bcd) TYPE i DEFAULT 2
+        c TYPE i OPTIONAL
+        PREFERRED PARAMETER a
+      EXPORTING
+        d TYPE i
+      CHANGING
+        e TYPE i
+      RAISING
+        cx_static_check
+        RESUMABLE(cx_dynamic_check).
+    METHODS:
+      bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
+      moo
+        EXCEPTIONS
+          failed
+          other,
+      on_event FOR EVENT changed OF lcl
+        IMPORTING
+          a
+          b.
+ENDCLASS.
+`,
+  },
+  {
+    title: "indentation, comments, case and lines",
+    input: "\n\nclass lcl DEFINITION.\npublic section.\n\" about foo\nmethods FOO.   \" trailing\ntypes begin of ty.\n  include type bar.\ntypes end of ty.\nendclass.\nCLASS lcl IMPLEMENTATION.\nMETHOD foo.\nif a = 1. b = 2.\" x\n\" in the block\nelse.\n\" else\n   \n\n\ntry.\nfoo( ).   \n* star\n\" in front of catch\ncatch cx.\nendtry.\ncase a.\nwhen 1.\n      \" about the next one\n      when 2.\nendcase.\nendif.\n\tbar( ).\nENDMETHOD.\nENDCLASS.\n\n",
+    output: `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    " about foo
+    METHODS foo. " trailing
+    TYPES BEGIN OF ty.
+    INCLUDE TYPE bar.
+    TYPES END OF ty.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    IF a = 1.
+      b = 2. " x
+      " in the block
+    ELSE.
+      " else
+
+      TRY.
+          foo( ).
+* star
+          " in front of catch
+        CATCH cx.
+      ENDTRY.
+      CASE a.
+        WHEN 1.
+          " about the next one
+        WHEN 2.
+      ENDCASE.
+    ENDIF.
+    bar( ).
+  ENDMETHOD.
+ENDCLASS.
+`,
+  },
+  {
+    title: "macros",
+    input: `DEFINE mac.
+  a   =  &1.
+END-OF-DEFINITION.
+IF a = 1.
+mac   1
+   2.
+ENDIF.
+`,
+    output: `DEFINE mac.
+  a   =  &1.
+END-OF-DEFINITION.
+IF a = 1.
+  mac   1
+     2.
+ENDIF.
+`,
+  },
+  {
+    title: "parser error, the indentation is not known",
+    input: `   parser   error  .
+     a   = 2.
+`,
+    output: `   parser   error  .
+a = 2.
+`,
+  },
+  {
+    title: "CRLF",
+    input: "IF a = 1\r\n    AND b = 2.\r\n\r\n\r\nfoo( a = 1\r\n b = 2 ).  \r\nENDIF.",
+    output: "IF a = 1\r\n  AND b = 2.\r\n\r\n  foo(\r\n    a = 1\r\n    b = 2\r\n  ).\r\nENDIF.\r\n",
+  },
+  {
+    title: "a line break that is added is a reason for more",
+    input: "READ TABLE tab ASSIGNING\n  <row> WITH KEY\n  a = 1.\nREAD TABLE tab INTO row WITH KEY a = foo( b = 1\n  c = 2 ).\n",
+    output: `READ TABLE tab ASSIGNING
+  <row> WITH KEY
+    a = 1.
+READ TABLE tab INTO row WITH KEY
+    a = foo(
+      b = 1
+      c = 2
+    ).
+`,
+  },
+];
+
+const good = [
+  "DATA: a TYPE i, b TYPE i.\n",
+  "METHODS foo IMPORTING a TYPE i RETURNING VALUE(r) TYPE i RAISING cx_root.\n",
+  "CALL FUNCTION 'FOO' EXPORTING a = 1 bcd = 2.\n",
+  "SELECT a b FROM tab INTO TABLE tab WHERE a = 1 AND b = 2.\n",
+  "IF a = 1 AND ( b = 2 OR c = 3 ).\nENDIF.\n",
+  "a = b+1(2).\n",
+  "a = |x   { b }   y| && `   ` && 'a   b'. \" comment   with   blanks\n",
+  "EXEC SQL.\n  SELECT   a   FROM b\nENDEXEC.\n",
+  // a comment in front of WHEN is about the block or about the next WHEN
+  "CASE a.\n  WHEN 1.\n  \" two\n  WHEN 2.\n    foo( ).\n    \" foo\n  WHEN 3.\nENDCASE.\n",
+];
+
+const bad: {abap: string, row: number, col: number, message: string}[] = [
+  {abap: "a   = 1.\n", row: 1, col: 5, message: `Use one blank in front of "="`},
+  {abap: "a = 1 .\n", row: 1, col: 7, message: `Use no blanks in front of "."`},
+  {abap: "a =\t1.\n", row: 1, col: 5, message: `Use one blank in front of "1"`},
+  {abap: "write a.\n", row: 1, col: 1, message: `Write "write" as "WRITE"`},
+  {abap: "  a = 1.\n", row: 1, col: 3, message: `Indent "a" to column 1`},
+  {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
+  {abap: "WHILE a = 1\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
+  {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment`},
+  {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},
+  {abap: "a = 1.  \nb = 1.\n", row: 1, col: 7, message: `Remove the blanks at the end of the line`},
+  {abap: "a = 1.\n\n\nb = 1.\n", row: 3, col: 1, message: `Use at most one empty line, and none at the start`},
+  {abap: "a = 1.", row: 1, col: 7, message: `End the file with one line break`},
+];
+
+describe("Rule: block_indentation, full format", () => {
+
+  for (const test of fixes) {
+    it("fix, " + test.title, () => {
+      const rule = new BlockIndentation();
+      rule.setConfig(full);
+      // one run of the quick fixes is enough
+      testRuleFixAll(test.input, test.output, rule, undefined, undefined, 1);
+      expect(findIssues(test.output).length).to.equal(0);
+    });
+  }
+
+  for (const abap of good) {
+    it("no issues, " + JSON.stringify(abap), () => {
+      expect(findIssues(abap).map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  for (const test of bad) {
+    it("issue, " + JSON.stringify(test.abap), () => {
+      const issues = findIssues(test.abap);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([test.message]);
+      expect(issues[0].getStart().getRow()).to.equal(test.row);
+      expect(issues[0].getStart().getCol()).to.equal(test.col);
+      expect(issues[0].getDefaultFix()).to.not.equal(undefined);
+    });
+  }
+
+  it("off by default", () => {
+    for (const test of bad) {
+      expect(findIssues(test.abap, new BlockIndentationConf()).length).to.equal(0);
+    }
+  });
+
+  it("a carriage return in a literal is not changed", () => {
+    expect(findIssues("a   = |\r|.\n").length).to.equal(0);
+  });
+
+  it("no crash if the text is not ABAP", () => {
+    expect(() => findIssues(" : \"\"}\nENDFORM.")).to.not.throw();
+  });
+
+});

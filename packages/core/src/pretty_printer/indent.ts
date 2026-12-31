@@ -119,15 +119,16 @@ export class Indent {
         || type instanceof Statements.EndCase) {
         indent = stack.pop() - 2;
         indent = Math.max(indent, init); // maybe move this out of switch before ret.push(indent)
-      } else if (type instanceof Comment
-        || type instanceof Statements.IncludeType
+      } else if ((type instanceof Comment && this.options.strict !== true)
+        || (type instanceof Statements.IncludeType && this.options.strict !== true)
         || type instanceof Empty
         || type instanceof MacroContent) {
         ret.push(-1);
         previousStatement = statement;
         continue;
       }
-      if (previousStatement
+      if (this.options.strict !== true
+        && previousStatement
         && !(previousStatement.get() instanceof Comment)
         && previousStatement.getLastToken().getEnd().getRow() === statement.getFirstToken().getStart().getRow()) {
 // any indentation allowed if there are multiple statements on the same line

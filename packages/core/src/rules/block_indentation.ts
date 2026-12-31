@@ -5,58 +5,31 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {Pragma} from "../abap/1_lexer/tokens";
-import * as Expressions from "../abap/2_statements/expressions";
 import * as Statements from "../abap/2_statements/statements";
 import {Comment, MacroCall, MacroContent, NativeSQL, Unknown} from "../abap/2_statements/statements/_statement";
-import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
+import {StatementNode} from "../abap/nodes";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
+import {Indent} from "../pretty_printer/indent";
+import {IExpected, Join, Layout, STEP} from "./_block_layout";
+import {KeywordCase} from "./keyword_case";
 
 export class BlockIndentationConf extends BasicRuleConfig {
   /** Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule */
   public fullFormat?: boolean = false;
 }
 
-const STEP = 2;
-
-type Node = ExpressionNode | TokenNode;
-
-/** an argument, or a word like EXPORTING, it starts a line */
-interface IPart {
-  first: AbstractToken;
-  steps: number;
-}
-
-interface IBracket {
-  open: AbstractToken;
-  close: AbstractToken;
-  content: readonly Node[];
-}
-
-enum Join {
-  /** a comment in between is reported */
-  Strict,
-  /** a comment or pragma in between stays */
-  KeepComment,
-  /** only the line is checked, not the blanks */
-  SameLine,
-}
-
-/** what is expected between a token and the token in front of it */
-interface IExpected {
-  /** the token starts a line, indented by the steps from the start of the line with the opening bracket, or by the blanks */
-  line?: {open: number, steps: number} | {blanks: number};
-  /** the token is on the same line as the previous token, with this number of blanks */
-  join?: {blanks: number, type: Join};
-}
-
-/** the place of a statement in a chain like "DATA: a TYPE i, b TYPE i." */
-interface IChained {
-  /** the last token of the previous statement in the chain */
-  previous: AbstractToken | undefined;
-  /** the indentation, undefined if the chain is on one line */
-  blanks: number | undefined;
+/** the place of a statement in the file, for the full format */
+interface IPlace {
+  /** the last token of the previous statement in the same chain, like "DATA: a TYPE i, b TYPE i." */
+  previousInChain: AbstractToken | undefined;
+  /** the end of the previous statement, if it is on the same line */
+  previousOnLine: Position | undefined;
+  /** the indentation of the statement or chain, undefined if it is not known */
+  indent: number | undefined;
+  /** the indentation of the part of the chain, undefined if there is no chain or if it is on one line */
+  indentInChain: number | undefined;
 }
 
 interface IGap {
@@ -64,307 +37,6 @@ interface IGap {
   problem: string | undefined;
   /** false if a comment or pragma is in the way */
   fixable: boolean;
-}
-
-/** finds the layout of the brackets, conditions and parameters of one statement, positions are indexes of the tokens */
-class Layout {
-  public readonly expected: IExpected[];
-  /** the start of the innermost argument that the token is in, its other lines move together with it */
-  public readonly partOf: (number | undefined)[];
-  private readonly index = new Map<AbstractToken, number>();
-
-  public constructor(statement: StatementNode, private readonly tokens: readonly AbstractToken[], private readonly full: boolean,
-                     /** the first token of the statement itself, it is behind the colon or comma in a chain */
-                     public readonly start: number) {
-    this.expected = tokens.map(() => ({}));
-    this.partOf = tokens.map(() => undefined);
-    tokens.forEach((t, i) => {
-      if (i >= start) {
-        this.index.set(t, i);
-      }
-    });
-    if (full) {
-      this.addSections(statement);
-    }
-    this.visit(statement.getChildren());
-
-    const last = tokens.length - 1;
-    if (full && last > 0 && /^[.,]$/.test(tokens[last].getStr())) {
-      this.expected[last].join = {blanks: 0, type: Join.KeepComment};
-    }
-  }
-
-  private visit(nodes: readonly Node[]) {
-    for (const node of nodes) {
-      if (node instanceof TokenNode) {
-        continue;
-      }
-      const bracket = this.findBracket(node);
-      if (bracket && bracket.open.getRow() !== bracket.close.getRow()) {
-        this.addBracket(bracket);
-      } else if (this.isCondition(node)) {
-        this.addCondition(node);
-      } else if (this.full && node.get() instanceof Expressions.FunctionParameters) {
-        this.addFunctionParameters(node);
-      }
-      this.visit(node.getChildren());
-    }
-  }
-
-  private isCondition(node: Node): boolean {
-    const type = node.get();
-    return this.full
-      && (type instanceof Expressions.Cond
-      || type instanceof Expressions.ComponentCond
-      || type instanceof Expressions.SQLCond);
-  }
-
-  private findBracket(node: ExpressionNode): IBracket | undefined {
-    const children = node.getChildren();
-    const condition = children.findIndex((c, i) => i > 0 && this.isCondition(c)
-      && children[i - 1] instanceof TokenNode && children[i - 1].getFirstToken().getStr() === "(");
-    let open = 0;
-    if (condition > 0) {
-      open = condition - 1;
-    } else if (!(node.get() instanceof Expressions.MethodCallParam || node.get() instanceof Expressions.ValueBodyLine)) {
-      // a constructor expression
-      open = children.findIndex(c => c.get() instanceof Expressions.TypeNameOrInfer) + 1;
-      if (open === 0) {
-        return undefined;
-      }
-    }
-    const close = children.findIndex((c, i) => i > open && c instanceof TokenNode && c.getFirstToken().getStr() === ")");
-    if (close < 0 || children[open].getFirstToken().getStr() !== "(") {
-      return undefined;
-    }
-    return {
-      open: children[open].getFirstToken(),
-      close: children[close].getFirstToken(),
-      content: children.slice(open + 1, close),
-    };
-  }
-
-  private addBracket(bracket: IBracket) {
-    const open = this.index.get(bracket.open);
-    const close = this.index.get(bracket.close);
-    if (open === undefined || close === undefined) {
-      return; // in front of the colon of a chained statement
-    }
-
-    this.addParts(this.findParts(bracket.content), open, close);
-    this.expected[close].line = {open, steps: 0};
-    const next = this.tokens[close + 1]?.getStr();
-    if (next === "." || next === ",") {
-      this.expected[close + 1].join = {blanks: 0, type: Join.SameLine};
-    }
-    this.addAssignments(bracket.content);
-  }
-
-  /** each part starts a line, "end" is the token behind the last part */
-  private addParts(parts: readonly IPart[], open: number, end: number) {
-    const starts: number[] = [];
-    for (const part of parts) {
-      const start = this.index.get(part.first)!;
-      this.expected[start].line = {open, steps: part.steps};
-      starts.push(start);
-    }
-    starts.forEach((start, i) => this.partOf.fill(start, start, starts[i + 1] ?? end));
-  }
-
-  /** a condition that is not alone in a bracket, each AND and OR starts a line if one of them is at a line break */
-  private addCondition(node: ExpressionNode) {
-    const first = this.index.get(node.getFirstToken());
-    const last = this.index.get(node.getLastToken());
-    if (first === undefined || last === undefined || this.expected[first].line) {
-      return; // the last one is a condition in a bracket, it is done
-    }
-    const operators = this.findOperators(node);
-    if (first === this.start || operators.some(o => this.isAtLineBreak(this.index.get(o.first)!)) === false) {
-      return;
-    }
-    this.expected[first].join = {blanks: 1, type: Join.KeepComment};
-    this.addParts(operators, first - 1, last + 1);
-    this.joinOperands(operators);
-  }
-
-  private findOperators(condition: Node): IPart[] {
-    // NOT in front of a bracket is a child too
-    return (condition.getChildren() as readonly Node[])
-      .filter(c => c instanceof TokenNode && /^(AND|OR|EQUIV)$/i.test(c.getFirstToken().getStr()))
-      .map(c => ({first: c.getFirstToken(), steps: 1}));
-  }
-
-  private joinOperands(operators: readonly IPart[]) {
-    for (const o of operators) {
-      this.expected[this.index.get(o.first)! + 1].join = {blanks: 1, type: Join.KeepComment};
-    }
-  }
-
-  private isAtLineBreak(index: number): boolean {
-    const row = this.tokens[index].getRow();
-    return this.tokens[index - 1].getEnd().getRow() !== row || this.tokens[index + 1].getRow() !== row;
-  }
-
-  /** the parameters of CALL FUNCTION, these are not in a bracket */
-  private addFunctionParameters(node: ExpressionNode) {
-    const first = this.index.get(node.getFirstToken());
-    const last = this.index.get(node.getLastToken());
-    if (first === undefined || last === undefined || first === this.start
-        || this.tokens[first - 1].getRow() === this.tokens[last].getRow()) {
-      return;
-    }
-    this.addParts(this.findParts([node]), this.start, last + 1);
-    this.addAssignments([node]);
-  }
-
-  /** the parameters in the definition of a method or event */
-  private addSections(statement: StatementNode) {
-    let nodes: readonly Node[] = [];
-    if (statement.get() instanceof Statements.Events) {
-      nodes = statement.getChildren();
-    } else if (statement.get() instanceof Statements.MethodDef) {
-      nodes = statement.getChildren().flatMap(c => {
-        const type = c.get();
-        return type instanceof Expressions.MethodDefImporting
-          || type instanceof Expressions.MethodDefExporting
-          || type instanceof Expressions.MethodDefChanging
-          || type instanceof Expressions.MethodDefReturning
-          || type instanceof Expressions.MethodDefRaising
-          || type instanceof Expressions.MethodDefExceptions
-          || type instanceof Expressions.EventHandler ? c.getChildren() as readonly Node[] : [];
-      });
-    }
-
-    const parts: IPart[] = [];
-    nodes.forEach((node, i) => {
-      const str = node.getFirstToken().getStr().toUpperCase();
-      const type = node.get();
-      if (node instanceof TokenNode && /^(IMPORTING|EXPORTING|CHANGING|RETURNING|RAISING|EXCEPTIONS)$/.test(str)) {
-        parts.push({first: node.getFirstToken(), steps: 1});
-      } else if (parts.length > 0 && nodes[i - 1].getLastToken().getStr() !== "("
-          && (type instanceof Expressions.MethodParam
-          || type instanceof Expressions.MethodParamOptional
-          || type instanceof Expressions.MethodParamName
-          || type instanceof Expressions.ClassName
-          || type instanceof Expressions.NamespaceSimpleName
-          || (node instanceof TokenNode && /^(!?VALUE|RESUMABLE|PREFERRED)$/.test(str)))) {
-        parts.push({first: node.getFirstToken(), steps: 2});
-      }
-    });
-    if (parts.length === 0) {
-      return;
-    }
-
-    const first = this.index.get(parts[0].first);
-    const last = this.index.get(nodes[nodes.length - 1].getLastToken());
-    if (first === undefined || last === undefined || first === this.start) {
-      return;
-    }
-    const end = statement.get() instanceof Statements.Events ? last : last + 1;
-    if (this.tokens[first - 1].getRow() !== this.tokens[end - 1].getRow()) {
-      this.addParts(parts, this.start, end);
-    }
-  }
-
-  /** the arguments in the order of the source */
-  private findParts(nodes: readonly Node[]): IPart[] {
-    const parts: IPart[] = [];
-    const add = (node: Node, steps = 1) => parts.push({first: node.getFirstToken(), steps});
-
-    nodes.forEach((node, i) => {
-      const type = node.get();
-      if (this.isCondition(node)) {
-        const operators = this.findOperators(node);
-        add(node);
-        parts.push(...operators);
-        this.joinOperands(operators);
-      } else if (type instanceof Expressions.MethodParameters || type instanceof Expressions.FunctionParameters) {
-        for (const c of node.getChildren() as readonly Node[]) {
-          if (c instanceof TokenNode) {
-            add(c);
-          } else if (c.get() instanceof Expressions.ParameterT) {
-            add(c, 2);
-          } else {
-            c.getChildren().forEach(p => add(p as Node, 2));
-          }
-        }
-      } else if (type instanceof Expressions.ParameterListS) {
-        node.getChildren().forEach(p => add(p as Node));
-      } else if (type instanceof Expressions.ValueBody
-          || type instanceof Expressions.ConvBody
-          || type instanceof Expressions.ReduceBody) {
-        parts.push(...this.findParts(node.getChildren() as readonly Node[]));
-      } else if (type instanceof Expressions.CondBody || type instanceof Expressions.SwitchBody) {
-        (node.getChildren() as readonly Node[]).forEach((c, j, all) => {
-          const isOperand = type instanceof Expressions.SwitchBody
-            && c.get() instanceof Expressions.Source
-            && (j === 0 || (j === 1 && all[0].get() instanceof Expressions.Let));
-          const isBranch = c instanceof TokenNode && /^(WHEN|ELSE)$/i.test(c.getFirstToken().getStr());
-          if (isOperand || isBranch || (j === 0 && c.get() instanceof Expressions.Let)) {
-            add(c);
-          }
-        });
-      } else if (type instanceof Expressions.For) {
-        (node.getChildren() as readonly Node[]).forEach((c, j) => {
-          if (j === 0
-              || c.get() instanceof Expressions.Let
-              || (c instanceof TokenNode && c.getFirstToken().getStr().toUpperCase() === "WHERE")) {
-            add(c);
-          }
-        });
-      } else if (i === 0
-          || type instanceof Expressions.FieldAssignment
-          || type instanceof Expressions.ValueBodyLine
-          || type instanceof Expressions.ValueBase
-          || type instanceof Expressions.ReduceNext
-          || (type instanceof Expressions.Source && nodes[i - 1].get() instanceof Expressions.Let)
-          || (node instanceof TokenNode && node.getFirstToken().getStr().toUpperCase() === "INIT")) {
-        add(node);
-      }
-      // everything else continues the argument in front of it, like DEFAULT in VALUE or MAPPING in CORRESPONDING
-    });
-
-    return parts;
-  }
-
-  /** the assignments which are directly in the bracket, not the ones in brackets inside of it */
-  private addAssignments(nodes: readonly Node[]) {
-    for (const node of nodes) {
-      const type = node.get();
-      if (node instanceof TokenNode
-          || type instanceof Expressions.Source
-          || type instanceof Expressions.ValueBodyLine) {
-        continue;
-      }
-      const children = node.getChildren() as readonly Node[];
-      if (type instanceof Expressions.ParameterS
-          || type instanceof Expressions.ParameterT
-          || type instanceof Expressions.ParameterException
-          || type instanceof Expressions.FunctionExportingParameter
-          || type instanceof Expressions.FunctionParameterT
-          || type instanceof Expressions.FieldAssignment
-          || type instanceof Expressions.InlineFieldDefinition
-          || type instanceof Expressions.ReduceNext) {
-        children.forEach((c, i) => {
-          if (c instanceof TokenNode && c.getFirstToken().getStr().endsWith("=")) {
-            // "+=" and "-=" are two tokens
-            const operator = children[i - 1] instanceof TokenNode ? children[i - 1] : c;
-            this.addBlank(operator);
-            this.addBlank(children[i + 1]);
-          }
-        });
-      } else {
-        this.addAssignments(children);
-      }
-    }
-  }
-
-  private addBlank(node: Node | undefined) {
-    const found = node ? this.index.get(node.getFirstToken()) : undefined;
-    if (found !== undefined) {
-      this.expected[found].join = {blanks: 1, type: Join.Strict};
-    }
-  }
 }
 
 export class BlockIndentation extends ABAPRule {
@@ -398,28 +70,34 @@ together with the argument.
 At most one issue is reported per statement, the quick fix changes the whole statement.
 
 The option fullFormat checks the full format of the code. There is one format and no options for its details, so code looks the
-same everywhere. Nothing is aligned with other lines. In addition to the above:
-- there is one blank where the code has more than one, and none in front of the end of the statement
-- the end of the statement is on the same line as the code in front of it, if no comment is between them
-- if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line, indented by two blanks from the start of
-the line where the condition starts
-- a bracket in a condition has the layout of the other brackets, also the one of xsdbool
-- if a chain like "DATA: a TYPE i, b TYPE i." is not on one line, then nothing follows the colon on its line, and each part of the
-chain starts a line, indented by two blanks, and by two more for each BEGIN OF around it
-- if the parameters in a definition of a method or event are not on the line of its name, then IMPORTING, RETURNING, RAISING and so
-on are alone on their lines, indented by two blanks, and the parameters and exceptions are indented by four blanks
-- if the parameters of CALL FUNCTION are not on the line of its name, then they have the layout of the parameters in a bracket
+same everywhere. Nothing is aligned with other lines, and one step is always two blanks. In addition to the above:
+- statements, chains and comments are indented like the default of the rule indentation, with one statement per line
+- keywords are upper case and identifiers lower case, like the default of the rule keyword_case
+- there is one blank where the code has more than one, also in front of a comment, and none in front of the end of the statement
+- there is at most one empty line in a row, none at the start of the file, no blanks at the end of a line, and one line break at
+the end of the file
+- if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line
+- a line break in a calculation or concatenation is in front of the operator
+- brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
+- if a chain like "DATA: a TYPE i, b TYPE i." is not on one line, then each part of it starts a line, indented by one more step for
+each BEGIN OF around it
+- if the parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on are not on one line, then
+words like EXPORTING are alone on their lines, with each parameter on a line of its own
+- if a SELECT is not on one line, then each clause starts a line, and also each field if the fields are not on one line
+- all other lines are indented by one step from the start of the statement or argument
 
-Macros and native SQL are not checked.
+Line breaks are only added for these cases, there is no maximum length of a line. Native SQL, the content of macros, comments that
+start with "*", and statements with syntax errors are not changed. The indentation is not checked in files with syntax errors.
 
 Rules to switch off with fullFormat, as this rule decides the layout:
 - these contradict it, their quick fixes and the one of this rule undo each other: align_parameters, align_pseudo_comments,
-align_type_expressions, in_statement_indentation, line_only_punc
-- these are not needed: colon_missing_space, double_space, keep_single_parameter_on_one_line, line_break_multiple_parameters,
-max_one_method_parameter_per_line, space_before_colon, space_before_dot
+align_type_expressions, in_statement_indentation, line_only_punc, and also indentation and keyword_case with other options
+than the default
+- these are not needed: colon_missing_space, contains_tab, double_space, final_newline, indentation,
+keep_single_parameter_on_one_line, keyword_case, line_break_multiple_parameters, max_one_method_parameter_per_line,
+max_one_statement, sequential_blank, space_before_colon, space_before_dot, start_at_tab, whitespace_end
 
-Not part of the full format yet, so keep the rules for these: contains_tab, empty_line_in_statement, final_newline, indentation,
-keyword_case, max_one_statement, newline_between_methods, sequential_blank, whitespace_end`,
+The rules empty_line_in_statement and newline_between_methods can be used with it, a single empty line is not changed.`,
       tags: [RuleTag.SingleFile, RuleTag.Whitespace, RuleTag.Quickfix],
       badExample: `me->read( EXPORTING i_name  = l_name
           IMPORTING e_text  = DATA(l_text)
@@ -458,36 +136,72 @@ l_text = me->reader(
   }
 
   public runParsed(file: ABAPFile): Issue[] {
-    const issues: Issue[] = [];
+    if (this.conf.fullFormat === true) {
+      return this.runFullFormat(file);
+    }
 
+    const issues: Issue[] = [];
     let rows: string[] | undefined = undefined;
-    const chains = this.conf.fullFormat === true ? this.findChains(file) : undefined;
     for (const statement of file.getStatements()) {
-      if (this.conf.fullFormat !== true && statement.getFirstToken().getRow() === statement.getLastToken().getRow()) {
+      if (statement.getFirstToken().getRow() === statement.getLastToken().getRow()) {
         continue;
       }
-      const type = statement.get();
-      if (type instanceof Unknown
-          || type instanceof NativeSQL
-          || type instanceof MacroCall
-          || type instanceof MacroContent) {
-        continue; // blanks can have a meaning
-      }
       rows = rows ?? file.getRawRows();
-      const issue = this.checkStatement(file, rows, statement, chains?.get(statement));
+      const issue = this.checkStatement(file, rows, statement);
       if (issue) {
         issues.push(issue);
       }
     }
-
     return issues;
   }
 
-  private findChains(file: ABAPFile): Map<StatementNode, IChained> {
+  private runFullFormat(file: ABAPFile): Issue[] {
+    const rows = file.getRawRows();
+    if (rows.some(r => /\r./.test(r))) {
+      return []; // not a line break, so the positions of the tokens are not reliable
+    }
+    const statements = file.getStatements().filter(s => !(s.getFirstToken().getStart() instanceof VirtualPosition));
+    // without a structure there is a syntax error, and the indentation is not known
+    const indents = file.getStructure() === undefined ? [] : new Indent({strict: true}).getExpectedIndents(file);
+    const expected = new Map<StatementNode, number>();
+    statements.forEach((s, i) => {
+      if (indents[i] > 0) {
+        expected.set(s, indents[i] - 1);
+      }
+    });
+
+    const code = statements.filter(s => !(s.get() instanceof Comment));
+    const places = this.findPlaces(code, rows, expected);
+    /** the line is in a statement, and the statement does not end on it */
+    const inside: boolean[] = [];
+    for (const [start, end] of this.findRanges(code)) {
+      for (let row = start; row < end; row++) {
+        inside[row] = true;
+      }
+    }
+
+    const issues: Issue[] = [];
+    const keywordCase = new KeywordCase();
+    for (const statement of code) {
+      const type = statement.get();
+      if (type instanceof Unknown || type instanceof NativeSQL || type instanceof MacroContent) {
+        continue; // blanks can have a meaning
+      }
+      const issue = this.checkStatement(file, rows, statement, places.get(statement), keywordCase.findFixes(statement));
+      if (issue) {
+        issues.push(issue);
+      }
+    }
+    issues.push(...this.checkComments(file, rows, statements, expected, inside));
+    issues.push(...this.checkLines(file, rows, inside));
+    return issues.sort((a, b) => a.getStart().getRow() - b.getStart().getRow() || a.getStart().getCol() - b.getStart().getCol());
+  }
+
+  private findChains(statements: readonly StatementNode[]): StatementNode[][] {
     const chains = new Map<string, StatementNode[]>();
-    for (const statement of file.getStatements()) {
+    for (const statement of statements) {
       const colon = statement.getColon()?.getStart();
-      if (colon === undefined || colon instanceof VirtualPosition || statement.get() instanceof Comment) {
+      if (colon === undefined || colon instanceof VirtualPosition) {
         continue;
       }
       const key = colon.getRow() + "," + colon.getCol();
@@ -498,26 +212,151 @@ l_text = me->reader(
         chains.set(key, [statement]);
       }
     }
+    return [...chains.values()];
+  }
 
-    const ret = new Map<StatementNode, IChained>();
-    for (const chain of chains.values()) {
+  /** the first and last line of all statements and chains */
+  private findRanges(statements: readonly StatementNode[]): [number, number][] {
+    const ret: [number, number][] = statements.map(s => [s.getFirstToken().getRow(), s.getLastToken().getRow()]);
+    for (const chain of this.findChains(statements)) {
+      ret.push([chain[0].getFirstToken().getRow(), chain[chain.length - 1].getLastToken().getRow()]);
+    }
+    return ret;
+  }
+
+  private findPlaces(statements: readonly StatementNode[], rows: readonly string[], expected: ReadonlyMap<StatementNode, number>) {
+    const ret = new Map<StatementNode, IPlace>();
+    let previous: Position | undefined = undefined;
+    for (const statement of statements) {
+      ret.set(statement, {
+        previousInChain: undefined,
+        previousOnLine: previous?.getRow() === statement.getFirstToken().getRow() ? previous : undefined,
+        indent: expected.get(statement),
+        indentInChain: undefined,
+      });
+      previous = statement.getLastToken().getEnd();
+    }
+
+    for (const chain of this.findChains(statements)) {
       const row = chain[0].getFirstToken().getRow();
       const oneLine = row === chain[chain.length - 1].getLastToken().getRow();
-      const indent = this.indentation(file.getRawRows()[row - 1]);
+      const indent = expected.get(chain[0]) ?? this.indentation(rows[row - 1]);
       let steps = 1;
-      let previous: AbstractToken | undefined = undefined;
+      let last: AbstractToken | undefined = undefined;
       for (const statement of chain) {
         if (this.isEndOfStructure(statement)) {
           steps = Math.max(1, steps - 1);
         }
-        ret.set(statement, {previous, blanks: oneLine ? undefined : indent + steps * STEP});
+        const place: IPlace = ret.get(statement)!;
+        place.previousInChain = last;
+        place.indentInChain = oneLine ? undefined : indent + steps * STEP;
         if (this.isBeginOfStructure(statement)) {
           steps++;
         }
-        previous = statement.getLastToken();
+        last = statement.getLastToken();
       }
     }
     return ret;
+  }
+
+  private checkComments(file: ABAPFile, rows: readonly string[], statements: readonly StatementNode[],
+                        expected: ReadonlyMap<StatementNode, number>, inside: readonly boolean[]): Issue[] {
+    const issues: Issue[] = [];
+    let previous: StatementNode | undefined = undefined;
+    /** the statement that follows, for each comment */
+    const next = new Map<StatementNode, StatementNode | undefined>();
+    let following: StatementNode | undefined = undefined;
+    for (const statement of [...statements].reverse()) {
+      if (statement.get() instanceof Comment) {
+        next.set(statement, following);
+      } else {
+        following = statement;
+      }
+    }
+
+    for (const statement of statements) {
+      if (!(statement.get() instanceof Comment)) {
+        previous = statement;
+        continue;
+      }
+      const token = statement.getFirstToken();
+      const row = token.getRow();
+      const after = next.get(statement);
+      if (inside[row] === true || token.getStr().startsWith("\"") === false
+          || this.isOtherLanguage(previous) || this.isOtherLanguage(after)) {
+        continue;
+      }
+
+      const before = rows[row - 1].substring(0, token.getCol() - 1);
+      const code = before.trimEnd();
+      let blanks = 1;
+      let message = "Use one blank in front of the comment";
+      if (code === "") {
+        const block = expected.get(statement);
+        if (block === undefined) {
+          continue;
+        }
+        // in front of ELSE, ENDIF and so on, a comment can be about the block or about the statement that follows
+        const outer = after ? expected.get(after) : undefined;
+        blanks = outer !== undefined && outer < block && before.length === outer ? outer : block;
+        message = `Indent the comment to column ${blanks + 1}`;
+      }
+      if (before !== code + " ".repeat(blanks)) {
+        const fix = EditHelper.replaceRange(file, new Position(row, code.length + 1), token.getStart(), " ".repeat(blanks));
+        issues.push(Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity, fix));
+      }
+    }
+    return issues;
+  }
+
+  private isOtherLanguage(statement: StatementNode | undefined): boolean {
+    const type = statement?.get();
+    return type instanceof NativeSQL || type instanceof MacroContent;
+  }
+
+  /** blanks at the end of lines, and empty lines, the ones in statements are checked with the statement */
+  private checkLines(file: ABAPFile, rows: readonly string[], inside: readonly boolean[]): Issue[] {
+    const issues: Issue[] = [];
+    const add = (start: Position, end: Position, text: string, message: string) => {
+      const fix = EditHelper.replaceRange(file, start, end, text);
+      issues.push(Issue.atRange(file, start, end, message, this.getMetadata().key, this.conf.severity, fix));
+    };
+
+    const trimmed = rows.map(r => r.trimEnd());
+    let last = rows.length - 1;
+    while (last >= 0 && trimmed[last] === "") {
+      last--;
+    }
+    if (last < 0) {
+      return [];
+    }
+
+    for (let i = 0; i < last; i++) {
+      if (inside[i + 1] === true) {
+        continue;
+      }
+      if (trimmed[i] === "" && (i === 0 || trimmed[i - 1] === "")) {
+        let next = i;
+        while (trimmed[next] === "") {
+          next++;
+        }
+        add(new Position(i + 1, 1), new Position(next + 1, 1), "", "Use at most one empty line, and none at the start");
+        i = next - 1;
+      } else if (rows[i].replace(/\r$/, "") !== trimmed[i]) {
+        add(new Position(i + 1, trimmed[i].length + 1), new Position(i + 1, rows[i].replace(/\r$/, "").length + 1), "",
+            "Remove the blanks at the end of the line");
+      }
+    }
+
+    if (rows.length !== last + 2 || rows[last + 1] !== "" || rows[last].replace(/\r$/, "") !== trimmed[last]) {
+      add(new Position(last + 1, trimmed[last].length + 1), new Position(rows.length, rows[rows.length - 1].length + 1),
+          this.newline(rows), "End the file with one line break");
+    }
+    return issues;
+  }
+
+  private newline(rows: readonly string[]): string {
+    return rows[0].endsWith("\r") ? "\r\n" : "\n";
   }
 
   private isBeginOfStructure(statement: StatementNode): boolean {
@@ -542,14 +381,16 @@ l_text = me->reader(
       || type instanceof Statements.TypeMeshEnd;
   }
 
-  private checkStatement(file: ABAPFile, rows: readonly string[], statement: StatementNode, chained?: IChained): Issue | undefined {
+  /** "place" and "cased" are for the full format */
+  private checkStatement(file: ABAPFile, rows: readonly string[], statement: StatementNode, place?: IPlace,
+                         cased?: ReadonlyMap<AbstractToken, string>): Issue | undefined {
     const colon = statement.getColon();
     const all = statement.getTokens().filter(t => !(t instanceof Pragma));
     // the tokens in front of the colon belong to all statements of the chain
     let tokens = colon === undefined ? all : all.filter(t => t.getStart().isAfter(colon.getStart()));
     let start = 0;
-    if (colon && chained && tokens.length > 1) {
-      const front = chained.previous ? [chained.previous] : [...all.slice(0, all.length - tokens.length), colon];
+    if (colon && place && tokens.length > 1) {
+      const front = place.previousInChain ? [place.previousInChain] : [...all.slice(0, all.length - tokens.length), colon];
       start = front.length;
       tokens = [...front, ...tokens];
     }
@@ -557,82 +398,78 @@ l_text = me->reader(
       return undefined;
     }
 
-    const full = this.conf.fullFormat === true;
-    const layout = new Layout(statement, tokens, full, start);
-    if (full === false && layout.expected.every(e => e.line === undefined)) {
+    const layout = this.findLayout(statement, tokens, place !== undefined, start);
+    if (place === undefined && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
-    if (chained && start > 0) {
-      if (chained.blanks === undefined) {
+    if (place && start > 0) {
+      if (place.indentInChain === undefined) {
         layout.expected[start].join = {blanks: 1, type: Join.KeepComment};
       } else {
-        layout.expected[start].line = {blanks: chained.blanks};
+        layout.expected[start].line = {blanks: place.indentInChain};
       }
       if (start > 1 && /\w$/.test(tokens[start - 2].getStr())) {
         layout.expected[start - 1].join = {blanks: 0, type: Join.KeepComment};
       }
     }
 
-    const newline = rows[0].endsWith("\r") ? "\r\n" : "\n";
+    const newline = this.newline(rows);
+    const lead = this.checkLead(rows, tokens[0], newline, place);
+    /** the text in front of each token, and the tokens */
+    const texts: string[] = [lead.text];
+    const strs = tokens.map((t, i) => i < tokens.length - 1 ? cased?.get(t) ?? t.getStr() : t.getStr());
     /** the indentation of the line that the token is on, after the fix */
-    const indents: number[] = [this.indentation(rows[tokens[0].getRow() - 1])];
+    const indents: number[] = [lead.indent];
     /** the number of columns that the token moves */
-    const moved: number[] = [0];
-    let column = tokens[0].getCol() - 1;
+    const moved: number[] = [lead.indent - this.indentation(rows[tokens[0].getRow() - 1])];
+    let column = tokens[0].getCol() - 1 + moved[0];
 
-    let problem: {token: AbstractToken, message: string} | undefined = undefined;
+    let problem = lead.problem ? {token: tokens[0], message: lead.problem} : undefined;
     let fixable = true;
-    let firstChange = 0;
+    let firstChange = lead.problem ? 0 : Infinity;
     let lastChange = 0;
-    const texts: string[] = [""];
 
-    for (let i = 1; i < tokens.length; i++) {
-      const before = this.rawText(rows, tokens[i - 1].getEnd(), tokens[i].getStart());
-      const expected = layout.expected[i];
+    for (let i = 0; i < tokens.length; i++) {
+      if (i > 0) {
+        const before = this.rawText(rows, tokens[i - 1].getEnd(), tokens[i].getStart());
+        const gap = place
+          ? this.checkGapFull(before, layout, i, indents, moved, newline, tokens[i], statement.get() instanceof MacroCall)
+          : this.checkGap(before, layout, i, indents, moved, newline, tokens[i]);
 
-      let gap: IGap;
-      if (expected.line) {
-        const {line} = expected;
-        const indent = "blanks" in line ? line.blanks : indents[line.open] + line.steps * STEP;
-        gap = this.startLine(before, indent, newline, tokens[i]);
-      } else if (expected.join) {
-        gap = this.joinLine(before, expected.join, tokens[i]);
-      } else if (before.includes("\n")) {
-        gap = this.moveLine(before, moved[layout.partOf[i] ?? layout.start] ?? 0, newline, tokens[i]);
-      } else if (full === false) {
-        gap = {text: before, problem: undefined, fixable: true};
-      } else {
-        // blanks are optional in some places, so none are added
-        gap = this.joinLine(before, {blanks: before === "" ? 0 : 1, type: Join.KeepComment}, tokens[i]);
+        if (gap.problem && problem === undefined) {
+          problem = {token: tokens[i], message: gap.problem};
+        }
+        fixable = fixable && gap.fixable;
+        if (gap.text !== before) {
+          firstChange = Math.min(firstChange, i);
+          lastChange = i;
+        }
+        texts.push(gap.text);
+
+        const lastLine = gap.text.substring(gap.text.lastIndexOf("\n") + 1);
+        if (gap.text.includes("\n")) {
+          column = lastLine.length;
+          indents.push(this.indentation(lastLine));
+        } else {
+          column += tokens[i - 1].getStr().length + lastLine.length;
+          indents.push(indents[i - 1]);
+        }
+        let columns = column - (tokens[i].getCol() - 1);
+        if (columns !== 0 && layout.partOf[i] === i) {
+          // an argument from the middle of a line, its other lines must not end up to the left of it
+          columns = Math.max(columns, column + STEP - this.leftmostLine(tokens, layout, i));
+        }
+        moved.push(columns);
       }
 
-      if (gap.problem && problem === undefined) {
-        problem = {token: tokens[i], message: gap.problem};
+      if (strs[i] !== tokens[i].getStr()) {
+        problem = problem ?? {token: tokens[i], message: `Write "${tokens[i].getStr()}" as "${strs[i]}"`};
+        firstChange = Math.min(firstChange, i);
+        lastChange = i + 1;
       }
-      fixable = fixable && gap.fixable;
-      if (gap.text !== before) {
-        firstChange = firstChange || i;
-        lastChange = i;
-      }
-      texts.push(gap.text);
-
-      const lastLine = gap.text.substring(gap.text.lastIndexOf("\n") + 1);
-      if (gap.text.includes("\n")) {
-        column = lastLine.length;
-        indents.push(this.indentation(lastLine));
-      } else {
-        column += tokens[i - 1].getStr().length + lastLine.length;
-        indents.push(indents[i - 1]);
-      }
-      let columns = column - (tokens[i].getCol() - 1);
-      if (columns !== 0 && (layout.partOf[i] === i || (i === start && start > 0))) {
-        // an argument from the middle of a line, its other lines must not end up to the left of it
-        columns = Math.max(columns, column + STEP - this.leftmostLine(tokens, layout, i, layout.partOf[i]));
-      }
-      moved.push(columns);
     }
 
-    if (problem === undefined) {
+    if (problem === undefined || (fixable && firstChange === Infinity)) {
       return undefined;
     }
 
@@ -640,18 +477,143 @@ l_text = me->reader(
     if (fixable) {
       let text = texts[firstChange];
       for (let i = firstChange + 1; i <= lastChange; i++) {
-        text += tokens[i - 1].getStr() + texts[i];
+        text += strs[i - 1] + texts[i];
       }
-      fix = EditHelper.replaceRange(file, tokens[firstChange - 1].getEnd(), tokens[lastChange].getStart(), text);
+      const from = firstChange === 0 ? lead.from : tokens[firstChange - 1].getEnd();
+      fix = EditHelper.replaceRange(file, from, tokens[lastChange].getStart(), text);
     }
-    const {token, message} = problem as {token: AbstractToken, message: string};
-    return Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity, fix);
+    return Issue.atToken(file, problem.token, problem.message, this.getMetadata().key, this.conf.severity, fix);
+  }
+
+  /** a line break that is added can be a reason for more line breaks around it, so repeat it until there are no new ones */
+  private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number): Layout {
+    let lines = tokens.map(t => t.getRow());
+    for (;;) {
+      const layout = new Layout(statement, tokens, full, start, lines);
+      if (full === false) {
+        return layout;
+      }
+      let added = 0;
+      const next = lines.map((line, i) => {
+        if (i > start && layout.expected[i].line !== undefined && line === lines[i - 1]) {
+          added++;
+        }
+        return line + added;
+      });
+      if (added === 0) {
+        return layout;
+      }
+      lines = next;
+    }
+  }
+
+  /** the text in front of the first token of a statement */
+  private checkLead(rows: readonly string[], token: AbstractToken, newline: string, place: IPlace | undefined) {
+    const row = rows[token.getRow() - 1];
+    const before = row.substring(0, token.getCol() - 1);
+    const current = this.indentation(row);
+    const keep = {from: token.getStart(), text: "", indent: current, problem: undefined};
+    if (place === undefined || place.previousInChain) {
+      return keep;
+    }
+
+    const indent = place.indent ?? current;
+    if (before.trim() === "") {
+      const text = " ".repeat(indent);
+      return {
+        from: new Position(token.getRow(), 1),
+        text,
+        indent,
+        problem: text === before || place.indent === undefined ? undefined : `Indent "${token.getStr()}" to column ${indent + 1}`,
+      };
+    } else if (place.previousOnLine && before.substring(place.previousOnLine.getCol() - 1).trim() === "") {
+      return {
+        from: place.previousOnLine,
+        text: newline + " ".repeat(indent),
+        indent,
+        problem: `Start a new line at "${token.getStr()}"`,
+      };
+    }
+    return keep;
+  }
+
+  private checkGap(before: string, layout: Layout, i: number, indents: readonly number[], moved: readonly number[],
+                   newline: string, token: AbstractToken): IGap {
+    const {line, join} = layout.expected[i];
+    if (line) {
+      return this.startLine(before, this.lineIndent(line, indents), newline, token);
+    } else if (join) {
+      return this.joinLine(before, join, token);
+    } else if (before.includes("\n")) {
+      return this.moveLine(before, moved[layout.partOf[i] ?? 0], newline, token);
+    }
+    return {text: before, problem: undefined, fixable: true};
+  }
+
+  private checkGapFull(before: string, layout: Layout, i: number, indents: readonly number[], moved: readonly number[],
+                       newline: string, token: AbstractToken, isMacro: boolean): IGap {
+    if (isMacro) { // blanks can have a meaning, only move it together with its first line
+      return before.includes("\n")
+        ? this.moveLine(before, moved[0], newline, token)
+        : {text: before, problem: undefined, fixable: true};
+    }
+
+    const {line, join} = layout.expected[i];
+    const isEnd = i === layout.expected.length - 1;
+    let gap: IGap;
+    if (line) {
+      gap = this.startLine(before, this.lineIndent(line, indents), newline, token);
+    } else if (before.includes("\n") && (join === undefined || (join.type === Join.KeepComment && before.trim() !== ""))) {
+      // all other lines are indented by one step from the start of the statement or argument
+      const start = i < layout.start ? 0 : layout.start;
+      const indent = isEnd ? indents[start] : indents[layout.partOf[i] ?? start] + STEP;
+      gap = this.startLine(before, indent, newline, token);
+    } else {
+      // blanks are optional in some places, so none are added
+      gap = this.joinLine(before, join ?? {blanks: before === "" ? 0 : 1, type: Join.KeepComment}, token);
+    }
+
+    const text = this.formatComments(gap.text, newline, isEnd || token.getStr() === ")", isEnd);
+    if (text !== gap.text) {
+      gap = {text, problem: gap.problem ?? `Format the lines or comments in front of "${token.getStr()}"`, fixable: gap.fixable};
+    }
+    return gap;
+  }
+
+  /** comments, pragmas and empty lines between two tokens */
+  private formatComments(text: string, newline: string, isClosing: boolean, isEnd: boolean): string {
+    if (text.trim() === "" && text.includes("\n") === false) {
+      return text;
+    }
+    const lines = text.split(/\r?\n/);
+    const last = lines.length > 1 ? lines.pop()! : undefined;
+
+    // pragmas, and a comment behind them
+    const comment = lines[0].indexOf("\"");
+    const pragmas = comment >= 0 ? lines[0].substring(0, comment) : lines[0];
+    let first = pragmas.split(/\s+/).filter(p => p !== "").map(p => " " + p).join("");
+    if (comment >= 0) {
+      first += " " + lines[0].substring(comment).trimEnd();
+    }
+    if (last === undefined) {
+      return first + (isEnd || /\s$/.test(text) === false ? "" : " ");
+    }
+
+    const indent = this.indentation(last) + (isClosing ? STEP : 0);
+    const middle = lines.slice(1)
+      .map(l => l.trim() === "" || l.startsWith("*") ? l.trimEnd() : " ".repeat(indent) + l.trim())
+      .filter((l, i, list) => l !== "" || i === 0 || list[i - 1] !== "");
+    return [first, ...middle, last].join(newline);
+  }
+
+  private lineIndent(line: NonNullable<IExpected["line"]>, indents: readonly number[]): number {
+    return "blanks" in line ? line.blanks : indents[line.open] + line.steps * STEP;
   }
 
   /** the smallest indentation of the other lines of an argument, without the ones that have a place of their own */
-  private leftmostLine(tokens: readonly AbstractToken[], layout: Layout, first: number, part: number | undefined): number {
+  private leftmostLine(tokens: readonly AbstractToken[], layout: Layout, part: number): number {
     let ret = Infinity;
-    for (let i = first + 1; i < tokens.length; i++) {
+    for (let i = part + 1; i < tokens.length; i++) {
       if (layout.partOf[i] === part
           && layout.expected[i].line === undefined
           && layout.expected[i].join === undefined
