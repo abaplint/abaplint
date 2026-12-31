@@ -555,6 +555,11 @@
           "type": "array",
           "default": []
         },
+        "fullFormat": {
+          "description": "Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -1474,6 +1479,11 @@
     "ClearExportingParametersConf": {
       "additionalProperties": false,
       "properties": {
+        "allPaths": {
+          "description": "Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -4774,7 +4784,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -7931,7 +7941,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -9985,6 +9995,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "dependencies": {
+          "description": "also rename the objects of the dependencies that match an entry in names or a pattern, so the references to them in the own files follow, the files of the dependencies are not written, disabled by default",
+          "type": "boolean"
+        },
         "literals": {
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
