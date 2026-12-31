@@ -118,12 +118,14 @@ the end of the file
 - brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
 - if a chain like "DATA: a TYPE i, b TYPE i." is not on one line, then each part of it starts a line, indented by one more step for
 each BEGIN OF around it
-- a call with more than one parameter is never on one line, and one with a single parameter is, unless the parameter has more lines,
-there is a comment in it, or the line would be longer than 120 characters without its indentation. This is also the case for the
-parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on: words like EXPORTING are alone on their
-lines, with each parameter on a line of its own. And it is the case for the components and rows of VALUE and NEW
+- parameters, components, rows, key components, and the content of the brackets of all constructor expressions are on one line if they
+have at most 60 characters. If they are longer, or if there is a comment in them, each one starts a line. So the code is read
+from top to bottom, and a line break by the author changes nothing. The same applies to the parameters of METHODS, EVENTS, FORM,
+PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on
+- if there is more than one of the words like EXPORTING, they are never on one line. Each is alone on its line, with each parameter
+on a line of its own
 - if a SELECT, or a LOOP, READ, MODIFY or DELETE of an internal table is not on one line, then each
-clause starts a line, and also each field or key component if these are not on one line
+clause starts a line, and also each field if these are not on one line
 - all other lines are indented by one step from the start of the statement or argument
 
 Line breaks are only added for these cases, not because a line is long. Native SQL, the content of macros,
@@ -701,29 +703,17 @@ l_text = me->reader(
       return new Layout(statement, tokens, full, start, lines);
     }
 
-    const commented = tokens.map((t, i) => i > 0 && this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()).trim() !== "");
-    /** the ones without their line break */
-    const joined = new Set<number>();
+    const gaps = tokens.map((t, i) => i > 0 ? this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()) : "");
     for (;;) {
-      const layout = new Layout(statement, tokens, full, start, lines, commented);
-      layout.joined.forEach(i => joined.add(i));
-      let moved = 0;
-      let changed = false;
-      const next = lines.map((line, i) => {
-        if (i > start && layout.expected[i].line !== undefined) {
-          joined.delete(i);
-          if (line === lines[i - 1]) {
-            moved++;
-            changed = true;
-          }
-        } else if (joined.has(i) && line !== lines[i - 1]) {
-          moved -= line - lines[i - 1];
-          changed = true;
+      const layout = new Layout(statement, tokens, full, start, lines, gaps);
+      let added = 0;
+      const next = layout.rows.map((line, i, all) => {
+        if (i > start && layout.expected[i].line !== undefined && line === all[i - 1]) {
+          added++;
         }
-        return line + moved;
+        return line + added;
       });
-      if (changed === false) {
-        joined.forEach(i => layout.expected[i].join = layout.expected[i].join ?? {blanks: 1, type: Join.KeepComment});
+      if (added === 0) {
         return layout;
       }
       lines = next;
@@ -781,7 +771,8 @@ l_text = me->reader(
         : {text: before, problem: undefined, fixable: true};
     }
 
-    const {line, join} = layout.expected[i];
+    const line = layout.expected[i].line;
+    const join = layout.expected[i].join ?? (layout.joined.has(i) && before.includes("\n") ? {blanks: 1, type: Join.KeepComment} : undefined);
     const isEnd = i === layout.expected.length - 1;
     let gap: IGap;
     if (line) {

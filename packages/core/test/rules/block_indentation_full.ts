@@ -46,10 +46,7 @@ x = xsdbool( a = 1
     c = 3
     OR d = 4
   )
-  OR foo(
-    x = 1
-    y = 2
-  ) = 3.
+  OR foo( x = 1 y = 2 ) = 3.
 ENDIF.
 LOOP AT tab INTO row
   WHERE a = 1
@@ -107,11 +104,7 @@ x = (
   - 3.
 x = 'a'
   & 'b'.
-foo(
-  a = 1
-    + 2
-  b = 3
-).
+foo( a = 1 + 2 b = 3 ).
 x =
   y.
 `,
@@ -143,20 +136,14 @@ ENDFORM.
     c
   RAISING
     cx.
-  PERFORM bar
-    USING
-      a
-      b IF FOUND.
+  PERFORM bar USING a b IF FOUND.
   CREATE OBJECT x TYPE y
     EXPORTING
       a = 1
       b = 2
     EXCEPTIONS
       foo = 1.
-  RAISE EXCEPTION TYPE cx
-    EXPORTING
-      a      = 1
-      textid = 2.
+  RAISE EXCEPTION TYPE cx EXPORTING a = 1 textid = 2.
   CALL METHOD foo->bar
     EXPORTING
       a = 1
@@ -164,11 +151,8 @@ ENDFORM.
       b = c.
   CALL FUNCTION 'FOO' DESTINATION dest
     EXPORTING
-      a = 1
-      bcd = foo(
-        x = 1
-        y = 2
-      )
+      a   = 1
+      bcd = foo( x = 1 y = 2 )
     TABLES
       t = tab
     EXCEPTIONS
@@ -244,30 +228,11 @@ z = COND #( WHEN a = 1 THEN THROW cx( textid = 1
   b = 2 ) ELSE 2 ).
 `,
     output: `READ TABLE tab INTO row
-  WITH TABLE KEY k COMPONENTS
-    a = 1
-    b = 2
+  WITH TABLE KEY k COMPONENTS a = 1 b = 2
   TRANSPORTING NO FIELDS.
-x = tab[
-  KEY k
-  a = 1
-  b = 2
-]-c.
-y = CORRESPONDING #(
-  foo
-  MAPPING
-    a = b
-    ( c = d MAPPING e = f )
-    g = h
-  EXCEPT i j
-).
-z = COND #(
-  WHEN a = 1 THEN THROW cx(
-    textid = 1
-    b      = 2
-  )
-  ELSE 2
-).
+x = tab[ KEY k a = 1 b = 2 ]-c.
+y = CORRESPONDING #( foo MAPPING a = b ( c = d MAPPING e = f ) g = h EXCEPT i j ).
+z = COND #( WHEN a = 1 THEN THROW cx( textid = 1 b = 2 ) ELSE 2 ).
 `,
   },
   {
@@ -305,10 +270,7 @@ TYPES:
     WITH EMPTY KEY.
 WRITE:
   / foo( a = 1 ),
-  bar(
-    a = 1
-    b = 2
-  ).
+  bar( a = 1 b = 2 ).
 `,
   },
   {
@@ -330,10 +292,7 @@ ENDCLASS.
 `,
     output: `CLASS lcl DEFINITION ABSTRACT.
 PUBLIC SECTION.
-  EVENTS changed
-    EXPORTING
-      VALUE(a) TYPE i
-      VALUE(b) TYPE i OPTIONAL.
+  EVENTS changed EXPORTING VALUE(a) TYPE i VALUE(b) TYPE i OPTIONAL.
   METHODS foo ABSTRACT
     IMPORTING
       !a TYPE i
@@ -353,14 +312,8 @@ PUBLIC SECTION.
         a TYPE i
       RETURNING
         VALUE(r) TYPE i,
-    moo
-      EXCEPTIONS
-        failed
-        other,
-    on_event FOR EVENT changed OF lcl
-      IMPORTING
-        a
-        b.
+    moo EXCEPTIONS failed other,
+    on_event FOR EVENT changed OF lcl IMPORTING a b.
 ENDCLASS.
 `,
   },
@@ -431,21 +384,15 @@ a = 2.
   {
     title: "CRLF",
     input: "IF a = 1\r\n    AND b = 2.\r\n\r\n\r\nfoo( a = 1\r\n b = 2 ).  \r\nENDIF.",
-    output: "IF a = 1\r\n  AND b = 2.\r\n\r\n  foo(\r\n    a = 1\r\n    b = 2\r\n  ).\r\nENDIF.\r\n",
+    output: "IF a = 1\r\n  AND b = 2.\r\n\r\n  foo( a = 1 b = 2 ).\r\nENDIF.\r\n",
   },
   {
     title: "a line break that is added is a reason for more",
     input: "READ TABLE tab ASSIGNING\n  <row> WITH KEY\n  a = 1.\nREAD TABLE tab INTO row WITH KEY a = foo( b = 1\n  c = 2 ).\n",
     output: `READ TABLE tab ASSIGNING
   <row>
-  WITH KEY
-    a = 1.
-READ TABLE tab INTO row
-  WITH KEY
-    a = foo(
-      b = 1
-      c = 2
-    ).
+  WITH KEY a = 1.
+READ TABLE tab INTO row WITH KEY a = foo( b = 1 c = 2 ).
 `,
   },
   {
@@ -482,28 +429,18 @@ x = VALUE #( FOR GROUPS g OF w IN t WHERE ( a = 1 ) GROUP BY ( a = w-a
 ENDLOOP.
 LOOP AT tab INTO row
   WHERE a = 1
-  GROUP BY (
-    a    = row-a
-    size = GROUP SIZE
-  ) ASCENDING
+  GROUP BY ( a = row-a size = GROUP SIZE ) ASCENDING
   ASSIGNING <group>.
 ENDLOOP.
 LOOP AT tab INTO row
   GROUP BY row-a
   INTO key.
 ENDLOOP.
-READ TABLE tab INTO row
-  WITH KEY
-    a = 1
-    b = 2
-  TRANSPORTING NO FIELDS.
+READ TABLE tab INTO row WITH KEY a = 1 b = 2 TRANSPORTING NO FIELDS.
 READ TABLE tab INTO row
   WITH KEY a = 1 b = 2
   BINARY SEARCH.
-DELETE TABLE tab
-  WITH TABLE KEY
-    a = 1
-    b = 2.
+DELETE TABLE tab WITH TABLE KEY a = 1 b = 2.
 DELETE ADJACENT DUPLICATES FROM tab
   COMPARING a.
 MODIFY tab FROM row
@@ -513,16 +450,13 @@ MODIFY tab FROM row
 x = VALUE #(
   FOR GROUPS g OF w IN t
   WHERE ( a = 1 )
-  GROUP BY (
-    a = w-a
-    b = w-b
-  )
+  GROUP BY ( a = w-a b = w-b )
   ( g )
 ).
 `,
   },
   {
-    title: "more than one parameter is never on one line",
+    title: "several sections are never on one line",
     input: `me->two( EXPORTING i_a = 1 IMPORTING e_b = l_b ).
 me->count = me->add( i_a = 1 i_b = 2 ).
 me->one( i_a = 1 ).
@@ -559,108 +493,47 @@ ENDCLASS.
   IMPORTING
     e_b = l_b
 ).
-me->count = me->add(
-  i_a = 1
-  i_b = 2
-).
+me->count = me->add( i_a = 1 i_b = 2 ).
 me->one( i_a = 1 ).
 me->one( EXPORTING i_a = 1 ).
-me->one(
-  i_a = me->add(
-    i_a = 1
-    i_b = 2
-  )
-).
-x = VALUE #(
-  a = 1
-  b = 2
-).
-x = VALUE #(
-  (
-    a = 1
-    b = 2
-  )
-  (
-    a = 1
-    b = 2
-  )
-).
-o = NEW lcl(
-  a = 1
-  b = 2
-).
-RAISE EXCEPTION NEW lcx(
-  a = 1
-  b = 2
-).
-RAISE EXCEPTION TYPE lcx
-  EXPORTING
-    a = 1
-    b = 2.
+me->one( i_a = me->add( i_a = 1 i_b = 2 ) ).
+x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+o = NEW lcl( a = 1 b = 2 ).
+RAISE EXCEPTION NEW lcx( a = 1 b = 2 ).
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1 b = 2.
 RAISE EXCEPTION TYPE lcx EXPORTING a = 1.
-IF me->add(
-  i_a = 1
-  i_b = 2
-) = 3 AND x = 1.
+IF me->add( i_a = 1 i_b = 2 ) = 3 AND x = 1.
 ENDIF.
-s = |a { me->add(
-  i_a = 1
-  i_b = 2
-) }|.
+s = |a { me->add( i_a = 1 i_b = 2 ) }|.
 CALL FUNCTION 'X'
   EXPORTING
     a = 1
   EXCEPTIONS
     OTHERS = 1.
-CALL METHOD foo->bar
-  EXPORTING
-    a = 1
-    b = 2.
-PERFORM foo
-  USING
-    a
-    b.
+CALL METHOD foo->bar EXPORTING a = 1 b = 2.
+PERFORM foo USING a b.
 PERFORM foo USING a.
-WRITE:
-  / me->add(
-    i_a = 1
-    i_b = 2
-  ),
-  b.
+WRITE: / me->add( i_a = 1 i_b = 2 ), b.
 a = 1.
-me->add(
-  i_a = 1
-  i_b = 2
-). " c
-s = replace(
-  val  = s
-  sub  = \`a\`
-  with = \`b\`
-).
+me->add( i_a = 1 i_b = 2 ). " c
+s = replace( val = s sub = \`a\` with = \`b\` ).
 CLASS lcl DEFINITION.
 PUBLIC SECTION.
-  METHODS a
-    IMPORTING
-      x TYPE i
-      y TYPE i.
+  METHODS a IMPORTING x TYPE i y TYPE i.
   METHODS a2
     IMPORTING
       x TYPE i
     RETURNING
       VALUE(r) TYPE i.
   METHODS a3 IMPORTING VALUE(x) TYPE i.
-  METHODS:
-    b
-      IMPORTING
-        x TYPE i
-        y TYPE i,
-    c.
+  METHODS: b IMPORTING x TYPE i y TYPE i, c.
   METHODS: d IMPORTING x TYPE i, e.
 ENDCLASS.
 `,
   },
   {
-    title: "a single parameter is on one line",
+    title: "short lists are on one line",
     input: `me->one(
   i_a = 1
 ).
@@ -703,19 +576,11 @@ me->one( EXPORTING i_a = 1 ).
 me->one( 2 ).
 me->one( ).
 me->one( i_a = me->one( i_a = 1 ) ).
-me->one(
-  me->add(
-    i_a = 1
-    i_b = 2
-  )
-).
+me->one( me->add( i_a = 1 i_b = 2 ) ).
 me->one( " comment
   1
 ).
-me->one(
-  i_a = 1
-    + 2
-).
+me->one( i_a = 1 + 2 ).
 x = CONV i( y ).
 o = NEW lcl( a = 1 ).
 CALL FUNCTION 'X' EXPORTING a = 1.
@@ -818,85 +683,122 @@ x = VALUE #( a = VALUE #( b = 1 ) ).
 x = VALUE #( a = 1 ##NEEDED
 ).
 `,
-    output: `x = VALUE #(
-  a = 1
-  b = 2
-).
+    output: `x = VALUE #( a = 1 b = 2 ).
 x = VALUE #( a = 1 ).
 x = VALUE #( a = 1 ).
-x = VALUE #(
-  a = 1
-    + 2
-).
+x = VALUE #( a = 1 + 2 ).
 x = VALUE #( ).
-x = VALUE #(
-  (
-    a = 1
-    b = 2
-  )
-  (
-    a = 1
-    b = 2
-  )
-).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
 x = VALUE #( ( a = 1 ) ).
-x = VALUE #(
-  ( a = 1 )
-  ( a = 2 )
-).
-x = VALUE #(
-  ( 1 )
-  ( 2 )
-).
+x = VALUE #( ( a = 1 ) ( a = 2 ) ).
+x = VALUE #( ( 1 ) ( 2 ) ).
 x = VALUE #( ( 1 ) ).
-x = VALUE #(
-  (
-    sign   = 'I'
-    option = 'EQ'
-    low    = 1
-  )
-).
-x = VALUE #(
-  BASE x
-  ( 1 )
-).
-x = VALUE #(
-  FOR y IN z
-  ( y )
-).
-x = VALUE #(
-  a = 1
-  ( b = 2 )
-  ( b = 3 )
-).
+x = VALUE #( ( sign = 'I' option = 'EQ' low = 1 ) ).
+x = VALUE #( BASE x ( 1 ) ).
+x = VALUE #( FOR y IN z ( y ) ).
+x = VALUE #( a = 1 ( b = 2 ) ( b = 3 ) ).
 x = VALUE #( t[ 1 ] OPTIONAL ).
 x = VALUE #( t[ 1 ] OPTIONAL ).
 x = VALUE #( t[ a = 1 b = 2 ] DEFAULT 1 ).
 x = VALUE #( ( LINES OF a FROM 1 TO 2 ) ).
-x = NEW ty(
-  a = 1
-  b = 2
-).
-x = NEW ty(
-  ( 1 )
-  ( 2 )
-).
+x = NEW ty( a = 1 b = 2 ).
+x = NEW ty( ( 1 ) ( 2 ) ).
 x = NEW i( 1 ).
-x = VALUE ty(
-  LET a = 1 IN
-  b = a
-).
-me->one(
-  VALUE #(
-    a = 1
-    b = 2
-  )
-).
+x = VALUE ty( LET a = 1 IN b = a ).
+me->one( VALUE #( a = 1 b = 2 ) ).
 me->one( i_a = VALUE #( ( a = 1 ) ) ).
 x = VALUE #( a = VALUE #( b = 1 ) ).
 x = VALUE #(
   a = 1 ##NEEDED
 ).
+`,
+  },
+  {
+    title: "long lists have a line for each part",
+    input: `x = VALUE #( ( id = 1 name = 'first name' ) ( id = 2 name = 'second name' ) ( id = 3 name = 'third' ) ).
+x = VALUE #( ( id = 1 name = 'a long name here' description = 'an even longer description' ) ).
+x = COND #(
+  WHEN a = 1 THEN 2
+  ELSE 3 ).
+x = COND #( WHEN some_variable = 1 THEN another_variable WHEN b = 2 THEN c ELSE d ).
+x = SWITCH #( a WHEN 1 THEN 2 WHEN 3 THEN 4 ).
+x = REDUCE i( INIT s = 0 FOR w IN t NEXT s = s + w-id ).
+x = CORRESPONDING #( a MAPPING b = c d = e ).
+x = CORRESPONDING #( some_structure MAPPING first_component = second_component third = fourth ).
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w WITH KEY a = 1
+  b = 2.
+READ TABLE t INTO w WITH KEY some_long_component = some_long_value another_component = another_value.
+w = t[ some_long_component = some_long_value another_component = another_value ].
+w = t[ a = 1
+ b = 2 ].
+me->one( some_object->some_method( 'a long literal in here' )->another_method( ) ).
+me->one( |some text { a } and { b
+  } more| ).
+me->one( a = 1 b = me->two( EXPORTING c = 1 IMPORTING d = e ) ).
+me->one( xsdbool( a = 1
+  AND b = 2 ) ).
+IF a = 1 AND me->one( a = 1
+  b = 2 ) = 2
+  AND c = 3.
+ENDIF.
+`,
+    output: `x = VALUE #(
+  ( id = 1 name = 'first name' )
+  ( id = 2 name = 'second name' )
+  ( id = 3 name = 'third' )
+).
+x = VALUE #(
+  (
+    id          = 1
+    name        = 'a long name here'
+    description = 'an even longer description'
+  )
+).
+x = COND #( WHEN a = 1 THEN 2 ELSE 3 ).
+x = COND #(
+  WHEN some_variable = 1 THEN another_variable
+  WHEN b = 2 THEN c
+  ELSE d
+).
+x = SWITCH #( a WHEN 1 THEN 2 WHEN 3 THEN 4 ).
+x = REDUCE i( INIT s = 0 FOR w IN t NEXT s = s + w-id ).
+x = CORRESPONDING #( a MAPPING b = c d = e ).
+x = CORRESPONDING #(
+  some_structure
+  MAPPING
+    first_component = second_component
+    third           = fourth
+).
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w
+  WITH KEY
+    some_long_component = some_long_value
+    another_component   = another_value.
+w = t[
+  some_long_component = some_long_value
+  another_component   = another_value
+].
+w = t[ a = 1 b = 2 ].
+me->one(
+  some_object->some_method( 'a long literal in here' )->another_method( )
+).
+me->one( |some text { a } and { b } more| ).
+me->one(
+  a = 1
+  b = me->two(
+    EXPORTING
+      c = 1
+    IMPORTING
+      d = e
+  )
+).
+me->one( xsdbool( a = 1 AND b = 2 ) ).
+IF a = 1
+  AND me->one( a = 1 b = 2 ) = 2
+  AND c = 3.
+ENDIF.
 `,
   },
   {
@@ -1009,12 +911,9 @@ bbb = 2.
     output: `x = VALUE #(
   a      = 1 " one
   longer = 2 " two
-  sub = VALUE #(
-    z   = 1
-    zzz = 2
-  )
-  b   = 3
-  bbb = 4
+  sub    = VALUE #( z = 1 zzz = 2 )
+  b      = 3
+  bbb    = 4
   " comment
   ccccc = 5
   d     = 6
@@ -1037,21 +936,9 @@ CALL FUNCTION 'X'
   EXCEPTIONS
     not_found = 1
     OTHERS    = 2.
-READ TABLE t INTO w
-  WITH KEY
-    a   = 1
-    bbb = 2.
-w = t[
-  a   = 1
-  bbb = 2
-].
-LOOP AT t INTO w
-  GROUP BY (
-    a    = w-a
-    size = GROUP SIZE
-    idx  = GROUP INDEX
-  )
-  INTO g.
+READ TABLE t INTO w WITH KEY a = 1 bbb = 2.
+w = t[ a = 1 bbb = 2 ].
+LOOP AT t INTO w GROUP BY ( a = w-a size = GROUP SIZE idx = GROUP INDEX ) INTO g.
 ENDLOOP.
 z = CORRESPONDING #(
   w
@@ -1062,28 +949,12 @@ z = CORRESPONDING #(
     f = g
   EXCEPT q
 ).
-r = REDUCE #(
-  INIT s = 0
-  FOR x IN y
-  NEXT s = s + 1 longer = 2
-).
-v = VALUE #(
-  (
-    a  = 1
-    bb = 2
-  )
-  (
-    aaa = 1
-    b   = 2
-  )
-).
+r = REDUCE #( INIT s = 0 FOR x IN y NEXT s = s + 1 longer = 2 ).
+v = VALUE #( ( a = 1 bb = 2 ) ( aaa = 1 b = 2 ) ).
 a = 1.
 bbbb = 2. " foo
 " foo
-CREATE OBJECT o
-  EXPORTING
-    a   = 1
-    bbb = 2.
+CREATE OBJECT o EXPORTING a = 1 bbb = 2.
 `,
   },
   {
@@ -1289,7 +1160,7 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "foo( EXPORTING a = 1 IMPORTING b = c ).\n", row: 1, col: 6, message: `Start a new line at "EXPORTING"`},
   {abap: "foo(\n  a = 1\n).\n", row: 2, col: 3, message: `Use one blank in front of "a"`},
   {abap: "METHOD a.\nENDMETHOD.\nMETHOD b.\nENDMETHOD.\n", row: 2, col: 11, message: `Use one empty line between methods`},
-  {abap: "foo(\n  a = 1\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
+  {abap: "foo(\n  a = 1 \" b\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
   {abap: "a = 1. \" foo   \n", row: 1, col: 13, message: `End the file with one line break`},
   {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},
   {abap: "a = 1.  \nb = 1.\n", row: 1, col: 7, message: `Remove the blanks at the end of the line`},

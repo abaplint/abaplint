@@ -8,8 +8,8 @@ import {ExpressionNode, StatementNode, TokenNode, TokenNodeRegex} from "../abap/
 
 export const STEP = 2;
 
-/** a call is not joined to a line that is longer than this, without its indentation */
-const MAX_JOINED = 120;
+/** a list that is longer than this has a line for each of its parts, a shorter one is on one line */
+const MAX_LIST = 60;
 
 type Node = ExpressionNode | TokenNode;
 
@@ -27,8 +27,8 @@ interface IBracket {
   content: readonly Node[];
   /** the bracket only groups the operands of a calculation */
   isCalculation: boolean;
-  /** of a call, or a conversion, so there can be a single argument */
-  isCall?: boolean;
+  /** of a call, constructor expression and so on, not of a condition, calculation or subquery */
+  isList: boolean;
 }
 
 export enum Join {
@@ -63,8 +63,10 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
-  /** the line breaks in front of these tokens are removed */
-  public readonly joined: number[] = [];
+  /** the tokens in short lists, there is no line break in front of them */
+  public readonly joined = new Set<number>();
+  /** the line of each token, without the line breaks in short lists */
+  public readonly rows: readonly number[];
   private readonly index = new Map<AbstractToken, number>();
   /** calculations that are done together with the one around them */
   private readonly done = new Set<Node>();
@@ -73,15 +75,23 @@ export class Layout {
                      /** the first token of the statement itself, it is behind the colon or comma in a chain */
                      public readonly start: number,
                      /** the line of each token, these can be other lines than in the source, see findLayout */
-                     private readonly rows: readonly number[],
-                     /** there is a comment or pragma in front of the token */
-                     private readonly commented: readonly boolean[] = []) {
+                     rows: readonly number[],
+                     /** the text in front of each token, only for the full format */
+                     private readonly gaps: readonly string[] = []) {
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
     tokens.forEach((t, i) => {
       if (i >= start) {
         this.index.set(t, i);
       }
+    });
+    if (full) {
+      this.joinShortLists(statement);
+    }
+    let removed = 0;
+    this.rows = rows.map((row, i) => {
+      removed += this.joined.has(i) ? row - rows[i - 1] : 0;
+      return row - removed;
     });
     if (full) {
       this.addDefinition(statement);
@@ -107,11 +117,11 @@ export class Layout {
       }
       if (this.full) {
         this.addCalculation(node);
-        this.addGroupBy(node);
+        const groupBy = this.findGroupBy(node);
         const type = node.get();
-        if (type instanceof Expressions.MethodParameters
-            || type instanceof Expressions.FunctionParameters
-            || type instanceof Expressions.ReceiveParameters) {
+        if (groupBy) {
+          this.addBracket(groupBy);
+        } else if (this.isSections(node)) {
           this.addSections([node]);
         } else if (type instanceof Expressions.Select
             || type instanceof Expressions.SelectCTE
@@ -121,6 +131,82 @@ export class Layout {
       }
       this.visit(node.getChildren());
     }
+  }
+
+  private isSections(node: Node): boolean {
+    const type = node.get();
+    return type instanceof Expressions.MethodParameters
+      || type instanceof Expressions.FunctionParameters
+      || type instanceof Expressions.ReceiveParameters;
+  }
+
+  /** finds the lists that are on one line, this does not depend on the line breaks in the source */
+  private joinShortLists(statement: StatementNode) {
+    const join = (first: number | undefined, last: number | undefined, nodes: readonly Node[]) => {
+      if (first !== undefined && last !== undefined && this.isShort(first, last, nodes)) {
+        for (let i = first; i <= last; i++) {
+          this.joined.add(i);
+        }
+        return true;
+      }
+      return false;
+    };
+    const joinSections = (list: readonly Node[]) => {
+      const sections = this.findSections(list);
+      if (sections) {
+        join(this.index.get(sections.parts[0].first), sections.end, sections.nodes);
+      }
+    };
+    const walk = (nodes: readonly Node[]) => {
+      for (const node of nodes) {
+        if (node instanceof TokenNode) {
+          continue;
+        }
+        const bracket = this.findGroupBy(node) ?? this.findBracket(node);
+        const close = bracket ? this.index.get(bracket.close) : undefined;
+        if (bracket?.isList && close !== undefined && join(this.index.get(bracket.open)! + 1, close - 1, bracket.content)) {
+          this.joined.add(close);
+        }
+        if (this.isSections(node)) {
+          joinSections([node]);
+        }
+        walk(node.getChildren());
+      }
+    };
+
+    const list = this.findSectionList(statement);
+    if (list) {
+      joinSections(list);
+    }
+    const keys = this.findKeys(statement);
+    if (keys) {
+      join(keys.first, keys.last, keys.nodes);
+    }
+    walk(statement.getChildren());
+  }
+
+  /** the tokens fit into one line, and there are no comments or several sections in it */
+  private isShort(first: number, last: number, nodes: readonly Node[]): boolean {
+    let length = 0;
+    for (let i = first; i <= last; i++) {
+      if (this.gaps[i].trim() !== "") {
+        return false;
+      }
+      length += this.tokens[i].getStr().length + (i > first && this.gaps[i] !== "" ? 1 : 0);
+    }
+    // in front of the closing bracket
+    return length <= MAX_LIST && (this.gaps[last + 1] ?? "").trim() === "" && this.countSections(nodes) < 2;
+  }
+
+  /** the largest number of words like EXPORTING in one call */
+  private countSections(nodes: readonly Node[]): number {
+    const own = nodes.filter(n => n instanceof TokenNode && this.isSectionWord(n)).length;
+    return Math.max(own, ...nodes.map(n => n instanceof TokenNode ? 0 : this.countSections(n.getChildren())));
+  }
+
+  private isSectionWord(node: Node): boolean {
+    return node instanceof TokenNode && !(node instanceof TokenNodeRegex)
+      && /^(IMPORTING|EXPORTING|CHANGING|RETURNING|RECEIVING|RAISING|EXCEPTIONS|TABLES|USING|FILTERS)$/i.test(node.getFirstToken().getStr());
   }
 
   private isCondition(node: Node): boolean {
@@ -164,12 +250,7 @@ export class Layout {
       close: children[close].getFirstToken(),
       content: children.slice(open + 1, close),
       isCalculation: calculation > 0,
-      isCall: node.get() instanceof Expressions.MethodCallParam
-        || node.get() instanceof Expressions.ValueBodyLine
-        || node.getFirstToken().getStr().toUpperCase() === "VALUE"
-        || node.get() instanceof Expressions.NewObject
-        || (calculation < 0 && children[open + 1]?.get() instanceof Expressions.ConvBody)
-        || (calculation < 0 && node.get() instanceof Expressions.Source && children[open + 1]?.get() instanceof Expressions.Source),
+      isList: !(condition > 0 || calculation > 0 || node.get() instanceof Expressions.SQLSetOpGroup),
     };
   }
 
@@ -178,9 +259,7 @@ export class Layout {
     const close = this.index.get(bracket.close);
     if (open === undefined || close === undefined) {
       return; // in front of the colon of a chained statement
-    } else if (this.rows[open] === this.rows[close] && (this.full === false || this.findArguments(bracket.content).length < 2)) {
-      return;
-    } else if (bracket.isCall && this.joinArgument(bracket, open, close)) {
+    } else if (this.full && bracket.isList ? this.joined.has(close) : this.rows[open] === this.rows[close]) {
       return;
     }
 
@@ -197,94 +276,6 @@ export class Layout {
       this.expected[close + 1].join = {blanks: 0, type: Join.SameLine};
     }
     this.addAssignments(bracket.content);
-  }
-
-  /** a call with a single argument is on one line, if the argument is */
-  private joinArgument(bracket: IBracket, open: number, close: number): boolean {
-    if (this.full === false) {
-      return false;
-    }
-    const parameters = this.findArguments(bracket.content);
-    let value: Node | undefined = bracket.content[0];
-    if (parameters.length === 1 && bracket.content.length === 1) {
-      value = this.findParameterValue(parameters[0]);
-    } else if (parameters.length > 1 || bracket.content.length > 1) {
-      return false;
-    } else if (value?.get() instanceof Expressions.ValueBody || value?.get() instanceof Expressions.ValueBodyLines) {
-      // behind LINES OF, if it is there
-      value = (value.getChildren() as readonly Node[]).find(c => c.get() instanceof Expressions.Source);
-    } else if (value?.get() instanceof Expressions.ConvBody) {
-      if (value.getChildren().length > 1) {
-        return false; // LET
-      }
-    } else if (value && !(value.get() instanceof Expressions.Source)) {
-      return false;
-    }
-    return this.join(open + 1, value ? this.index.get(value.getFirstToken())! : close, close, close);
-  }
-
-  private findParameterValue(parameter: Node): Node {
-    if (parameter.get() instanceof Expressions.ValueBodyLine) {
-      return parameter;
-    }
-    const children = parameter.getChildren() as readonly Node[];
-    return children[children.findIndex(c => c.getFirstToken().getStr() === "=") + 1] ?? parameter;
-  }
-
-  /** removes the line breaks from "first" to "value", and the one in front of "close", false if there are others up to "last" */
-  private join(first: number, value: number, close: number | undefined, last: number): boolean {
-    const breaks: number[] = [];
-    for (let i = first; i <= last; i++) {
-      if (this.commented[i] === true) {
-        return false;
-      } else if (this.rows[i] !== this.rows[i - 1]) {
-        if (i > value && i !== close) {
-          return false;
-        }
-        breaks.push(i);
-      }
-    }
-    // the line that the tokens are joined to
-    let start = first - 1;
-    while (start > 0 && this.rows[start - 1] === this.rows[start]) {
-      start--;
-    }
-    const length = this.tokens.slice(start, last + 1).reduce((sum, t) => sum + t.getStr().length + 1, 0);
-    if (length > MAX_JOINED) {
-      return false;
-    }
-    this.joined.push(...breaks);
-    return true;
-  }
-
-  /** the parameters of a call, or the components, rows and so on of VALUE and NEW */
-  private findArguments(content: readonly Node[]): Node[] {
-    const nodes = content[0]?.get() instanceof Expressions.ValueBody ? content[0].getChildren() as readonly Node[] : content;
-    const parts = nodes.filter(n => n.get() instanceof Expressions.FieldAssignment
-      || n.get() instanceof Expressions.ValueBodyLine
-      || n.get() instanceof Expressions.ValueBase
-      || n.get() instanceof Expressions.For
-      || n.get() instanceof Expressions.Let);
-    return parts.length > 0 ? parts : this.findParameters(content);
-  }
-
-  /** the parameters of a call, not the ones of calls inside of it */
-  private findParameters(nodes: readonly Node[]): Node[] {
-    const ret: Node[] = [];
-    for (const node of nodes) {
-      const type = node.get();
-      if (type instanceof Expressions.ParameterS
-          || type instanceof Expressions.ParameterT
-          || type instanceof Expressions.ParameterException) {
-        ret.push(node);
-      } else if (type instanceof Expressions.MethodParameters
-          || type instanceof Expressions.ParameterListS
-          || type instanceof Expressions.ParameterListT
-          || type instanceof Expressions.ParameterListExceptions) {
-        ret.push(...this.findParameters(node.getChildren() as readonly Node[]));
-      }
-    }
-    return ret;
   }
 
   /** each part starts a line, "end" is the token behind the last part */
@@ -455,13 +446,13 @@ export class Layout {
     return parts;
   }
 
-  /** statements with parameters that are not in brackets */
-  private addDefinition(statement: StatementNode) {
+  /** the parameters of statements that are not in brackets */
+  private findSectionList(statement: StatementNode): readonly Node[] | undefined {
     const type = statement.get();
     const children = statement.getChildren() as readonly Node[];
     if (type instanceof Statements.MethodDef) {
       // the other forms, like FOR READ, have IMPORTING too, but no list of parameters
-      this.addSections(children.filter(c => c instanceof ExpressionNode && this.isParameterList(c)));
+      return children.filter(c => c instanceof ExpressionNode && this.isParameterList(c));
     } else if (type instanceof Statements.Events
         || type instanceof Statements.Form
         || type instanceof Statements.Perform
@@ -470,7 +461,18 @@ export class Layout {
         || type instanceof Statements.RaiseEvent
         || type instanceof Statements.GetBadi
         || type instanceof Statements.CallDatabase) {
-      this.addSections(children);
+      return children;
+    }
+    return undefined;
+  }
+
+  /** statements with parameters or clauses that are not in brackets */
+  private addDefinition(statement: StatementNode) {
+    const type = statement.get();
+    const children = statement.getChildren() as readonly Node[];
+    const list = this.findSectionList(statement);
+    if (list) {
+      this.addSections(list);
     } else if (type instanceof Statements.Loop
         || type instanceof Statements.ReadTable
         || type instanceof Statements.DeleteInternal
@@ -480,10 +482,22 @@ export class Layout {
       children.forEach((c, i) => {
         if (c.get() instanceof Expressions.SelectCTE) {
           const open = children[i - 1].getFirstToken();
-          this.addBracket({open, close: children[i + 1].getFirstToken(), content: [c], isCalculation: false});
+          this.addBracket({open, close: children[i + 1].getFirstToken(), content: [c], isCalculation: false, isList: false});
         }
       });
     }
+  }
+
+  /** the components behind WITH KEY and so on */
+  private findKeys(statement: StatementNode) {
+    if (!(statement.get() instanceof Statements.ReadTable || statement.get() instanceof Statements.DeleteInternal)) {
+      return undefined;
+    }
+    const nodes = (statement.getChildren() as readonly Node[]).filter(c => c.get() instanceof Expressions.ComponentCompareSimple
+      || c.get() instanceof Expressions.ComponentCompare);
+    const first = nodes.length > 0 ? this.index.get(nodes[0].getFirstToken()) : undefined;
+    const last = nodes.length > 0 ? this.index.get(nodes[nodes.length - 1].getLastToken()) : undefined;
+    return first === undefined || last === undefined ? undefined : {first, last, nodes};
   }
 
   /** the statements for internal tables */
@@ -493,14 +507,15 @@ export class Layout {
     if (/^[.,]$/.test(this.tokens[end - 1].getStr())) {
       end--;
     }
-    if (this.rows[this.start] === this.rows[end - 1]) {
+    const keys = this.findKeys(statement);
+    const hasLongKey = keys !== undefined && this.joined.has(keys.first) === false;
+    if (this.rows[this.start] === this.rows[end - 1] && hasLongKey === false) {
       return;
     }
 
     const parts: IPart[] = [];
     const words = children.map(c => c instanceof TokenNode && !(c instanceof TokenNodeRegex) ? c.getFirstToken().getStr().toUpperCase() : "");
     let clause = "";
-    let withRow = 0;
     children.forEach((c, i) => {
       const first = this.index.get(c.getFirstToken());
       if (first === undefined || first === this.start || first >= end) {
@@ -520,11 +535,9 @@ export class Layout {
       if (isClause && (isTarget === false || clause !== "")) {
         parts.push({first: c.getFirstToken(), steps: 1});
       } else if (type instanceof Expressions.ComponentCompareSimple || type instanceof Expressions.ComponentCompare) {
-        const nodes = children.filter(n => n.get() instanceof Expressions.ComponentCompare);
-        const last = this.index.get((nodes.length > 0 ? nodes[nodes.length - 1] : c).getLastToken())!;
-        if (this.rows[last] === withRow) {
+        if (hasLongKey === false) {
           this.expected[first].join = {blanks: 1, type: Join.KeepComment};
-        } else if (nodes.length > 0) {
+        } else if (type instanceof Expressions.ComponentCompare) {
           parts.push({first: c.getFirstToken(), steps: 2});
         } else {
           parts.push(...this.findComponents(c.getChildren() as readonly Node[], 2));
@@ -534,9 +547,6 @@ export class Layout {
       }
       if (isClause) {
         clause = isTarget ? "target" : words[i];
-      }
-      if (words[i] === "WITH") {
-        withRow = this.rows[first];
       }
 
       if (type instanceof Expressions.LoopGroupBy) {
@@ -555,18 +565,20 @@ export class Layout {
   }
 
   /** the components of GROUP BY ( ... ) */
-  private addGroupBy(node: ExpressionNode) {
+  private findGroupBy(node: ExpressionNode): IBracket | undefined {
     const children = node.getChildren() as readonly Node[];
     const content = children.filter(c => c.get() instanceof Expressions.LoopGroupByComponent);
-    if (content.length > 0) {
-      const open = children.indexOf(content[0]) - 1;
-      this.addBracket({
-        open: children[open].getFirstToken(),
-        close: children[open + content.length + 1].getFirstToken(),
-        content,
-        isCalculation: false,
-      });
+    if (content.length === 0) {
+      return undefined;
     }
+    const open = children.indexOf(content[0]) - 1;
+    return {
+      open: children[open].getFirstToken(),
+      close: children[open + content.length + 1].getFirstToken(),
+      content,
+      isCalculation: false,
+      isList: true,
+    };
   }
 
   /** the ones like "a = 1 b = 2", which are not in an expression of their own */
@@ -630,7 +642,7 @@ export class Layout {
   }
 
   /** words like EXPORTING, each followed by parameters, that are not in a bracket */
-  private addSections(list: readonly Node[]) {
+  private findSections(list: readonly Node[]): {parts: IPart[], end: number, nodes: Node[]} | undefined {
     const flatten = (nodes: readonly Node[]): Node[] => nodes.flatMap(
       n => this.isParameterList(n) ? flatten(n.getChildren() as readonly Node[]) : [n]);
     const nodes = flatten(list);
@@ -641,8 +653,7 @@ export class Layout {
     nodes.forEach((node, i) => {
       const str = node.getFirstToken().getStr();
       const isWord = node instanceof TokenNode && !(node instanceof TokenNodeRegex);
-      if (isWord && /^(IMPORTING|EXPORTING|CHANGING|RETURNING|RECEIVING|RAISING|EXCEPTIONS|TABLES|USING|FILTERS)$/i.test(str)
-          && nodes[i + 1]?.getFirstToken().getStr().toUpperCase() !== "MESSAGE") {
+      if (this.isSectionWord(node) && nodes[i + 1]?.getFirstToken().getStr().toUpperCase() !== "MESSAGE") {
         parts.push({first: node.getFirstToken(), steps: 1});
         inSection = true;
       } else if (isWord && /^(IF|ON|LEVEL|PARAMETER-TABLE|EXCEPTION-TABLE)$/i.test(str)) {
@@ -654,31 +665,28 @@ export class Layout {
         last = node.getLastToken();
       }
     });
-    if (parts.length === 0 || last === undefined) {
-      return;
-    }
 
-    const first = this.index.get(parts[0].first);
-    let end = this.index.get(last);
-    if (first === undefined || end === undefined || first === this.start || this.expected[first].line) {
-      return; // the last one is in a bracket, it is done
+    let end = last === undefined ? undefined : this.index.get(last);
+    if (parts.length === 0 || end === undefined || (this.index.get(parts[0].first) ?? this.start) <= this.start) {
+      return undefined;
     }
     if (/^[.,]$/.test(this.tokens[end].getStr())) {
       end--;
     }
-    // a single parameter is on one line, and more than one never
-    const parameters = parts.filter(p => p.steps === 2);
-    if (parameters.length === 1) {
-      const parameter = nodes.find(n => n.getFirstToken() === parameters[0].first)!;
-      const value = this.index.get(this.findParameterValue(parameter).getFirstToken())!;
-      if (this.join(first, value, undefined, end)) {
-        return;
-      }
+    return {parts, end, nodes};
+  }
+
+  private addSections(list: readonly Node[]) {
+    const sections = this.findSections(list);
+    if (sections === undefined) {
+      return;
     }
-    if (this.rows[first - 1] !== this.rows[end] || parameters.length > 1) {
-      this.addParts(parts, this.start, end + 1);
-      this.addAssignments(nodes);
+    const first = this.index.get(sections.parts[0].first)!;
+    if (this.expected[first].line || this.joined.has(first)) {
+      return; // it is in a bracket, which is done, or on one line
     }
+    this.addParts(sections.parts, this.start, sections.end + 1);
+    this.addAssignments(sections.nodes);
   }
 
   /** the arguments in the order of the source */
