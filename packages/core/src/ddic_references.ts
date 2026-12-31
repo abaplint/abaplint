@@ -4,12 +4,28 @@ import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
+  /** upper case name that was not found, to the objects that looked it up, only for cache invalidation */
+  private readonly unresolvedIndex: { [name: string]: {type: string, name: string}[] } = {};
 
-  public setUsing(obj: IObject, using: IObjectAndToken[]): void {
+  public setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved: readonly string[] = []): void {
     this.clear(obj);
     for (const u of using) {
       this.addUsing(obj, u);
     }
+
+    for (const name of unresolved) {
+      const users = this.unresolvedIndex[name.toUpperCase()] ??= [];
+      if (users.some(u => u.type === obj.getType() && u.name === obj.getName()) === false) {
+        users.push({type: obj.getType(), name: obj.getName()});
+      }
+    }
+  }
+
+  /** returns and forgets the users of the name, if it is still not found they are added when built again */
+  public takeUnresolvedUsers(name: string): readonly {type: string, name: string}[] {
+    const users = this.unresolvedIndex[name.toUpperCase()] || [];
+    delete this.unresolvedIndex[name.toUpperCase()];
+    return users;
   }
 
   public addUsing(obj: IObject, using: IObjectAndToken | undefined) {
