@@ -172,6 +172,18 @@ const errors: [string, string][] = [
   ["ct = CORRESPONDING #( ct FROM hs USING table_line = a MAPPING so = zz ).", source("zz")],
   ["<st> = CORRESPONDING #( ct FROM w USING la = a MAPPING zz = lb ).", target("zz")],
   ["names = CORRESPONDING #( rows FROM w USING la = a MAPPING q1 = lb ).", target("q1")],
+
+  // the flags in "%control" do not change the names, the types of derived types are not known
+  ["d = CORRESPONDING #( void USING CONTROL MAPPING zz = a ).", target("zz")],
+  ["d = CORRESPONDING #( void USING CONTROL MAPPING a = b EXCEPT a ).", twice("a")],
+  ["d = CORRESPONDING #( void USING CONTROL MAPPING a = b b = c a = d ).", twice("a")],
+  ["d = CORRESPONDING #( void USING CONTROL EXCEPT zz ).", target("zz")],
+  ["d = CORRESPONDING #( void USING CONTROL MAPPING ( s = x MAPPING zz = y ) ).", target("zz")],
+  ["d = CORRESPONDING #( void USING CONTROL EXCEPT a CHANGING CONTROL ).", target("CHANGING")],
+  ["dt = CORRESPONDING #( voids USING CONTROL MAPPING zz = a ).", target("zz")],
+  ["void = CORRESPONDING #( c CHANGING CONTROL MAPPING a = zz ).", source("zz")],
+  ["voids = CORRESPONDING #( ct CHANGING CONTROL MAPPING a = zz ).", source("zz")],
+  ["voids = CORRESPONDING #( voids USING CONTROL FROM w USING la = a MAPPING x = zz ).", source("zz")],
 ];
 
 const valid = [
@@ -248,6 +260,27 @@ const valid = [
   "lcl=>run( CORRESPONDING #( c MAPPING TO ENTITY ) ).",
   "DATA(res) = CORRESPONDING ty_d( c MAPPING TO ENTITY ).\nres-to = 'A'.",
   "d = CORRESPONDING #( c MAPPING to = a ).",
+  "d = CORRESPONDING #( void MAPPING FROM ENTITY USING CONTROL ).",
+  "dt = CORRESPONDING #( voids MAPPING FROM ENTITY ).",
+
+  // USING CONTROL and CHANGING CONTROL
+  "d = CORRESPONDING #( void USING CONTROL ).",
+  "dt = CORRESPONDING #( voids USING CONTROL ).",
+  "dt = CORRESPONDING #( voids DISCARDING DUPLICATES USING CONTROL ).",
+  "d = CORRESPONDING #( BASE ( d ) void USING CONTROL ).",
+  "d = CORRESPONDING #( EXACT void USING CONTROL ).",
+  "d = CORRESPONDING #( void USING CONTROL MAPPING a = zz to = %data-yy EXCEPT b ).",
+  "d = CORRESPONDING #( void USING CONTROL MAPPING ( s = %data MAPPING k = zz EXCEPT n ) ).",
+  "d = CORRESPONDING #( void USING CONTROL MAPPING a = %control-zz ).",
+  "d = CORRESPONDING #( void USING CONTROL EXCEPT * ).",
+  "dt = VALUE #( FOR row IN voids ( CORRESPONDING #( row USING CONTROL MAPPING a = zz ) ) ).",
+  "lcl=>run( CORRESPONDING #( void USING CONTROL MAPPING a = zz ) ).",
+  "DATA(res) = CORRESPONDING ty_d( void USING CONTROL ).\nres-to = 'A'.",
+  "void = CORRESPONDING #( c CHANGING CONTROL MAPPING zz = a EXCEPT yy %control ).",
+  "void = CORRESPONDING #( c CHANGING CONTROL MAPPING %control = s ).",
+  "voids = CORRESPONDING #( ct CHANGING CONTROL MAPPING zz = a ).",
+  "void = CORRESPONDING #( c CHANGING CONTROL EXCEPT * ).",
+  "voids = CORRESPONDING #( voids USING CONTROL FROM w USING la = a MAPPING x = lb ).",
 ];
 
 describe("syntax, names in MAPPING and EXCEPT of CORRESPONDING", () => {
@@ -267,8 +300,12 @@ describe("syntax, names in MAPPING and EXCEPT of CORRESPONDING", () => {
   }
 });
 
-describe("syntax, CORRESPONDING with MAPPING TO ENTITY", () => {
+describe("syntax, CORRESPONDING with MAPPING TO ENTITY, USING CONTROL and CHANGING CONTROL", () => {
   const cases = [
+    ["d = CORRESPONDING #( nope USING CONTROL MAPPING a = b ).", "nope"],
+    ["d = CORRESPONDING #( BASE ( nope ) void USING CONTROL ).", "nope"],
+    ["void = CORRESPONDING #( nope CHANGING CONTROL MAPPING a = b ).", "nope"],
+    ["DATA(res) = CORRESPONDING ty_d( void USING CONTROL ).\nres-so = 'A'.", "so"],
     ["d = CORRESPONDING #( nope MAPPING TO ENTITY ).", "nope"],
     ["d = CORRESPONDING #( BASE ( nope ) c MAPPING TO ENTITY ).", "nope"],
     // the result has the type of the target
@@ -281,4 +318,15 @@ describe("syntax, CORRESPONDING with MAPPING TO ENTITY", () => {
       expect(issues[0]?.getMessage()).to.contain(expected);
     });
   }
+});
+
+describe("syntax, CORRESPONDING with USING CONTROL in front of a lookup table", () => {
+  it("the USING of the lookup table is reported if a component of the key is missing", () => {
+    const code = "DATA l TYPE HASHED TABLE OF ty_w WITH UNIQUE KEY la lb.\n"
+      + "voids = CORRESPONDING #( voids USING CONTROL FROM l\nUSING la = a ).";
+    const issues = runProgram(definitions + code);
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("missing in USING");
+    expect(issues[0]?.getStart().getRow()).to.equal((definitions + code).split("\n").length);
+  });
 });
