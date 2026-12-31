@@ -204,7 +204,18 @@ describe("DDIC References, cached types follow the objects they were built from"
     expect(length(field(reg))).to.equal(20);
   });
 
-  it("changed ABAP code keeps the cached types, and ABAP code using a changed table is not set dirty", async () => {
+  it("ABAP code follows a data element being removed", async () => {
+    const file = dataElement("ZDE", 10);
+    const reg = new Registry().addFiles([file, new MemoryFile("zprog.prog.abap", "DATA foo TYPE zde.\nWRITE foo."),
+      clas("ZCL_FOO", "PUBLIC SECTION. DATA foo TYPE zde.")]);
+    const notFound = () => reg.findIssues().filter(i => i.getMessage().includes("ZDE not found")).map(i => i.getFilename()).sort();
+    expect(notFound()).to.deep.equal([]);
+
+    reg.removeFile(file);
+    expect(notFound()).to.include.members(["zcl_foo.clas.abap", "zprog.prog.abap"]);
+  });
+
+  it("changed ABAP code keeps the cached types, and ABAP code using a changed table is set dirty", async () => {
     const prog = (text: string) => new MemoryFile("zprog.prog.abap", `DATA foo TYPE ztab.
 WRITE '${text}'.`);
     const reg = new Registry().addFiles([dataElement("ZDE", 10), table("ZTAB", "ZDE"), prog("a"), clas("ZCL_FOO")]);
@@ -219,7 +230,8 @@ WRITE '${text}'.`);
 
     reg.findIssues();
     reg.updateFile(dataElement("ZDE", 20));
-    expect(reg.getObject("PROG", "ZPROG")!.isDirty()).to.equal(false);
+    expect(reg.getObject("PROG", "ZPROG")!.isDirty()).to.equal(true);
+    expect(reg.getObject("CLAS", "ZCL_FOO")!.isDirty()).to.equal(false);
   });
 
 });

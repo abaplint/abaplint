@@ -15,7 +15,6 @@ import {MSAGReferences} from "./msag_references";
 import {IMacroReferences} from "./_imacro_references";
 import {MacroReferences} from "./macro_references";
 import {CrossIncludeMacros} from "./abap/cross_include_macros";
-import {ABAPObject} from "./objects/_abap_object";
 import {ProxyObject} from "./objects/proxy_object";
 
 // todo, this should really be an instance in case there are multiple Registry'ies
@@ -453,14 +452,13 @@ export class Registry implements IRegistry {
   }
 
   /** sets dirty the objects whose types were built with obj or with a lookup of its name that found nothing,
-   * then the objects using those. ABAP objects are not set dirty, that would parse them again, their syntax results
-   * are kept */
+   * then the objects using those. ABAP objects are included, their syntax results depend on the types */
   private setUsersDirty(obj: IObject): void {
     const done = new Set<IObject>([obj]);
     const todo: IObject[] = [];
     const visit = (used: {type: string, name: string}) => {
       const user = this.getObject(used.type, used.name);
-      if (user === undefined || user instanceof ABAPObject || done.has(user)) {
+      if (user === undefined || done.has(user)) {
         return;
       }
       done.add(user);
