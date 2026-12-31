@@ -2,6 +2,8 @@ import {expect} from "chai";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
 import {NoNested, NoNestedConf} from "../../src/rules";
+import {ABAPObject} from "../../src/objects/_abap_object";
+import {Unknown} from "../../src/abap/2_statements/statements/_statement";
 
 async function run(abap: string, options: Partial<NoNestedConf> = {}): Promise<string[]> {
   const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap));
@@ -99,6 +101,43 @@ const expressions: {abap: string, expected: string[], simple?: string[]}[] = [
   {abap: "a( b( ) ).\nc( d( ) ).", expected: ["1,4: " + call("b"), "2,4: " + call("d")], simple: []},
 ];
 
+// "both" is the result together with allowSimpleCalls, only given when it differs
+const constructors: {abap: string, expected: string[], both?: string[]}[] = [
+  {abap: "me->set_count( CONV #( amount ) ).", expected: []},
+  {abap: "a( x = conv #( b ) y = EXACT #( c ) ).", expected: []},
+  {abap: "a( CORRESPONDING #( b ) ).", expected: []},
+  {abap: "a( REF #( b ) ).", expected: []},
+  {abap: "a( CAST lcl( b ) ).", expected: []},
+  {abap: "a( CAST lcl( b )->c ).", expected: []},
+  {abap: "a( lines( CONV t( b ) ) ).", expected: []},
+  {abap: "x = CONV i( CONV f( y ) ).", expected: []},
+  {abap: "x = VALUE #( ( y = CONV #( z ) ) ).", expected: []},
+  {abap: "x = NEW lcl( CONV #( z ) ).", expected: []},
+  // the others
+  {abap: "a( VALUE #( ) ).", expected: ["1,4: " + constructor("VALUE")]},
+  {abap: "a( NEW b( ) ).", expected: ["1,4: " + constructor("NEW")]},
+  {abap: "a( COND #( WHEN b = 1 THEN 2 ) ).", expected: ["1,4: " + constructor("COND")]},
+  {abap: "x = VALUE #( address = VALUE #( city = y ) ).", expected: ["1,24: " + constructor("VALUE")]},
+  // inside and behind an allowed one
+  {abap: "a( CONV #( me->add( a = 1 b = 2 ) ) ).", expected: ["1,16: " + call("add")], both: ["1,16: " + many("add")]},
+  {abap: "a( CONV #( b( ) ) ).", expected: ["1,12: " + call("b")], both: []},
+  {abap: "a( CONV #( b( c( ) ) ) ).", expected: ["1,12: " + call("b")], both: ["1,15: " + deep("c")]},
+  {abap: "a( CONV #( VALUE t( ) ) ).", expected: ["1,12: " + constructor("VALUE")]},
+  {abap: "a( CONV i( b ) + c( ) ).", expected: ["1,18: " + call("c")], both: []},
+  // BASE
+  {abap: "line = VALUE #( BASE CORRESPONDING #( order ) position = 1 ).", expected: []},
+  {abap: "order = VALUE #( BASE VALUE #( ) id = 1 ).", expected: []},
+  {abap: "order = VALUE #( BASE VALUE #( BASE VALUE #( ) id = 1 ) name = 2 ).", expected: []},
+  {abap: "tab = VALUE #( BASE FILTER #( all WHERE id = 1 ) ( id = 2 ) ).", expected: []},
+  {abap: "tab = VALUE #( BASE COND #( WHEN a = 1 THEN b ) ( id = 2 ) ).", expected: []},
+  {abap: "x = NEW ty( BASE VALUE #( ) id = 1 ).", expected: []},
+  {abap: "x = CORRESPONDING #( BASE ( VALUE #( id = 1 ) ) order ).", expected: []},
+  {abap: "x = VALUE #( BASE VALUE #( ) y = VALUE #( ) ).", expected: ["1,34: " + constructor("VALUE")]},
+  {abap: "x = VALUE #( BASE VALUE #( y = VALUE #( ) ) z = 1 ).", expected: ["1,32: " + constructor("VALUE")]},
+  {abap: "x = VALUE #( BASE b( ) y = 1 ).", expected: ["1,19: " + call("b")], both: []},
+  {abap: "x = VALUE #( BASE b( VALUE #( ) ) y = 1 ).", expected: ["1,19: " + call("b")], both: ["1,22: " + constructor("VALUE")]},
+];
+
 const declarations: {title: string, abap: string, expected: string[]}[] = [
   {title: "flat", abap: "TYPES: BEGIN OF a,\n  f TYPE i,\nEND OF a,\nBEGIN OF b,\n  f TYPE i,\nEND OF b.", expected: []},
   {title: "three levels", abap: `TYPES: BEGIN OF a,
@@ -148,6 +187,28 @@ describe("Rule: no_nested", () => {
       expect(await run(test.abap, {allowSimpleCalls: true})).to.deep.equal(test.simple ?? test.expected);
     });
   }
+
+  for (const test of constructors) {
+    it(test.abap + " allowSimpleConstructors", async () => {
+      expect(await run(test.abap, {allowSimpleConstructors: true})).to.deep.equal(test.expected);
+    });
+    it(test.abap + " both options", async () => {
+      expect(await run(test.abap, {allowSimpleConstructors: true, allowSimpleCalls: true})).to.deep.equal(test.both ?? test.expected);
+    });
+    it(test.abap + " is parsed", async () => {
+      const file = new MemoryFile("zfoo.prog.abap", test.abap);
+      const reg = await new Registry().addFile(file).parseAsync();
+      expect(reg.getFirstObject()).to.not.equal(undefined);
+      const statements = (reg.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements();
+      expect(statements.map(s => s.get() instanceof Unknown)).to.deep.equal([false]);
+    });
+  }
+
+  it("allowSimpleConstructors is off by default", async () => {
+    expect(new NoNested().getConfig().allowSimpleConstructors).to.equal(false);
+    expect(await run("a( CONV #( b ) ).")).to.deep.equal(["1,4: " + constructor("CONV")]);
+    expect(await run("x = VALUE #( BASE VALUE #( ) y = 1 ).")).to.deep.equal(["1,19: " + constructor("VALUE")]);
+  });
 
   for (const test of declarations) {
     it("declarations, " + test.title, async () => {

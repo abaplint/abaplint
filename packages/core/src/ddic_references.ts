@@ -1,15 +1,33 @@
 import {IObject} from "./objects/_iobject";
-import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
+import {IDDICReferences, IObjectAndToken, IWhereUsed} from "./_iddic_references";
 
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
+  /** reverse of nameTypeIndex, name and type of a used object, to the references of each user */
+  private readonly whereUsedIndex: { [name: string]: { [type: string]: { [user: string]: IWhereUsed[] } } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
+  /** upper case name that was not found, to the objects that looked it up, only for cache invalidation */
+  private readonly unresolvedIndex: { [name: string]: {type: string, name: string}[] } = {};
 
-  public setUsing(obj: IObject, using: IObjectAndToken[]): void {
+  public setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved: readonly string[] = []): void {
     this.clear(obj);
     for (const u of using) {
       this.addUsing(obj, u);
     }
+
+    for (const name of unresolved) {
+      const users = this.unresolvedIndex[name.toUpperCase()] ??= [];
+      if (users.some(u => u.type === obj.getType() && u.name === obj.getName()) === false) {
+        users.push({type: obj.getType(), name: obj.getName()});
+      }
+    }
+  }
+
+  /** returns and forgets the users of the name, if it is still not found they are added when built again */
+  public takeUnresolvedUsers(name: string): readonly {type: string, name: string}[] {
+    const users = this.unresolvedIndex[name.toUpperCase()] || [];
+    delete this.unresolvedIndex[name.toUpperCase()];
+    return users;
   }
 
   public addUsing(obj: IObject, using: IObjectAndToken | undefined) {
@@ -28,6 +46,14 @@ export class DDICReferences implements IDDICReferences {
     }
     this.nameTypeIndex[newName][newType].push(using);
 
+    // add to where-used index
+    if (using.object) {
+      const types = this.whereUsedIndex[using.object.getName()] ??= {};
+      const users = types[using.object.getType()] ??= {};
+      const references = users[newType + " " + newName] ??= [];
+      references.push({type: newType, name: newName, token: using.token, filename: using.filename});
+    }
+
     // add to filename index
     if (using.filename && using.token) {
       if (this.filenameIndex[using.filename] === undefined) {
@@ -41,8 +67,14 @@ export class DDICReferences implements IDDICReferences {
   }
 
   public clear(obj: IObject) {
-    // remove from filenameIndex first
+    const name = obj.getName().toUpperCase();
+    const type = obj.getType();
+
+    // remove from filenameIndex and whereUsedIndex first
     for (const u of this.listUsing(obj)) {
+      if (u.object) {
+        delete this.whereUsedIndex[u.object.getName()]?.[u.object.getType()]?.[type + " " + name];
+      }
       if (u.filename && u.token) {
         const found = this.filenameIndex[u.filename]?.[u.token.getRow()];
         if (found) {
@@ -52,8 +84,6 @@ export class DDICReferences implements IDDICReferences {
     }
 
     // remove from name + type index
-    const name = obj.getName().toUpperCase();
-    const type = obj.getType();
     if (this.nameTypeIndex[name]?.[type]) {
       this.nameTypeIndex[name][type] = [];
     }
@@ -75,24 +105,8 @@ export class DDICReferences implements IDDICReferences {
     }
   }
 
-  public listWhereUsed(obj: IObject) {
-    // todo, add reverse index, this is slow
-
-    const ret = [];
-    const searchName = obj.getName().toUpperCase();
-    const searchType = obj.getType();
-
-    for (const name in this.nameTypeIndex) {
-      for (const type in this.nameTypeIndex[name]) {
-        for (const f of this.nameTypeIndex[name][type]) {
-          if (f.object && f.object.getType() === searchType && f.object.getName() === searchName) {
-            ret.push({type, name, token: f.token, filename: f.filename});
-          }
-        }
-      }
-    }
-
-    return ret;
+  public listWhereUsed(obj: IObject): IWhereUsed[] {
+    return Object.values(this.whereUsedIndex[obj.getName().toUpperCase()]?.[obj.getType()] || {}).flat();
   }
 
 }

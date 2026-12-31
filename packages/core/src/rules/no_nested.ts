@@ -18,9 +18,12 @@ export class NoNestedConf extends BasicRuleConfig {
   public declarations: boolean = true;
   /** Allow nested method calls with at most one parameter, up to two levels below the outermost call or constructor expression */
   public allowSimpleCalls: boolean = false;
+  /** Allow CONV, EXACT, CORRESPONDING, REF and CAST inside other expressions, and any constructor expression directly behind BASE */
+  public allowSimpleConstructors: boolean = false;
 }
 
 const MAX_SIMPLE_LEVEL = 2;
+const SIMPLE_CONSTRUCTORS = new Set(["CONV", "EXACT", "CORRESPONDING", "REF", "CAST"]);
 
 type Finding = {token: AbstractToken, message: string};
 
@@ -42,6 +45,10 @@ Option expressions: a method call or constructor expression inside the parenthes
 
 Option allowSimpleCalls: nested method calls are allowed if at most one parameter is passed, and there are at most three calls
 or constructor expressions in total, as in a( b( c( ) ) ). Nested constructor expressions are still reported.
+
+Option allowSimpleConstructors: CONV, EXACT, CORRESPONDING, REF and CAST are allowed inside another call or constructor expression,
+as in a( CONV #( b ) ), and any constructor expression is allowed directly behind BASE, as in VALUE #( BASE VALUE #( ) x = 1 ).
+What is inside of them is still checked, and they count as a level for allowSimpleCalls. Both options can be combined.
 
 Option declarations: BEGIN OF inside BEGIN OF. The structures in a COMMON PART are not nested.
 
@@ -99,12 +106,14 @@ TYPES: BEGIN OF ty_outer,
     return findings.map(f => Issue.atToken(file, f.token, f.message, this.getMetadata().key, this.conf.severity));
   }
 
-  /** returns the first nested expression, "level" is the number of calls and constructor expressions around the node */
-  private findExpression(node: StatementNode | ExpressionNode, level: number): Finding | undefined {
+  /** returns the first nested expression, "level" is the number of calls and constructor expressions around the node,
+   * "base" is the first token of the source behind the BASE around the node */
+  private findExpression(node: StatementNode | ExpressionNode, level: number, base?: AbstractToken): Finding | undefined {
     const type = node.get();
     const canConstruct = type instanceof Expressions.Source
       || type instanceof Expressions.NewObject
       || type instanceof Expressions.Cast;
+    const isBase = type instanceof Expressions.ValueBase || type instanceof Expressions.CorrespondingBodyBase;
     const children = node.getChildren();
     let inside = false;
 
@@ -122,7 +131,7 @@ TYPES: BEGIN OF ty_outer,
       if (canConstruct && child.get() instanceof Expressions.TypeNameOrInfer) {
         // the keyword is in front of the type
         const keyword = children[i - 1].getFirstToken();
-        if (level > 0) {
+        if (level > 0 && this.isAllowedConstructor(keyword, base) === false) {
           return {token: keyword, message: `Nested constructor expression ${keyword.getStr().toUpperCase()}`};
         }
         inside = true;
@@ -145,13 +154,18 @@ TYPES: BEGIN OF ty_outer,
         childLevel++;
       }
 
-      const found = this.findExpression(child, childLevel);
+      const found = this.findExpression(child, childLevel, isBase ? child.getFirstToken() : base);
       if (found !== undefined) {
         return found;
       }
     }
 
     return undefined;
+  }
+
+  private isAllowedConstructor(keyword: AbstractToken, base: AbstractToken | undefined): boolean {
+    return this.conf.allowSimpleConstructors === true
+      && (keyword === base || SIMPLE_CONSTRUCTORS.has(keyword.getStr().toUpperCase()));
   }
 
   private checkCall(call: ExpressionNode, level: number): Finding | undefined {
