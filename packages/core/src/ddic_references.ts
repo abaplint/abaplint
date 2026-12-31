@@ -7,14 +7,14 @@ export class DDICReferences implements IDDICReferences {
   /** upper case name that was not found, to the objects that looked it up, only for cache invalidation */
   private readonly unresolvedIndex: { [name: string]: {type: string, name: string}[] } = {};
 
-  public setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: string): void {
+  public setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved: readonly string[] = []): void {
     this.clear(obj);
     for (const u of using) {
       this.addUsing(obj, u);
     }
 
-    if (unresolved !== undefined) {
-      const users = this.unresolvedIndex[unresolved.toUpperCase()] ??= [];
+    for (const name of unresolved) {
+      const users = this.unresolvedIndex[name.toUpperCase()] ??= [];
       if (users.some(u => u.type === obj.getType() && u.name === obj.getName()) === false) {
         users.push({type: obj.getType(), name: obj.getName()});
       }

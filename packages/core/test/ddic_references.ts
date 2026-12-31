@@ -28,13 +28,14 @@ describe("DDIC References", () => {
   it("users of a name that was not found are taken once, and not listed as where-used", async () => {
     const ref = new DDICReferences();
     const dtel = new DataElement("ZDTEL");
-    ref.setUsing(dtel, [], "zdoma");
-    ref.setUsing(dtel, [], "ZDOMA");
+    ref.setUsing(dtel, [], ["zdoma", "zdomb"]);
+    ref.setUsing(dtel, [], ["ZDOMA"]);
     expect(ref.listUsing(dtel)).to.deep.equal([]);
     expect(ref.listWhereUsed(new Domain("ZDOMA"))).to.deep.equal([]);
     expect(ref.takeUnresolvedUsers("ZOTHER")).to.deep.equal([]);
     expect(ref.takeUnresolvedUsers("ZDOMA")).to.deep.equal([{type: "DTEL", name: "ZDTEL"}]);
     expect(ref.takeUnresolvedUsers("ZDOMA")).to.deep.equal([]);
+    expect(ref.takeUnresolvedUsers("ZDOMB")).to.deep.equal([{type: "DTEL", name: "ZDTEL"}]);
   });
 
 });
