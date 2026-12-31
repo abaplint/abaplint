@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementType, statementVersionFail, statementVersionOk} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -14,6 +14,7 @@ const tests = [
   `CREATE OBJECT lo_object TYPE (l_imp)
   PARAMETER-TABLE l_tab_parmbind
   EXCEPTION-TABLE l_tab_excpbind.`,
+  "CREATE OBJECT class_under_test FOR TESTING.",
 ];
 
 statementType(tests, "CREATE OBJECT", Statements.CreateObject);
@@ -21,6 +22,14 @@ statementType(tests, "CREATE OBJECT", Statements.CreateObject);
 const versionsFail = [
   {abap: `CREATE OBJECT lo_root AREA HANDLE lo_area.`, rel: Release.Newest, langVer: LanguageVersion.Cloud},
   {abap: `CREATE OBJECT lo_obj.`, rel: Release.Newest, langVer: LanguageVersion.KeyUser},
+  {abap: `CREATE OBJECT class_under_test FOR TESTING.`, rel: Release.v755},
 ];
 
 statementVersionFail(versionsFail, "CREATE OBJECT");
+
+const versionsOk = [
+  {abap: `CREATE OBJECT class_under_test FOR TESTING.`, rel: Release.v756},
+  {abap: `CREATE OBJECT class_under_test FOR TESTING.`, rel: Release.Newest, langVer: LanguageVersion.Cloud},
+];
+
+statementVersionOk(versionsOk, "CREATE OBJECT", Statements.CreateObject);

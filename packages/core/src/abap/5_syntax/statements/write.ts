@@ -8,6 +8,7 @@ import {TypeUtils} from "../_type_utils";
 import {FieldChain} from "../expressions/field_chain";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {FieldName} from "../expressions/field_name";
 import {BuiltInCall} from "../_builtin_call";
 import {UTCLongType} from "../../types/basic";
 import {allowEmptySubstring} from "../expressions/_substring";
@@ -50,8 +51,18 @@ export class Write implements StatementSyntax {
       FieldChain.runSyntax(s, input, ReferenceType.DataReadReference);
     }
 
-    for (const s of node.findAllExpressions(Expressions.Dynamic)) {
+    for (const s of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(s, input);
+    }
+
+    // "COLOR = var"
+    for (const s of node.findDirectExpression(Expressions.Color)?.findDirectExpressions(Expressions.SimpleSource3) || []) {
+      Source.runSyntax(s, input);
+    }
+
+    // "INTENSIFIED = var", "HOTSPOT = var" and the like
+    for (const s of node.findDirectExpressions(Expressions.FieldSub)) {
+      FieldName.runSyntax(s, input, ReferenceType.DataReadReference);
     }
 
     const target = node.findDirectExpression(Expressions.Target);

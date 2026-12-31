@@ -19,6 +19,7 @@ TYPES: BEGIN OF ty,
        END OF ty.
 DATA i TYPE i.
 DATA s TYPE string.
+DATA c TYPE c LENGTH 4.
 DATA x TYPE x LENGTH 1.
 DATA st TYPE ty.
 DATA tab TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
@@ -211,5 +212,61 @@ describe("syntax.ts, parentheses around an operand", () => {
       expect(issuesOf(statement)).to.deep.equal([]);
     });
   }
+
+  const comparedWithString = [
+    "IF s && s CO ( c ). ENDIF.",
+    "IF s && s = ( c ). ENDIF.",
+    "IF |a{ i }| < ( s ). ENDIF.",
+    "IF to_upper( s ) CA ( c ). ENDIF.",
+    "IF boolc( i = 1 ) <> ( c ). ENDIF.",
+    "IF xsdbool( i = 1 ) = ( c ). ENDIF.",
+    "IF ( c ) CO s && s. ENDIF.",
+    "IF ( c ) = |a|. ENDIF.",
+    "IF s && s CS ( 'a' ). ENDIF.",
+    "IF s && s CP ( ( c ) ). ENDIF.",
+    "IF s && s = ( lcl=>str( ) ). ENDIF.",
+    "IF s && s = ( stab[ 1 ] ). ENDIF.",
+    "IF s && s = ( CONV string( i ) ). ENDIF.",
+    "IF s && s = ( to_upper( s ) ). ENDIF.",
+    "IF s && s = ( i + 1 ). ENDIF.",
+    "IF s && s = ( i ) + 1. ENDIF.",
+    "IF ( i ) + 1 = s && s. ENDIF.",
+    "IF to_upper( s ) = ( strlen( s ) ). ENDIF.",
+    "IF s && s = ( strlen( s ) ). ENDIF.",
+    "IF s && s CO ( i ). ENDIF.",
+    "IF ( i ) CO s && s. ENDIF.",
+    "IF ( x BIT-AND x ) = s && s. ENDIF.",
+    "IF NOT s && s = ( c ). ENDIF.",
+    "IF s && s BETWEEN ( c ) AND c. ENDIF.",
+    "IF c BETWEEN s && s AND ( c ). ENDIF.",
+    "IF s && s NOT BETWEEN c AND ( c ). ENDIF.",
+  ];
+  for (const statement of comparedWithString) {
+    it("error, " + statement, () => {
+      expect(issuesOf(statement)).to.deep.equal(
+        ["Parentheses not allowed in an operand compared with a character-like expression"]);
+    });
+  }
+
+  const notComparedWithString = [
+    "IF s && s CO c. ENDIF.",
+    "IF c CO ( c ). ENDIF.",
+    "IF 'a' & 'b' = ( c ). ENDIF.",
+    "IF lcl=>str( ) = ( c ). ENDIF.",
+    "IF stab[ 1 ] CO ( c ). ENDIF.",
+    "IF CONV string( s ) = ( c ). ENDIF.",
+    "IF c = s && s OR c = ( c ). ENDIF.",
+    "IF to_upper( s ) = c AND ( c ) = c. ENDIF.",
+    "IF x BIT-AND x = ( x ). ENDIF.",
+  ];
+  for (const statement of notComparedWithString) {
+    it("ok, " + statement, () => {
+      expect(issuesOf(statement)).to.deep.equal([]);
+    });
+  }
+
+  it("error once, an operand of && in parentheses", () => {
+    expect(issuesOf("IF s && s = ( c ) && s. ENDIF.")).to.deep.equal(["Parentheses not allowed around an operand of &&"]);
+  });
 
 });

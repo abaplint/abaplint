@@ -5,6 +5,7 @@ import {StructureNode, StatementNode, ExpressionNode} from "../nodes";
 import {Identifier} from "./_identifier";
 import * as Tokens from "../1_lexer/tokens";
 import {Visibility} from "./visibility";
+import {IStatementRunnable} from "../2_statements/statement_runnable";
 import {ParsedFileInformation} from "./parsed_file_information";
 import {InfoClassImplementation, InfoClassDefinition, InfoMethodDefinition, InfoInterfaceDefinition, InfoAttribute, InfoAlias, AttributeLevel, InfoMethodParameter, MethodParameterDirection, InfoFormDefinition, InfoImplementing, InfoConstant, Duration, RiskLevel} from "./_abap_file_information";
 
@@ -336,9 +337,12 @@ export class ABAPFileInformationParser {
 
   private isReadOnly(statement: StatementNode): boolean {
     const definition = statement.findDirectExpression(Expressions.DataDefinition);
-    const nodes = definition ? [definition, ...definition.findAllExpressions(Expressions.TypeTableKey)] : [statement];
-    // In these grammar nodes, a direct READ token only occurs in the READ-ONLY modifier.
-    return nodes.some(node => node.findDirectTokenByText("READ") !== undefined);
+    const nodes = definition
+      ? [definition, ...definition.findDirectExpressions(Expressions.TypeTable),
+        ...definition.findDirectExpressions(Expressions.TypeStructure)]
+      : [statement];
+    // In these grammar nodes, a direct ONLY token only occurs in the READ-ONLY modifier, READ also in TABLE FOR READ RESULT.
+    return nodes.some(node => node.findDirectTokenByText("ONLY") !== undefined);
   }
 
   private parseMethodDefinition(node: StructureNode | undefined, visibility: Visibility): InfoMethodDefinition[] {
@@ -368,10 +372,15 @@ export class ABAPFileInformationParser {
         isEventHandler: def.findDirectExpression(Expressions.EventHandler) !== undefined,
         visibility,
         parameters,
-        exceptions: [], // todo
+        raising: this.names(def.findDirectExpression(Expressions.MethodDefRaising), Expressions.ClassName),
+        exceptions: this.names(def.findDirectExpression(Expressions.MethodDefExceptions), Expressions.NamespaceSimpleName),
       });
     }
     return methods;
+  }
+
+  private names(node: ExpressionNode | undefined, type: new () => IStatementRunnable): string[] {
+    return (node?.findAllExpressions(type) || []).map(n => n.concatTokens());
   }
 
   // todo, refactor this method, it is too long

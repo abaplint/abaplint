@@ -8,7 +8,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {LoopGroupBy} from "./loop_group_by";
-import {Dynamic} from "./dynamic";
+import {checkDynamicKeyNames} from "../_using_key";
 
 export class InlineLoopDefinition {
   /** parent is the For, which has INDEX INTO and USING KEY when they are behind FROM, TO or STEP */
@@ -28,8 +28,9 @@ export class InlineLoopDefinition {
       checkParenthesizedOperand(source, input);
       const sourceType = Source.runSyntax(source, input);
       // a dynamic key name is read before the row is declared
-      for (const d of [node, parent].flatMap(n => n?.findDirectExpressions(Expressions.Dynamic) ?? [])) {
-        Dynamic.runSyntax(d, input);
+      checkDynamicKeyNames(node, input);
+      if (parent !== undefined) {
+        checkDynamicKeyNames(parent, input);
       }
       const inGroup = node.concatTokens().toUpperCase().includes(" IN GROUP ");
       let rowType: AbstractType | undefined = inGroup ? LoopGroupBy.findMemberType(source, input) : undefined;

@@ -89,6 +89,59 @@ export function ttypXML(name: string, rowtype: string, rowkind: string): string 
 </abapGit>`;
 }
 
+export function domaXML(name: string, more = "<DATATYPE>CHAR</DATATYPE><LENG>000010</LENG>"): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DOMA" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD01V>
+    <DOMNAME>${name.toUpperCase()}</DOMNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DDTEXT>x</DDTEXT>
+    ${more}
+   </DD01V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+}
+
+/** database view on one table, with one key field taken from it */
+export function viewXML(name: string, table: string, field: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_VIEW" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD25V>
+    <VIEWNAME>${name.toUpperCase()}</VIEWNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <AGGTYPE>V</AGGTYPE>
+    <ROOTTAB>${table}</ROOTTAB>
+    <DDTEXT>x</DDTEXT>
+    <VIEWCLASS>D</VIEWCLASS>
+   </DD25V>
+   <DD26V_TABLE>
+    <DD26V>
+     <VIEWNAME>${name.toUpperCase()}</VIEWNAME>
+     <TABNAME>${table}</TABNAME>
+     <TABPOS>0001</TABPOS>
+     <FORTABNAME>${table}</FORTABNAME>
+    </DD26V>
+   </DD26V_TABLE>
+   <DD27P_TABLE>
+    <DD27P>
+     <VIEWNAME>${name.toUpperCase()}</VIEWNAME>
+     <OBJPOS>0001</OBJPOS>
+     <VIEWFIELD>${field}</VIEWFIELD>
+     <TABNAME>${table}</TABNAME>
+     <FIELDNAME>${field}</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+    </DD27P>
+   </DD27P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+}
+
 /** renames in sequence, like abaplint --rename does, returns the contents of the files afterwards by filename */
 export function renameAll(files: [string, string][], renames: [string, string, string][]): {[filename: string]: string} {
   const reg = new Registry().addFiles(files.map(([name, raw]) => new MemoryFile(name, raw))).parse();

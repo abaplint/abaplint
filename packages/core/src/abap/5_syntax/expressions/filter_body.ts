@@ -5,7 +5,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentCond} from "./component_cond";
 import {ComponentCompare} from "./component_compare";
-import {TableType} from "../../types/basic";
+import {StructureType, TableType} from "../../types/basic";
 import {ITableKey, TableAccessType, TableKeyType} from "../../types/basic/table_type";
 import {TypeUtils} from "../_type_utils";
 
@@ -25,12 +25,20 @@ export class FilterBody {
       types.push(Source.runSyntax(s, input));
     }
 
+    // one key is used, either of itab in front of IN or of ftab behind it
+    if (node.findDirectExpressions(Expressions.SimpleName).length > 1) {
+      const message = "FILTER, USING KEY can only be used once, for itab or for the filter table";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return types[0] ? types[0] : targetType;
+    }
+
     const inputRowType = types[0] instanceof TableType ? types[0].getRowType() : undefined;
     const filterRowType = types[1] instanceof TableType ? types[1].getRowType() : undefined;
     const cond = node.findDirectExpression(Expressions.ComponentCond)!;
 
     if (cond.findDirectExpression(Expressions.ComponentCondSub) !== undefined
-        || cond.findDirectTokenByText("OR") !== undefined) {
+        || cond.findDirectTokenByText("OR") !== undefined
+        || cond.findDirectTokenByText("EQUIV") !== undefined) {
       ComponentCond.runSyntax(cond, input, inputRowType, filterRowType);
       const message = "FILTER, only comparisons joined by AND are possible";
       input.issues.push(syntaxIssue(input, cond.getFirstToken(), message));
@@ -47,8 +55,8 @@ export class FilterBody {
     return types[0] ? types[0] : targetType;
   }
 
-  // with a filter table, the key of ftab is used and the WHERE compares its components,
-  // else the key of itab is used and the WHERE compares the components of itab with operands
+  // with a filter table, the key of ftab is used and the WHERE compares its components, unless USING KEY in front
+  // of IN names a key of itab, else the key of itab is used and the WHERE compares the components of itab with operands
   private static checkCondition(
     node: ExpressionNode,
     compares: readonly ExpressionNode[],
@@ -58,9 +66,10 @@ export class FilterBody {
 
     const sources = node.findDirectExpressions(Expressions.Source);
     const withTable = sources.length > 1;
-    const table = withTable ? types[1] : types[0];
-    const tableName = (withTable ? sources[1] : sources[0]).concatTokens();
-    const key = this.findKey(node, withTable, table);
+    const ftabKey = withTable && this.findKeyName(node, false) === undefined;
+    const table = ftabKey ? types[1] : types[0];
+    const tableName = (ftabKey ? sources[1] : sources[0]).concatTokens();
+    const key = this.findKey(node, ftabKey, table);
 
     const names: string[] = [];
     let onlyEquals = true;
@@ -89,7 +98,7 @@ export class FilterBody {
       if (isInitial === false || compare.findDirectTokenByText("NOT") !== undefined) {
         onlyEquals = onlyEquals && (operator === "=" || operator === "EQ");
       }
-      names.push((withTable ? source!.concatTokens() : chain.concatTokens()).toUpperCase());
+      names.push((ftabKey ? source!.concatTokens() : chain.concatTokens()).toUpperCase());
 
       const {fieldType, sourceType} = operands[i];
       const typeUtils = new TypeUtils(input.scope);
@@ -116,22 +125,31 @@ export class FilterBody {
       return;
     }
 
-    const keyFields = key.keyFields.map(f => f.toUpperCase());
+    const keyFields = this.keyFields(key, table);
+    if (keyFields === undefined) {
+      return;
+    }
+    // a structured component stands for its elementary components, in key and condition alike
+    const rowType = table.getRowType();
+    const keyLeaves = keyFields.flatMap(f => this.leaves(f, rowType));
+    const covered: string[] = [];
     for (let i = 0; i < names.length; i++) {
-      if (keyFields.includes(names[i]) === false) {
+      const leaves = this.leaves(names[i], rowType);
+      if (leaves.some(l => keyLeaves.includes(l) === false)) {
         const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
-      } else if (names.indexOf(names[i]) !== i) {
+      } else if (leaves.some(l => covered.includes(l))) {
         const message = `FILTER, key component "${names[i].toLowerCase()}" is specified twice`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
       }
+      covered.push(...leaves);
     }
 
     // a sorted key from its first component on, a hashed key in full and only with =
-    const needed = key.type === TableAccessType.hashed ? keyFields : keyFields.slice(0, names.length);
-    const missing = needed.find(f => names.includes(f) === false);
+    const needed = key.type === TableAccessType.hashed ? keyLeaves : keyLeaves.slice(0, covered.length);
+    const missing = needed.find(f => covered.includes(f) === false);
     if (missing !== undefined) {
       const message = `FILTER, component "${missing.toLowerCase()}" of key "${key.name}" of "${tableName}" is missing`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -141,22 +159,56 @@ export class FilterBody {
     }
   }
 
-  // the USING KEY in front of IN is for itab, the one behind IN ftab for ftab
-  private static findKey(node: ExpressionNode, withTable: boolean, table: AbstractType | undefined): ITableKey | undefined {
-    if (!(table instanceof TableType)) {
+  // the elementary components of a component of the row, "S" of a structure with A and B is "S-A" and "S-B"
+  private static leaves(name: string, rowType: AbstractType): string[] {
+    let type: AbstractType | undefined = rowType;
+    for (const part of name.split("-")) {
+      type = type instanceof StructureType ? type.getComponentByName(part) : undefined;
+    }
+    return type instanceof StructureType ? this.expand(name, type) : [name];
+  }
+
+  private static expand(name: string, type: StructureType): string[] {
+    return type.getComponents().flatMap(c => {
+      const sub = name + "-" + c.name.toUpperCase();
+      return c.type instanceof StructureType ? this.expand(sub, c.type) : [sub];
+    });
+  }
+
+  // a table_line key of a structured line is made of its components, undefined if they are not flat
+  private static keyFields(key: ITableKey, table: TableType): string[] | undefined {
+    const keyFields = key.keyFields.map(f => f.toUpperCase());
+    const rowType = table.getRowType();
+    if (keyFields.length !== 1 || keyFields[0] !== "TABLE_LINE" || !(rowType instanceof StructureType)) {
+      return keyFields;
+    }
+    const components = rowType.getComponents();
+    if (components.some(c => c.type instanceof StructureType || c.type instanceof TableType)) {
       return undefined;
     }
+    return components.map(c => c.name.toUpperCase());
+  }
 
+  // the USING KEY in front of IN is for itab, the one behind IN for ftab
+  private static findKeyName(node: ExpressionNode, ftab: boolean): string | undefined {
     let name: string | undefined = undefined;
     let afterIn = false;
     for (const child of node.getChildren()) {
       if (child.concatTokens().toUpperCase() === "IN") {
         afterIn = true;
-      } else if (child.get() instanceof Expressions.SimpleName && afterIn === withTable) {
+      } else if (child.get() instanceof Expressions.SimpleName && afterIn === ftab) {
         name = child.concatTokens().toUpperCase();
       }
     }
+    return name;
+  }
 
+  private static findKey(node: ExpressionNode, ftab: boolean, table: AbstractType | undefined): ITableKey | undefined {
+    if (!(table instanceof TableType)) {
+      return undefined;
+    }
+
+    const name = this.findKeyName(node, ftab);
     const primary = table.getOptions().primaryKey;
     if (name === undefined || name === "PRIMARY_KEY" || name === primary?.alias?.toUpperCase()) {
       return primary;

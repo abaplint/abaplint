@@ -11,7 +11,7 @@ const source = `define view entity ZSOURCE as select from mara
   ExistingField
 }`;
 
-function dataElement(name: string, dataType: "QUAN" | "CURR"): MemoryFile {
+function dataElement(name: string, dataType: "QUAN" | "CURR" | "UNIT" | "CUKY" | "CHAR"): MemoryFile {
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.abap.org/abapxml" version="1.0">
@@ -59,7 +59,7 @@ ${columns}
   return new MemoryFile(`${name.toLowerCase()}.tabl.xml`, xml);
 }
 
-function domainDataElement(name: string, domainName: string, dataType: "QUAN" | "CURR"): MemoryFile[] {
+function domainDataElement(name: string, domainName: string, dataType: "QUAN" | "CURR" | "UNIT" | "CUKY"): MemoryFile[] {
   const dataElementXML = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.abap.org/abapxml" version="1.0">
@@ -273,11 +273,77 @@ define abstract entity ZA_CHG_REQ_PARAM
 {
   @Semantics.amount.currencyCode: 'Currency'
   Amount   : zamount;
-  Currency : waers;
+  Currency : abap.char(5);
 }`, false, [dataElement("zamount", "CURR")]);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage())
       .to.equal('CDS field "Currency" requires @Semantics.currencyCode: true');
+  });
+
+  it("reports a unit field without its semantic annotation", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit     : zchar3;
+}`, false, [dataElement("zchar3", "CHAR")]);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage())
+      .to.equal('CDS field "Unit" requires @Semantics.unitOfMeasure: true');
+  });
+
+  it("accepts a unit field of type UNIT without its semantic annotation, void data element", async () => {
+    const issues = await findIssues(`@EndUserText.label: 'Abstract entity'
+define abstract entity ZTARGET
+{
+  key StorageLocation : lgort_d;
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit : meins;
+}`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("accepts a currency field of type CUKY without its semantic annotation, void data elements", async () => {
+    for (const dataElementName of ["waers", "waerk"]) {
+      const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : zamount;
+  Currency : ${dataElementName};
+}`, false, [dataElement("zamount", "CURR")]);
+      expect(issues.length).to.equal(0);
+    }
+  });
+
+  it("accepts unit and currency fields with built-in types UNIT and CUKY", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : abap.quan(13,3);
+  Unit     : abap.unit(3);
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : abap.curr(15,2);
+  Currency : abap.cuky(5);
+}`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("accepts unit and currency fields typed UNIT and CUKY via DDIC", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit     : zunit;
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : zamount;
+  Currency : zcurrency;
+}`, false, [
+      dataElement("zamount", "CURR"),
+      dataElement("zcurrency", "CUKY"),
+      ...domainDataElement("zunit", "zunit_domain", "UNIT"),
+    ]);
+    expect(issues.length).to.equal(0);
   });
 
   it("reports a label which is too long", async () => {

@@ -18,7 +18,9 @@ describe("syntax.ts, built-in functions with one unnamed argument", () => {
     ["abs", "i"], ["acos", "i"], ["asin", "i"], ["atan", "i"], ["ceil", "i"], ["charlen", "s"], ["cos", "i"],
     ["cosh", "i"], ["dbmaxlen", "s"], ["exp", "i"], ["floor", "i"], ["frac", "i"], ["lines", "tab"], ["log", "i"],
     ["log10", "i"], ["numofchar", "s"], ["sign", "i"], ["sin", "i"], ["sinh", "i"], ["sqrt", "i"],
-    ["strlen", "s"], ["tan", "i"], ["tanh", "i"], ["trunc", "i"], ["xstrlen", "x"]];
+    ["strlen", "s"], ["tan", "i"], ["tanh", "i"], ["trunc", "i"], ["xstrlen", "x"],
+    ["factorial", "i"], ["erf", "i"], ["erfc", "i"], ["erf_inv", "i"], ["erfc_inv", "i"], ["gamma", "i"],
+    ["log_gamma", "i"]];
 
   for (const [name, argument] of functions) {
     const message = `Built-in function "${name}" takes its argument without a parameter name`;
@@ -48,6 +50,8 @@ describe("syntax.ts, built-in functions with one unnamed argument", () => {
   for (const body of [
     "i = ipow( base = i exp = 2 ).",
     "i = nmax( val1 = i val2 = 1 ).",
+    "i = binomial( n = i k = 2 ).",
+    "i = gamma_lower( arg = 2 limit = 1 ).",
     "i = round( val = i dec = 0 ).",
     "s = condense( val = s ).",
     "s = boolc( i = 1 ).",

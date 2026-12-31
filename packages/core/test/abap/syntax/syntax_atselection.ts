@@ -99,6 +99,46 @@ START-OF-SELECTION.
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("ok, DATA after the class implementation is global", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS m.
+ENDCLASS.
+
+AT SELECTION-SCREEN OUTPUT.
+  WRITE 'a'.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD m.
+  ENDMETHOD.
+ENDCLASS.
+
+DATA lo TYPE REF TO lcl.
+
+START-OF-SELECTION.
+  CREATE OBJECT lo.`;
+    const issues = runProgram(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("error, DATA in the event block is local, also with a class implementation after it", () => {
+    const abap = `
+CLASS lcl DEFINITION.
+ENDCLASS.
+
+AT SELECTION-SCREEN OUTPUT.
+  DATA lo TYPE REF TO lcl.
+
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+
+START-OF-SELECTION.
+  CREATE OBJECT lo.`;
+    const issues = runProgram(abap);
+    expect(issues[0]?.getMessage()).to.include("not found");
+  });
+
   it("expect error", () => {
     const abap = `
 AT SELECTION-SCREEN.

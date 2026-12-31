@@ -12,6 +12,7 @@ import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
 import {BasicTypes} from "../basic_types";
 import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {TypedIdentifier} from "../../types/_typed_identifier";
@@ -135,6 +136,10 @@ export class NewObject {
       return;
     }
 
+    if (!(type instanceof ObjectReferenceType) && this.duplicateComponent(node, input)) {
+      return;
+    }
+
     const letScoped = Let.runSyntax(node.findDirectExpression(Expressions.Let), input);
     if (type instanceof ObjectReferenceType) {
       this.parameters(node, type, input);
@@ -152,6 +157,23 @@ export class NewObject {
     if (letScoped === true) {
       input.scope.pop(node.getLastToken().getEnd());
     }
+  }
+
+  /** components of a data type parse as named parameters, "NEW ty( f = 1 f = 2 )" gives a component twice */
+  private static duplicateComponent(node: ExpressionNode, input: SyntaxInput): boolean {
+    const names = new Set<string>();
+    for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
+      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
+      if (name && names.has(name)) {
+        const message = "Duplicate field assignment";
+        input.issues.push(syntaxIssue(input, p.getFirstToken(), message));
+        return true;
+      }
+      if (name) {
+        names.add(name);
+      }
+    }
+    return false;
   }
 
   /** a single value or components of a data type, each source infers from the type of what it fills */
@@ -203,7 +225,7 @@ export class NewObject {
         return;
       }
       const sourceType = Source.runSyntax(source, input, type);
-      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type, source) === false) {
+      if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

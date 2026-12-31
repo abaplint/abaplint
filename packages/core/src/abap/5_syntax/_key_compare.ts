@@ -13,11 +13,11 @@ export function countLeadingNot(node: ExpressionNode): number {
   return count;
 }
 
-/** True if a conjunct of the WHERE condition reachable through AND only, ie. not under OR or an odd number of NOT,
+/** True if a conjunct of the WHERE condition reachable through AND only, ie. not under OR, EQUIV or an odd number of NOT,
  *  compares the key component with = or IS INITIAL. Without such a comparison of its first component,
  *  a sorted key cannot be used to optimize the WHERE condition */
 export function hasKeyCompare(cond: ExpressionNode, component: string): boolean {
-  if (cond.findDirectTokenByText("OR") !== undefined) {
+  if (cond.findDirectTokenByText("OR") !== undefined || cond.findDirectTokenByText("EQUIV") !== undefined) {
     return false;
   }
   for (const child of cond.getChildren()) {
@@ -42,10 +42,16 @@ export function hasKeyCompare(cond: ExpressionNode, component: string): boolean 
   return false;
 }
 
-/** True if the WHERE condition can be optimized with a sorted key that starts with the component: a conjunct has to
- *  compare it with =, <, <=, >, >=, BETWEEN or IS INITIAL. Negations are resolved first, "NOT ( k <> 1 OR n = 2 )"
- *  is "k = 1 AND n <> 2" */
-export function isOptimizableForSortedKey(cond: ExpressionNode, component: string, negated = false): boolean {
+/** True if the WHERE condition can be optimized with a sorted key: a conjunct has to compare a component that covers
+ *  the start of the key with =, <, <=, >, >=, BETWEEN or IS INITIAL. Negations are resolved first,
+ *  "NOT ( k <> 1 OR n = 2 )" is "k = 1 AND n <> 2" */
+export function isOptimizableForSortedKey(cond: ExpressionNode, coversStart: (component: string) => boolean,
+                                          negated = false): boolean {
+  if (cond.findDirectTokenByText("EQUIV") !== undefined) {
+    // neither side has to be true, also when negated
+    return false;
+  }
+
   // the operands of each part between OR
   const parts: ExpressionNode[][] = [[]];
   for (const child of cond.getChildren()) {
@@ -67,14 +73,14 @@ export function isOptimizableForSortedKey(cond: ExpressionNode, component: strin
   return conjuncts.some(c => {
     const negatedConjunct = negated !== (countLeadingNot(c) % 2 === 1);
     if (c.get() instanceof Expressions.ComponentCompare) {
-      return isSortedKeyCompare(c, component, negatedConjunct);
+      return isSortedKeyCompare(c, coversStart, negatedConjunct);
     }
     const sub = c.findDirectExpression(Expressions.ComponentCond);
-    return sub !== undefined && isOptimizableForSortedKey(sub, component, negatedConjunct);
+    return sub !== undefined && isOptimizableForSortedKey(sub, coversStart, negatedConjunct);
   });
 }
 
-function isSortedKeyCompare(compare: ExpressionNode, component: string, negated: boolean): boolean {
+function isSortedKeyCompare(compare: ExpressionNode, coversStart: (component: string) => boolean, negated: boolean): boolean {
   const chain = compare.findDirectExpression(Expressions.ComponentChainSimple);
   // the start of the component, "k(2)", is possible too, but not a part at an offset
   if (chain === undefined || chain.findDirectExpression(Expressions.FieldOffset) !== undefined) {
@@ -83,7 +89,7 @@ function isSortedKeyCompare(compare: ExpressionNode, component: string, negated:
   const name = chain.getChildren()
     .filter(c => !(c.get() instanceof Expressions.FieldLength))
     .map(c => c.concatTokens()).join("").toUpperCase();
-  if (name !== component) {
+  if (coversStart(name) === false) {
     return false;
   }
 
