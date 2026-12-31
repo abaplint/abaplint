@@ -87,6 +87,10 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
+  /** the first token behind the first line of the statement */
+  private firstEnd = 0;
+  /** the statement opens a block, so its other lines are indented by one more step than the block */
+  private readonly opensBlock: boolean;
   private readonly groups: IGroup[] = [];
   private readonly index = new Map<AbstractToken, number>();
   /** calculations that are done together with the one around them */
@@ -99,6 +103,7 @@ export class Layout {
                      private readonly gaps: readonly string[] = [],
                      /** the column where the statement starts, only for the full format */
                      private readonly indent = 0) {
+    this.opensBlock = full && this.isOpeningBlock(statement);
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
     tokens.forEach((t, i) => {
@@ -118,6 +123,31 @@ export class Layout {
     if (full) {
       this.splitGroups();
     }
+  }
+
+  /** the steps of a line behind a comment, "open" is the token that it is indented from */
+  public findSteps(open: number, steps = 1): number {
+    return this.opensBlock && open < this.firstEnd ? steps + 1 : steps;
+  }
+
+  private isOpeningBlock(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.If
+      || type instanceof Statements.ElseIf
+      || type instanceof Statements.While
+      || type instanceof Statements.Loop
+      || type instanceof Statements.LoopAtScreen
+      || type instanceof Statements.Do
+      || type instanceof Statements.When
+      || type instanceof Statements.WhenType
+      || type instanceof Statements.Catch
+      || type instanceof Statements.SelectLoop
+      || type instanceof Statements.WithLoop
+      || type instanceof Statements.Provide
+      || type instanceof Statements.Form
+      || type instanceof Statements.FunctionModule
+      || type instanceof Statements.MethodImplementation
+      || type instanceof Statements.AtSelectionScreen;
   }
 
   private visit(nodes: readonly Node[], isInTemplate: boolean) {
@@ -205,6 +235,18 @@ export class Layout {
         }
       }
     }
+
+    this.firstEnd = this.tokens.findIndex((_, i) => i > this.start
+      && (this.expected[i].line !== undefined || (this.gaps[i].includes("\n") && this.gaps[i].trim() !== "")));
+    // the content of a bracket is not affected, the closing one separates it from the block
+    for (const group of this.groups.filter(g => g.isSplit && g.close === undefined)) {
+      for (const part of group.parts) {
+        const line = this.expected[this.index.get(part.first)!].line;
+        if (line !== undefined && "open" in line && line.open === group.open) {
+          line.steps = this.findSteps(group.open, part.steps);
+        }
+      }
+    }
   }
 
   /** the tokens at the start of the lines, with the column where the line ends */
@@ -220,7 +262,8 @@ export class Layout {
         indent = (indents[line.open] ?? this.indent) + line.steps * STEP;
         lines.push({start: i, end: indent});
       } else if (i > this.start && gap.includes("\n") && gap.trim() !== "") {
-        indent = isEnd ? this.indent : (indents[this.partOf[i] ?? this.start] ?? this.indent) + STEP;
+        indent = isEnd ? this.indent : (indents[this.partOf[i] ?? this.start] ?? this.indent)
+          + this.findSteps(this.partOf[i] ?? this.start) * STEP;
         lines.push({start: i, end: indent});
       } else if (i > this.start) {
         lines[lines.length - 1].end += join?.blanks ?? (gap === "" ? 0 : 1);
@@ -652,7 +695,10 @@ export class Layout {
         || (word === "PUBLIC" && previous !== "CREATE")
         || (word === "FRIENDS" && previous !== "GLOBAL");
     }
-    return isBehindWord === false
+    // the previous clause ends with a word, as in "IGNORING CASE RESULTS tab"
+    const isBehindClause = i > 1 && /^(CASE|MODE|BLANKS|INPUT|OUTPUT|APPENDING|LINEFEED|DEFAULT|ERRORS|RETURN)$/.test(previous)
+      && /^(ON|OFF)$/.test(word) === false;
+    return (isBehindWord === false || isBehindClause)
       && (/^(OF|AS|AND|OR|EQUIV|NOT|IS|EQ|NE|GT|LT|GE|LE)$/.test(word) === false || (word === "AND" && next === "RETURN"));
   }
 
