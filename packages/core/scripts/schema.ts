@@ -78,6 +78,7 @@ import {DoubleColonConf} from "../src/rules/double_colon";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
 import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
+import {DynamicCallParameterTypeConf} from "../src/rules/dynamic_call_parameter_type";
 import {DynamicNameExistsConf} from "../src/rules/dynamic_name_exists";
 import {DynamicWhereEmptyConf} from "../src/rules/dynamic_where_empty";
 import {DynproChecksConf} from "../src/rules/dynpro_checks";
@@ -378,6 +379,7 @@ export interface IConfig {
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
+    "dynamic_call_parameter_type"?: DynamicCallParameterTypeConf | boolean,
     "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
@@ -667,6 +669,7 @@ export interface IConfig {
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
+    "dynamic_call_parameter_type"?: DynamicCallParameterTypeConf | boolean,
     "dynamic_name_exists"?: DynamicNameExistsConf | boolean,
     "dynamic_where_empty"?: DynamicWhereEmptyConf | boolean,
     "dynpro_checks"?: DynproChecksConf | boolean,
@@ -760,6 +763,7 @@ export interface IConfig {
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
+    "no_nested"?: NoNestedConf | boolean,
     "no_prefixes"?: NoPrefixesConf | boolean,
     "no_public_attributes"?: NoPublicAttributesConf | boolean,
     "no_yoda_conditions"?: NoYodaConditionsConf | boolean,
