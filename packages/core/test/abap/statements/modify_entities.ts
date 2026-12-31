@@ -198,6 +198,63 @@ const tests = [
       ENTITY Plan
         EXECUTE calculate FROM lt_action
           REQUEST ls_request.`,
+
+  `MODIFY ENTITIES OF z_i_travel IN LOCAL MODE
+      ENTITY Travel
+        CREATE AUTO FILL CID WITH lt_create
+      MAPPED DATA(mapped).`,
+
+  `MODIFY ENTITIES OF z_i_travel IN LOCAL MODE
+      ENTITY Travel
+        CREATE AUTO FILL CID SET FIELDS WITH lt_create
+      MAPPED DATA(mapped).`,
+
+  `MODIFY ENTITIES OF z_i_travel IN LOCAL MODE
+      ENTITY Travel
+        CREATE BY \\_Booking SET FIELDS WITH lt_create
+      FAILED DATA(failed).`,
+
+  `MODIFY ENTITIES OF z_i_travel IN LOCAL MODE
+      ENTITY Travel
+        CREATE BY \\_Booking AUTO FILL CID SET FIELDS WITH lt_create.`,
+
+  `MODIFY ENTITIES OF z_i_travel IN LOCAL MODE
+      ENTITY Travel
+        CREATE SET FIELDS WITH lt_travel
+        CREATE BY \\_Booking AUTO FILL CID FIELDS ( flight_date price ) WITH lt_booking
+        UPDATE SET FIELDS WITH lt_update
+        DELETE FROM lt_delete
+      ENTITY Booking
+        UPDATE FIELDS ( price ) WITH lt_price
+      FAILED DATA(failed)
+      REPORTED DATA(reported).`,
+
+  `MODIFY ENTITIES OF z_i_travel
+      ENTITY Travel
+        EXECUTE copyTravel AUTO FILL CID WITH lt_copy
+      MAPPED DATA(mapped).`,
+
+  `MODIFY ENTITY z_i_travel
+      CREATE AUTO FILL CID WITH lt_create
+      MAPPED FINAL(mapped).`,
+
+  `MODIFY ENTITY z_i_travel
+      CREATE BY \\_Booking AUTO FILL CID FIELDS ( flight_date price ) WITH lt_create
+      MAPPED FINAL(mapped).`,
+
+  `MODIFY ENTITY z_i_travel
+      CREATE SET FIELDS WITH lt_create
+      CREATE BY \\_Booking SET FIELDS WITH lt_booking
+      UPDATE SET FIELDS WITH lt_update
+      FAILED FINAL(failed)
+      REPORTED FINAL(reported).`,
+
+  `MODIFY ENTITY z_i_travel
+      CREATE FROM lt_create
+      CREATE BY \\_Booking FROM lt_booking
+      UPDATE FROM lt_update
+      DELETE FROM lt_delete
+      FAILED FINAL(failed).`,
 ];
 
 statementType(tests, "MODIFY ENTITIES", Statements.ModifyEntities);
@@ -207,7 +264,10 @@ statementExpectFail([
       ENTITY Plan
         CREATE FROM lt_create
           REQUEST ls_request.`,
-], "MODIFY ENTITIES REQUEST is only valid for EXECUTE");
+  `MODIFY ENTITIES OF z_i_plan
+      ENTITY Plan
+        UPDATE AUTO FILL CID SET FIELDS WITH lt_update.`,
+], "MODIFY ENTITIES, REQUEST is only valid for EXECUTE, AUTO FILL CID not valid for UPDATE");
 
 statementVersionOk([
   {abap: `MODIFY ENTITIES OF zi_foobar

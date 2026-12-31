@@ -8,6 +8,13 @@ async function applyFixes(reg: IRegistry, fs: PartialFS) {
   await new ApplyFixes().applyFixes(reg, fs, {quiet: true});
 }
 
+/** block_indentation contradicts the layout that line_break_multiple_parameters and align_parameters give */
+function withoutBlockIndentation(): Config {
+  const config = Config.getDefault().get();
+  config.rules["block_indentation"] = false;
+  return new Config(JSON.stringify(config));
+}
+
 describe("Apply fixes", () => {
   it("test 1", async () => {
     const file = new MemoryFile("zfoobar.prog.abap", "CREATE OBJECT lo_obj.");
@@ -25,7 +32,7 @@ describe("Apply fixes", () => {
 
   it("test 2, subsequent fix,", async () => {
     const file = new MemoryFile("zfoobar.prog.abap", "method( var1 = value1 var2 = value2 ).\n");
-    const reg = new Registry().addFile(file).parse();
+    const reg = new Registry(withoutBlockIndentation()).addFile(file).parse();
 
     const jsonFiles: any = {};
     jsonFiles[file.getFilename()] = file.getRaw();
@@ -213,7 +220,7 @@ ENDCLASS.
   it("only the rules asked for, the other rules still apply without the option", async () => {
     const abap = "CREATE OBJECT lo_obj.\nmethod( var1 = value1 var2 = value2 ).\n";
     const file = new MemoryFile("zfoobar.prog.abap", abap);
-    const reg = new Registry().addFile(file).parse();
+    const reg = new Registry(withoutBlockIndentation()).addFile(file).parse();
 
     const jsonFiles: any = {};
     jsonFiles[file.getFilename()] = file.getRaw();
