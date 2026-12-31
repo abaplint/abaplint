@@ -87,6 +87,8 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
+  /** the first tokens of the parameters in a definition, for these the TYPE is in a column */
+  public readonly parameters: number[] = [];
   /** the first token behind the first line of the statement */
   private firstEnd = 0;
   /** the statement opens a block, so its other lines are indented by one more step than the block */
@@ -610,7 +612,9 @@ export class Layout {
     const children = statement.getChildren() as readonly Node[];
     const list = this.findSectionList(statement);
     if (list) {
-      this.addSections(list);
+      this.addSections(list, type instanceof Statements.MethodDef
+        || type instanceof Statements.Events
+        || type instanceof Statements.Form);
     }
     if (type instanceof Statements.When) {
       const last = this.index.get(statement.getLastToken())! - 1;
@@ -891,7 +895,7 @@ export class Layout {
     return {parts, end, nodes};
   }
 
-  private addSections(list: readonly Node[]) {
+  private addSections(list: readonly Node[], isDefinition = false) {
     const sections = this.findSections(list);
     if (sections === undefined) {
       return;
@@ -899,6 +903,9 @@ export class Layout {
     const first = this.index.get(sections.parts[0].first)!;
     if (list.some(n => this.done.has(n))) {
       return; // it is in a bracket
+    }
+    if (isDefinition) {
+      this.parameters.push(...sections.parts.filter(p => p.steps === 2).map(p => this.index.get(p.first)!));
     }
     this.addGroup(sections.parts, first, sections.end, this.start, {isSplit: this.isShort(first, sections.end, sections.nodes) === false});
     this.addAssignments(sections.nodes);

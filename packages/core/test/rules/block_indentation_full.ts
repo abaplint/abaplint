@@ -250,9 +250,9 @@ PUBLIC SECTION.
   EVENTS changed EXPORTING VALUE(a) TYPE i VALUE(b) TYPE i OPTIONAL.
   METHODS foo ABSTRACT
     IMPORTING
-      !a TYPE i
+      !a         TYPE i
       VALUE(bcd) TYPE i DEFAULT 2
-      c TYPE i OPTIONAL
+      c          TYPE i OPTIONAL
       PREFERRED PARAMETER a
     EXPORTING
       d TYPE i
@@ -996,7 +996,7 @@ ENDFORM.
 `,
     output: `FORM foo
     USING
-      pv_first_long_parameter TYPE i
+      pv_first_long_parameter  TYPE i
       pv_second_long_parameter TYPE i
     CHANGING
       cv_long TYPE i.
@@ -1110,6 +1110,130 @@ lv_text = |Name: { lo_reader->get_name(
 `,
   },
   {
+    title: "columns of consecutive declarations and of parameters",
+    input: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+CONSTANTS c_a TYPE i VALUE 1.
+CONSTANTS c_longer TYPE string VALUE \`x\`.
+CONSTANTS c_none VALUE 'X'.
+DATA id TYPE i VALUE 1.
+DATA price LIKE sy-subrc VALUE 2 READ-ONLY.
+CLASS-DATA go_x TYPE REF TO zcl_foo.
+CLASS-DATA go_longer TYPE i.
+TYPES ty TYPE i.
+TYPES: ty_longer TYPE c LENGTH 10.
+TYPES ty_t TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+TYPES BEGIN OF ty_s.
+TYPES a TYPE i.
+TYPES longer TYPE i.
+TYPES END OF ty_s.
+TYPES ty_z TYPE i.
+METHODS read IMPORTING id TYPE i !price TYPE string OPTIONAL VALUE(description) TYPE string DEFAULT
+'a' type LIKE sy-subrc PREFERRED PARAMETER type EXPORTING ev TYPE i ev_long TYPE i RAISING cx_a cx_longer.
+METHODS: a IMPORTING VALUE(type) TYPE i REFERENCE(b) TYPE i c TYPE string OPTIONAL dddd TYPE i, longer IMPORTING a TYPE i.
+METHODS short IMPORTING a TYPE i bcd TYPE i.
+METHODS c IMPORTING aaaaa TYPE i " comment
+ b TYPE i
+ " other
+ cc TYPE i dddddddddddddddddddddd TYPE i.
+EVENTS foo EXPORTING VALUE(a_long_parameter) TYPE i VALUE(b) TYPE string VALUE(c) TYPE i.
+ENDCLASS.
+FORM foo TABLES pt STRUCTURE type pt_long LIKE lt_tab USING pv_a TYPE i pv_long TYPE string pv_b
+CHANGING cv TYPE i VALUE(cv_long) TYPE i.
+DATA: a TYPE i, data TYPE i, longer TYPE i.
+DATA b TYPE i.
+
+DATA longer TYPE i.
+STATICS s TYPE i.
+STATICS s_long TYPE i.
+FIELD-SYMBOLS <a> TYPE i.
+FIELD-SYMBOLS <long> TYPE any.
+a = 1.
+DATA c TYPE i. " one
+DATA cc TYPE string. " two
+ENDFORM.
+`,
+    output: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+  CONSTANTS c_a      TYPE i      VALUE 1.
+  CONSTANTS c_longer TYPE string VALUE \`x\`.
+  CONSTANTS c_none               VALUE 'X'.
+  DATA id    TYPE i        VALUE 1.
+  DATA price LIKE sy-subrc VALUE 2 READ-ONLY.
+  CLASS-DATA go_x      TYPE REF TO zcl_foo.
+  CLASS-DATA go_longer TYPE i.
+  TYPES ty         TYPE i.
+  TYPES: ty_longer TYPE c LENGTH 10.
+  TYPES ty_t       TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  TYPES BEGIN OF ty_s.
+    TYPES a      TYPE i.
+    TYPES longer TYPE i.
+  TYPES END OF ty_s.
+  TYPES ty_z TYPE i.
+  METHODS read
+    IMPORTING
+      id                 TYPE i
+      !price             TYPE string OPTIONAL
+      VALUE(description) TYPE string DEFAULT 'a'
+      type               LIKE sy-subrc
+      PREFERRED PARAMETER type
+    EXPORTING
+      ev      TYPE i
+      ev_long TYPE i
+    RAISING
+      cx_a
+      cx_longer.
+  METHODS:
+    a
+      IMPORTING
+        VALUE(type)  TYPE i
+        REFERENCE(b) TYPE i
+        c            TYPE string OPTIONAL
+        dddd         TYPE i,
+    longer IMPORTING a TYPE i.
+  METHODS short IMPORTING a TYPE i bcd TYPE i.
+  METHODS c
+    IMPORTING
+      aaaaa TYPE i " comment
+      b     TYPE i
+      " other
+      cc                     TYPE i
+      dddddddddddddddddddddd TYPE i.
+  EVENTS foo
+    EXPORTING
+      VALUE(a_long_parameter) TYPE i
+      VALUE(b)                TYPE string
+      VALUE(c)                TYPE i.
+ENDCLASS.
+FORM foo
+    TABLES
+      pt STRUCTURE type
+      pt_long LIKE lt_tab
+    USING
+      pv_a    TYPE i
+      pv_long TYPE string
+      pv_b
+    CHANGING
+      cv             TYPE i
+      VALUE(cv_long) TYPE i.
+  DATA:
+    a      TYPE i,
+    data   TYPE i,
+    longer TYPE i.
+  DATA b TYPE i.
+
+  DATA longer TYPE i.
+  STATICS s      TYPE i.
+  STATICS s_long TYPE i.
+  FIELD-SYMBOLS <a>    TYPE i.
+  FIELD-SYMBOLS <long> TYPE any.
+  a = 1.
+  DATA c  TYPE i.      " one
+  DATA cc TYPE string. " two
+ENDFORM.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
@@ -1154,7 +1278,7 @@ CONSTANTS:
       x TYPE i VALUE 1,
     END OF sub,
   END OF c.
-CONSTANTS lone TYPE i VALUE 1.
+CONSTANTS lone   TYPE i      VALUE 1.
 CONSTANTS lonely TYPE string VALUE \`1\`.
 TYPES:
   BEGIN OF ENUM e,
@@ -1311,7 +1435,7 @@ baz( ). " baz
   INCLUDE TYPE x.
   TYPES type TYPE i.
 TYPES END OF ty. " close
-DATA x TYPE i. " x
+DATA x      TYPE i. " x
 DATA longer TYPE i.
 DATA:
   a      TYPE i,      " a

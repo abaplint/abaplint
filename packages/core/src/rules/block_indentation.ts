@@ -46,6 +46,9 @@ const PAIR_MARK = "\uE003";
 const MARKS = [TYPE_MARK, VALUE_MARK, PAIR_MARK, COMMENT_MARK];
 const ANY_MARK = /[\uE000-\uE003]/g;
 
+/** declarations that are not in a chain, only the ones with the same keyword have the same columns */
+const DECLARATION = /^\s*(DATA|CLASS-DATA|CONSTANTS|STATICS|TYPES|FIELD-SYMBOLS):?\s+\S/i;
+
 /** a part of the file, and the texts for it, the marks in them are replaced later */
 interface IPiece {
   from: Position;
@@ -103,9 +106,11 @@ same everywhere. One step is always two blanks. In addition to the above:
 - there is one statement per line, and the statements in a block are indented by one step
 - a branch or section is in the column of the statement that it belongs to: ELSE of IF, CATCH and CLEANUP of TRY, WHEN of CASE,
 and PUBLIC SECTION of CLASS
-- in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE in a chain or
-structure, and the "=" of arguments and components that have a line of their own. An argument with more lines is not aligned and
-ends the column, like an empty line or a comment. Only for these there can be more than one blank, so not in statements like "a = 1."
+- in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE of declarations,
+TYPE of the parameters of METHODS, EVENTS and FORM, and the "=" of arguments and components, if these have a line of their own.
+LIKE is in the column of TYPE. Declarations that are not in a chain are only in one column if they have the same keyword, like DATA.
+An argument with more lines is not aligned and ends the column, like an empty line or a comment. Only for these there can be more
+than one blank, so not in statements like "a = 1."
 - keywords and pragmas are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
 with *", *{, *} or *$, which are from tools
@@ -283,6 +288,8 @@ l_text = me->reader(
       const found = line?.indexOf(mark) ?? -1;
       return found < 0 && mark === TYPE_MARK ? line?.indexOf(VALUE_MARK) ?? -1 : found;
     };
+    const keyword = (line: string) => mark === TYPE_MARK || mark === VALUE_MARK
+      ? line.match(DECLARATION)?.[1].toUpperCase() : undefined;
     for (let i = 0; i < lines.length; i++) {
       if (position(lines[i]) < 0) {
         continue;
@@ -295,7 +302,8 @@ l_text = me->reader(
         previous--;
       }
       const isEnd = mark === COMMENT_MARK && previous >= 0 && this.indentation(lines[previous]) > indent;
-      while (isEnd === false && position(lines[last + 1]) >= 0 && this.indentation(lines[last + 1]) === indent) {
+      while (isEnd === false && position(lines[last + 1]) >= 0 && this.indentation(lines[last + 1]) === indent
+          && keyword(lines[last + 1]) === keyword(lines[i])) {
         last++;
       }
       const widths = lines.slice(i, last + 1).map(position);
@@ -340,21 +348,15 @@ l_text = me->reader(
   private findPlaces(statements: readonly StatementNode[], rows: readonly string[], expected: ReadonlyMap<StatementNode, number>) {
     const ret = new Map<StatementNode, IPlace>();
     let previous: Position | undefined = undefined;
-    let structures = 0;
     let previousType: StatementNode | undefined = undefined;
     for (const statement of statements) {
-      if (Indent.isBeginOfStructure(statement)) {
-        structures++;
-      } else if (Indent.isEndOfStructure(statement)) {
-        structures--;
-      }
       ret.set(statement, {
         previousInChain: undefined,
         previousOnLine: previous?.getRow() === statement.getFirstToken().getRow() ? previous : undefined,
         isNextMethod: this.isNextMethod(previousType, statement),
         indent: expected.get(statement),
         indentInChain: undefined,
-        hasColumn: structures > 0 && this.isDeclaration(statement),
+        hasColumn: this.isDeclaration(statement),
       });
       previous = statement.getLastToken().getEnd();
       previousType = statement;
@@ -373,7 +375,6 @@ l_text = me->reader(
         const place: IPlace = ret.get(statement)!;
         place.previousInChain = last;
         place.indentInChain = oneLine ? undefined : indent + steps * STEP;
-        place.hasColumn = oneLine === false && this.isDeclaration(statement);
         if (Indent.isBeginOfStructure(statement)) {
           steps++;
         }
@@ -671,6 +672,13 @@ l_text = me->reader(
         texts[typed] = " "; // the other way around, so it does not fit the columns
       } else if (value > 0 && texts[value] === " ") {
         texts[value] = VALUE_MARK;
+      }
+      for (const parameter of layout.parameters) {
+        // behind the name, which can be "type" or "VALUE(type)" too
+        const type = texts.findIndex((t, i) => i > parameter && t !== "");
+        if (texts[parameter].includes("\n") && texts[type] === " " && /^(TYPE|LIKE)$/i.test(tokens[type].getStr())) {
+          texts[type] = TYPE_MARK;
+        }
       }
       for (const {name, operator, end} of layout.pairs) {
         // it has a line of its own, also after the fix, like in gofmt a value with more lines is not in the column
