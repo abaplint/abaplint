@@ -27,6 +27,8 @@ interface IPlace {
   previousInChain: AbstractToken | undefined;
   /** the end of the previous statement, if it is on the same line */
   previousOnLine: Position | undefined;
+  /** the statement is a METHOD behind an ENDMETHOD */
+  isNextMethod: boolean;
   /** the indentation of the statement or chain, undefined if it is not known */
   indent: number | undefined;
   /** the indentation of the part of the chain, undefined if there is no chain or if it is on one line */
@@ -104,35 +106,34 @@ and PUBLIC SECTION of CLASS
 - in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE in a chain or
 structure, and the "=" of arguments and components that have a line of their own. An argument with more lines is not aligned and
 ends the column, like an empty line or a comment. Only for these there can be more than one blank, so not in statements like "a = 1."
-- keywords are upper case and identifiers lower case, without exceptions
+- keywords and pragmas are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
 with *", *{, *} or *$, which are from tools
 - there is one blank where the code has more than one, and none in front of the end of the statement
-- there is at most one empty line in a row, none at the start of the file, no blanks at the end of a line, and one line break at
+- there is one empty line between methods, and none in a statement, except between the parts of a chain. Everywhere else there is at
+most one in a row, none at the start of the file, no blanks at the end of a line, and one line break at
 the end of the file
 - if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line
 - a line break in a calculation or concatenation is in front of the operator
 - brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
 - if a chain like "DATA: a TYPE i, b TYPE i." is not on one line, then each part of it starts a line, indented by one more step for
 each BEGIN OF around it
-- if the parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on are not on one line, then
-words like EXPORTING are alone on their lines, with each parameter on a line of its own
+- a call with more than one parameter is never on one line, and one with a single parameter is, unless the parameter has more lines,
+there is a comment in it, or the line would be longer than 120 characters without its indentation. This is also the case for the
+parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on: words like EXPORTING are alone on their
+lines, with each parameter on a line of its own. It is not the case for the components of VALUE
 - if a SELECT, or a LOOP, READ, MODIFY or DELETE of an internal table is not on one line, then each
 clause starts a line, and also each field or key component if these are not on one line
 - all other lines are indented by one step from the start of the statement or argument
 
-Line breaks are only added for these cases, there is no maximum length of a line. Native SQL, the content of macros,
+Line breaks are only added for these cases, not because a line is long. Native SQL, the content of macros,
 and statements with syntax errors are not changed. The indentation, also of comments, is not checked in files with syntax errors.
 
-Rules to switch off with fullFormat, as this rule decides the layout:
-- these contradict it, their quick fixes and the one of this rule undo each other: align_parameters, align_pseudo_comments,
-align_type_expressions, in_statement_indentation, indentation, line_only_punc, and also keyword_case with other options than
-the default
-- these are not needed: colon_missing_space, contains_tab, double_space, final_newline,
-keep_single_parameter_on_one_line, keyword_case, line_break_multiple_parameters, max_one_method_parameter_per_line,
-max_one_statement, sequential_blank, space_before_colon, space_before_dot, start_at_tab, whitespace_end
-
-The rules empty_line_in_statement and newline_between_methods can be used with it, a single empty line is not changed.`,
+This is the only layout rule that is needed with fullFormat. Switch off all others, some of them contradict it, and then the quick
+fixes undo each other: align_parameters, align_pseudo_comments, align_type_expressions, colon_missing_space, contains_tab,
+double_space, empty_line_in_statement, final_newline, in_statement_indentation, indentation, keep_single_parameter_on_one_line,
+keyword_case, line_break_multiple_parameters, line_only_punc, max_one_method_parameter_per_line, max_one_statement,
+newline_between_methods, sequential_blank, space_before_colon, space_before_dot, start_at_tab, whitespace_end`,
       tags: [RuleTag.SingleFile, RuleTag.Whitespace, RuleTag.Quickfix],
       badExample: `me->read( EXPORTING i_name  = l_name
           IMPORTING e_text  = DATA(l_text)
@@ -229,7 +230,9 @@ l_text = me->reader(
       }
     }
     pieces.push(...this.checkComments(file, rows, statements, expected, inside));
-    pieces.push(...this.checkLines(file, rows, inside));
+    const ends = code.filter((s, i) => code[i + 1] && this.isNextMethod(s, code[i + 1])
+      && s.getLastToken().getRow() < code[i + 1].getFirstToken().getRow()).map(s => s.getLastToken().getRow());
+    pieces.push(...this.checkLines(file, rows, inside, new Set(ends)));
     this.alignColumns(rows, pieces);
 
     const issues = pieces.map(p => p.getIssue()).filter(i => i !== undefined);
@@ -298,6 +301,10 @@ l_text = me->reader(
     return ret;
   }
 
+  private isNextMethod(previous: StatementNode | undefined, statement: StatementNode): boolean {
+    return previous?.get() instanceof Statements.EndMethod && statement.get() instanceof Statements.MethodImplementation;
+  }
+
   private findChains(statements: readonly StatementNode[]): StatementNode[][] {
     const chains = new Map<string, StatementNode[]>();
     for (const statement of statements) {
@@ -329,6 +336,7 @@ l_text = me->reader(
     const ret = new Map<StatementNode, IPlace>();
     let previous: Position | undefined = undefined;
     let structures = 0;
+    let previousType: StatementNode | undefined = undefined;
     for (const statement of statements) {
       if (Indent.isBeginOfStructure(statement)) {
         structures++;
@@ -338,16 +346,19 @@ l_text = me->reader(
       ret.set(statement, {
         previousInChain: undefined,
         previousOnLine: previous?.getRow() === statement.getFirstToken().getRow() ? previous : undefined,
+        isNextMethod: this.isNextMethod(previousType, statement),
         indent: expected.get(statement),
         indentInChain: undefined,
         hasColumn: structures > 0 && this.isDeclaration(statement),
       });
       previous = statement.getLastToken().getEnd();
+      previousType = statement;
     }
 
     for (const chain of this.findChains(statements)) {
       const row = chain[0].getFirstToken().getRow();
-      const oneLine = row === chain[chain.length - 1].getLastToken().getRow();
+      const oneLine = row === chain[chain.length - 1].getLastToken().getRow()
+        && chain.every(s => this.isOnOneLine(s, rows));
       const indent = expected.get(chain[0]) ?? this.indentation(rows[row - 1]);
       let steps = 1;
       let last: AbstractToken | undefined = undefined;
@@ -366,6 +377,14 @@ l_text = me->reader(
       }
     }
     return ret;
+  }
+
+  /** false if line breaks are added to a part of a chain, then the other parts start lines too */
+  private isOnOneLine(statement: StatementNode, rows: readonly string[]): boolean {
+    const colon = statement.getColon()!.getStart();
+    const tokens = statement.getTokens().filter(t => !(t instanceof Pragma));
+    const start = tokens.findIndex(t => t.getStart().isAfter(colon));
+    return start < 0 || this.findLayout(statement, tokens, true, start, rows).expected.every(e => e.line === undefined);
   }
 
   /** the position of VALUE in a declaration */
@@ -478,7 +497,7 @@ l_text = me->reader(
   }
 
   /** blanks at the end of lines, and empty lines, the ones in statements are checked with the statement */
-  private checkLines(file: ABAPFile, rows: readonly string[], inside: readonly boolean[]): IPiece[] {
+  private checkLines(file: ABAPFile, rows: readonly string[], inside: readonly boolean[], methodEnds: ReadonlySet<number>): IPiece[] {
     const pieces: IPiece[] = [];
     const add = (start: Position, end: Position, text: string, message: string) => {
       pieces.push(this.buildPiece(file, rows, start, end, text, message));
@@ -497,7 +516,10 @@ l_text = me->reader(
       if (inside[i + 1] === true) {
         continue;
       }
-      if (trimmed[i] === "" && (i === 0 || trimmed[i - 1] === "")) {
+      if (methodEnds.has(i + 1) && trimmed[i + 1] !== "") {
+        add(new Position(i + 1, trimmed[i].length + 1), new Position(i + 1, rows[i].replace(/\r$/, "").length + 1), this.newline(rows),
+            "Use one empty line between methods");
+      } else if (trimmed[i] === "" && (i === 0 || trimmed[i - 1] === "")) {
         let next = i;
         while (trimmed[next] === "") {
           next++;
@@ -538,7 +560,7 @@ l_text = me->reader(
       return undefined;
     }
 
-    const layout = this.findLayout(statement, tokens, place !== undefined, start);
+    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows);
     if (place === undefined && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
@@ -672,21 +694,36 @@ l_text = me->reader(
   }
 
   /** a line break that is added can be a reason for more line breaks around it, so repeat it until there are no new ones */
-  private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number): Layout {
+  private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number,
+                     rows: readonly string[]): Layout {
     let lines = tokens.map(t => t.getRow());
+    if (full === false) {
+      return new Layout(statement, tokens, full, start, lines);
+    }
+
+    const commented = tokens.map((t, i) => i > 0 && this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()).trim() !== "");
+    /** the ones without their line break */
+    const joined = new Set<number>();
     for (;;) {
-      const layout = new Layout(statement, tokens, full, start, lines);
-      if (full === false) {
-        return layout;
-      }
-      let added = 0;
+      const layout = new Layout(statement, tokens, full, start, lines, commented);
+      layout.joined.forEach(i => joined.add(i));
+      let moved = 0;
+      let changed = false;
       const next = lines.map((line, i) => {
-        if (i > start && layout.expected[i].line !== undefined && line === lines[i - 1]) {
-          added++;
+        if (i > start && layout.expected[i].line !== undefined) {
+          joined.delete(i);
+          if (line === lines[i - 1]) {
+            moved++;
+            changed = true;
+          }
+        } else if (joined.has(i) && line !== lines[i - 1]) {
+          moved -= line - lines[i - 1];
+          changed = true;
         }
-        return line + added;
+        return line + moved;
       });
-      if (added === 0) {
+      if (changed === false) {
+        joined.forEach(i => layout.expected[i].join = layout.expected[i].join ?? {blanks: 1, type: Join.KeepComment});
         return layout;
       }
       lines = next;
@@ -715,7 +752,7 @@ l_text = me->reader(
     } else if (place.previousOnLine && before.substring(place.previousOnLine.getCol() - 1).trim() === "") {
       return {
         from: place.previousOnLine,
-        text: newline + " ".repeat(indent),
+        text: newline.repeat(place.isNextMethod ? 2 : 1) + " ".repeat(indent),
         indent,
         problem: `Start a new line at "${token.getStr()}"`,
       };
@@ -760,12 +797,13 @@ l_text = me->reader(
     }
 
     // the marks for the columns are replaced later, so if this is a problem is not known yet
-    gap.text = this.formatComments(gap.text, newline, isEnd || token.getStr() === ")", isEnd);
+    const isNextInChain = i === 1 && layout.start === 1;
+    gap.text = this.formatComments(gap.text, newline, isEnd || token.getStr() === ")", isEnd, isNextInChain);
     return gap;
   }
 
   /** comments, pragmas and empty lines between two tokens */
-  private formatComments(text: string, newline: string, isClosing: boolean, isEnd: boolean): string {
+  private formatComments(text: string, newline: string, isClosing: boolean, isEnd: boolean, keepEmpty: boolean): string {
     if (text.trim() === "" && text.includes("\n") === false) {
       return text;
     }
@@ -775,7 +813,7 @@ l_text = me->reader(
     // pragmas, and a comment behind them
     const comment = lines[0].indexOf("\"");
     const pragmas = comment >= 0 ? lines[0].substring(0, comment) : lines[0];
-    let first = pragmas.split(/\s+/).filter(p => p !== "").map(p => " " + p).join("");
+    let first = pragmas.split(/\s+/).filter(p => p !== "").map(p => " " + p.toUpperCase()).join("");
     if (comment >= 0) {
       first += COMMENT_MARK + lines[0].substring(comment).trimEnd();
     }
@@ -787,7 +825,7 @@ l_text = me->reader(
     const middle = lines.slice(1)
       .map(l => l.startsWith("*") ? this.formatComment(l) : l)
       .map(l => l.trim() === "" || l.startsWith("*") ? l.trimEnd() : " ".repeat(indent) + l.trim())
-      .filter((l, i, list) => l !== "" || i === 0 || list[i - 1] !== "");
+      .filter((l, i, list) => l !== "" || (keepEmpty && (i === 0 || list[i - 1] !== "")));
     return [first, ...middle, last].join(newline);
   }
 

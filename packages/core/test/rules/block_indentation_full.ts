@@ -348,7 +348,11 @@ PUBLIC SECTION.
       cx_static_check
       RESUMABLE(cx_dynamic_check).
   METHODS:
-    bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
+    bar
+      IMPORTING
+        a TYPE i
+      RETURNING
+        VALUE(r) TYPE i,
     moo
       EXCEPTIONS
         failed
@@ -518,6 +522,250 @@ x = VALUE #(
 `,
   },
   {
+    title: "more than one parameter is never on one line",
+    input: `me->two( EXPORTING i_a = 1 IMPORTING e_b = l_b ).
+me->count = me->add( i_a = 1 i_b = 2 ).
+me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one( i_a = me->add( i_a = 1 i_b = 2 ) ).
+x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+o = NEW lcl( a = 1 b = 2 ).
+RAISE EXCEPTION NEW lcx( a = 1 b = 2 ).
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1 b = 2.
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1.
+IF me->add( i_a = 1 i_b = 2 ) = 3 AND x = 1.
+ENDIF.
+s = |a { me->add( i_a = 1 i_b = 2 ) }|.
+CALL FUNCTION 'X' EXPORTING a = 1 EXCEPTIONS OTHERS = 1.
+CALL METHOD foo->bar EXPORTING a = 1 b = 2.
+PERFORM foo USING a b.
+PERFORM foo USING a.
+WRITE: / me->add( i_a = 1 i_b = 2 ), b.
+a = 1. me->add( i_a = 1 i_b = 2 ). " c
+s = replace( val = s sub = \`a\` with = \`b\` ).
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+METHODS a IMPORTING x TYPE i y TYPE i.
+METHODS a2 IMPORTING x TYPE i RETURNING VALUE(r) TYPE i.
+METHODS a3 IMPORTING VALUE(x) TYPE i.
+METHODS: b IMPORTING x TYPE i y TYPE i, c.
+METHODS: d IMPORTING x TYPE i, e.
+ENDCLASS.
+`,
+    output: `me->two(
+  EXPORTING
+    i_a = 1
+  IMPORTING
+    e_b = l_b
+).
+me->count = me->add(
+  i_a = 1
+  i_b = 2
+).
+me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one(
+  i_a = me->add(
+    i_a = 1
+    i_b = 2
+  )
+).
+x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+o = NEW lcl(
+  a = 1
+  b = 2
+).
+RAISE EXCEPTION NEW lcx(
+  a = 1
+  b = 2
+).
+RAISE EXCEPTION TYPE lcx
+  EXPORTING
+    a = 1
+    b = 2.
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1.
+IF me->add(
+  i_a = 1
+  i_b = 2
+) = 3 AND x = 1.
+ENDIF.
+s = |a { me->add(
+  i_a = 1
+  i_b = 2
+) }|.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+  EXCEPTIONS
+    OTHERS = 1.
+CALL METHOD foo->bar
+  EXPORTING
+    a = 1
+    b = 2.
+PERFORM foo
+  USING
+    a
+    b.
+PERFORM foo USING a.
+WRITE:
+  / me->add(
+    i_a = 1
+    i_b = 2
+  ),
+  b.
+a = 1.
+me->add(
+  i_a = 1
+  i_b = 2
+). " c
+s = replace(
+  val  = s
+  sub  = \`a\`
+  with = \`b\`
+).
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+  METHODS a
+    IMPORTING
+      x TYPE i
+      y TYPE i.
+  METHODS a2
+    IMPORTING
+      x TYPE i
+    RETURNING
+      VALUE(r) TYPE i.
+  METHODS a3 IMPORTING VALUE(x) TYPE i.
+  METHODS:
+    b
+      IMPORTING
+        x TYPE i
+        y TYPE i,
+    c.
+  METHODS: d IMPORTING x TYPE i, e.
+ENDCLASS.
+`,
+  },
+  {
+    title: "a single parameter is on one line",
+    input: `me->one(
+  i_a = 1
+).
+me->one( EXPORTING
+ i_a =
+  1 ).
+me->one(
+  2 ).
+me->one(
+).
+me->one(
+  i_a = me->one(
+    i_a = 1
+  )
+).
+me->one( me->add( i_a = 1 i_b = 2 ) ).
+me->one( " comment
+  1 ).
+me->one( i_a = 1 +
+  2 ).
+x = CONV i(
+  y ).
+o = NEW lcl(
+  a = 1 ).
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+
+  EXCEPTIONS
+
+    b = 2.
+me->one(
+  i_a = \`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\` ).
+`,
+    output: `me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one( 2 ).
+me->one( ).
+me->one( i_a = me->one( i_a = 1 ) ).
+me->one(
+  me->add(
+    i_a = 1
+    i_b = 2
+  )
+).
+me->one( " comment
+  1
+).
+me->one(
+  i_a = 1
+    + 2
+).
+x = CONV i( y ).
+o = NEW lcl( a = 1 ).
+CALL FUNCTION 'X' EXPORTING a = 1.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+  EXCEPTIONS
+    b = 2.
+me->one(
+  i_a = \`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\`
+).
+`,
+  },
+  {
+    title: "empty lines and pragmas",
+    input: `DATA: a TYPE i,
+
+  b TYPE i ##no_text.
+CLASS lcl IMPLEMENTATION.
+METHOD a.
+ENDMETHOD.
+METHOD b.
+ENDMETHOD. " x
+" comment
+METHOD c.
+ENDMETHOD. METHOD d.
+ENDMETHOD.   
+METHOD e.
+ENDMETHOD.
+
+
+METHOD f.
+ENDMETHOD.
+ENDCLASS.
+`,
+    output: `DATA:
+  a TYPE i,
+
+  b TYPE i ##NO_TEXT.
+CLASS lcl IMPLEMENTATION.
+  METHOD a.
+  ENDMETHOD.
+
+  METHOD b.
+  ENDMETHOD. " x
+
+  " comment
+  METHOD c.
+  ENDMETHOD.
+
+  METHOD d.
+  ENDMETHOD.
+
+  METHOD e.
+  ENDMETHOD.
+
+  METHOD f.
+  ENDMETHOD.
+ENDCLASS.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
@@ -635,8 +883,7 @@ bbb = 2.
   bbb = 4
   " comment
   ccccc = 5
-
-  d = 6
+  d     = 6
 ).
 foo(
   EXPORTING
@@ -875,8 +1122,8 @@ ENDFORM.
 
 const good = [
   "DATA: a TYPE i, b TYPE i.\n",
-  "METHODS foo IMPORTING a TYPE i RETURNING VALUE(r) TYPE i RAISING cx_root.\n",
-  "CALL FUNCTION 'FOO' EXPORTING a = 1 bcd = 2.\n",
+  "METHODS foo IMPORTING a TYPE i.\n",
+  "CALL FUNCTION 'FOO' EXPORTING a = 1.\n",
   "SELECT a b FROM tab INTO TABLE tab WHERE a = 1 AND b = 2.\n",
   "IF a = 1 AND ( b = 2 OR c = 3 ).\nENDIF.\n",
   "a = b+1(2).\n",
@@ -899,6 +1146,9 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
   {abap: "WHILE a = 1\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
   {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment, or more to align it with the lines around it`},
+  {abap: "foo( EXPORTING a = 1 IMPORTING b = c ).\n", row: 1, col: 6, message: `Start a new line at "EXPORTING"`},
+  {abap: "foo(\n  a = 1\n).\n", row: 2, col: 3, message: `Use one blank in front of "a"`},
+  {abap: "METHOD a.\nENDMETHOD.\nMETHOD b.\nENDMETHOD.\n", row: 2, col: 11, message: `Use one empty line between methods`},
   {abap: "foo(\n  a = 1\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
   {abap: "a = 1. \" foo   \n", row: 1, col: 13, message: `End the file with one line break`},
   {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},

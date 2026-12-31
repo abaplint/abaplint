@@ -8,6 +8,9 @@ import {ExpressionNode, StatementNode, TokenNode, TokenNodeRegex} from "../abap/
 
 export const STEP = 2;
 
+/** a call is not joined to a line that is longer than this, without its indentation */
+const MAX_JOINED = 120;
+
 type Node = ExpressionNode | TokenNode;
 
 /** an argument, or a word like EXPORTING, it starts a line */
@@ -24,6 +27,8 @@ interface IBracket {
   content: readonly Node[];
   /** the bracket only groups the operands of a calculation */
   isCalculation: boolean;
+  /** of a call, or a conversion, so there can be a single argument */
+  isCall?: boolean;
 }
 
 export enum Join {
@@ -58,6 +63,8 @@ export class Layout {
   public readonly partOf: (number | undefined)[];
   /** the ones in lists, for these the "=" is in a column */
   public readonly pairs: IPair[] = [];
+  /** the line breaks in front of these tokens are removed */
+  public readonly joined: number[] = [];
   private readonly index = new Map<AbstractToken, number>();
   /** calculations that are done together with the one around them */
   private readonly done = new Set<Node>();
@@ -66,7 +73,9 @@ export class Layout {
                      /** the first token of the statement itself, it is behind the colon or comma in a chain */
                      public readonly start: number,
                      /** the line of each token, these can be other lines than in the source, see findLayout */
-                     private readonly rows: readonly number[]) {
+                     private readonly rows: readonly number[],
+                     /** there is a comment or pragma in front of the token */
+                     private readonly commented: readonly boolean[] = []) {
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
     tokens.forEach((t, i) => {
@@ -155,14 +164,22 @@ export class Layout {
       close: children[close].getFirstToken(),
       content: children.slice(open + 1, close),
       isCalculation: calculation > 0,
+      isCall: node.get() instanceof Expressions.MethodCallParam
+        || node.get() instanceof Expressions.NewObject
+        || (calculation < 0 && children[open + 1]?.get() instanceof Expressions.ConvBody)
+        || (calculation < 0 && node.get() instanceof Expressions.Source && children[open + 1]?.get() instanceof Expressions.Source),
     };
   }
 
   private addBracket(bracket: IBracket) {
     const open = this.index.get(bracket.open);
     const close = this.index.get(bracket.close);
-    if (open === undefined || close === undefined || this.rows[open] === this.rows[close]) {
-      return; // the first ones are in front of the colon of a chained statement
+    if (open === undefined || close === undefined) {
+      return; // in front of the colon of a chained statement
+    } else if (this.rows[open] === this.rows[close] && (this.full === false || this.findParameters(bracket.content).length < 2)) {
+      return;
+    } else if (bracket.isCall && this.joinArgument(bracket, open, close)) {
+      return;
     }
 
     const parts = this.findParts(bracket.content);
@@ -178,6 +195,77 @@ export class Layout {
       this.expected[close + 1].join = {blanks: 0, type: Join.SameLine};
     }
     this.addAssignments(bracket.content);
+  }
+
+  /** a call with a single argument is on one line, if the argument is */
+  private joinArgument(bracket: IBracket, open: number, close: number): boolean {
+    if (this.full === false) {
+      return false;
+    }
+    const parameters = this.findParameters(bracket.content);
+    let value: Node | undefined = bracket.content[0];
+    if (parameters.length === 1) {
+      value = this.findParameterValue(parameters[0]);
+    } else if (parameters.length > 1 || bracket.content.length > 1) {
+      return false;
+    } else if (value?.get() instanceof Expressions.ConvBody) {
+      if (value.getChildren().length > 1) {
+        return false; // LET
+      }
+    } else if (value && !(value.get() instanceof Expressions.Source)) {
+      return false;
+    }
+    return this.join(open + 1, value ? this.index.get(value.getFirstToken())! : close, close, close);
+  }
+
+  private findParameterValue(parameter: Node): Node {
+    const children = parameter.getChildren() as readonly Node[];
+    return children[children.findIndex(c => c.getFirstToken().getStr() === "=") + 1] ?? parameter;
+  }
+
+  /** removes the line breaks from "first" to "value", and the one in front of "close", false if there are others up to "last" */
+  private join(first: number, value: number, close: number | undefined, last: number): boolean {
+    const breaks: number[] = [];
+    for (let i = first; i <= last; i++) {
+      if (this.commented[i] === true) {
+        return false;
+      } else if (this.rows[i] !== this.rows[i - 1]) {
+        if (i > value && i !== close) {
+          return false;
+        }
+        breaks.push(i);
+      }
+    }
+    // the line that the tokens are joined to
+    let start = first - 1;
+    while (start > 0 && this.rows[start - 1] === this.rows[start]) {
+      start--;
+    }
+    const length = this.tokens.slice(start, last + 1).reduce((sum, t) => sum + t.getStr().length + 1, 0);
+    if (length > MAX_JOINED) {
+      return false;
+    }
+    this.joined.push(...breaks);
+    return true;
+  }
+
+  /** the parameters of a call, not the ones of calls inside of it, and not the components of VALUE */
+  private findParameters(nodes: readonly Node[]): Node[] {
+    const ret: Node[] = [];
+    for (const node of nodes) {
+      const type = node.get();
+      if (type instanceof Expressions.ParameterS
+          || type instanceof Expressions.ParameterT
+          || type instanceof Expressions.ParameterException) {
+        ret.push(node);
+      } else if (type instanceof Expressions.MethodParameters
+          || type instanceof Expressions.ParameterListS
+          || type instanceof Expressions.ParameterListT
+          || type instanceof Expressions.ParameterListExceptions) {
+        ret.push(...this.findParameters(node.getChildren() as readonly Node[]));
+      }
+    }
+    return ret;
   }
 
   /** each part starts a line, "end" is the token behind the last part */
@@ -559,7 +647,16 @@ export class Layout {
     if (/^[.,]$/.test(this.tokens[end].getStr())) {
       end--;
     }
-    if (this.rows[first - 1] !== this.rows[end]) {
+    // a single parameter is on one line, and more than one never
+    const parameters = parts.filter(p => p.steps === 2);
+    if (parameters.length === 1) {
+      const parameter = nodes.find(n => n.getFirstToken() === parameters[0].first)!;
+      const value = this.index.get(this.findParameterValue(parameter).getFirstToken())!;
+      if (this.join(first, value, undefined, end)) {
+        return;
+      }
+    }
+    if (this.rows[first - 1] !== this.rows[end] || parameters.length > 1) {
       this.addParts(parts, this.start, end + 1);
       this.addAssignments(nodes);
     }
