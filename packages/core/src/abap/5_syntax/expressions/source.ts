@@ -477,6 +477,9 @@ export class Source {
             hexNext = true;
           }
         } else if (get instanceof Expressions.AttributeChain) {
+          if (this.reportAttributeArrow(context, node, first, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           context = AttributeChain.runSyntax(context, first, input, type);
         }
       }
@@ -1025,6 +1028,26 @@ export class Source {
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  /** "CAST ty( ref )->comp" and "method( )->comp" are possible for a data reference, "NEW ty( )->comp" is not,
+   * and "=>" is not possible behind any of them. Returns true if reported */
+  private static reportAttributeArrow(context: AbstractType | undefined, node: ExpressionNode,
+                                      chain: ExpressionNode, input: SyntaxInput): boolean {
+    const children = node.getChildren();
+    const arrow = children[children.indexOf(chain) - 1];
+    let message: string;
+    if (context instanceof VoidType) {
+      return false;
+    } else if (arrow.concatTokens() === "=>") {
+      message = "\"=>\" is only possible behind the name of a class or interface";
+    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow as ExpressionNode)) {
+      message = "NEW cannot be dereferenced directly";
+    } else {
+      return false;
+    }
+    input.issues.push(syntaxIssue(input, arrow.getFirstToken(), message));
+    return true;
   }
 
 }

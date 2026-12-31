@@ -477,14 +477,14 @@ export class CurrentScope {
       return undefined;
     }
 
-    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
-      // this is tricky, it should not do recursion when parsing the type pool itself,
-      // think about DTEL ABAP_ENCOD vs TYPE ABAP
+    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
+    if (typePool === undefined) {
       return undefined;
     }
 
-    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
-    if (typePool === undefined) {
+    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
+      // this is tricky, it should not do recursion when parsing the type pool itself,
+      // think about DTEL ABAP_ENCOD vs TYPE ABAP
       return undefined;
     }
 

@@ -544,6 +544,30 @@
       },
       "type": "object"
     },
+    "BlockIndentationConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "fullFormat": {
+          "description": "Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "BooleanFlagViaIfConf": {
       "additionalProperties": false,
       "properties": {
@@ -1110,6 +1134,39 @@
       },
       "type": "object"
     },
+    "CheckErrorParameterConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "parameterName": {
+          "description": "Pattern for the name of the EXPORTING parameter that returns the error, eg. \"^E_ERROR$\", case insensitive. Nothing is reported if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "parameterType": {
+          "description": "Optional pattern for the type of the parameter, eg. \"^ZCL_ERROR$\", case insensitive. For references it is matched against the name of the class or interface. Every type is accepted if it is empty",
+          "type": "string",
+          "default": ""
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "parameterName",
+        "parameterType"
+      ],
+      "type": "object"
+    },
     "CheckIncludeConf": {
       "additionalProperties": false,
       "properties": {
@@ -1422,6 +1479,11 @@
     "ClearExportingParametersConf": {
       "additionalProperties": false,
       "properties": {
+        "allPaths": {
+          "description": "Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -1509,6 +1571,57 @@
       },
       "required": [
         "allowIncludeInFugr"
+      ],
+      "type": "object"
+    },
+    "CompleteStructureConversionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowEntityMapping": {
+          "description": "With byName, allow an incomplete CORRESPONDING with MAPPING FROM ENTITY, MAPPING TO ENTITY or a control structure",
+          "type": "boolean",
+          "default": false
+        },
+        "byName": {
+          "description": "Report CORRESPONDING, MOVE-CORRESPONDING and INTO CORRESPONDING FIELDS OF if a component of the target gets no value",
+          "type": "boolean",
+          "default": false
+        },
+        "byPosition": {
+          "description": "Report structures that are assigned, compared or passed by position, and do not have the same component names and types in the same order",
+          "type": "boolean",
+          "default": true
+        },
+        "completeValues": {
+          "description": "Report VALUE if it does not name all components of the structure and has no BASE, \"VALUE #( )\" is allowed",
+          "type": "boolean",
+          "default": false
+        },
+        "differentTypes": {
+          "description": "With byPosition, also report assignments between two different types with the same components",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "byPosition",
+        "byName",
+        "differentTypes",
+        "completeValues",
+        "allowEntityMapping"
       ],
       "type": "object"
     },
@@ -3639,6 +3752,17 @@
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
             },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
+            },
             "boolean_flag_via_if": {
               "anyOf": [
                 {
@@ -3859,6 +3983,17 @@
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
             },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
+            },
             "check_include": {
               "anyOf": [
                 {
@@ -4001,6 +4136,17 @@
                 }
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
+            },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
             },
             "constant_classes": {
               "anyOf": [
@@ -4638,7 +4784,18 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+            },
+            "implicit_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImplicitConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports implicit conversions between elementary types, CONV or EXACT makes them visible\nTags: Quickfix\nhttps://rules.abaplint.org/implicit_conversion"
             },
             "implicit_start_of_selection": {
               "anyOf": [
@@ -5146,6 +5303,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
+            },
             "no_exclamation_escape": {
               "anyOf": [
                 {
@@ -5167,6 +5335,17 @@
                 }
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
+            },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
             },
             "no_inline_in_optional_branches": {
               "anyOf": [
@@ -5200,6 +5379,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -5718,6 +5908,17 @@
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
             },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
+            },
             "sequential_blank": {
               "anyOf": [
                 {
@@ -5893,6 +6094,17 @@
                 }
               ],
               "description": "Static method call via instance variable\nTags: Styleguide\nhttps://rules.abaplint.org/static_call_via_instance"
+            },
+            "static_component_prefix": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StaticComponentPrefixConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports static attributes, constants, static methods and types used without \"class_name=>\" in the own class\nTags: Quickfix\nhttps://rules.abaplint.org/static_component_prefix"
             },
             "strict_sql": {
               "anyOf": [
@@ -6697,6 +6909,17 @@
               ],
               "description": "Finds TYPE BEGIN with just one INCLUDE TYPE, and DATA with single INCLUDE STRUCTURE\nTags: SingleFile\nhttps://rules.abaplint.org/begin_single_include"
             },
+            "block_indentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BlockIndentationConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that arguments are indented by one step, with the closing bracket at the start of a line\nTags: SingleFile, Whitespace, Quickfix\nhttps://rules.abaplint.org/block_indentation"
+            },
             "boolean_flag_via_if": {
               "anyOf": [
                 {
@@ -6917,6 +7140,17 @@
               ],
               "description": "Checks the types of DDIC objects can be resolved, the namespace of the development/errors can be configured in \"errorNamespace\" \nTags: Syntax\nhttps://rules.abaplint.org/check_ddic"
             },
+            "check_error_parameter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CheckErrorParameterConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks that an error returned in an EXPORTING parameter is taken and tested by the caller\nhttps://rules.abaplint.org/check_error_parameter"
+            },
             "check_include": {
               "anyOf": [
                 {
@@ -7059,6 +7293,17 @@
                 }
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
+            },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
             },
             "constant_classes": {
               "anyOf": [
@@ -7696,7 +7941,18 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+            },
+            "implicit_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImplicitConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports implicit conversions between elementary types, CONV or EXACT makes them visible\nTags: Quickfix\nhttps://rules.abaplint.org/implicit_conversion"
             },
             "implicit_start_of_selection": {
               "anyOf": [
@@ -8204,6 +8460,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_exceptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoExceptionsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports methods that raise exceptions or let exceptions of other code out\nTags: Syntax\nhttps://rules.abaplint.org/no_exceptions"
+            },
             "no_exclamation_escape": {
               "anyOf": [
                 {
@@ -8225,6 +8492,17 @@
                 }
               ],
               "description": "Detect external form calls\nTags: SingleFile\nhttps://rules.abaplint.org/no_external_form_calls"
+            },
+            "no_inheritance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoInheritanceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports classes that inherit from other classes, use interfaces and composition instead\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/no_inheritance"
             },
             "no_inline_in_optional_branches": {
               "anyOf": [
@@ -8258,6 +8536,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -8776,6 +9065,17 @@
               ],
               "description": "Checks that selection screen parameters and select-options have selection texts\nhttps://rules.abaplint.org/selection_screen_texts_missing"
             },
+            "self_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SelfReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports instance attributes and instance methods of the own object that are used without \"me->\"\nTags: Quickfix\nhttps://rules.abaplint.org/self_reference"
+            },
             "sequential_blank": {
               "anyOf": [
                 {
@@ -8951,6 +9251,17 @@
                 }
               ],
               "description": "Static method call via instance variable\nTags: Styleguide\nhttps://rules.abaplint.org/static_call_via_instance"
+            },
+            "static_component_prefix": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StaticComponentPrefixConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports static attributes, constants, static methods and types used without \"class_name=>\" in the own class\nTags: Quickfix\nhttps://rules.abaplint.org/static_component_prefix"
             },
             "strict_sql": {
               "anyOf": [
@@ -9684,6 +9995,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "dependencies": {
+          "description": "also rename the objects of the dependencies that match an entry in names or a pattern, so the references to them in the own files follow, the files of the dependencies are not written, disabled by default",
+          "type": "boolean"
+        },
         "literals": {
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
@@ -9954,6 +10269,63 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "ImplicitConversionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowLossless": {
+          "description": "Do not report conversions that keep every value, eg. from c to a longer c, or from i to int8",
+          "type": "boolean",
+          "default": false
+        },
+        "assignments": {
+          "description": "Report implicit conversions in assignments, \"target = source\" and \"MOVE source TO target\"",
+          "type": "boolean",
+          "default": false
+        },
+        "calculations": {
+          "description": "Report calculations with operands of different types",
+          "type": "boolean",
+          "default": false
+        },
+        "comparisons": {
+          "description": "Report comparisons of operands with different types, also in CASE and SWITCH",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "parameters": {
+          "description": "Report actual parameters of another type than the parameter, in method calls, constructor calls and CALL FUNCTION",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        },
+        "valueComponents": {
+          "description": "Report implicit conversions in the components of VALUE, \"VALUE #( component = source )\"",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "assignments",
+        "valueComponents",
+        "parameters",
+        "comparisons",
+        "calculations",
+        "allowLossless"
+      ],
       "type": "object"
     },
     "ImplicitStartOfSelectionConf": {
@@ -11405,6 +11777,42 @@
       ],
       "type": "object"
     },
+    "NoExceptionsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowRaisingIn": {
+          "description": "Patterns for the names of interfaces and classes whose methods may raise, eg. \"^IF_\", case insensitive. A method that is declared there, also when it is implemented or redefined in another class, may raise the exceptions of its declaration",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Switches the rule on, nothing is reported if it is false",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowRaisingIn"
+      ],
+      "type": "object"
+    },
     "NoExclamationEscapeConf": {
       "additionalProperties": false,
       "properties": {
@@ -11441,6 +11849,48 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoInheritanceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowedSuperClasses": {
+          "description": "Patterns for the names of superclasses that are allowed, eg. \"^CX_\" for exception classes, case insensitive. Classes with these names may also be ABSTRACT and not FINAL",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "enabled": {
+          "description": "Nothing is reported if it is false",
+          "type": "boolean",
+          "default": true
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "requireFinal": {
+          "description": "Also report classes that are not FINAL",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "allowedSuperClasses",
+        "requireFinal"
+      ],
       "type": "object"
     },
     "NoInlineInOptionalBranchesConf": {
@@ -11498,6 +11948,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoNestedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowSimpleCalls": {
+          "description": "Allow nested method calls with at most one parameter, up to two levels below the outermost call or constructor expression",
+          "type": "boolean",
+          "default": false
+        },
+        "declarations": {
+          "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
+          "type": "boolean",
+          "default": true
+        },
+        "enabled": {
+          "description": "Nothing is reported unless it is set",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "expressions": {
+          "description": "Report method calls and constructor expressions inside the parentheses of another call or constructor expression",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "expressions",
+        "declarations",
+        "allowSimpleCalls"
+      ],
       "type": "object"
     },
     "NoPrefixesConf": {
@@ -13259,6 +13754,39 @@
       },
       "type": "object"
     },
+    "SelfReferenceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "description": "Report instance attributes of the own object that are used without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "methods": {
+          "description": "Report instance methods of the own object that are called without \"me->\"",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "attributes",
+        "methods"
+      ],
+      "type": "object"
+    },
     "SequentialBlankConf": {
       "additionalProperties": false,
       "properties": {
@@ -13577,6 +14105,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "StaticComponentPrefixConf": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "description": "Report static attributes of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "constants": {
+          "description": "Report constants, including enumerated constants, of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "methods": {
+          "description": "Report static methods of the own class that are called without the name of the class",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        },
+        "types": {
+          "description": "Report types of the own class that are used without the name of the class",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "attributes",
+        "constants",
+        "methods",
+        "types"
+      ],
       "type": "object"
     },
     "StrictSQLConf": {
