@@ -10,6 +10,8 @@ export interface IObjectAndToken {
 export interface IDDICReferences {
   /** unresolved: names looked up without finding an object, adding an object with one of them sets obj dirty */
   setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: readonly string[]): void;
+  /** returns and forgets the users of the name, only for cache invalidation in the registry */
+  takeUnresolvedUsers(name: string): readonly {type: string, name: string}[];
   addUsing(obj: IObject, using: IObjectAndToken | undefined): void;
   clear(obj: IObject): void;
   listUsing(obj: IObject): readonly IObjectAndToken[];

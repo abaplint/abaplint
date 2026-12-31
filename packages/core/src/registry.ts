@@ -85,7 +85,7 @@ export class Registry implements IRegistry {
   private dependencies: { [type: string]: { [name: string]: boolean } } = {};
   /** upper case filename to object containing the file, kept in sync by add/remove methods */
   private filenameIndex: Map<string, IObject> = new Map();
-  private ddicReferences: DDICReferences;
+  private ddicReferences: IDDICReferences;
   private msagReferences: IMSAGReferences;
   private macroReferences: IMacroReferences;
   private errorNamespace: RegExp;
@@ -113,7 +113,7 @@ export class Registry implements IRegistry {
     return "{{ VERSION }}";
   }
 
-  public getDDICReferences(): IDDICReferences {
+  public getDDICReferences() {
     return this.ddicReferences;
   }
 
