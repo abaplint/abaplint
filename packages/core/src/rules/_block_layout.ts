@@ -12,10 +12,10 @@ export const STEP = 2;
 export const MAX_LIST = 60;
 
 /** a statement that is longer than this is broken at fixed places, including its indentation */
-const MAX_LINE = 100;
+export const MAX_LINE = 100;
 
 /** ABAP does not allow longer lines */
-const MAX_ABAP_LINE = 255;
+export const MAX_ABAP_LINE = 255;
 
 type Node = ExpressionNode | TokenNode;
 
@@ -80,6 +80,14 @@ export interface IPair {
   end: number;
 }
 
+/** a declaration, parameter or argument with a column in it, positions are indexes of the tokens */
+export interface IColumn {
+  first: number;
+  last: number;
+  /** the blanks that the column adds to the line, as long as it is on one line */
+  blanks: number;
+}
+
 /** finds the layout of the brackets, conditions and parameters of one statement, positions are indexes of the tokens */
 export class Layout {
   public readonly expected: IExpected[];
@@ -106,7 +114,9 @@ export class Layout {
                      /** the column where the statement starts, only for the full format */
                      private readonly indent = 0,
                      /** the length of the text in front of the first token of the statement on the same line, like "DATA: " */
-                     private readonly prefix = 0) {
+                     private readonly prefix = 0,
+                     /** the ones that are too long for one line because of their column */
+                     private readonly columns: readonly IColumn[] = []) {
     this.opensBlock = full && this.isOpeningBlock(statement);
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
@@ -212,7 +222,7 @@ export class Layout {
       this.splitOuterGroups();
       this.applyGroups();
       const lines = this.findLines();
-      const group = this.findNextGroup(lines, MAX_LINE, false) ?? this.findNextGroup(lines, MAX_ABAP_LINE, true);
+      const group = this.findNextGroup(this.addColumns(lines), MAX_LINE, false) ?? this.findNextGroup(lines, MAX_ABAP_LINE, true);
       if (group === undefined) {
         this.breakLongLine(lines);
         return;
@@ -277,6 +287,15 @@ export class Layout {
       lines[lines.length - 1].end += this.tokens[i].getStr().length;
     }
     return lines;
+  }
+
+  /** something with more than one line is not in the column, so no blanks are added */
+  private addColumns(lines: readonly {start: number, end: number}[]) {
+    return lines.map((l, i) => {
+      const next = lines[i + 1]?.start ?? this.tokens.length;
+      const column = this.columns.find(c => c.first === l.start && c.last < next);
+      return {start: l.start, end: l.end + (column?.blanks ?? 0)};
+    });
   }
 
   /** the outermost group with a line break in the first line that is too long, or the longest one if these are next to each other */

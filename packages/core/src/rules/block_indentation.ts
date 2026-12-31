@@ -13,7 +13,7 @@ import {EditHelper, IEdit} from "../edit_helper";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 import {Indent} from "../pretty_printer/indent";
-import {IExpected, Join, Layout, MAX_LIST, STEP} from "./_block_layout";
+import {IColumn, IExpected, Join, Layout, MAX_ABAP_LINE, MAX_LINE, MAX_LIST, STEP} from "./_block_layout";
 import {KeywordCase} from "./keyword_case";
 
 export class BlockIndentationConf extends BasicRuleConfig {
@@ -59,9 +59,19 @@ interface IPiece {
   getIssue: () => Issue | undefined;
 }
 
+/** the column makes the line too long */
+interface ILimit extends IColumn {
+  /** there is no place for a line break, so it is not in the column */
+  isOut: boolean;
+}
+
 /** the new text of a statement */
 interface IDraft extends IPiece {
   fixable: boolean;
+  /** what can be in a column, the positions are indexes of the texts */
+  columns: readonly {first: number, last: number}[];
+  /** the same statement with these limits */
+  limit: (limits: readonly ILimit[]) => IDraft | undefined;
 }
 
 interface IGap {
@@ -109,7 +119,8 @@ and PUBLIC SECTION of CLASS
 - in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE of declarations,
 TYPE of the parameters of METHODS, EVENTS and FORM, and the "=" of arguments and components, if these have a line of their own.
 LIKE is in the column of TYPE. Declarations that are not in a chain are only in one column if they have the same keyword, like DATA.
-One with more lines is not aligned and ends the column, like an empty line or a comment. Only for these there can be more
+One with more lines is not aligned and ends the column, like an empty line or a comment. The blanks of the column count for the
+length of the line, so they can be the reason for a line break. Only for these there can be more
 than one blank, so not in statements like "a = 1."
 - keywords and pragmas are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
@@ -228,7 +239,7 @@ l_text = me->reader(
       }
     }
 
-    const pieces: IPiece[] = [];
+    const pieces: (IPiece | IDraft)[] = [];
     const keywordCase = new KeywordCase();
     for (const statement of code) {
       const type = statement.get();
@@ -251,27 +262,35 @@ l_text = me->reader(
   }
 
   /** replaces the marks, the columns depend on all pieces, as these can change the length of a line */
-  private alignColumns(rows: readonly string[], pieces: IPiece[]) {
+  private alignColumns(rows: readonly string[], pieces: (IPiece | IDraft)[]) {
     const offsets = [0];
     rows.forEach((r, i) => offsets.push(offsets[i] + r.length + 1));
     const offset = (p: Position) => offsets[p.getRow() - 1] + p.getCol() - 1;
 
     pieces.sort((a, b) => offset(a.from) - offset(b.from) || offset(a.to) - offset(b.to));
     const raw = rows.join("\n");
-    let text = "";
-    let end = 0;
-    for (const piece of pieces) {
-      text += raw.substring(end, offset(piece.from)) + piece.getText();
-      end = offset(piece.to);
-    }
-    const lines = (text + raw.substring(end)).split("\n");
-
+    const limits = new Map<number, ILimit[]>();
     const columns = new Map<string, number[]>();
-    let aligned = lines;
-    for (const mark of MARKS) {
-      const found = this.findColumns(aligned, mark);
-      columns.set(mark, found);
-      aligned = aligned.map((l, i) => l.replace(mark, () => " ".repeat(found[i])));
+    let lines: string[] = [];
+    let isChanged = true;
+    while (isChanged) {
+      let text = "";
+      let end = 0;
+      for (const piece of pieces) {
+        text += raw.substring(end, offset(piece.from)) + piece.getText();
+        end = offset(piece.to);
+      }
+      lines = (text + raw.substring(end)).split("\n");
+
+      let aligned = lines;
+      for (const mark of MARKS) {
+        if (mark === COMMENT_MARK) {
+          isChanged = this.limitColumns(lines, aligned, pieces, limits);
+        }
+        const found = this.findColumns(aligned, mark);
+        columns.set(mark, found);
+        aligned = aligned.map((l, i) => l.replace(mark, () => " ".repeat(found[i])));
+      }
     }
     const blanks = lines.flatMap((l, i) => (l.match(ANY_MARK) ?? []).map(mark => columns.get(mark)![i]));
 
@@ -279,6 +298,52 @@ l_text = me->reader(
     for (const piece of pieces) {
       piece.texts = piece.texts.map(t => t.replace(ANY_MARK, () => " ".repeat(blanks[next++])));
     }
+  }
+
+  /** splits what is too long because of its column, "aligned" are the lines with the columns, true if a piece was changed */
+  private limitColumns(lines: readonly string[], aligned: readonly string[], pieces: (IPiece | IDraft)[],
+                       limits: Map<number, ILimit[]>): boolean {
+    const marks = pieces.flatMap((p, piece) => p.texts.flatMap((t, text) => (t.match(ANY_MARK) ?? []).map(() => ({piece, text}))));
+    const length = (line: string) => line.split(COMMENT_MARK)[0].trimEnd().length;
+    const changed = new Set<number>();
+    let next = 0;
+    let isDone = false;
+    lines.forEach((line, i) => {
+      const found = line.match(ANY_MARK) ?? [];
+      const mark = marks[next];
+      next += found.length;
+      if (found.length === 0 || found[0] === COMMENT_MARK) {
+        isDone = false;
+        return;
+      }
+      const single = length(line);
+      const blanks = length(aligned[i]) - single;
+      // only the first one, as the column of the lines around it can change
+      if (isDone || blanks === 0 || single + blanks <= MAX_LINE) {
+        return;
+      }
+
+      const piece = pieces[mark.piece];
+      const column = "columns" in piece ? piece.columns.find(c => c.first < mark.text && c.last >= mark.text) : undefined;
+      if (column === undefined) {
+        return;
+      }
+      const before = limits.get(mark.piece) ?? [];
+      const isTried = before.some(l => l.first === column.first);
+      const isOut = isTried || single > MAX_LINE;
+      if (isOut && single + blanks <= MAX_ABAP_LINE) {
+        return; // it can not be split, so the line is longer
+      }
+      limits.set(mark.piece, [...before.filter(l => l.first !== column.first), {...column, blanks: isOut ? 0 : blanks, isOut}]);
+      changed.add(mark.piece);
+      isDone = true;
+    });
+
+    for (const index of changed) {
+      const piece = pieces[index];
+      pieces[index] = "limit" in piece ? piece.limit(limits.get(index)!) ?? piece : piece;
+    }
+    return changed.size > 0;
   }
 
   /** the number of blanks for the mark in each line, consecutive lines with the same indentation have the same column */
@@ -587,7 +652,7 @@ l_text = me->reader(
 
   /** "place" and "cased" are for the full format */
   private checkStatement(file: ABAPFile, rows: readonly string[], statement: StatementNode, place?: IPlace,
-                         cased?: ReadonlyMap<AbstractToken, string>): IDraft | undefined {
+                         cased?: ReadonlyMap<AbstractToken, string>, limits: readonly ILimit[] = []): IDraft | undefined {
     const colon = statement.getColon();
     const all = statement.getTokens().filter(t => !(t instanceof Pragma));
     // the tokens in front of the colon belong to all statements of the chain
@@ -613,7 +678,7 @@ l_text = me->reader(
         prefix += t.getStr().length + (isJoined ? 0 : 1) + (t === colon ? 1 : 0);
       });
     }
-    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows, indent, prefix);
+    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows, indent, prefix, limits);
     if (place === undefined && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
@@ -700,6 +765,9 @@ l_text = me->reader(
           texts[operator] = PAIR_MARK;
         }
       }
+      for (const {first, last} of limits.filter(l => l.isOut)) {
+        texts.forEach((t, i) => texts[i] = i > first && i <= last ? t.replace(/[\uE001-\uE003]/, " ") : t);
+      }
       texts.forEach((t, i) => {
         if (t === TYPE_MARK || t === VALUE_MARK || t === PAIR_MARK) {
           problems[i] = `Align "${tokens[i].getStr()}" with the lines around it`;
@@ -713,6 +781,12 @@ l_text = me->reader(
       // without a fix the statement stays as it is, and its lines have no columns
       texts: fixable ? texts : texts.map(t => t.replace(ANY_MARK, " ")),
       fixable,
+      columns: [
+        ...hasColumn ? [{first: start, last: tokens.length - 2}] : [],
+        ...layout.parameters,
+        ...layout.pairs.map(p => ({first: p.name, last: p.end})),
+      ],
+      limit: l => this.checkStatement(file, rows, statement, place, cased, l),
       getText: () => fixable
         ? draft.texts.map((t, i) => i === 0 ? t : strs[i - 1] + t).join("")
         : this.rawText(rows, lead.from, tokens[tokens.length - 1].getStart()),
@@ -759,9 +833,9 @@ l_text = me->reader(
   }
 
   private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number,
-                     rows: readonly string[], indent: number, prefix = 0): Layout {
+                     rows: readonly string[], indent: number, prefix = 0, columns: readonly IColumn[] = []): Layout {
     const gaps = full ? tokens.map((t, i) => i > 0 ? this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()) : "") : [];
-    return new Layout(statement, tokens, full, start, gaps, indent, prefix);
+    return new Layout(statement, tokens, full, start, gaps, indent, prefix, columns);
   }
 
   /** the text in front of the first token of a statement */

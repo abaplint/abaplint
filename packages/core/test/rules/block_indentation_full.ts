@@ -1310,6 +1310,65 @@ CONCATENATE: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy' lv_text
 `,
   },
   {
+    title: "the columns do not make a line too long",
+    input: `DATA l_items TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_a_much_longer_variable_name TYPE i.
+DATA l_b TYPE string.
+
+DATA l_items TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_items_2 TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_a_very_much_longer_variable TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_name.
+DATA l_b TYPE string.
+
+lo_object->foo( iv_a = lv_some_long_variable_name_here && lv_another_long_variable_name_here
+iv_a_much_longer_parameter_name = 1 iv_b = 2 ).
+foo( iv_a = 'a literal that can not be split, so the line is longer than others, but not too long'
+iv_a_much_longer_parameter_name = 1 iv_b = 2 ).
+DATA l_items TYPE SORTED TABLE OF i. " a comment that is long, it does not count for the length of the line
+DATA l_a_much_longer_variable_name TYPE i.
+CLASS zcl_foo DEFINITION.
+PUBLIC SECTION.
+METHODS read IMPORTING iv_a TYPE zshop_order=>t_a_type_with_name DEFAULT zshop_order=>a_default_name
+iv_a_much_longer_parameter_name TYPE i iv_b TYPE i.
+ENDCLASS.
+`,
+    output: `DATA l_items TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_a_much_longer_variable_name TYPE i.
+DATA l_b                           TYPE string.
+
+DATA l_items TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_items_2 TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_a_very_much_longer_variable TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_name.
+DATA l_b                           TYPE string.
+
+lo_object->foo(
+  iv_a = lv_some_long_variable_name_here
+    && lv_another_long_variable_name_here
+  iv_a_much_longer_parameter_name = 1
+  iv_b                            = 2
+).
+foo(
+  iv_a                            = 'a literal that can not be split, so the line is longer than others, but not too long'
+  iv_a_much_longer_parameter_name = 1
+  iv_b                            = 2
+).
+DATA l_items                       TYPE SORTED TABLE OF i. " a comment that is long, it does not count for the length of the line
+DATA l_a_much_longer_variable_name TYPE i.
+CLASS zcl_foo DEFINITION.
+PUBLIC SECTION.
+  METHODS read
+    IMPORTING
+      iv_a TYPE zshop_order=>t_a_type_with_name
+        DEFAULT zshop_order=>a_default_name
+      iv_a_much_longer_parameter_name TYPE i
+      iv_b                            TYPE i.
+ENDCLASS.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
@@ -1733,6 +1792,24 @@ describe("Rule: block_indentation, full format", () => {
     for (const test of fixes.filter(f => /["*#]|\n\r?\n|DEFINE|EXEC SQL/.test(f.output) === false)) {
       expect(fix(test.input.replace(/\s*\n\s*/g, " "))).to.equal(test.output);
     }
+  });
+
+  it("the columns do not make a line longer than ABAP allows", () => {
+    const literal = "'" + "x".repeat(215) + "'";
+    const rule = new BlockIndentation();
+    rule.setConfig(full);
+    testRuleFixAll(`CONSTANTS c TYPE string VALUE ${literal}.
+CONSTANTS c_a_much_longer_constant_nam TYPE string VALUE 'a'.
+foo( a = ${literal} a_much_longer_parameter_name_xxxxxxxxxxxxxx = 1 b = 2 ).
+`, `CONSTANTS c TYPE string
+  VALUE ${literal}.
+CONSTANTS c_a_much_longer_constant_nam TYPE string VALUE 'a'.
+foo(
+  a = ${literal}
+  a_much_longer_parameter_name_xxxxxxxxxxxxxx = 1
+  b                                           = 2
+).
+`, rule, undefined, undefined, 1);
   });
 
   it("off by default", () => {
