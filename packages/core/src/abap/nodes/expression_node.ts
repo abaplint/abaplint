@@ -42,7 +42,7 @@ export class ExpressionNode extends AbstractNode<ExpressionNode | TokenNode> {
     throw new Error("ExpressionNode, getFirstToken, no children");
   }
 
-  /** @param keepIndentation keep the indentation of the source, else the lines after a line break start in the first column */
+  /** @param keepIndentation - keep the indentation of the source, else the lines after a line break start in the first column */
   public concatTokensWithLinebreaks(keepIndentation = false): string {
     let str = "";
     let prev: AbstractToken | undefined;
