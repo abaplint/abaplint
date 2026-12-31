@@ -214,10 +214,13 @@ export class DataElement extends AbstractObject {
       }
     }
 
+    const unresolved: string[] = [];
     if (lookup.object) {
       references.push({object: lookup.object});
+    } else if (this.parsedXML?.domname) {
+      unresolved.push(this.parsedXML.domname);
     }
-    reg.getDDICReferences().setUsing(this, references);
+    reg.getDDICReferences().setUsing(this, references, unresolved);
 
     if (!(lookup.type instanceof Types.UnknownType)) {
       // the referenced type might not exist or contain syntax errors(for CLAS)
