@@ -789,6 +789,51 @@ statementType([
   "SELECT CAST( amount AS QUAN( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
 ], "SELECT CAST currency and quantity", Statements.Select);
 
+statementType([
+  "SELECT CAST( f AS TIMS ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DATN ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS TIMN ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UTCL ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16N ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D34N ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CLNT ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LANG ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CUKY ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAW ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS STRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( 20 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( @lc_len ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( 3 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS unit( 2 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( @lc_len ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CHAR( @( 2 ) ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DEC( @( lc_len ),@( 2 ) ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DEC( 10,@lc_dec ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST, the other target types", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( f AS TIMS( 6 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CLNT( 3 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LANG( 1 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CUKY( 5 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16N( 16 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D34N( 34 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAW( 10 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS STRING( 10 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( 20,2 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( 3,0 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS ACCP ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16D ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DECFLOAT34 ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAWSTRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTR ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LCHR( 300 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UTCLONG ) AS p FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST, types that are no target and types without a length");
+
 statementExpectFail([
   "SELECT CAST( amount AS CURR( 13, ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
   "SELECT CAST( amount AS QUAN( lc_len ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
