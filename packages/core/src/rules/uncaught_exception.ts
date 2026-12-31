@@ -15,7 +15,9 @@ import {ABAPObject} from "../objects/_abap_object";
 import {ISpaghettiScopeNode, ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ClassDefinition, MethodDefinition} from "../abap/types";
-import {IClassDefinition} from "../abap/types/_class_definition";
+import {ObjectReferenceType, VoidType} from "../abap/types/basic";
+import {findConstructor} from "./_type_lookup";
+import {IncludeGraph} from "../utils/include_graph";
 
 export class UncaughtExceptionConf extends BasicRuleConfig {
   public reportDynamic = false;
@@ -31,6 +33,7 @@ export class UncaughtException extends ABAPRule {
   private issues: Issue[] = [];
   private sinked: string[] | undefined;
   private syntax: ISyntaxResult;
+  private graph: IncludeGraph | undefined;
 
   public getMetadata(): IRuleMetadata {
     return {
@@ -48,6 +51,7 @@ export class UncaughtException extends ABAPRule {
 
   public initialize(reg: IRegistry) {
     super.initialize(reg);
+    this.graph = undefined;
     this.findGlobalExceptions();
     return this;
   }
@@ -59,8 +63,6 @@ export class UncaughtException extends ABAPRule {
   public runParsed(file: ABAPFile, obj: ABAPObject) {
     if (obj.getType() === "INTF") { // nothing can be raised in interfaces
       return [];
-    } if (obj instanceof Program && obj.isInclude() === true) {
-      return [];
     }
 
     const stru = file.getStructure();
@@ -68,12 +70,13 @@ export class UncaughtException extends ABAPRule {
       return [];
     }
 
-    this.findLocalExceptions(obj);
-
-    this.syntax = new SyntaxLogic(this.reg, obj).run();
-    if (this.syntax.issues.length > 0) {
+    const syntax = this.findSyntax(file, obj);
+    if (syntax === undefined) {
       return [];
     }
+    this.syntax = syntax;
+
+    this.findLocalExceptions(obj);
 
     this.issues = [];
     this.sinked = undefined;
@@ -135,7 +138,8 @@ export class UncaughtException extends ABAPRule {
         } else if (concat.startsWith("RAISE EXCEPTION NEW ")) {
           name = n.findFirstExpression(Expressions.NewObject)?.findFirstExpression(
             Expressions.TypeNameOrInfer)?.getFirstToken().getStr().toUpperCase();
-// todo: else its a normal Source, infer the type from it
+        } else if (concat.startsWith("RAISE EXCEPTION ")) {
+          name = this.findVariableClassName(n, file);
         }
 
         this.check(name, n, file);
@@ -149,6 +153,32 @@ export class UncaughtException extends ABAPRule {
   }
 
 ////////////////////////////////
+
+  /** the syntax result without issues covering the file, includes are covered by the programs using them */
+  private findSyntax(file: ABAPFile, obj: ABAPObject): ISyntaxResult | undefined {
+    const mains = obj instanceof Program && obj.isInclude() === true ? this.findMainObjects(file) : [obj];
+    for (const main of mains) {
+      const syntax = new SyntaxLogic(this.reg, main).run();
+      if (syntax.issues.length === 0) {
+        return syntax;
+      }
+    }
+    return undefined;
+  }
+
+  private findMainObjects(file: ABAPFile): ABAPObject[] {
+    this.graph ??= new IncludeGraph(this.reg);
+
+    const ret: ABAPObject[] = [];
+    for (const filename of this.graph.listMainForInclude(file.getFilename())) {
+      const mainFile = this.reg.getFileByName(filename);
+      const main = mainFile ? this.reg.findObjectForFile(mainFile) : undefined;
+      if (main instanceof ABAPObject) {
+        ret.push(main);
+      }
+    }
+    return ret;
+  }
 
   private check(name: string | undefined, n: StatementNode, file: ABAPFile) {
     if (this.isSinked(name) === false) {
@@ -175,7 +205,7 @@ export class UncaughtException extends ABAPRule {
           && r.position.getStart().isAfter(start)
           && r.position.getEnd().isBefore(end)
           && r.resolved instanceof ClassDefinition) {
-        const method = this.findConstructor(r.resolved, scope);
+        const method = findConstructor(r.resolved, scope);
         for (const name of method?.getRaising() || []) {
           this.check(name, n, file);
         }
@@ -183,19 +213,22 @@ export class UncaughtException extends ABAPRule {
     }
   }
 
-  private findConstructor(def: IClassDefinition, scope: ISpaghettiScopeNode | undefined): MethodDefinition | undefined {
-    for (const method of def.getMethodDefinitions().getAll()) {
-      if (method instanceof MethodDefinition && method.getName().toUpperCase() === "CONSTRUCTOR") {
-        return method;
-      }
+  /** RAISE EXCEPTION lx, the static type of the variable decides, like RAISE EXCEPTION TYPE */
+  private findVariableClassName(n: StatementNode, file: ABAPFile): string | undefined {
+    const source = n.findDirectExpression(Expressions.Source) || n.findDirectExpression(Expressions.SimpleSource2);
+    if (source === undefined || source.getFirstToken() !== source.getLastToken()) {
+      return undefined; // todo: other sources, eg. method calls or attributes via ->
     }
 
-    const sup = def.getSuperClass();
-    if (sup === undefined) {
-      return undefined;
+    const token = source.getFirstToken();
+    const scope = this.syntax.spaghetti.lookupPosition(token.getStart(), file.getFilename());
+    const type = scope?.findVariable(token.getStr())?.getType();
+    if (type instanceof ObjectReferenceType) {
+      return type.getIdentifierName().toUpperCase();
+    } else if (type instanceof VoidType) {
+      return type.getVoided()?.toUpperCase();
     }
-    const superDefinition = scope?.findClassDefinition(sup);
-    return superDefinition ? this.findConstructor(superDefinition, scope) : undefined;
+    return undefined;
   }
 
   private addFromTryStructure(s: StructureNode) {
@@ -239,23 +272,18 @@ export class UncaughtException extends ABAPRule {
       return true;
     }
 
-    const sup = this.globalExceptions[name.toUpperCase()];
-    if (sup === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
+    // the two base classes, also as the superclass of the exception, which the recursion below reaches
+    const upper = name.toUpperCase();
+    if (upper === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
       return true;
     }
-    if (sup === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
-      return true;
-    }
-
-    const lsup = this.localExceptions[name.toUpperCase()];
-    if (lsup === "CX_DYNAMIC_CHECK" && this.getConfig().reportDynamic !== true) {
-      return true;
-    }
-    if (lsup === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
+    if (upper === "CX_NO_CHECK" && this.getConfig().reportNoCheck !== true) {
       return true;
     }
 
-    return this.sinked.some(a => a.toUpperCase() === name.toUpperCase())
+    const sup = this.globalExceptions[upper];
+    const lsup = this.localExceptions[upper];
+    return this.sinked.some(a => a.toUpperCase() === upper)
       || (sup !== undefined && this.isSinked(sup) === true)
       || (lsup !== undefined && this.isSinked(lsup) === true);
   }
@@ -285,6 +313,15 @@ export class UncaughtException extends ABAPRule {
           this.localExceptions[def.name.toUpperCase()] = def.superClassName?.toUpperCase();
         }
       }
+    }
+
+    // the classes can also be defined in the main program or in other includes
+    let scope: ISpaghettiScopeNode | undefined = this.syntax.spaghetti.getTop();
+    while (scope !== undefined) {
+      for (const def of Object.values(scope.getData().cdefs)) {
+        this.localExceptions[def.getName().toUpperCase()] = def.getSuperClass()?.toUpperCase();
+      }
+      scope = scope.getFirstChild();
     }
   }
 

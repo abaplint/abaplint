@@ -3,26 +3,22 @@ import {ExpressionNode, TokenNode} from "../../nodes";
 import {AnyType, CharacterType, CLikeType, TableType, UTCLongType, XSequenceType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {BuiltInMethod} from "../_builtin";
+import {BuiltInCall} from "../_builtin_call";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 
 // the arguments of a built-in function that are character-like, byte-like, tables or time stamps are no positions for
 // parentheses, "strlen( ( s ) )" or "condense( val = s && ( s ) )", unlike numeric ones, "abs( ( i ) )". The
 // arguments of boolc( ), xsdbool( ) and the bool parameter of boolx( ) are logical expressions
-export function checkBuiltinParentheses(param: ExpressionNode, method: BuiltInMethod, input: SyntaxInput) {
+export function checkBuiltinParentheses(call: ExpressionNode, method: BuiltInMethod, input: SyntaxInput) {
   const name = method.getName().toLowerCase();
   if (name === "boolc" || name === "xsdbool") {
     return;
   }
 
-  const unnamed = param.findDirectExpression(Expressions.Source);
-  const args: [string | undefined, ExpressionNode | undefined][] = unnamed !== undefined
-    ? [[method.getParameters().getDefaultImporting(), unnamed]]
-    : (param.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []).map(
-      p => [p.findDirectExpression(Expressions.ParameterName)?.concatTokens(), p.findDirectExpression(Expressions.Source)]);
-
-  for (const [parameter, source] of args) {
+  for (const {name: parameterName, source} of BuiltInCall.callArguments(call)) {
+    const parameter = parameterName ?? method.getParameters().getDefaultImporting();
     const found = method.getParameters().getImporting().find(i => i.getName().toUpperCase() === parameter?.toUpperCase());
-    if (found === undefined || source === undefined || found.getName() === "bool") {
+    if (found === undefined || found.getName() === "bool") {
       continue;
     }
     // the format of escape( ) is a constant of cl_abap_format

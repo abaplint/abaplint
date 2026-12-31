@@ -76,6 +76,13 @@ ENDIF.`, cnt: 0},
     failed = 1.
 IF sy-subrc <> 0.
 ENDIF.`, cnt: 0},
+  {abap: prefix + `DATA lt_par TYPE abap_parmbind_tab.
+DATA lt_exc TYPE abap_excpbind_tab.
+CALL METHOD lo->('OLD')
+  PARAMETER-TABLE lt_par
+  EXCEPTION-TABLE lt_exc.
+IF sy-subrc <> 0.
+ENDIF.`, cnt: 0},
   {abap: prefix + `CALL FUNCTION 'SOME_FUNCTION'.
 IF sy-subrc <> 0.
 ENDIF.`, cnt: 0},

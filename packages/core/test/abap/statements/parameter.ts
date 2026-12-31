@@ -1,4 +1,4 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -23,12 +23,19 @@ const tests = [
   "PARAMETERS p_aid LIKE toaom-archiv_id OBLIGATORY.",
   "PARAMETERS p_file(128) TYPE c LOWER CASE OBLIGATORY DEFAULT 'C:\\filename.xls'.",
   "PARAMETERS p_mail TYPE c LENGTH 40 LOWER CASE.",
+  "PARAMETERS p1 TYPE c LENGTH k3.",
+  "PARAMETERS p2 TYPE c LENGTH cs-i LOWER CASE.",
+  "PARAMETERS p3 TYPE c LENGTH lif=>gc_len.",
   "PARAMETERS moo-boo LIKE foo-bar.",
   "parameters foo radiobutton group 123.",
   "PARAMETERS foo TYPE bar-moo VALUE CHECK DEFAULT '*'.",
   "PARAMETER moo TYPE /foo/bar MODIF ID 011.",
   "PARAMETERS p_bar TYPE /foo/bar AS LISTBOX USER-COMMAND baar VISIBLE LENGTH 35.",
   "PARAMETERS value TYPE p LENGTH 5 DECIMALS 1.",
+  "PARAMETERS value TYPE p LENGTH 5 DECIMALS k3 DEFAULT 1.",
+  "PARAMETERS value TYPE p DECIMALS cs-i LENGTH 5.",
+  "PARAMETERS value TYPE p DECIMALS lif=>g.",
+  "PARAMETERS value TYPE p DECIMALS '3' OBLIGATORY.",
   "PARAMETERS p_foo USER-COMMAND 01 AS CHECKBOX.",
   "PARAMETERS p_data01 LIKE (p_type01) MODIF ID 01 VALUE CHECK.",
   "parameters bar like sy-ucomm.",
@@ -44,6 +51,25 @@ const tests = [
   `PARAMETERS p_exec RADIOBUTTON GROUP rb1 DEFAULT 'X'user-command ucomm.`,
   `PARAMETERS sdf RADIOBUTTON GROUP a USER-COMMAND /0.`,
   `PARAMETERS p_spmon LIKE s513-spmon+2(4).`,
+  `PARAMETERS p LIKE dref->x.`,
+  `PARAMETERS p LIKE dref->*-x OBLIGATORY.`,
+  `PARAMETERS p LIKE oref->next->attr-x.`,
+  `PARAMETERS p LIKE struc-dref->x.`,
+  `PARAMETERS p LIKE struc-dref->*.`,
+  `PARAMETERS p LIKE lcl=>co.`,
+  `PARAMETERS p LIKE lcl=>stat-x.`,
+  `PARAMETERS p LIKE lcl=>lif~ci.`,
+  `PARAMETERS p LIKE <fs>.`,
+  `PARAMETERS p LIKE <fs>-x DEFAULT 2.`,
+  `PARAMETERS p LIKE <fs>-c+2(3) LOWER CASE.`,
+  `PARAMETERS p DEFAULT gc LIKE dref->c.`,
+  `PARAMETERS p LIKE (dref->c).`,
+  `PARAMETERS p LIKE tab[] NO-DISPLAY.`,
+  `PARAMETERS p_a AS CHECKBOX USER-COMMAND =ente.`,
+  `PARAMETERS p_b RADIOBUTTON GROUP g1 DEFAULT 'X' USER-COMMAND =ente MODIF ID m01.`,
+  `PARAMETERS p_c AS CHECKBOX USER-COMMAND cli-.`,
+  `PARAMETERS p_c AS CHECKBOX USER-COMMAND cli+ MODIF ID m01.`,
+  `PARAMETERS p_c AS CHECKBOX USER-COMMAND text-013.`,
 ];
 
 statementType(tests, "PARAMETER", Statements.Parameter);
@@ -53,3 +79,20 @@ const versionsFail = [
 ];
 
 statementVersionFail(versionsFail, "PARAMETER");
+
+statementExpectFail([
+  "PARAMETERS p TYPE i DEFAULT - 1.",
+  "PARAMETERS p TYPE <fs>.",
+  "PARAMETERS p TYPE dref->*.",
+  "PARAMETERS p LIKE LINE OF tab.",
+  "PARAMETERS p TYPE c LENGTH k3 + 1.",
+  "PARAMETERS p TYPE p DECIMALS 1 + 1.",
+  "PARAMETERS p TYPE p DECIMALS k3 + 1.",
+  "PARAMETERS p TYPE p DECIMALS - 3.",
+  "PARAMETERS p TYPE p DECIMALS ( 3 ).",
+  "PARAMETERS p TYPE p DECIMALS lcl=>m( ).",
+  "PARAMETERS p TYPE p DECIMALS strlen( 'abc' ).",
+  "PARAMETERS p TYPE p DECIMALS CONV i( 3 ).",
+  "PARAMETERS p TYPE p DECIMALS |3|.",
+  "PARAMETERS p TYPE c LENGTH 9 VISIBLE LENGTH k3.",
+], "PARAMETER");

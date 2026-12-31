@@ -39,6 +39,7 @@ export class EnhancementImplementation extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
     const parsed = super.parseRaw2();
     if (parsed === undefined
         || parsed.abapGit === undefined

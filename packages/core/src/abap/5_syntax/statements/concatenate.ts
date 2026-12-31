@@ -30,7 +30,7 @@ export class Concatenate implements StatementSyntax {
       }
     } else if (target) {
       const type = Target.runSyntax(target, input);
-      const compatible = byteMode ? new TypeUtils(input.scope).isHexLike(type) : new TypeUtils(input.scope).isCharLikeStrict(type);
+      const compatible = new TypeUtils(input.scope).isCharOrByteLike(type, byteMode);
       if (compatible === false) {
         const message = "Target type not compatible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -57,7 +57,7 @@ export class Concatenate implements StatementSyntax {
 
     for (const s of node.findDirectExpressions(Expressions.SimpleSource3)) {
       const type = Source.runSyntax(s, input);
-      const compatible = byteMode ? new TypeUtils(input.scope).isHexLike(type) : new TypeUtils(input.scope).isCharLikeStrict(type);
+      const compatible = new TypeUtils(input.scope).isCharOrByteLike(type, byteMode);
       if (compatible === false) {
         const message = "Source type not compatible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

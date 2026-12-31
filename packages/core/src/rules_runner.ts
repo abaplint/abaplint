@@ -133,12 +133,17 @@ export class RulesRunner {
   public excludeIssues(issues: Issue[]): Issue[] {
     const ret: Issue[] = issues;
 
-    const globalNoIssues = this.reg.getConfig().getGlobal().noIssues || [];
-    const globalNoIssuesPatterns = globalNoIssues.map(x => new RegExp(x, "i"));
-    if (globalNoIssuesPatterns.length > 0) {
+    // an entry is a regex, or a regex plus the rules that are still reported for the files it matches
+    const globalNoIssues = (this.reg.getConfig().getGlobal().noIssues || []).map(n => {
+      return typeof n === "string"
+        ? {pattern: new RegExp(n, "i"), except: [] as string[]}
+        : {pattern: new RegExp(n.pattern, "i"), except: n.except ?? []};
+    });
+    if (globalNoIssues.length > 0) {
       for (let i = ret.length - 1; i >= 0; i--) {
+        const key = ret[i].getKey();
         const filename = ret[i].getFilename();
-        if (ExcludeHelper.isExcluded(filename, globalNoIssuesPatterns)) {
+        if (globalNoIssues.some(n => n.except.includes(key) === false && ExcludeHelper.isExcluded(filename, [n.pattern]))) {
           ret.splice(i, 1);
         }
       }

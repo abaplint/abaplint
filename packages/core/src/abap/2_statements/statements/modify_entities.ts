@@ -12,22 +12,25 @@ export class ModifyEntities implements IStatement {
     const by = seq("BY", EMLEntityPath);
     const relating = seq("RELATING TO", NamespaceSimpleName, "BY", NamespaceSimpleName);
 
-    const execute = seq("EXECUTE", NamespaceSimpleName, "FROM", Source);
+    const setFieldsWith = seq("SET FIELDS", withh);
+    const autoFillCid = seq("AUTO FILL CID", altPrio(withh, fieldsWith, setFieldsWith));
+
+    const execute = seq("EXECUTE", NamespaceSimpleName, altPrio(seq("FROM", Source), autoFillCid), opt(seq("REQUEST", Source)));
     const create = seq("CREATE", opt(by), "FROM", Source, opt(relating));
     const updateFrom = seq("UPDATE FROM", Source, opt(relating));
     const deleteFrom = seq("DELETE FROM", Source);
     const updateFields = seq("UPDATE", fieldsWith);
-    const updateSetFields = seq("UPDATE SET FIELDS WITH", Source);
+    const updateSetFields = seq("UPDATE", setFieldsWith);
+    const createFields = seq("CREATE", opt(by), altPrio(autoFillCid, fieldsWith, setFieldsWith));
 
     const operation = alt(
       updateSetFields,
-      seq("CREATE SET FIELDS WITH", Source),
       updateFields,
       deleteFrom,
       updateFrom,
       create,
       execute,
-      seq("CREATE", opt(by), optPrio("AUTO FILL CID"), altPrio(withh, fieldsWith)));
+      createFields);
 
     const failed = seq("FAILED", Target);
     const result = seq("RESULT", Target);
@@ -47,14 +50,10 @@ export class ModifyEntities implements IStatement {
                         optPrio(altPrio("IN LOCAL MODE", seq(opt("FORWARDING"), "PRIVILEGED"))),
                         "OPERATIONS", Source);
 
-    const create2 = seq("CREATE", fieldsWith, opt(seq("CREATE BY", EMLEntityPath, fieldsWith)));
-    const create3 = seq("CREATE BY", EMLEntityPath, fieldsWith);
-    const create4 = seq("CREATE FROM", Source, plus(seq("CREATE BY", EMLEntityPath, "FROM", Source)));
-
     const entity = seq("ENTITY",
                        opt("IN LOCAL MODE"),
                        alt(NamespaceSimpleName, EntityAssociation),
-                       alt(execute, create, updateFields, deleteFrom, updateSetFields, updateFrom, create2, create3, create4));
+                       plus(operation));
 
     return ver(Release.v754, seq("MODIFY", alt(entities, dynamic, entity), end), {also: AlsoIn.OpenABAP});
   }

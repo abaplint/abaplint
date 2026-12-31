@@ -4,6 +4,8 @@ import {Release, LanguageVersion} from "../../../src";
 
 const tests = [
   "FIELD-GROUPS test.",
+  "FIELD-GROUPS op-raster.",
+  "FIELD-GROUPS header op-raster.",
 ];
 
 statementType(tests, "FIELD GROUP", Statements.FieldGroup);

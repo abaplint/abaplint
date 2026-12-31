@@ -151,6 +151,42 @@ describe("test obsolete_statements rule - versions", () => {
   });
 });
 
+describe("test obsolete_statements rule - regex = of the built-in functions", () => {
+  const regexIssues = async (abap: string, version: Version) =>
+    (await findIssues(abap, version)).filter(i => i.getMessage().includes("pcre ="));
+
+  it("replace( ) and matches( ) with regex =, v756", async () => {
+    const issues = await regexIssues(`DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ).
+IF matches( val = lv_val regex = \`^[a-z]+$\` ).
+ENDIF.`, Version.v756);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([
+      "regex = of replace( ) is POSIX, obsolete, use pcre =",
+      "regex = of matches( ) is POSIX, obsolete, use pcre ="]);
+  });
+
+  it("nested in another call, count( ) and substring_after( )", async () => {
+    const abap = `DATA(lv_n) = strlen( substring_after( val = lv_val regex = \`a+\` ) )
+  + count( val = lv_val regex = \`b\` ).`;
+    const issues = await regexIssues(abap, Version.v756);
+    expect(issues.length).to.equal(2);
+  });
+
+  it("pcre =, sub =, below v756 and ##REGEX_POSIX, no issue", async () => {
+    const pcre = `DATA(lv_digits) = replace( val = lv_val pcre = \`[^0-9]\` with = \`\` occ = 0 ).`;
+    expect((await regexIssues(pcre, Version.v756)).length).to.equal(0);
+    expect((await regexIssues(`DATA(lv_x) = replace( val = lv_val sub = \`a\` with = \`b\` ).`, Version.v756)).length).to.equal(0);
+    const posix = `DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ).`;
+    expect((await regexIssues(posix, Version.v755)).length).to.equal(0);
+    const pragma = `DATA(lv_digits) = replace( val = lv_val regex = \`[^0-9]\` with = \`\` occ = 0 ) ##REGEX_POSIX.`;
+    expect((await regexIssues(pragma, Version.v756)).length).to.equal(0);
+  });
+
+  it("a method of an object with the name of a built-in function, no issue", async () => {
+    expect((await regexIssues(`DATA(lv_x) = lo_obj->replace( val = lv_val regex = \`a\` ).`, Version.v756)).length).to.equal(0);
+    expect((await regexIssues(`DATA(lv_x) = zcl_util=>matches( val = lv_val regex = \`a\` ).`, Version.v756)).length).to.equal(0);
+  });
+});
+
 describe("test obsolete_statements rule - GET REFERENCE", () => {
   it("Cloud, issue", async () => {
     const issues = await findIssues("GET REFERENCE OF foo INTO bar.", Version.Cloud);
@@ -174,9 +210,45 @@ describe("test obsolete_statements rule - GET REFERENCE", () => {
   });
 });
 
+describe("test obsolete_statements rule - offset and length", () => {
+  it("obsolete field(*), field(+2), field+0", async () => {
+    expect((await findIssues("WRITE foo(*).")).length).to.equal(1);
+    expect((await findIssues("WRITE foo(+2).")).length).to.equal(1);
+    expect((await findIssues("WRITE foo+0.")).length).to.equal(1);
+    expect((await findIssues("WRITE foo+0(*).")).length).to.equal(1);
+    expect((await findIssues("WRITE foo+0(+2).")).length).to.equal(1);
+    expect((await findIssues("foo+0 = 'a'.")).length).to.equal(1);
+    expect((await findIssues("foo(+2) = 'ab'.")).length).to.equal(1);
+    expect((await findIssues("foo(*) = 'a'.")).length).to.equal(1);
+  });
+
+  it("valid offset/length and WRITE formatting, no issue", async () => {
+    expect((await findIssues("WRITE foo+0(2).")).length).to.equal(0);
+    expect((await findIssues("WRITE foo+2(*).")).length).to.equal(0);
+    expect((await findIssues("WRITE foo+2(3).")).length).to.equal(0);
+    expect((await findIssues("WRITE foo(2).")).length).to.equal(0);
+    expect((await findIssues("WRITE foo+2.")).length).to.equal(0);
+    expect((await findIssues("WRITE (10) foo.")).length).to.equal(0);
+    expect((await findIssues("WRITE (*) foo.")).length).to.equal(0);
+    expect((await findIssues("WRITE /5(10) foo.")).length).to.equal(0);
+  });
+
+  it("disabled via config, no issue", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", "WRITE foo(*).\nWRITE foo(+2).\nWRITE foo+0."));
+    await reg.parseAsync();
+    const rule = new ObsoleteStatement();
+    const conf = rule.getConfig();
+    conf.offsetAndLength = false;
+    rule.setConfig(conf);
+    const issues = rule.initialize(reg).run(reg.getFirstObject()!);
+    expect(issues.length).to.equal(0);
+  });
+});
+
 const fixes = [
   {input: "REFRESH foo.", output: "CLEAR foo."},
   {input: "COMPUTE foo = 2 + 3.", output: "foo = 2 + 3."},
+  {input: "COMPUTE foo = bar = 2 + 3.", output: "foo = bar = 2 + 3."},
   {input: "COMPUTE EXACT foo = 2 + 3.", output: "foo = EXACT #( 2 + 3 )."},
   {input: "ADD 42 TO foo.", output: "foo = foo + 42."},
   {input: "SUBTRACT 42 FROM foo.", output: "foo = foo - 42."},
@@ -194,6 +266,13 @@ const fixes = [
   {input: "TYPE-POOLS bar.", output: ""},
   {input: "TRANSLATE lv_foo TO UPPER CASE.", output: "lv_foo = to_upper( lv_foo )."},
   {input: "TRANSLATE lv_foo TO LOWER CASE.", output: "lv_foo = to_lower( lv_foo )."},
+  {input: "TRANSLATE ls_foo-bar TO UPPER CASE.", output: "ls_foo-bar = to_upper( ls_foo-bar )."},
+  {input: "WRITE foo(*).", output: "WRITE foo."},
+  {input: "WRITE foo(+2).", output: "WRITE foo(2)."},
+  {input: "WRITE foo+0.", output: "WRITE foo."},
+  {input: "WRITE foo+0(*).", output: "WRITE foo."},
+  {input: "WRITE foo+0(+2).", output: "WRITE foo+0(2)."},
+  {input: "foo+0 = 'a'.", output: "foo = 'a'."},
 ];
 
 testRuleFix(fixes, ObsoleteStatement);

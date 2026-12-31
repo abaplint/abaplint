@@ -61,6 +61,30 @@ const tests = [
   {abap: "foo = SWITCH #( lv WHEN 1 THEN foo).", cnt: 1},
   {abap: "foo = xsdbool( lv = 1).", cnt: 1},
   {abap: "foo = boolc( lv = 1).", cnt: 1},
+  // literal directly before the closing bracket of a table expression
+  {abap: "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC'] ). ENDIF.", cnt: 1},
+  {abap: "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC' ] ). ENDIF.", cnt: 0},
+  {abap: "lv_val = lt_tab[ key1 = 'ABC']-field.", cnt: 1},
+  {abap: "lv_val = lt_tab[ key1 = 'ABC' ]-field.", cnt: 0},
+  {abap: "lv_val = lt_tab[ key1 = 'ABC']-field / 10.", cnt: 1},
+  {abap: "lv_val = lt_tab[ key1 = 'ABC' ]-field / 10.", cnt: 0},
+  {abap: "IF lt_tab[ key1 = 'ABC']-field = 'A'. ENDIF.", cnt: 1},
+  {abap: "IF lt_tab[ key1 = 'ABC' ]-field = 'A'. ENDIF.", cnt: 0},
+  {abap: "lv_val = lt_tab[ lv_key].", cnt: 1},
+  // literal directly before the closing brace of a string template expression
+  {abap: "lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0'}|.", cnt: 1},
+  {abap: "lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.", cnt: 0},
+  {abap: "lv_val = |{ `0`}|.", cnt: 1},
+  {abap: "lv_val = |{ 'a'}x{ 'b' }|.", cnt: 1},
+  {abap: "lv_val = |{ 'a' }x{ 'b' }|.", cnt: 0},
+  // literal directly after the opening parenthesis of a host expression
+  {abap: "SELECT SINGLE objnr FROM jest WHERE objnr = @('OR' && lv_obj(12) ) INTO @DATA(ls_row).", cnt: 1},
+  {abap: "SELECT SINGLE objnr FROM jest WHERE objnr = @( 'OR' && lv_obj(12) ) INTO @DATA(ls_row).", cnt: 0},
+  // comma touching the parenthesis of an SQL expression, plain fields and a single field in parentheses are not reported
+  {abap: "SELECT a~f1,a~f2,( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.", cnt: 1},
+  {abap: "SELECT a~f1,a~f2, ( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.", cnt: 0},
+  {abap: "SELECT a~f1,a~f2 INTO TABLE @DATA(lt_tab) FROM t1 AS a.", cnt: 0},
+  {abap: "SELECT a~f1,( a~f2 ) AS x INTO TABLE @DATA(lt_tab) FROM t1 AS a.", cnt: 0},
 ];
 
 testRule(tests, ParserMissingSpace);
@@ -96,6 +120,10 @@ describe("parser_missing_space, issue positions", () => {
     {abap: "IF ( foo = 'bar').", col: 17},
     // several missing spaces, the leftmost is reported
     {abap: "IF (foo = 'bar').", col: 5},
+    {abap: "lv_val = lt_tab[ key1 = 'ABC']-field.", col: 30},
+    {abap: "lv_val = |{ lv_num PAD = '0'}|.", col: 29},
+    {abap: "SELECT SINGLE objnr FROM jest WHERE objnr = @('OR' && lv_obj(12) ) INTO @DATA(ls_row).", col: 47},
+    {abap: "SELECT a~f1,a~f2,( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.", col: 18},
   ];
 
   for (const test of positions) {

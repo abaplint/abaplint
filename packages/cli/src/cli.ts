@@ -2,7 +2,7 @@ import minimist from "minimist";
 import {Severity} from "@abaplint/core";
 import {run, GENERIC_ERROR, Arguments} from ".";
 
-const parsed = minimist(process.argv.slice(2), {boolean: ["p", "c", "fix", "rename"]});
+const parsed = minimist(process.argv.slice(2), {boolean: ["p", "c", "fix", "rename"], string: ["fix-rules"]});
 
 let format = "standard";
 if (parsed["f"] !== undefined || parsed["format"] !== undefined) {
@@ -18,6 +18,7 @@ const arg: Arguments = {
   showVersion: parsed["v"] !== undefined || parsed["version"] !== undefined,
   outputDefaultConfig: parsed["d"] !== undefined || parsed["default"] !== undefined,
   runFix: parsed["fix"],
+  fixRules: parsed["fix-rules"],
   runRename: parsed["rename"],
   outFormat: parsed["outformat"],
   outFile: parsed["outfile"],

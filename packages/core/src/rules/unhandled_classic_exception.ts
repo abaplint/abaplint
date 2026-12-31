@@ -8,16 +8,12 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ABAPObject} from "../objects/_abap_object";
 import {IRegistry} from "../_iregistry";
-import {FunctionGroup} from "../objects";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
-import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
-import {ReferenceType} from "../abap/5_syntax/_reference";
 import {MethodDefinition} from "../abap/types";
-import {FunctionModuleDefinition} from "../abap/types/function_module_definition";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
-import {Position} from "../position";
-import {VirtualPosition} from "../virtual_position";
+import {methodReferences, positionKey} from "./_type_lookup";
+import {FunctionModuleIndex} from "./_function_modules";
 
 export class UnhandledClassicExceptionConf extends BasicRuleConfig {
   public severity?: Severity = Severity.Warning;
@@ -38,7 +34,7 @@ interface ICallee {
 
 export class UnhandledClassicException extends ABAPRule {
   private conf = new UnhandledClassicExceptionConf();
-  private functionModules: Map<string, FunctionModuleDefinition> | undefined;
+  private functionModules: FunctionModuleIndex;
 
   public getMetadata(): IRuleMetadata {
     return {
@@ -92,7 +88,7 @@ cl_abap_typedescr=>describe_by_name(
 
   public initialize(reg: IRegistry) {
     super.initialize(reg);
-    this.functionModules = undefined;
+    this.functionModules = new FunctionModuleIndex(reg);
     return this;
   }
 
@@ -114,8 +110,7 @@ cl_abap_typedescr=>describe_by_name(
       return [];
     }
 
-    const methods = new Map<string, MethodDefinition>();
-    this.findMethodReferences(syntax.spaghetti.getTop(), file.getFilename(), methods);
+    const methods = methodReferences(syntax.spaghetti.getTop(), file.getFilename());
 
     const issues: Issue[] = [];
     for (const statement of file.getStatements()) {
@@ -170,16 +165,13 @@ cl_abap_typedescr=>describe_by_name(
 
     let callee: ICallee | undefined = undefined;
     let classBased = false;
-    if (nameNode.findFirstExpression(Expressions.FieldChain) === undefined) {
-      const name = nameNode.concatTokens().replace(/'/g, "").replace(/`/g, "");
-      const module = this.findFunctionModule(name);
-      if (module) {
-        classBased = module.isClassBasedExceptions();
-        callee = {
-          name: module.getName(),
-          exceptions: classBased ? [] : module.getExceptions().map(e => e.toUpperCase()),
-        };
-      }
+    const module = this.functionModules.findByNameNode(nameNode);
+    if (module) {
+      classBased = module.isClassBasedExceptions();
+      callee = {
+        name: module.getName(),
+        exceptions: classBased ? [] : module.getExceptions().map(e => e.toUpperCase()),
+      };
     }
 
     const issues: Issue[] = [];
@@ -265,7 +257,7 @@ cl_abap_typedescr=>describe_by_name(
   }
 
   private findMethod(methods: Map<string, MethodDefinition>, token: AbstractToken): ICallee | undefined {
-    const method = methods.get(UnhandledClassicException.positionKey(token.getStart()));
+    const method = methods.get(positionKey(token.getStart()));
     if (method === undefined) {
       return undefined;
     }
@@ -273,39 +265,6 @@ cl_abap_typedescr=>describe_by_name(
       name: method.getName(),
       exceptions: method.getExceptions().map(e => e.toUpperCase()),
     };
-  }
-
-  private findMethodReferences(node: ISpaghettiScopeNode, filename: string, found: Map<string, MethodDefinition>): void {
-    for (const r of node.getData().references) {
-      if (r.referenceType === ReferenceType.MethodReference
-          && r.position.getFilename() === filename
-          && r.resolved instanceof MethodDefinition) {
-        found.set(UnhandledClassicException.positionKey(r.position.getStart()), r.resolved);
-      }
-    }
-
-    for (const child of node.getChildren()) {
-      this.findMethodReferences(child, filename, found);
-    }
-  }
-
-  private findFunctionModule(name: string): FunctionModuleDefinition | undefined {
-    if (this.functionModules === undefined) {
-      this.functionModules = new Map<string, FunctionModuleDefinition>();
-      for (const fugr of this.reg.getObjectsByType("FUGR")) {
-        for (const module of (fugr as FunctionGroup).getModules()) {
-          this.functionModules.set(module.getName().toUpperCase(), module);
-        }
-      }
-    }
-    return this.functionModules.get(name.toUpperCase());
-  }
-
-  private static positionKey(p: Position): string {
-    if (p instanceof VirtualPosition) {
-      return p.getRow() + ":" + p.getCol() + ":" + p.vrow + ":" + p.vcol;
-    }
-    return p.getRow() + ":" + p.getCol();
   }
 
 }

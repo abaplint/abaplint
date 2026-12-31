@@ -57,7 +57,7 @@ export class FixCase {
     const lines = this.fileContents.split("\n");
     const line = lines[pos.getRow() - 1];
 
-    lines[pos.getRow() - 1] = line.substr(0, pos.getCol() - 1) + str + line.substr(pos.getCol() + str.length - 1);
+    lines[pos.getRow() - 1] = line.substring(0, pos.getCol() - 1) + str + line.substring(pos.getCol() + str.length - 1);
 
     this.fileContents = lines.join("\n");
   }

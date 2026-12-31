@@ -36,7 +36,7 @@ export function buildSelectSingleCore(allowInto = false): IStatementRunnable {
     SQLFrom, client, byp, conn,
     altPrio(
       seq(intoSingle, byp, whereClause, groupHaving, trailingOpts),
-      seq(optPrio(sqlFields), whereClause, groupHaving, trailingOpts, optPrio(intoSingle), conn),
+      seq(optPrio(sqlFields), whereClause, groupHaving, trailingOpts, optPrio(intoSingle), conn, optPrio(privileged)),
     ),
   );
   const singleIntoBeforeFrom = seq(intoSingle, SQLFrom, client, byp, conn, whereClause, groupHaving, trailingOpts);
@@ -46,7 +46,7 @@ export function buildSelectSingleCore(allowInto = false): IStatementRunnable {
 
 export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatementRunnable {
   const where = seq("WHERE", SQLCond);
-  const offset = ver(Release.v751, SQLOffset);
+  const offset = ver(Release.v751, SQLOffset, {also: AlsoIn.OpenABAP});
   const sqlFields = ver(Release.v750, SQLFields, {also: AlsoIn.OpenABAP});
   const privileged = ver(Release.v758, SQLPrivilegedAccess);
   const fieldList = optPrio(SQLFieldList);
@@ -79,11 +79,15 @@ export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatem
 
   const fromPackSize = seq(optPrio(SQLPackageSize), optPrio(SQLUpTo), byp, conn, byp, optPrio(SQLUpTo));
 
+  // after a trailing INTO, UP TO and OFFSET can be in either order
+  const upToOffset = altPrio(seq(offset, byp, SQLUpTo),
+                             seq(optPrio(SQLUpTo), byp, optPrio(offset)));
   const trailingInto = seq(
     optPrio(altPrio(
-      seq(intoForPackSize, optPrio(SQLPackageSize), byp, optPrio(SQLUpTo), byp, optPrio(offset), optPrio(SQLOrderBy)),
-      seq(intoSingle, byp, optPrio(SQLUpTo), byp, optPrio(offset)),
+      seq(intoForPackSize, optPrio(SQLPackageSize), byp, upToOffset, optPrio(SQLOrderBy)),
+      seq(intoSingle, byp, upToOffset),
     )),
+    optPrio(privileged),
     optPrio(SQLOptions),
   );
 

@@ -84,6 +84,13 @@ export class Lexer {
         }
       }
 
+      // a closing brace directly after a text or string literal, eg. "PAD = '0'}|", parser_missing_space reports it
+      let literalBefore = false;
+      if (beforeOffset >= 0) {
+        const prev = this.stream.charCodeAt(beforeOffset);
+        literalBefore = prev === CH_QUOTE || prev === CH_BACKTICK;
+      }
+
       let whiteAfter = false;
       const next = this.stream.nextChar();
       if (next === CH_SPACE || next === CH_NL || next === CH_TAB || next === CH_COLON
@@ -108,14 +115,14 @@ export class Lexer {
           tok = new StringTemplate(pos, s);
         } else if (first === "|" && last === "{" && whiteAfter === true) {
           tok = new StringTemplateBegin(pos, s);
-        } else if (first === "}" && last === "|" && whiteBefore === true) {
+        } else if (first === "}" && last === "|" && (whiteBefore === true || literalBefore === true)) {
           tok = new StringTemplateEnd(pos, s);
-        } else if (first === "}" && last === "{" && whiteAfter === true && whiteBefore === true) {
+        } else if (first === "}" && last === "{" && whiteAfter === true && (whiteBefore === true || literalBefore === true)) {
           tok = new StringTemplateMiddle(pos, s);
         } else {
           tok = new Identifier(pos, s);
         }
-      } else if (s.length > 2 && s.substr(0, 2) === "##") {
+      } else if (s.length > 2 && s.startsWith("##")) {
         tok = new Pragma(pos, s);
       } else if (s.length === 1) {
         if (s === "." || s === ",") {
@@ -294,13 +301,16 @@ export class Lexer {
           && ahead !== CH_BACKTICK
           && this.buffer.countIsEven(CH_BACKTICK)) {
 // end of ping
-        if (AFTER_LITERAL.has(ahead)) {
+        if (AFTER_LITERAL.has(ahead) || ahead === CH_RBRACE) {
           this.add();
         }
 // else: no separator after the literal, keep the buffer so the following
 // characters are glued onto the token, the parser will report the error
         if (ahead === CH_DQUOTE) {
           this.m = ModeComment;
+        } else if (ahead === CH_RBRACE) {
+// literal directly followed by the end of a string template expression
+          this.m = ModeTemplate;
         } else {
           this.m = ModeNormal;
         }
@@ -327,14 +337,15 @@ export class Lexer {
         this.add();
         if (ahead === CH_DQUOTE) {
           this.m = ModeComment;
+        } else if (ahead === CH_RBRACE) {
+// literal directly followed by the end of a string template expression
+          this.m = ModeTemplate;
         } else {
           this.m = ModeNormal;
         }
-      } else if (ahead === CH_NL && this.m !== ModeTemplate) {
+      } else if (ahead === CH_NL) {
         this.add();
         this.m = ModeNormal;
-      } else if (this.m === ModeTemplate && current === CH_NL) {
-        this.add();
       }
 
       if (!stream.advance()) {

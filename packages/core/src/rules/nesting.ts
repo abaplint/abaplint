@@ -4,6 +4,7 @@ import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
+import {endsLoop, startsLoop} from "./_statement_blocks";
 
 export class NestingConf extends BasicRuleConfig {
   /** Maximum allowed nesting depth */
@@ -47,19 +48,13 @@ https://docs.abapopenchecks.org/checks/74/`,
 
       if (type instanceof Statements.If
         || type instanceof Statements.Case
-        || type instanceof Statements.While
-        || type instanceof Statements.Loop
-        || type instanceof Statements.SelectLoop
-        || type instanceof Statements.Do
-        || type instanceof Statements.Try) {
+        || type instanceof Statements.Try
+        || startsLoop(statement)) {
         depth = depth + 1;
       } else if (type instanceof Statements.EndIf
         || type instanceof Statements.EndCase
-        || type instanceof Statements.EndWhile
-        || type instanceof Statements.EndLoop
-        || type instanceof Statements.EndSelect
-        || type instanceof Statements.EndDo
-        || type instanceof Statements.EndTry) {
+        || type instanceof Statements.EndTry
+        || endsLoop(statement)) {
         depth = depth - 1;
       }
 

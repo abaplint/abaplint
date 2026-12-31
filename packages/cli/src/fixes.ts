@@ -1,5 +1,20 @@
-import {Issue, IRegistry, Edits, IEdit, RulesRunner, ABAPObject} from "@abaplint/core";
+import {Issue, IRegistry, Edits, IEdit, RulesRunner, ABAPObject, IConfiguration} from "@abaplint/core";
 import {PartialFS} from "./partial_fs";
+
+/** the rule keys of --fix-rules, "a, b" => ["a", "b"]
+ *  throws if a key is not a rule that is enabled in the configuration, as its quick fixes would never be applied */
+export function parseFixRules(input: string, config: IConfiguration): string[] {
+  const keys = input.split(",").map(k => k.trim()).filter(k => k !== "");
+  if (keys.length === 0) {
+    throw new Error("--fix-rules: no rule specified, expected a comma separated list of rule keys");
+  }
+  const enabled = new Set(config.getEnabledRules().map(r => r.getMetadata().key));
+  const unknown = keys.filter(k => enabled.has(k) === false);
+  if (unknown.length > 0) {
+    throw new Error("--fix-rules: not a rule enabled in the configuration: " + unknown.join(", "));
+  }
+  return keys;
+}
 
 export class ApplyFixes {
   private readonly changedFiles: Set<string> = new Set<string>();
@@ -8,13 +23,15 @@ export class ApplyFixes {
   // Execute one rule at a time and apply fixes for that rule
   // Some rules are quite expensive to initialize(like downport),
   // so running all rules every time is expensive.
-  public async applyFixes(reg: IRegistry, fs: PartialFS, extra?: {quiet?: boolean, extraInfo?: boolean}) {
+  // "rules": apply the quick fixes of these rule keys only, default is all enabled rules
+  public async applyFixes(reg: IRegistry, fs: PartialFS, extra?: {quiet?: boolean, extraInfo?: boolean, rules?: readonly string[]}) {
     let iteration = 0;
     this.changedFiles.clear();
     const MAX_ITERATIONS = 50000;
 
     const objects = new RulesRunner(reg).objectsToCheck(reg.getObjects());
-    const rules = reg.getConfig().getEnabledRules();
+    const only = extra?.rules;
+    const rules = reg.getConfig().getEnabledRules().filter(r => only === undefined || only.includes(r.getMetadata().key));
 
     while (iteration <= MAX_ITERATIONS) {
       let changed = 0;

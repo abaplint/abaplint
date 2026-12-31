@@ -416,6 +416,204 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_SALV_ERROR");
   });
 
+  it("raise exception variable, static type cx_root", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    TRY.
+        bar( ).
+      CATCH cx_root INTO DATA(lx).
+        RAISE EXCEPTION lx.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_ROOT");
+  });
+
+  it("raise exception variable, static type cx_root, RAISING cx_root", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo RAISING cx_root.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    TRY.
+        bar( ).
+      CATCH cx_root INTO DATA(lx).
+        RAISE EXCEPTION lx.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("raise exception variable, static type cx_root, outer CATCH cx_root", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    TRY.
+        TRY.
+            bar( ).
+          CATCH cx_root INTO DATA(lx).
+            RAISE EXCEPTION lx.
+        ENDTRY.
+      CATCH cx_root.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("raise exception variable, static type cx_static_check", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    DATA lx TYPE REF TO cx_static_check.
+    RAISE EXCEPTION lx.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_STATIC_CHECK");
+  });
+
+  it("raise exception variable, static type cx_static_check, RAISING cx_static_check", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo RAISING cx_static_check.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    DATA lx TYPE REF TO cx_static_check.
+    RAISE EXCEPTION lx.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("raise exception variable, static type inherits from cx_static_check", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    TRY.
+        bar( ).
+      CATCH cx_salv_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_SALV_ERROR");
+  });
+
+  it("raise exception variable, static type cx_no_check", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    DATA lx TYPE REF TO cx_no_check.
+    RAISE EXCEPTION lx.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("raise exception variable, static type cx_dynamic_check", async () => {
+    const cx_dynamic_check = `CLASS cx_dynamic_check DEFINITION PUBLIC INHERITING FROM cx_root.
+ENDCLASS.
+CLASS cx_dynamic_check IMPLEMENTATION.
+ENDCLASS.`;
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    DATA lx TYPE REF TO cx_dynamic_check.
+    RAISE EXCEPTION lx.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap", [new MemoryFile("cx_dynamic_check.clas.abap", cx_dynamic_check)]);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("raise exception variable in CLEANUP, same as RAISE EXCEPTION TYPE", async () => {
+    const progabap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS foo.
+    METHODS bar RAISING cx_salv_error.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD foo.
+    DATA lx TYPE REF TO cx_root.
+    TRY.
+        RETURN.
+      CLEANUP.
+        RAISE EXCEPTION lx.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD bar.
+  ENDMETHOD.
+ENDCLASS.`;
+    const issues = await findIssues(progabap, "reraise.prog.abap");
+    expect(issues.length).to.equal(1);
+    expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_ROOT");
+  });
+
   it("constructor exception, CREATE OBJECT", async () => {
     const progabap = `
 CLASS lcl DEFINITION.
@@ -489,6 +687,110 @@ ENDCLASS.`;
     const issues = await findIssues(progabap, "chained.prog.abap");
     expect(issues.length).to.equal(1);
     expect(issues[0]?.getMessage()).to.contain("Uncaught exception CX_SALV_ERROR");
+  });
+
+  describe("INCLUDE programs", () => {
+
+    const intf = `
+INTERFACE lif.
+  METHODS without_ex.
+  METHODS with_ex RAISING cx_static_check.
+ENDINTERFACE.`;
+
+    const model = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD lif~without_ex.
+    RAISE EXCEPTION TYPE cx_static_check.
+  ENDMETHOD.
+  METHOD lif~with_ex.
+    RAISE EXCEPTION TYPE cx_static_check.
+  ENDMETHOD.
+ENDCLASS.`;
+
+    function include(name: string, abap: string): MemoryFile[] {
+      return [
+        new MemoryFile(name + ".prog.abap", abap),
+        new MemoryFile(name + ".prog.xml", "<SUBC>I</SUBC>"),
+      ];
+    }
+
+    it("local class in include, via nested includes", async () => {
+      const issues = await findIssues("REPORT zmain.\nINCLUDE zapp.", "zmain.prog.abap", [
+        ...include("zapp", "INCLUDE zintf.\nINCLUDE zmodel."),
+        ...include("zintf", intf),
+        ...include("zmodel", model),
+      ]);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getFilename()).to.equal("zmodel.prog.abap");
+      expect(issues[0].getStart().getRow()).to.equal(8);
+    });
+
+    it("include used by two programs, reported once", async () => {
+      const issues = await findIssues("REPORT zmain1.\nINCLUDE zintf.\nINCLUDE zmodel.", "zmain1.prog.abap", [
+        new MemoryFile("zmain2.prog.abap", "REPORT zmain2.\nINCLUDE zintf.\nINCLUDE zmodel."),
+        ...include("zintf", intf),
+        ...include("zmodel", model),
+      ]);
+      expect(issues.length).to.equal(1);
+    });
+
+    it("first program has syntax errors, the second is used", async () => {
+      const issues = await findIssues("REPORT zmain1.\nINCLUDE zmodel.", "zmain1.prog.abap", [
+        new MemoryFile("zmain2.prog.abap", "REPORT zmain2.\nINCLUDE zintf.\nINCLUDE zmodel."),
+        ...include("zintf", intf),
+        ...include("zmodel", model),
+      ]);
+      expect(issues.length).to.equal(1);
+    });
+
+    it("include not used anywhere, no issues", async () => {
+      const issues = await findIssues("REPORT zmain.", "zmain.prog.abap", [
+        ...include("zintf", intf),
+        ...include("zmodel", model),
+      ]);
+      expect(issues.length).to.equal(0);
+    });
+
+    const exceptions = `
+CLASS lcx_nocheck DEFINITION INHERITING FROM cx_no_check.
+ENDCLASS.
+CLASS lcx_nocheck IMPLEMENTATION.
+ENDCLASS.
+CLASS lcx_static DEFINITION INHERITING FROM cx_static_check.
+ENDCLASS.
+CLASS lcx_static IMPLEMENTATION.
+ENDCLASS.`;
+
+    const raising = `
+FORM foo RAISING cx_static_check.
+  RAISE EXCEPTION TYPE lcx_nocheck.
+  RAISE EXCEPTION TYPE lcx_static.
+ENDFORM.
+FORM bar.
+  RAISE EXCEPTION TYPE lcx_static.
+ENDFORM.`;
+
+    it("exception classes from another include", async () => {
+      const issues = await findIssues("REPORT zmain.\nINCLUDE zexceptions.\nINCLUDE zforms.", "zmain.prog.abap", [
+        ...include("zexceptions", exceptions),
+        ...include("zforms", raising),
+      ]);
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getFilename()).to.equal("zforms.prog.abap");
+      expect(issues[0].getStart().getRow()).to.equal(7);
+    });
+
+    it("exception classes from an include, raised in the main program", async () => {
+      const issues = await findIssues("REPORT zmain.\nINCLUDE zexceptions." + raising, "zmain.prog.abap",
+                                      include("zexceptions", exceptions));
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getStart().getRow()).to.equal(8);
+    });
+
   });
 
 });

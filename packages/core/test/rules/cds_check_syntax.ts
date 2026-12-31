@@ -11,7 +11,7 @@ const source = `define view entity ZSOURCE as select from mara
   ExistingField
 }`;
 
-function dataElement(name: string, dataType: "QUAN" | "CURR"): MemoryFile {
+function dataElement(name: string, dataType: "QUAN" | "CURR" | "UNIT" | "CUKY" | "CHAR"): MemoryFile {
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.abap.org/abapxml" version="1.0">
@@ -59,7 +59,7 @@ ${columns}
   return new MemoryFile(`${name.toLowerCase()}.tabl.xml`, xml);
 }
 
-function domainDataElement(name: string, domainName: string, dataType: "QUAN" | "CURR"): MemoryFile[] {
+function domainDataElement(name: string, domainName: string, dataType: "QUAN" | "CURR" | "UNIT" | "CUKY"): MemoryFile[] {
   const dataElementXML = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.abap.org/abapxml" version="1.0">
@@ -158,6 +158,14 @@ describe("Rule: cds_check_syntax", () => {
 }`);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.equal('CDS type "ZMISSING" not found');
+  });
+
+  it("accepts a CDS simple type", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  Field : ZSIMPLE;
+}`, false, [new MemoryFile("zsimple.drty.acds", "define type zsimple : abap.int4")]);
+    expect(issues.length).to.equal(0);
   });
 
   it("accepts ABAP built-in and unresolved standard types", async () => {
@@ -265,17 +273,83 @@ define abstract entity ZA_CHG_REQ_PARAM
 {
   @Semantics.amount.currencyCode: 'Currency'
   Amount   : zamount;
-  Currency : waers;
+  Currency : abap.char(5);
 }`, false, [dataElement("zamount", "CURR")]);
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage())
       .to.equal('CDS field "Currency" requires @Semantics.currencyCode: true');
   });
 
+  it("reports a unit field without its semantic annotation", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit     : zchar3;
+}`, false, [dataElement("zchar3", "CHAR")]);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage())
+      .to.equal('CDS field "Unit" requires @Semantics.unitOfMeasure: true');
+  });
+
+  it("accepts a unit field of type UNIT without its semantic annotation, void data element", async () => {
+    const issues = await findIssues(`@EndUserText.label: 'Abstract entity'
+define abstract entity ZTARGET
+{
+  key StorageLocation : lgort_d;
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit : meins;
+}`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("accepts a currency field of type CUKY without its semantic annotation, void data elements", async () => {
+    for (const dataElementName of ["waers", "waerk"]) {
+      const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : zamount;
+  Currency : ${dataElementName};
+}`, false, [dataElement("zamount", "CURR")]);
+      expect(issues.length).to.equal(0);
+    }
+  });
+
+  it("accepts unit and currency fields with built-in types UNIT and CUKY", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : abap.quan(13,3);
+  Unit     : abap.unit(3);
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : abap.curr(15,2);
+  Currency : abap.cuky(5);
+}`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("accepts unit and currency fields typed UNIT and CUKY via DDIC", async () => {
+    const issues = await findIssues(`define abstract entity ZTARGET
+{
+  @Semantics.quantity.unitOfMeasure: 'Unit'
+  Quantity : menge_d;
+  Unit     : zunit;
+  @Semantics.amount.currencyCode: 'Currency'
+  Amount   : zamount;
+  Currency : zcurrency;
+}`, false, [
+      dataElement("zamount", "CURR"),
+      dataElement("zcurrency", "CUKY"),
+      ...domainDataElement("zunit", "zunit_domain", "UNIT"),
+    ]);
+    expect(issues.length).to.equal(0);
+  });
+
   it("reports a label which is too long", async () => {
     const table = transparentTable("ztab_domval", ["domain_field", "value_code", "value_position", "value_text"]);
     const issues = await findIssues(`@AccessControl.authorizationCheck: #NOT_REQUIRED
-@EndUserText.label: 'Domain Values - Basic Interface Definition'
+@EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -285,13 +359,35 @@ define view entity ZI_DOMVAL
       value_text     as ValueText
 }`, false, [table]);
     expect(issues.length).to.equal(1);
-    expect(issues[0].getMessage()).to.equal("CDS label is 42 characters, maximum is 40");
+    expect(issues[0].getMessage()).to.equal("CDS label is 61 characters, maximum is 60");
     expect(issues[0].getStart().getRow()).to.equal(2);
+  });
+
+  it("reports an element label which is too long", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  @EndUserText.label: 'Domain Values - Basic Interface Definition for the Value Help'
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.map(i => i.getMessage())).to.deep.equal(["CDS label is 61 characters, maximum is 60"]);
+  });
+
+  it("accepts a label of 41 characters", async () => {
+    const table = transparentTable("ztab_domval", ["domain_field"]);
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def Views'
+define view entity ZI_DOMVAL
+  as select from ztab_domval
+{
+  key domain_field as DomainField
+}`, false, [table]);
+    expect(issues.length).to.equal(0);
   });
 
   it("accepts a label of maximum length", async () => {
     const table = transparentTable("ztab_domval", ["domain_field"]);
-    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Def View'
+    const issues = await findIssues(`@EndUserText.label: 'Domain Values - Basic Interface Definition for Value Helps 2'
 define view entity ZI_DOMVAL
   as select from ztab_domval
 {
@@ -565,6 +661,24 @@ define root view entity ZR_BOM_CHG_TP
 }`, false, [projectedEntity]);
     expect(issues.length).to.equal(0);
   });
+
+  describe("root projection on an entity only known via an extension", () => {
+    const projection = `define root view entity ZC_X provider contract transactional_query as projection on I_X { key Id }`;
+    const rootIssues = (issues: readonly Issue[]) => issues.filter(i => i.getMessage().startsWith("ROOT keyword"));
+
+    it("accepts, the extension is not the extended entity", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const issues = await findIssues(projection, false, [extension]);
+      expect(rootIssues(issues).length).to.equal(0);
+    });
+
+    it("reports, the entity itself is in the registry and not a root", async () => {
+      const extension = new MemoryFile("zx_i_x.ddls.asddls", `extend view entity I_X with { I_X.Foo }`);
+      const entity = new MemoryFile("i_x.ddls.asddls", `define view entity I_X as select from mara { key matnr as Id }`);
+      const issues = await findIssues(projection, false, [extension, entity]);
+      expect(rootIssues(issues).length).to.equal(1);
+    });
+  });
   describe("transactional projection on an entity which is not part of a business object", () => {
     const role = `define view entity ZI_Role as select from zrole_tab
   association [0..*] to ZI_RoleSpace as _SpaceAssignment on $projection.RoleName = _SpaceAssignment.RoleName
@@ -714,6 +828,28 @@ where _Space.SpaceTitle = 'A'`);
       expect(issues.length).to.equal(0);
     });
 
+    it("accepts a path expression when the ON condition element is a cast of a field preserving type", async () => {
+      const issues = await findPathIssues(`define view ZI_UOM as select from t006
+  association [0..*] to ZI_UOM_TEXT as _Text on $projection.UnitOfMeasure = _Text.UnitOfMeasure
+{
+  key cast( msehi as msehi preserving type ) as UnitOfMeasure,
+  _Text[ 1: Language = $session.system_language ].UnitOfMeasureName as Name,
+  _Text
+}`);
+      expect(issues.length).to.equal(0);
+    });
+
+    it("reports a path expression when the ON condition element is a cast of an expression preserving type", async () => {
+      const issues = await findPathIssues(`define view entity ZI_RoleSpace as select from zrole_space_tab as RS
+  association [0..1] to ZI_Space as _Space on $projection.SpaceId  = _Space.SpaceId
+{
+  key cast( RS.a + RS.b as zspace_id preserving type ) as SpaceId,
+      _Space.SpaceTitle as SpaceTitle,
+      _Space
+}`);
+      expect(issues.length).to.equal(1);
+    });
+
     it("reports path expressions via an association with a case element", async () => {
       const issues = await findPathIssues(`define view entity ZI_RoleSpace as select from zrole_space_tab as RS
   association [0..1] to ZI_Space as _Space on $projection.SpaceId  = _Space.SpaceId
@@ -774,6 +910,121 @@ ${elements}
       _Children`), false, [rootTable, child, childTable]);
       expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "nonexisting_field" not found in "zroot_tab"']);
       expect(issues[0].getStart().getRow()).to.equal(5);
+    });
+  });
+
+  describe("associations exposed by the source", () => {
+    const table = transparentTable("ztab", ["id", "name"], ["id"]);
+    const base = new MemoryFile("zi_base.ddls.asddls", `define view entity ZI_BASE as select from ztab
+  association [0..1] to ztab as _Other on _Other.id = $projection.id
+  association [0..1] to ztab as _Hidden on _Hidden.id = $projection.id
+{
+  key id,
+  _Other
+}`);
+
+    it("accepts an exposed association, unqualified", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Other.name as OtherName,
+  _Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("accepts an exposed association, qualified by the source", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE as Base
+{
+  key Base.id,
+  Base._Other
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("reports an association which the source declares but does not expose", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ZI_BASE
+{
+  key id,
+  _Hidden
+}`, false, [table, base]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "_Hidden" not found in "ZI_BASE"']);
+    });
+  });
+
+  describe("data sources", () => {
+    const table = transparentTable("ztab", ["id", "name"], ["id"]);
+
+    it("reports a field not found via an alias without AS", async () => {
+      const issues = await findIssues(`@AbapCatalog.sqlViewName: 'ZVTARGET'
+define view ZTARGET as select from ztab t {
+  key t.id,
+  t.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "missing" not found in "ztab"']);
+    });
+
+    it("the entity name of an aliased source is not checked as a prefix", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from ztab as t {
+  key t.id,
+  ztab.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+
+    it("reports a field not found in a parenthesized join", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from
+  ( ztab as a inner join ztab as b on a.id = b.id ) {
+  key a.id,
+  b.missing
+}`, false, [table]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "missing" not found in "ztab"']);
+    });
+
+    for (const relation of ["association [0..1] to zassoc_tab as _a on _a.id = ztab.id", "composition [0..*] of zassoc_tab as _a"]) {
+      it("the target name of an aliased association or composition is checked as a field, " + relation, async () => {
+        const issues = await findIssues(`define root view entity ZTARGET as select from ztab
+  ${relation}
+{
+  key id,
+  _a,
+  zassoc_tab
+}`, false, [table, transparentTable("zassoc_tab", ["id"], ["id"])]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS field "zassoc_tab" not found in "ztab"']);
+      });
+    }
+
+    describe("path expression", () => {
+      const head = new MemoryFile("zhead.ddls.asddls", `define view entity zhead as select from ztab
+  association [0..*] to ztarget_tab as _assoc on _assoc.id = ztab.id
+{
+  key id,
+  _assoc
+}`);
+      const targetTable = transparentTable("ztarget_tab", ["id", "only_in_target"], ["id"]);
+
+      it("fields are not looked up in its first entity, with alias", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zhead._assoc as o {
+  key o.id,
+  o.only_in_target
+}`, false, [table, head, targetTable]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+
+      it("fields are not looked up in its first entity, unprefixed", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zhead._assoc {
+  key id,
+  only_in_target
+}`, false, [table, head, targetTable]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+
+      it("its first entity must exist", async () => {
+        const issues = await findIssues(`define view entity ZTARGET as select from zmissing._assoc as o {
+  key o.id
+}`, false, [table]);
+        expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS source "zmissing" not found']);
+      });
     });
   });
 
@@ -893,6 +1144,15 @@ define view ZI_RoleSpace as select from zrole_space_tab {
 }`);
       expect(issues.length).to.equal(1);
       expect(issues[0].getMessage()).to.equal('CDS source "zi_missing" not found');
+    });
+
+    it("reports missing parameters of a joined source", async () => {
+      const issues = await findIssues(`define view entity ZTARGET as select from zi_source( p_key : 'A' ) as a
+  inner join zi_source as b on a.matnr = b.matnr {
+  key a.matnr
+}`, false, [parameterSource]);
+      expect(issues.map(i => i.getMessage())).to.deep.equal(['CDS parameter "p_key" of "zi_source" must be supplied']);
+      expect(issues[0].getStart().getRow()).to.equal(2);
     });
   });
 

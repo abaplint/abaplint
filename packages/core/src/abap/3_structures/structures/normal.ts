@@ -203,6 +203,7 @@ export class Normal implements IStructure {
                sta(Statements.Tables),
                sta(Statements.Transfer),
                sta(Statements.Translate),
+               sta(Statements.TruncateDataset),
                sta(Statements.Type),
                sta(Statements.TypePools),
                sta(Statements.Uline),
@@ -213,6 +214,7 @@ export class Normal implements IStructure {
                sta(Statements.Window),
                sta(Statements.Write),
                sta(Statements.CommitEntities),
+               sta(Statements.ConvertKey),
                sta(Statements.GetPermissions),
                sta(Statements.SetLocks),
                sta(Statements.ModifyEntities),
@@ -220,6 +222,13 @@ export class Normal implements IStructure {
                sta(Statements.RollbackEntities),
                sta(Statements.Module), // todo, should be dynpro specific
                sta(Statements.Field), // todo, should be dynpro specific
+
+               // declarations of selection screens are global, wherever they are in the control structures,
+               // inside procedures they are reported by StructureParser
+               sta(Statements.Parameter),
+               sta(Statements.SelectOption),
+               sta(Statements.SelectionScreen),
+               sta(Statements.CheckSelectOptions),
 
                sub(Structures.Chain), // todo, should be dynpro specific
                sub(Structures.Define),

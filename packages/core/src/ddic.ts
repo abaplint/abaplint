@@ -1,5 +1,5 @@
 /* eslint-disable default-case */
-import {IRegistry} from "./_iregistry";
+import {IRegistryLookup} from "./_iregistry";
 import {AbstractType} from "./abap/types/basic/_abstract_type";
 import {Domain} from "./objects/domain";
 import {DataElement} from "./objects/data_element";
@@ -10,7 +10,7 @@ import {ABAPObject} from "./objects/_abap_object";
 import {InfoClassDefinition} from "./abap/4_file_information/_abap_file_information";
 import {ObjectReferenceType, UnknownType, VoidType} from "./abap/types/basic";
 import {View} from "./objects/view";
-import {DataDefinition} from "./objects";
+import {CDSType, DataDefinition} from "./objects";
 import {IObject} from "./objects/_iobject";
 import {ABAPRelease, Release, releaseAtLeast} from "./version";
 
@@ -20,9 +20,9 @@ export interface ILookupResult {
 }
 
 export class DDIC {
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
@@ -85,22 +85,8 @@ export class DDIC {
       case "XSTRING":
         return Types.XStringType.get({qualifiedName: qualifiedName || name});
       case "D":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type D not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type D not possible");
-        }
-        */
         return new Types.DateType({qualifiedName: qualifiedName || name});
       case "T":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type T not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type T not possible");
-        }
-        */
         return new Types.TimeType({qualifiedName: qualifiedName || name});
       case "XSEQUENCE":
         return new Types.XSequenceType({qualifiedName: qualifiedName});
@@ -123,9 +109,9 @@ export class DDIC {
       case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
-        return new Types.DecFloat16Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat16Type({qualifiedName: qualifiedName || name});
       case "DECFLOAT34":
-        return new Types.DecFloat34Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat34Type({qualifiedName: qualifiedName || name});
       case "CSEQUENCE":
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":
@@ -133,13 +119,6 @@ export class DDIC {
       case "INT8": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.Integer8Type({qualifiedName: qualifiedName || name});
       case "F":
-        /*
-        if (length && length > 0) {
-          throw new Error("Length for type F not possible");
-        } else if (decimals && decimals > 0) {
-          throw new Error("Decimals for type F not possible");
-        }
-        */
         return new Types.FloatType({qualifiedName: qualifiedName || name});
       case "P":
         if (length && decimals) {
@@ -223,11 +202,25 @@ export class DDIC {
       return {type: foundDTEL.parseType(this.reg), object: foundDTEL};
     }
 
+    const foundDRTY = this.lookupCDSType(name);
+    if (foundDRTY) {
+      return foundDRTY;
+    }
+
     const foundDDLS = this.lookupDDLS(name);
     if (foundDDLS) {
       return foundDDLS;
     }
 
+    return undefined;
+  }
+
+  /** CDS type, DRTY: a CDS simple type or a CDS enumerated type */
+  public lookupCDSType(name: string): ILookupResult | undefined {
+    const found = this.reg.getObject("DRTY", name) as CDSType | undefined;
+    if (found) {
+      return {type: found.parseType(this.reg), object: found};
+    }
     return undefined;
   }
 
@@ -237,8 +230,17 @@ export class DDIC {
     }
 
     const upper = name.toUpperCase();
+    if (upper.startsWith("\"") === false && /[^\w/$#:]/.test(upper)) {
+      // not possible in CDSName or an SQL view name, eg. "ZTABLE-FIELD" or "ZCL=>TYPE", so dont visit all the objects
+      return undefined;
+    }
+
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
+      if (ddls.isExtension()) {
+        // an extension is named like the entity it extends, it does not define that entity
+        continue;
+      }
       if (ddls.getSQLViewName() === upper || ddls.getDefinitionName()?.toUpperCase() === upper) {
         return {type: ddls.parseType(this.reg), object: ddls};
       }
@@ -257,7 +259,8 @@ export class DDIC {
     if (this.reg.inErrorNamespace(name)) {
       return {type: new Types.UnknownType(name + " not found, lookup")};
     } else {
-      return {type: Types.VoidType.get(name)};
+      // the name of a DDIC type is still known when the object is not, like the qualified name of a found one
+      return {type: Types.VoidType.get(name, name)};
     }
   }
 
@@ -391,11 +394,7 @@ export class DDIC {
     switch (input.text) {
       case "DEC":      // 1 <= len <= 31
       case "D16F":     // 1 <= len <= 31
-      case "D16D":
-      case "D34D":
       case "D34F":     // 1 <= len <= 31
-      case "DF16_DEC": // 1 <= len <= 31
-      case "DF34_DEC": // 1 <= len <= 31
       case "CURR":     // 1 <= len <= 31
       case "QUAN": {   // 1 <= len <= 31
         if (input.length === undefined) {
@@ -406,7 +405,7 @@ export class DDIC {
         return new Types.PackedType(packedLength, decimals, extra);
       }
       case "ACCP":
-        return new Types.CharacterType(6, extra); // YYYYMM
+        return new Types.NumericType(6, extra); // YYYYMM
       case "LANG":
         return new Types.CharacterType(1, extra);
       case "CLNT":
@@ -414,7 +413,7 @@ export class DDIC {
       case "CUKY":
         return new Types.CharacterType(5, extra);
       case "UNIT":  // 2 <= len <= 3
-        return new Types.CharacterType(3, extra);
+        return new Types.CharacterType(parseInt(input.length ?? "", 10) === 2 ? 2 : 3, extra);
       case "UTCL":
       case "UTCLONG":
         if (this.beforeRelease(Release.v754)) {
@@ -442,16 +441,21 @@ export class DDIC {
       case "TIMS":
         return new Types.TimeType(extra); //HHMMSS
       case "DECFLOAT16": // len = 16
-      case "DECFLOAT34": // len = 34
+      case "D16N":       // len = 16
       case "D16R":       // len = 16
-      case "D34R":       // len = 34
       case "DF16_RAW":   // len = 16
+      case "D16D":       // 1 <= len <= 31
+      case "DF16_DEC":   // 1 <= len <= 31
+        return new Types.DecFloat16Type(extra);
+      case "DECFLOAT34": // len = 34
+      case "D34N":       // len = 34
+      case "D34R":       // len = 34
       case "DF34_RAW":   // len = 34
+      case "D34D":       // 1 <= len <= 31
+      case "DF34_DEC":   // 1 <= len <= 31
+        return new Types.DecFloat34Type(extra);
       case "FLTP":       // len = 16
-        if (input.length === undefined) {
-          return new Types.UnknownType(input.text + " unknown length", input.infoText);
-        }
-        return new Types.FloatingPointType(parseInt(input.length, 10), extra);
+        return new Types.FloatType(extra);
       case "DATN": // Native HANA
       case "DATS":
         return new Types.DateType(extra); //YYYYMMDD

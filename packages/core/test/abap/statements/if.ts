@@ -110,6 +110,11 @@ const tests = [
   "IF |{ lv_host CASE = (cl_abap_format=>c_lower) }| EQ 'http'.",
   "IF <foo>-bar IS ASSIGNED.",
   "IF p_all = 'X'OR p_app = 'X'.",
+  // literal directly before the closing bracket of a table expression, reported by parser_missing_space
+  "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC'] ).",
+  "IF line_exists( lt_tab[ key1 = lv_key key2 = 'ABC' ] ).",
+  "IF lt_tab[ key1 = 'ABC']-field = 'A'.",
+  "IF lt_tab[ key1 = 'ABC' ]-field = 'A'.",
 ];
 
 statementType(tests, "IF", Statements.If);
@@ -120,6 +125,23 @@ const versionsOk = [
 ];
 
 statementVersionOk(versionsOk, "IF", Statements.If);
+
+// a method call as a condition parses in any release, the syntax check reports the release:
+// predicate functions from 702 (line_exists( ) needs a table expression, from 740sp02),
+// predicative method calls from 740sp08
+const conditionCalls = [
+  {abap: "IF contains( val = s sub = `a` ).", rel: Release.v700},
+  {abap: "IF NOT contains( val = s sub = `a` ).", rel: Release.v700},
+  {abap: "IF contains_any_of( val = s sub = `ab` ).", rel: Release.v700},
+  {abap: "IF contains_any_not_of( val = s sub = `ab` ).", rel: Release.v700},
+  {abap: "IF matches( val = s regex = `a` ).", rel: Release.v700},
+  {abap: "IF foo = bar AND matches( val = s regex = `a` ).", rel: Release.v700},
+  {abap: "IF line_exists( t[ 1 ] ).", rel: Release.v740sp02},
+  {abap: "IF foo( ).", rel: Release.v700},
+  {abap: "IF lo_obj->contains( val = s ).", rel: Release.v700},
+];
+
+statementVersionOk(conditionCalls, "IF", Statements.If);
 
 const fails = [
   "IF foo IS NOT NOT INITIAL.",

@@ -2,6 +2,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {InlineData} from "../expressions/inline_data";
 import {CharacterType, StringType} from "../../types/basic";
 import {Source} from "../expressions/source";
+import {Dynamic} from "../expressions/dynamic";
 import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {MessageSource} from "../expressions/message_source";
@@ -9,7 +10,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ObjectOriented} from "../_object_oriented";
 import {BuiltInCall} from "../_builtin_call";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {IdentifierMeta} from "../../types/_typed_identifier";
+import {isConstant} from "../_constant_operand";
 
 export class Message implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -46,6 +47,11 @@ export class Message implements StatementSyntax {
       for (const s of mss.findDirectExpressions(Expressions.SimpleSource3)) {
         Source.runSyntax(s, input);
       }
+    }
+
+    // "WITH (lv_name)"
+    for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
+      Dynamic.runSyntax(d, input);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
@@ -92,10 +98,7 @@ export class Message implements StatementSyntax {
       return undefined;
     }
     const found = input.scope.findVariable(name);
-    const meta = found?.getMeta() ?? [];
-    if (found === undefined
-        || meta.includes(IdentifierMeta.ReadOnly) === false
-        || meta.includes(IdentifierMeta.Static) === false) {
+    if (found === undefined || isConstant(found) === false) {
       return undefined;
     }
     const value = found.getValue();

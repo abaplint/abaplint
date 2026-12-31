@@ -217,6 +217,16 @@ ENDFORM.`},
     APPEND ls TO lt.
     SORT lt BY a.
   ENDDO.`)},
+  {title: "no SORT, sorted later in a WITH loop around the statement", abap: inForm(`  SELECT * FROM t000 INTO CORRESPONDING FIELDS OF TABLE lt.
+  WITH +tmp AS ( SELECT mandt FROM t000 ) SELECT * FROM +tmp INTO @DATA(row).
+    READ TABLE lt INTO ls WITH KEY a = 'X' BINARY SEARCH.
+    SORT lt BY a.
+  ENDWITH.`)},
+  {title: "no SORT, sorted later in a LOOP AT SCREEN around the statement", abap: inForm(`  SELECT * FROM t000 INTO CORRESPONDING FIELDS OF TABLE lt.
+  LOOP AT SCREEN.
+    READ TABLE lt INTO ls WITH KEY a = 'X' BINARY SEARCH.
+    SORT lt BY a.
+  ENDLOOP.`)},
   {title: "no SORT, not filled at all", abap: inForm(`  READ TABLE lt INTO ls WITH KEY a = 'X' BINARY SEARCH.`)},
   {title: "parameters, attributes, statics and globals", abap: types + `DATA gt TYPE ty_rows.
 CLASS lcl DEFINITION.

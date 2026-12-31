@@ -1,6 +1,6 @@
 import {expect} from "chai";
-import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
-import {getTokens} from "../_utils";
+import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringTemplateMiddle, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
+import {getStatements, getTokens} from "../_utils";
 
 describe("lexer", () => {
 
@@ -160,10 +160,48 @@ describe("lexer", () => {
     expect(tokens[0]).to.be.instanceof(StringTemplate);
   });
 
+  it("string template, text literal directly before the closing brace", () => {
+    const tokens = getTokens("|{ foo PAD = '0'}|.");
+    expect(tokens.length).to.equal(7);
+    expect(tokens[4]).to.be.instanceof(StringToken);
+    expect(tokens[5]).to.be.instanceof(StringTemplateEnd);
+    expect(tokens[5].getStr()).to.equal("}|");
+  });
+
+  it("string template, string literal directly before the closing brace", () => {
+    const tokens = getTokens("|{ `0`}|.");
+    expect(tokens.length).to.equal(4);
+    expect(tokens[1]).to.be.instanceof(StringToken);
+    expect(tokens[2]).to.be.instanceof(StringTemplateEnd);
+  });
+
+  it("string template, literal directly before the middle brace", () => {
+    const tokens = getTokens("|{ 'a'}x{ 'b' }|.");
+    expect(tokens.length).to.equal(6);
+    expect(tokens[2]).to.be.instanceof(StringTemplateMiddle);
+    expect(tokens[2].getStr()).to.equal("}x{");
+  });
+
+  it("string template, identifier directly before the closing brace is not the end", () => {
+    const tokens = getTokens("|{ foo}|.");
+    expect(tokens.some(t => t instanceof StringTemplateEnd)).to.equal(false);
+  });
+
   it("string template, two escaped backslashes before the closing pipe", () => {
     const tokens = getTokens("|\\\\\\\\|.");
     expect(tokens.length).to.equal(2);
     expect(tokens[0].getStr()).to.equal("|\\\\\\\\|");
+  });
+
+  // a string template cannot span lines, this is a syntax error in ABAP
+  it("string template, wrapped, ends at the line end", () => {
+    const tokens = getTokens("x = |foo\nbar|.\nWRITE 2.");
+    expect(tokens.map(t => t.getStr())).to.deep.equal(["x", "=", "|foo", "bar", "|.", "WRITE", "2", "."]);
+  });
+
+  it("string template, wrapped, does not swallow the next statement", () => {
+    const statements = getStatements("x = |foo\nbar|.\nWRITE 2.");
+    expect(statements.map(s => s.get().constructor.name)).to.deep.equal(["Unknown", "Write"]);
   });
 
 });

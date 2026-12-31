@@ -1,23 +1,10 @@
 import {expect} from "chai";
 import {MemoryFile} from "../../src/files/memory_file";
-import {DDLLexer} from "../../src/ddl/ddl_lexer";
 import {DDLParser, DDLKind} from "../../src/ddl/ddl_parser";
 
 function parse(src: string): ReturnType<DDLParser["parse"]> {
   return new DDLParser().parse(new MemoryFile("test.tabl.astablds", src));
 }
-
-describe("DDL Lexer", () => {
-
-  it("basic tokenization of define structure", () => {
-    const ddl = `define structure sdfsd {
-      field1 : type1;
-    }`;
-    const result = DDLLexer.run(new MemoryFile("test.tabl.astablds", ddl));
-    expect(result.length).to.equal(9);
-  });
-
-});
 
 describe("DDL Parser — define structure", () => {
 

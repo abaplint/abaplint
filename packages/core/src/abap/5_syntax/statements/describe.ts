@@ -1,7 +1,7 @@
 import * as Expressions from "../../2_statements/expressions";
-import {StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode} from "../../nodes";
 import {InlineData} from "../expressions/inline_data";
-import {CharacterType, IntegerType} from "../../types/basic";
+import {CharacterType, IntegerType, StringType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {Source} from "../expressions/source";
 import {FieldChain} from "../expressions/field_chain";
@@ -31,35 +31,31 @@ export class Describe implements StatementSyntax {
       }
     }
 
-    const typeTarget = node.findExpressionAfterToken("TYPE");
-    if (typeTarget?.get() instanceof Expressions.Target) {
-      const inline = typeTarget?.findDirectExpression(Expressions.InlineData);
-      if (inline) {
+    if (node.getChildren()[1]?.concatTokens().toUpperCase() === "FIELD") {
+      this.describeField(node, input);
+    }
+  }
+
+  // DESCRIBE FIELD, inline declarations are typed as given in the ABAP keyword documentation. The addition is
+  // known from the last token in front of the target, "HELP-ID", "OUTPUT-LENGTH" and "EDIT MASK" are several tokens
+  private describeField(node: StatementNode, input: SyntaxInput): void {
+    const children = node.getChildren();
+    for (let i = 1; i < children.length; i++) {
+      const child = children[i];
+      if (!(child instanceof ExpressionNode) || !(child.get() instanceof Expressions.Target)) {
+        continue;
+      }
+      const inline = child.findDirectExpression(Expressions.InlineData);
+      const addition = children[i - 1].concatTokens().toUpperCase();
+      if (inline && addition === "TYPE") {
         InlineData.runSyntax(inline, input, new CharacterType(1));
-      } else {
-        Target.runSyntax(typeTarget, input);
-      }
-    }
-
-    const lengthTarget = node.findExpressionAfterToken("LENGTH");
-    if (lengthTarget?.get() instanceof Expressions.Target) {
-      const inline = lengthTarget?.findDirectExpression(Expressions.InlineData);
-      if (inline) {
+      } else if (inline && (addition === "ID" || addition === "MASK")) {
+        InlineData.runSyntax(inline, input, StringType.get());
+      } else if (inline && ["LENGTH", "DECIMALS", "COMPONENTS"].includes(addition)) {
         InlineData.runSyntax(inline, input, IntegerType.get());
       } else {
-        Target.runSyntax(lengthTarget, input);
+        Target.runSyntax(child, input);
       }
     }
-
-    const componentsTarget = node.findExpressionAfterToken("COMPONENTS");
-    if (componentsTarget?.get() instanceof Expressions.Target) {
-      const inline = componentsTarget?.findDirectExpression(Expressions.InlineData);
-      if (inline) {
-        InlineData.runSyntax(inline, input, IntegerType.get());
-      } else {
-        Target.runSyntax(componentsTarget, input);
-      }
-    }
-
   }
 }

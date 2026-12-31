@@ -78,3 +78,60 @@ ENDFORM.`,
     });
   }
 });
+
+describe("syntax.ts, dec, prec and mode of round( ) and rescale( ) are converted to i", () => {
+  const operands = `
+DATA i8 TYPE int8.
+DATA df TYPE decfloat34.
+DATA str TYPE string.
+DATA x TYPE x LENGTH 4.
+DATA xs TYPE xstring.
+DATA t TYPE t.
+DATA n TYPE n LENGTH 2.
+DATA u TYPE utclong.
+DATA dref TYPE REF TO i.
+DATA oref TYPE REF TO object.
+DATA: BEGIN OF chars, a TYPE c LENGTH 2, END OF chars.
+DATA: BEGIN OF ints, a TYPE i, END OF ints.
+DATA tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+`;
+
+  const valid = [
+    `df = round( val = df dec = i8 ).`,
+    `df = round( val = df dec = f ).`,
+    `df = rescale( val = df prec = c ).`,
+    `df = rescale( val = df prec = str ).`,
+    `df = round( val = df dec = x ).`,
+    `df = rescale( val = df dec = xs ).`,
+    `df = round( val = df dec = c+0(1) ).`,
+    `df = round( val = df dec = 1 mode = f ).`,
+    `df = rescale( val = df dec = 1 mode = c ).`,
+    `df = round( val = df dec = p ).`,
+    `df = round( val = df prec = d16 ).`,
+    `df = round( val = df dec = d ).`,
+    `df = round( val = df dec = t ).`,
+    `df = round( val = df dec = n ).`,
+    `df = round( val = df dec = chars ).`,
+  ];
+
+  for (const code of valid) {
+    it(`${code} is valid`, () => {
+      expect(runProgram(declarations + operands + code).map(issue => issue.getMessage())).to.deep.equal([]);
+    });
+  }
+
+  const invalid = [
+    `df = round( val = df dec = u ).`,
+    `df = rescale( val = df dec = 1 mode = u ).`,
+    `df = round( val = df dec = dref ).`,
+    `df = rescale( val = df prec = oref ).`,
+    `df = round( val = df dec = ints ).`,
+    `df = round( val = df dec = tab ).`,
+  ];
+
+  for (const code of invalid) {
+    it(`${code} is not valid`, () => {
+      expect(runProgram(declarations + operands + code).length).to.equal(1);
+    });
+  }
+});

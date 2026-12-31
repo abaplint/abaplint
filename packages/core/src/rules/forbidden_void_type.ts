@@ -5,10 +5,7 @@ import {IRegistry} from "../_iregistry";
 import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
-import {VoidType} from "../abap/types/basic/void_type";
 import {ScopeType} from "../abap/5_syntax/_scope_type";
-import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {StructureType} from "../abap/types/basic";
 import {IRuleMetadata, IRule} from "./_irule";
 import {ReferenceType} from "../abap/5_syntax/_reference";
 
@@ -86,17 +83,6 @@ DATS, TIMS, DATUM, FLAG, INT4, NUMC3, NUMC4, SAP_BOOL, TEXT25, TEXT80, X255, XFE
     }
 
     return ret;
-  }
-
-  private isForbiddenType(type: AbstractType): boolean {
-    if (type instanceof StructureType) {
-      return type.getComponents().some(c => this.isForbiddenType(c.type));
-    } else if (!(type instanceof VoidType)) {
-      return false;
-    }
-
-    const name = type.getVoided();
-    return this.isForbiddenName(name);
   }
 
   private isForbiddenName(name: string | undefined): boolean {

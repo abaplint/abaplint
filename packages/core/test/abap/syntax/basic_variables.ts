@@ -220,6 +220,12 @@ DATA update_rapbo_line TYPE STRUCTURE FOR UPDATE ZDMO_R_RAPG_ProjectTP\\\\Projec
     expectConstantString(identifier, "'2'");
   });
 
+  it("CONSTANTS TYPE string, concatenation with text symbol", () => {
+    const abap = "CONSTANTS foo TYPE string VALUE 'first ' & 'second'(w01).";
+    const identifier = resolveVariable(abap, "foo");
+    expectConstantString(identifier, "'first second'");
+  });
+
   it("CONSTANTS only value", () => {
     const abap = "CONSTANTS moo VALUE 3.";
     const identifier = resolveVariable(abap, "moo");
@@ -319,6 +325,15 @@ DATA update_rapbo_line TYPE STRUCTURE FOR UPDATE ZDMO_R_RAPG_ProjectTP\\\\Projec
     const type = resolveVariable(abap, "lo_class");
     expect(type).to.not.equal(undefined);
     expect(type!.getType()).to.be.instanceof(Basic.UnknownType);
+  });
+
+  it("table of unknown row type, containsUnknown", () => {
+    const abap = `DATA gt_set TYPE STANDARD TABLE OF zunknown_set WITH DEFAULT KEY.`;
+    const type = resolveVariable(abap, "gt_set")?.getType();
+    expect(type).to.be.instanceof(Basic.TableType);
+    expect(type!.containsUnknown()).to.equal(true);
+    expect(type!.containsVoid()).to.equal(false);
+    expect(() => type!.toABAP()).to.throw("ZUNKNOWN_SET");
   });
 
   it("ref to interface", () => {
@@ -1046,6 +1061,26 @@ ENDCLASS.`;
     const identifier = resolveVariable(abap, "foobar");
     expect(identifier).to.not.equal(undefined);
     expect(identifier?.getType()).to.be.instanceof(Basic.IntegerType);
+  });
+
+  it("Inline DATA definition, text literal with a doubled quote", () => {
+    const abap = `DATA(foobar) = 'it''s'.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 4);
+  });
+
+  it("Inline DATA definition, empty text literal", () => {
+    const abap = `DATA(foobar) = ''.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 1);
+  });
+
+  it("Inline DATA definition, text literals joined with the literal operator", () => {
+    const abap = `DATA(foobar) = 'ab ' & 'c'.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 4);
+  });
+
+  it("Inline DATA definition, empty text literals joined with the literal operator", () => {
+    const abap = `DATA(foobar) = '' & 'a' & ''.`;
+    expectCharacter(resolveVariable(abap, "foobar"), 1);
   });
 
   it("Inline DATA definition, packed arithmetic defaults to P(8,0)", () => {
@@ -1796,7 +1831,9 @@ DATA d_two TYPE zints-two.`}];
       ["ZRAW16", "RAW", "000016", Basic.HexType],
       ["ZDATS", "DATS", "000008", Basic.DateType],
       ["ZTIMS", "TIMS", "000006", Basic.TimeType],
-      ["ZFLTP", "FLTP", "000016", Basic.FloatingPointType]];
+      ["ZFLTP", "FLTP", "000016", Basic.FloatType],
+      ["ZDF16_RAW", "DF16_RAW", "000016", Basic.DecFloat16Type],
+      ["ZDF34_DEC", "DF34_DEC", "000031", Basic.DecFloat34Type]];
     const files = [{filename: "zstring_table.ttyp.xml", contents: ttyp}];
     for (const [name, dataType, length] of elements) {
       files.push({filename: name.toLowerCase() + ".doma.xml", contents: doma(name, dataType, length)});
@@ -2028,11 +2065,11 @@ SELECT SINGLE @lv_int FROM t100 INTO @DATA(lv_result).`;
     expect((identifier!.getType() as Basic.VoidType).getVoided()).to.not.equal(CheckSyntaxKey);
   });
 
-  it("SELECT SINGLE host variable arithmetic into inline field, voided", () => {
+  it("SELECT SINGLE host variable arithmetic into inline field", () => {
     const abap = `
 DATA lv_int TYPE i.
 SELECT SINGLE @lv_int + 1 FROM zsel_cond INTO @DATA(lv_result).`;
-    expectVoid(runSelCond(abap, "lv_result"));
+    expect(runSelCond(abap, "lv_result")!.getType()).to.be.instanceof(Basic.IntegerType);
   });
 
   it("SELECT SINGLE column into inline field", () => {
@@ -2175,12 +2212,59 @@ READ TABLE lt_paths ASSIGNING FIELD-SYMBOL(<ls_path>) WITH KEY path = 'foobar'.`
     expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
   });
 
+  it("inline CONVERT TEXT, xstring", () => {
+    const abap = `CONVERT TEXT 'a' INTO SORTABLE CODE DATA(lv_hex).`;
+    const identifier = resolveVariable(abap, "lv_hex");
+    expect(identifier).to.not.equal(undefined);
+    expect(identifier?.getType()).to.be.instanceof(Basic.XStringType);
+  });
+
   it("SPLIT INTO TABLE inline", () => {
     const abap = `DATA lv_field TYPE string.
     SPLIT lv_field AT 'abc' INTO TABLE DATA(lt_field).`;
     const identifier = resolveVariable(abap, "lt_field");
     expect(identifier).to.not.equal(undefined);
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
+  });
+
+  it("SPLIT INTO TABLE inline, a standard table with the default key", () => {
+    const abap = `DATA lv_field TYPE string.
+    SPLIT lv_field AT ',' INTO TABLE DATA(lt_field).`;
+    const tt = resolveVariable(abap, "lt_field")?.getType() as Basic.TableType;
+    expect(tt.getRowType()).to.be.instanceof(Basic.StringType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+    expect(tt.getOptions().secondary ?? []).to.have.length(0);
+  });
+
+  it("SPLIT INTO TABLE inline, byte mode, a standard table of xstring", () => {
+    const abap = `DATA lv_hex TYPE xstring.
+    SPLIT lv_hex AT lv_hex INTO TABLE FINAL(lt_hex) IN BYTE MODE.`;
+    const tt = resolveVariable(abap, "lt_hex")?.getType() as Basic.TableType;
+    expect(tt.getRowType()).to.be.instanceof(Basic.XStringType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("REPLACE ALL OCCURRENCES RESULTS inline, a standard table with the default key", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE ALL OCCURRENCES OF 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const tt = resolveVariable(abap, "d")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getQualifiedName()).to.equal("REPL_RESULT_TAB");
+    expect(tt.getRowType()).to.be.instanceof(Basic.StructureType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+  });
+
+  it("REPLACE RESULTS inline without ALL OCCURRENCES, a structure", () => {
+    const abap = `DATA t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    REPLACE 'ab' IN TABLE t WITH 'x' RESULTS DATA(d).`;
+    const type = resolveVariable(abap, "d")?.getType();
+    expect(type).to.be.instanceof(Basic.StructureType);
+    expect(type?.getQualifiedName()).to.equal("REPL_RESULT");
   });
 
   it("inline CORRESPONDING", () => {
@@ -2257,6 +2341,71 @@ DESCRIBE TABLE lt_table LINES DATA(lv_lines).`;
     const identifier = resolveVariable(abap, "lv_lines");
     expect(identifier).to.not.equal(undefined);
     expect(identifier?.getType()).to.be.instanceof(Basic.IntegerType);
+  });
+
+  it("DESCRIBE FIELD HELP-ID inline, string", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x HELP-ID DATA(lv_help).`;
+    expectString(resolveVariable(abap, "lv_help"));
+  });
+
+  it("DESCRIBE FIELD EDIT MASK inline, string", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x EDIT MASK DATA(lv_mask).`;
+    expectString(resolveVariable(abap, "lv_mask"));
+  });
+
+  it("DESCRIBE FIELD DECIMALS inline, i", () => {
+    const abap = `
+DATA lv_x TYPE p LENGTH 8 DECIMALS 2.
+DESCRIBE FIELD lv_x DECIMALS DATA(lv_dec).`;
+    expectInteger(resolveVariable(abap, "lv_dec"));
+  });
+
+  it("DESCRIBE FIELD OUTPUT-LENGTH inline, i", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x OUTPUT-LENGTH DATA(lv_olen).`;
+    expectInteger(resolveVariable(abap, "lv_olen"));
+  });
+
+  it("DESCRIBE FIELD TYPE, COMPONENTS and LENGTH inline", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x TYPE DATA(lv_type) COMPONENTS DATA(lv_comp) LENGTH DATA(lv_len) IN CHARACTER MODE.`;
+    expectCharacter(resolveVariable(abap, "lv_type"), 1);
+    expectInteger(resolveVariable(abap, "lv_comp"));
+    expectInteger(resolveVariable(abap, "lv_len"));
+  });
+
+  it("dataset statements, inline declarations", () => {
+    const abap = `
+DATA f TYPE string.
+DATA x TYPE string.
+GET DATASET f POSITION DATA(p) ATTRIBUTES DATA(a).
+OPEN DATASET f FOR INPUT IN TEXT MODE ENCODING UTF-8 MESSAGE DATA(m).
+READ DATASET f INTO x MAXIMUM LENGTH 10 ACTUAL LENGTH DATA(alen).
+READ DATASET f INTO x LENGTH DATA(len).`;
+    expectInteger(resolveVariable(abap, "p"));
+    expectVoid(resolveVariable(abap, "a"));
+    expectString(resolveVariable(abap, "m"));
+    expectInteger(resolveVariable(abap, "alen"));
+    expectInteger(resolveVariable(abap, "len"));
+  });
+
+  it("DESCRIBE FIELD, all additions inline, OUTPUT-LENGTH is not LENGTH", () => {
+    const abap = `
+DATA lv_x TYPE c LENGTH 10.
+DESCRIBE FIELD lv_x OUTPUT-LENGTH DATA(lv_olen) EDIT MASK DATA(lv_mask) HELP-ID DATA(lv_help)
+  LENGTH DATA(lv_len) IN BYTE MODE DECIMALS DATA(lv_dec) TYPE DATA(lv_type).`;
+    expectInteger(resolveVariable(abap, "lv_olen"));
+    expectString(resolveVariable(abap, "lv_mask"));
+    expectString(resolveVariable(abap, "lv_help"));
+    expectInteger(resolveVariable(abap, "lv_len"));
+    expectInteger(resolveVariable(abap, "lv_dec"));
+    expectCharacter(resolveVariable(abap, "lv_type"), 1);
   });
 
   it("FIND REGEX inline", () => {
@@ -2472,6 +2621,39 @@ ENDCASE.`;
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
   });
 
+  it("FIND RESULTS inline, ALL OCCURRENCES, a standard table with the default key", () => {
+    const abap = `
+    DATA lv_string TYPE string.
+    FIND ALL OCCURRENCES OF 'bar' IN lv_string RESULTS DATA(results).`;
+    const tt = resolveVariable(abap, "results")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+    const row = tt.getRowType() as Basic.StructureType;
+    expect(row).to.be.instanceof(Basic.StructureType);
+    const submatches = row.getComponentByName("SUBMATCHES") as Basic.TableType;
+    expect(submatches).to.be.instanceof(Basic.TableType);
+    expect(submatches.getAccessType()).to.equal(Basic.TableAccessType.standard);
+    expect(submatches.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("FIND RESULTS inline, without FIRST OCCURRENCE or ALL OCCURRENCES, a structure", () => {
+    const abap = `
+    DATA lv_string TYPE string.
+    FIND 'bar' IN lv_string RESULTS DATA(result).`;
+    const identifier = resolveVariable(abap, "result");
+    expect(identifier?.getType()).to.be.instanceof(Basic.StructureType);
+  });
+
+  it("FIND IN TABLE RESULTS inline, FIRST OCCURRENCE, a structure", () => {
+    const abap = `
+    DATA lt_strings TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+    FIND FIRST OCCURRENCE OF 'bar' IN TABLE lt_strings RESULTS FINAL(result).`;
+    const identifier = resolveVariable(abap, "result");
+    expect(identifier?.getType()).to.be.instanceof(Basic.StructureType);
+  });
+
   it("VALUE with FOR inline", () => {
     const abap = `
     TYPES ty_integers TYPE STANDARD TABLE OF i WITH EMPTY KEY.
@@ -2512,6 +2694,23 @@ ENDCASE.`;
           end of tb_path.`;
     const identifier = resolveVariable(abap, "tb_path");
     expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
+  });
+
+  it("DATA BEGIN OF OCCURS, LIKE component with dash in its name", () => {
+    const abap = `
+DATA: BEGIN OF t01 OCCURS 100,
+        bkpf-belnr(10) TYPE c,
+      END OF t01.
+DATA: BEGIN OF t01err OCCURS 10,
+        bkpf-belnr LIKE t01-bkpf-belnr,
+      END OF t01err.`;
+    const identifier = resolveVariable(abap, "t01err");
+    expect(identifier?.getType()).to.be.instanceof(Basic.TableType);
+    const row = (identifier!.getType() as Basic.TableType).getRowType();
+    expect(row).to.be.instanceof(Basic.StructureType);
+    const component = (row as Basic.StructureType).getComponentByName("bkpf-belnr");
+    expect(component).to.be.instanceof(Basic.CharacterType);
+    expect((component as Basic.CharacterType).getLength()).to.equal(10);
   });
 
   it("DATA BEGIN OF OCCURS, INCLUDE voided structure", () => {
@@ -2903,6 +3102,123 @@ DATA tab TYPE SORTED TABLE OF ty_node
     expect(obj).to.equal(undefined);
   });
 
+  it("table INITIAL SIZE", () => {
+    const abap = `DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY INITIAL SIZE 10.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(10);
+  });
+
+  it("table INITIAL SIZE, after a key with components", () => {
+    const abap = `
+TYPES: BEGIN OF ty, a TYPE i, END OF ty.
+DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key COMPONENTS a INITIAL SIZE 0.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(0);
+  });
+
+  it("table INITIAL SIZE, RANGE OF", () => {
+    const abap = `DATA tab TYPE RANGE OF i INITIAL SIZE 5.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(5);
+  });
+
+  const initialSizes: [string, number][] = [
+    ["'05'", 5],
+    ["`7`", 7],
+    ["''", 0],
+    ["'1' & '2'", 12],
+    ["k", 6],
+    ["cs-n", 8],
+    ["numc", 12],
+  ];
+  for (const [size, expected] of initialSizes) {
+    it(`table INITIAL SIZE ${size}`, () => {
+      const abap = `
+CONSTANTS k TYPE i VALUE 6.
+CONSTANTS numc TYPE n LENGTH 3 VALUE '012'.
+CONSTANTS: BEGIN OF cs, n TYPE i VALUE 8, END OF cs.
+DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY INITIAL SIZE ${size}.`;
+      const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+      expect(tt.getOptions().initialSize).to.equal(expected);
+    });
+  }
+
+  it("table without INITIAL SIZE", () => {
+    const abap = `DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt.getOptions().initialSize).to.equal(undefined);
+  });
+
+  it("table OCCURS n, initial size", () => {
+    const abap = `DATA tab TYPE i OCCURS 10.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(10);
+  });
+
+  it("table OCCURS n, implicit type, initial size", () => {
+    const abap = `DATA tab OCCURS 3.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(3);
+  });
+
+  it("table OCCURS n, LIKE, initial size", () => {
+    const abap = `
+DATA foo TYPE i.
+DATA tab LIKE foo OCCURS 7.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(7);
+  });
+
+  it("table OCCURS n, LIKE LINE OF, initial size", () => {
+    const abap = `
+DATA foo TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA tab LIKE LINE OF foo OCCURS 0 WITH HEADER LINE.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(0);
+  });
+
+  it("table OCCURS n, TYPES, initial size", () => {
+    const abap = `
+TYPES ty TYPE i OCCURS 5.
+DATA tab TYPE ty.`;
+    const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(5);
+  });
+
+  it("table OCCURS n, DATA BEGIN OF, initial size", () => {
+    const abap = `DATA: BEGIN OF itab OCCURS 20, a TYPE i, END OF itab.`;
+    const tt = resolveVariable(abap, "itab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(20);
+  });
+
+  it("table OCCURS n, STATICS BEGIN OF, initial size", () => {
+    const abap = `
+    FORM foo.
+      STATICS: BEGIN OF st_rows OCCURS 4, a TYPE i, END OF st_rows.
+    ENDFORM.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(3, 7), "zfoobar.prog.abap");
+    const tt = scope?.findVariable("st_rows")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(4);
+  });
+
+  it("table OCCURS with a field, initial size not known statically", () => {
+    const abap = `
+CONSTANTS lc_size TYPE i VALUE 10.
+DATA: BEGIN OF itab OCCURS lc_size, a TYPE i, END OF itab.`;
+    const tt = resolveVariable(abap, "itab")?.getType() as Basic.TableType;
+    expect(tt).to.be.instanceof(Basic.TableType);
+    expect(tt.getOptions().initialSize).to.equal(undefined);
+  });
+
   it("table DEFAULT KEY", () => {
     const abap = `
     TYPES: BEGIN OF ts_field,
@@ -2925,6 +3241,81 @@ DATA tab TYPE SORTED TABLE OF ty_node
     DATA lt_fields TYPE STANDARD TABLE OF ts_field WITH EMPTY KEY.`;
     const identifier = resolveVariable(abap, "lt_fields");
     expect(identifier).to.not.equal(undefined);
+    const tt = identifier?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.empty);
+  });
+
+  it("table without key, DATA gets the standard key", () => {
+    const abap = `
+    TYPES: BEGIN OF ty_row,
+             k TYPE i,
+             v TYPE string,
+           END OF ty_row.
+    DATA lt_rows TYPE STANDARD TABLE OF ty_row.`;
+    const tt = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+    expect(tt.getOptions().primaryKey?.isUnique).to.equal(false);
+  });
+
+  it("table type with generic key, DATA gets the standard key", () => {
+    const abap = `
+    TYPES: BEGIN OF ty_row,
+             k TYPE i,
+             v TYPE string,
+           END OF ty_row.
+    TYPES ty_generic TYPE STANDARD TABLE OF ty_row.
+    DATA lt_rows TYPE ty_generic.`;
+    const tt = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("table without key, STATICS gets the standard key", () => {
+    const abap = `
+    FORM foo.
+      STATICS st_rows TYPE TABLE OF i.
+    ENDFORM.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(3, 7), "zfoobar.prog.abap");
+    const tt = scope?.findVariable("st_rows")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.default);
+  });
+
+  it("table without key, TYPES keeps the generic key", () => {
+    const abap = `
+    TYPES ty_generic TYPE STANDARD TABLE OF i.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH NON-UNIQUE KEY table_line.`;
+    const reg = new Registry().addFile(new MemoryFile("zfoobar.prog.abap", abap)).parse();
+    const scope = new SyntaxLogic(reg, reg.getFirstObject() as ABAPObject).run().spaghetti
+      .lookupPosition(new Position(1, 1), "zfoobar.prog.abap");
+    const tt = scope?.findType("ty_generic")?.getType() as Basic.TableType;
+    expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.user);
+    const user = resolveVariable(abap, "lt_rows")?.getType() as Basic.TableType;
+    expect(user.getOptions().keyType).to.equal(Basic.TableKeyType.user);
+    expect(user.getOptions().primaryKey?.keyFields).to.deep.equal(["TABLE_LINE"]);
+  });
+
+  it("dictionary table type with empty key", () => {
+    const ttyp = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TTYP" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD40V>
+    <TYPENAME>ZEMPTY_KEY</TYPENAME>
+    <ROWTYPE>INT4</ROWTYPE>
+    <ROWKIND>E</ROWKIND>
+    <DATATYPE>INT4</DATATYPE>
+    <ACCESSMODE>T</ACCESSMODE>
+    <KEYDEF>E</KEYDEF>
+    <KEYKIND>G</KEYKIND>
+   </DD40V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const abap = `DATA lt_rows TYPE zempty_key.`;
+    const identifier = runMulti([
+      {filename: "zempty_key.ttyp.xml", contents: ttyp},
+      {filename: "zfoobar.prog.abap", contents: abap}], "lt_rows");
     const tt = identifier?.getType() as Basic.TableType;
     expect(tt.getOptions().keyType).to.equal(Basic.TableKeyType.empty);
   });
@@ -3205,6 +3596,22 @@ DATA(res) = cha && cha.`;
     const type = resolveVariable(`DATA ts TYPE utclong.
   CONVERT UTCLONG ts INTO DATE DATA(date) TIME DATA(time) FRACTIONAL SECONDS DATA(frac) DAYLIGHT SAVING TIME DATA(dst) TIME ZONE sy-zonlo.`, "frac")?.getType();
     expect(type).to.be.instanceof(Basic.DecFloat34Type);
+  });
+
+  it("table type, alias of the primary and the secondary keys", () => {
+    const type = resolveVariable(`
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+DATA t TYPE SORTED TABLE OF ty_row WITH UNIQUE KEY primary_key ALIAS pk COMPONENTS n
+  WITH NON-UNIQUE SORTED KEY s ALIAS other COMPONENTS k
+  WITH NON-UNIQUE SORTED KEY plain COMPONENTS k n.`, "t")?.getType() as Basic.TableType;
+    expect(type).to.be.instanceof(Basic.TableType);
+    expect(type.getOptions().primaryKey?.alias).to.equal("pk");
+    expect(type.getOptions().secondary?.map(k => [k.name, k.alias])).to.deep.equal([["s", "other"], ["plain", undefined]]);
+    expect(type.findSecondaryKey("OTHER")?.name).to.equal("s");
+    expect(type.findSecondaryKey("pk")).to.equal(undefined);
   });
 
 });

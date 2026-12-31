@@ -11,7 +11,7 @@ export class SQLIn extends Expression {
     const val = new SQLSource();
     const short = new SQLSourceNoSpace();
 
-    const listOld = seq(tok(WParenLeft), alt(ver(Release.v740sp05, short, {also: AlsoIn.OpenABAP}), val), starPrio(seq(",", val)), altPrio(tok(ParenRight), tok(ParenRightW), tok(WParenRightW)));
+    const listOld = seq(tok(WParenLeft), alt(ver(Release.v740sp05, short, {also: AlsoIn.OpenABAP}), val), starPrio(seq(",", altPrio(short, val))), altPrio(tok(ParenRight), tok(ParenRightW), tok(WParenRightW)));
     const listNew = seq(tok(WParenLeftW), val, starPrio(seq(",", altPrio(short, val))), altPrio(tok(WParenRight), tok(WParenRightW)));
     // version is a guess, https://github.com/abaplint/abaplint/issues/2530
     const listNeww = ver(Release.v740sp02, listNew, {also: AlsoIn.OpenABAP});

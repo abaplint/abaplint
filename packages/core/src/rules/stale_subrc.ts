@@ -94,21 +94,15 @@ ENDIF.`,
   }
 
   private readsSubrc(statement: StatementNode): boolean {
-    for (const field of statement.findAllExpressions(Expressions.FieldChain)) {
-      if (field.concatTokens().toUpperCase() === "SY-SUBRC") {
-        return true;
-      }
-    }
-    return false;
+    return statement.findAllExpressions(Expressions.FieldChain).some(f => f.concatTokens().toUpperCase() === "SY-SUBRC");
   }
 
   /** the statement directly before, skipping comments */
   private previousStatement(index: number, statements: readonly StatementNode[]): StatementNode | undefined {
     for (let i = index - 1; i >= 0; i--) {
-      if (statements[i].get() instanceof Comment) {
-        continue;
+      if (!(statements[i].get() instanceof Comment)) {
+        return statements[i];
       }
-      return statements[i];
     }
     return undefined;
   }
@@ -137,14 +131,10 @@ ENDIF.`,
     return false;
   }
 
+  /** EXCEPTIONS, or EXCEPTION-TABLE which is lexed as EXCEPTION - TABLE */
   private hasClassicExceptions(statement: StatementNode): boolean {
-    for (const token of statement.getTokens()) {
-      const str = token.getStr().toUpperCase();
-      if (str === "EXCEPTIONS" || str === "EXCEPTION-TABLE") {
-        return true;
-      }
-    }
-    return false;
+    return statement.getTokens().some(t => t.getStr().toUpperCase() === "EXCEPTIONS")
+      || statement.findFirstExpression(Expressions.MethodCallBody)?.findDirectTokenByText("EXCEPTION") !== undefined;
   }
 
 }

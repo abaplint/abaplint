@@ -209,6 +209,8 @@ statementType(tests, "METHODS", Statements.MethodDef);
 
 const versions = [
   {abap: "METHODS method2 DEFAULT IGNORE.", rel: Release.v740sp08},
+  {abap: "CLASS-METHODS calc FOR SCALAR FUNCTION some_ddl_function.", rel: Release.v758},
+  {abap: "CLASS-METHODS calc FOR SCALAR FUNCTION /foo/bar.", rel: Release.v758},
 ];
 statementVersion(versions, "METHODS", Statements.MethodDef);
 
@@ -221,6 +223,8 @@ const fails = [
   "METHODS foo RAISING cx_foo EXPORTING bar TYPE i.",
   "METHODS foo RETURNING VALUE(rv_bar) TYPE i IMPORTING baz TYPE i.",
   "METHODS foo EXCEPTIONS bar IMPORTING baz TYPE i.",
+  "CLASS-METHODS calc FOR SCALAR FUNCTION.",
+  "CLASS-METHODS calc FOR SCALAR some_ddl_function.",
 ];
 statementExpectFail(fails, "MethodDef");
 

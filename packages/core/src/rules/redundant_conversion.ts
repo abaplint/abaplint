@@ -5,10 +5,10 @@ import {ReferenceType} from "../abap/5_syntax/_reference";
 import {ISpaghettiScopeNode} from "../abap/5_syntax/_spaghetti_scope";
 import {Constant as ConstantSyntax} from "../abap/5_syntax/expressions/constant";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
-import {ExpressionNode} from "../abap/nodes";
+import {ExpressionNode, TokenNode} from "../abap/nodes";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType, StructureType, TableType, UnknownType, VoidType} from "../abap/types/basic";
+import {DataReference, EnumType, FloatType, HexType, IntegerType, StringType} from "../abap/types/basic";
 import {Issue} from "../issue";
 import {ABAPObject} from "../objects/_abap_object";
 import {IObject} from "../objects/_iobject";
@@ -18,6 +18,8 @@ import {IRegistry} from "../_iregistry";
 import {EditHelper} from "../edit_helper";
 import {Release, releaseAtLeast} from "../version";
 import {chainType, typedIdentifierAt} from "./_type_lookup";
+import {identicalTypes} from "./_procedure_analysis";
+import {builtinResultType} from "./_builtin_result";
 
 export class RedundantConversionConf extends BasicRuleConfig {
   /** Also report a CONV that is the whole right-hand side of an assignment whose target already has the
@@ -29,23 +31,15 @@ export class RedundantConversion implements IRule {
   private reg: IRegistry;
   private conf = new RedundantConversionConf();
 
-  // built-in functions that always return a string, whatever their arguments
-  private static readonly stringResult = new Set([
-    "BOOLC", "CONCAT_LINES_OF", "CONDENSE", "ESCAPE", "FROM_MIXED", "INSERT", "REPEAT", "REPLACE",
-    "REVERSE", "SEGMENT", "SHIFT_LEFT", "SHIFT_RIGHT", "SUBSTRING", "SUBSTRING_AFTER", "SUBSTRING_BEFORE",
-    "SUBSTRING_FROM", "SUBSTRING_TO", "TO_LOWER", "TO_MIXED", "TO_UPPER", "TRANSLATE"]);
-  // built-in functions that always return an i
-  private static readonly integerResult = new Set([
-    "CHARLEN", "COUNT", "COUNT_ANY_NOT_OF", "COUNT_ANY_OF", "DBMAXLEN", "DISTANCE", "FIND", "FIND_ANY_NOT_OF",
-    "FIND_ANY_OF", "FIND_END", "LINES", "NUMOFCHAR", "STRLEN", "XSTRLEN"]);
-
   public getMetadata(): IRuleMetadata {
     return {
       key: "redundant_conversion",
       title: "Redundant Conversion",
       shortDescription: `Find redundant CONV expressions`,
       extendedInformation: `Reports CONV expressions whose operand already has the conversion's target type,
-including the result of a built-in function with a fixed result type, like to_upper( ) or strlen( ).
+including the result of a built-in function with a fixed result type, like to_upper( ) or strlen( ),
+and an inline declaration of an arithmetic expression whose calculation type is the conversion type already,
+"DATA(weeks) = CONV i( days / 7 )." with days TYPE i.
 
 With option assignmentTarget, also reports a CONV that is the whole right-hand side of an assignment
 whose target already has the conversion's type, "count = CONV i( text )." with count TYPE i, the
@@ -128,14 +122,16 @@ text = text.`,
         if (!(target instanceof TypedIdentifier)) {
           continue;
         }
-        const operandHasSameType = operandType !== undefined && this.sameType(target.getType(), operandType);
+        const operandHasSameType = operandType !== undefined && identicalTypes(target.getType(), operandType);
         const arithmeticHasSameContext = this.arithmeticUsesSameTargetType(
           source, bodySource, file, scope, target.getType());
         const assignmentHasSameType = this.conf.assignmentTarget !== false
           && this.assignmentTargetHasSameType(source, file, scope, target.getType());
+        const inlineArithmeticHasSameType = this.inlineArithmeticHasSameType(source, file, scope, target.getType());
         if (operandHasSameType === false
             && arithmeticHasSameContext === false
-            && assignmentHasSameType === false) {
+            && assignmentHasSameType === false
+            && inlineArithmeticHasSameType === false) {
           continue;
         }
 
@@ -194,7 +190,88 @@ text = text.`,
     const assignmentTarget = typedIdentifierAt(scope, targetToken.getStart(), [ReferenceType.DataWriteReference]);
 
     return assignmentTarget instanceof TypedIdentifier
-      && this.sameType(conversionType, assignmentTarget.getType());
+      && identicalTypes(conversionType, assignmentTarget.getType());
+  }
+
+  /** "DATA(target) = CONV i( count / 52 )." where all operands have type i, or "CONV f( a * b )" where
+   *  the operands have type f or i and at least one has type f, the calculation type is the conversion type
+   *  already, and the inline declaration gets the calculation type */
+  private inlineArithmeticHasSameType(
+    conversion: ExpressionNode,
+    file: ABAPFile,
+    scope: ISpaghettiScopeNode,
+    conversionType: AbstractType): boolean {
+
+    const isInteger = identicalTypes(conversionType, IntegerType.get());
+    const isFloat = identicalTypes(conversionType, new FloatType());
+    const body = conversion.findDirectExpression(Expressions.ConvBody);
+    const bodySource = body?.findDirectExpression(Expressions.Source);
+    if ((isInteger === false && isFloat === false)
+        || body === undefined
+        || bodySource === undefined
+        || body.findDirectExpression(Expressions.Let) !== undefined
+        || bodySource.findDirectExpression(Expressions.ArithOperator) === undefined
+        // "CONV type ( body )" without a trailing operator
+        || conversion.getChildren().length !== 5) {
+      return false;
+    }
+
+    // "DATA(target) = CONV ..." or "FINAL(target) = CONV ..."
+    const statement = file.getStatements().find(candidate => candidate.includesToken(conversion.getFirstToken()));
+    const children = statement?.getChildren() ?? [];
+    const target = children[0];
+    if (!(statement?.get() instanceof Statements.Move)
+        || children.length !== 4
+        || !(target instanceof ExpressionNode)
+        || target.findDirectExpression(Expressions.InlineData) === undefined
+        || children[1].concatTokens() !== "="
+        || children[2] !== conversion) {
+      return false;
+    }
+
+    const operands = this.arithmeticOperandTypes(bodySource, scope);
+    if (operands === undefined) {
+      return false;
+    } else if (isInteger) {
+      return operands.every(type => type instanceof IntegerType);
+    }
+    return operands.every(type => type instanceof IntegerType || type instanceof FloatType)
+      && operands.some(type => type instanceof FloatType);
+  }
+
+  /** The types of the operands of an arithmetic expression of fields and integer literals, undefined if
+   *  it contains anything else, e.g. a function call or the operator ** */
+  private arithmeticOperandTypes(source: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType[] | undefined {
+    const types: AbstractType[] = [];
+    for (const child of source.getChildren()) {
+      if (child instanceof TokenNode) {
+        if (["(", ")", "+", "-"].includes(child.getFirstToken().getStr()) === false) {
+          return undefined;
+        }
+      } else if (child.get() instanceof Expressions.ArithOperator) {
+        if (child.concatTokens() === "**") {
+          return undefined;
+        }
+      } else if (child.get() instanceof Expressions.Source) {
+        const found = this.arithmeticOperandTypes(child, scope);
+        if (found === undefined) {
+          return undefined;
+        }
+        types.push(...found);
+      } else if (child.get() instanceof Expressions.FieldChain) {
+        const type = chainType(child.getChildren(), scope);
+        if (type === undefined) {
+          return undefined;
+        }
+        types.push(type);
+      } else if (child.get() instanceof Expressions.Constant
+          && child.findDirectExpression(Expressions.Integer) !== undefined) {
+        types.push(ConstantSyntax.runSyntax(child));
+      } else {
+        return undefined;
+      }
+    }
+    return types;
   }
 
   /** "target = CONV i( text )." where target has the conversion type, the assignment converts the same way */
@@ -248,7 +325,7 @@ text = text.`,
     }
 
     const targetType = chainType(target.getChildren(), scope);
-    return targetType !== undefined && this.sameType(conversionType, targetType);
+    return targetType !== undefined && identicalTypes(conversionType, targetType);
   }
 
   private sourceType(source: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
@@ -277,7 +354,7 @@ text = text.`,
         if (source.getChildren().length !== 1) {
           return undefined;
         }
-        context = this.builtinResultType(child, scope);
+        context = builtinResultType(child, scope);
         if (context === undefined) {
           return undefined;
         }
@@ -302,33 +379,6 @@ text = text.`,
     return context;
   }
 
-  /** The result type of a call to a built-in function whose result type does not depend on its arguments,
-   *  undefined for anything else, e.g. abs( ) or xsdbool( ), or a method of the same name */
-  private builtinResultType(chain: ExpressionNode, scope: ISpaghettiScopeNode): AbstractType | undefined {
-    const children = chain.getChildren();
-    if (children.length !== 1 || !(children[0].get() instanceof Expressions.MethodCall)) {
-      return undefined;
-    }
-    const name = (children[0] as ExpressionNode).findDirectExpression(Expressions.MethodName)?.getFirstToken();
-    if (name === undefined) {
-      return undefined;
-    }
-    const isBuiltin = scope.getData().references.some(reference =>
-      reference.referenceType === ReferenceType.BuiltinMethodReference
-      && reference.position.getStart().equals(name.getStart()));
-    if (isBuiltin === false) {
-      return undefined;
-    }
-
-    const upper = name.getStr().toUpperCase();
-    if (RedundantConversion.stringResult.has(upper)) {
-      return StringType.get();
-    } else if (RedundantConversion.integerResult.has(upper)) {
-      return IntegerType.get();
-    }
-    return undefined;
-  }
-
   private infer(context: AbstractType | undefined, found: AbstractType | undefined): AbstractType | undefined {
     if (context instanceof FloatType && found instanceof IntegerType) {
       return context;
@@ -338,32 +388,5 @@ text = text.`,
       return context;
     }
     return found;
-  }
-
-  private sameType(first: AbstractType, second: AbstractType): boolean {
-    if (first instanceof UnknownType
-        || second instanceof UnknownType
-        || first instanceof VoidType
-        || second instanceof VoidType
-        || first.isGeneric()
-        || second.isGeneric()) {
-      return false;
-    }
-
-    if (first.constructor !== second.constructor) {
-      return false;
-    }
-
-    if (first instanceof StructureType || first instanceof TableType) {
-      const firstName = first.getQualifiedName()?.toUpperCase();
-      const secondName = second.getQualifiedName()?.toUpperCase();
-      return firstName !== undefined && firstName === secondName;
-    }
-
-    if (first instanceof IntegerType && second instanceof IntegerType) {
-      return first.getBytes() === second.getBytes();
-    }
-
-    return first.toABAP() === second.toABAP();
   }
 }

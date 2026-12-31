@@ -22,6 +22,8 @@ export class Transaction extends AbstractObject {
     return {
       maxLength: 20,
       allowNamespace: true,
+      // names can contain "+"
+      customRegex: /^(\/[A-Z_\d]{3,8}\/)?[A-Z_\d<> +]+$/i,
     };
   }
 
@@ -52,6 +54,7 @@ export class Transaction extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
     const parsed = super.parseRaw2();
     const values = parsed?.abapGit?.["asx:abap"]?.["asx:values"];
     if (values === undefined) {

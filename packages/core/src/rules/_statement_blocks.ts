@@ -1,6 +1,7 @@
 import * as Statements from "../abap/2_statements/statements";
 import {IStatement} from "../abap/2_statements/statements/_statement";
 import {StatementNode} from "../abap/nodes";
+import {isLoopEnd, isLoopStart} from "../abap/5_syntax/_loop_structures";
 
 // Blocks in the flat list of statements of a file. Unlike the structure tree, the list is also there when the
 // file has structure errors or macros, so rules working on it keep reporting for such files
@@ -27,22 +28,14 @@ export function isProcedureBoundary(statement: StatementNode): boolean {
   return startsProcedure(statement) || endsProcedure(statement);
 }
 
-/** LOOP, DO, WHILE or SELECT loop */
+/** the first statement of a loop structure */
 export function startsLoop(statement: StatementNode): boolean {
-  const s = statement.get();
-  return s instanceof Statements.Loop
-    || s instanceof Statements.Do
-    || s instanceof Statements.While
-    || s instanceof Statements.SelectLoop;
+  return isLoopStart(statement.get());
 }
 
-/** ENDLOOP, ENDDO, ENDWHILE or ENDSELECT */
+/** the last statement of a loop structure */
 export function endsLoop(statement: StatementNode): boolean {
-  const s = statement.get();
-  return s instanceof Statements.EndLoop
-    || s instanceof Statements.EndDo
-    || s instanceof Statements.EndWhile
-    || s instanceof Statements.EndSelect;
+  return isLoopEnd(statement.get());
 }
 
 /** index of the statement starting the procedure around the index, undefined outside of a procedure */

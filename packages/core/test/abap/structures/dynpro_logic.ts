@@ -107,6 +107,33 @@ PROCESS AFTER INPUT.
     MODULE bar.
   ENDLOOP.
 `},
+  {abap: `
+PROCESS BEFORE OUTPUT.
+  MODULE status_0100.
+
+PROCESS AFTER INPUT.
+  FIELD gs_data-sofen VALUES ('A', 'B', 'C').
+  FIELD gs_data-meins VALUES ('KG ','G  ') ON REQUEST.
+  FIELD gs_data-lgort SELECT * FROM t001l WHERE werks = gs_data-werks AND lgort = gs_data-lgort ON REQUEST.
+  FIELD gs_data-dest SELECT * FROM tsp03 WHERE padest = gs_data-dest
+    WHENEVER NOT FOUND SEND ERRORMESSAGE ON INPUT.
+  FIELD gs_data-prio ON INPUT SELECT * FROM zprio WHERE prio = gs_data-prio
+    WHENEVER NOT FOUND SEND ERRORMESSAGE.
+  FIELD gs_data-modus MODULE get_f1_text WITH '0001'.
+  MODULE user_command_0100.
+`},
+
+  {abap: `
+PROCESS BEFORE OUTPUT.
+  CHAIN.
+    FIELD gs_data-matnr.
+    MODULE check_matnr.
+  ENDCHAIN.
+  MODULE status_0100.
+
+PROCESS AFTER INPUT.
+  MODULE user_command_0100.
+`},
 ];
 
 structureType(cases, new DynproLogic());

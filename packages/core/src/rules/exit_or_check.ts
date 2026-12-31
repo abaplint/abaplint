@@ -6,6 +6,7 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {EditHelper} from "../edit_helper";
+import {endsLoop, startsLoop} from "./_statement_blocks";
 
 export class ExitOrCheckConf extends BasicRuleConfig {
   public allowExit: boolean = false;
@@ -50,16 +51,9 @@ do_something( ).`,
 
     for (const statement of file.getStatements()) {
       const get = statement.get();
-      if (get instanceof Statements.Loop
-          || get instanceof Statements.While
-          || get instanceof Statements.LoopAtScreen
-          || get instanceof Statements.SelectLoop
-          || get instanceof Statements.Do) {
+      if (startsLoop(statement)) {
         stack.push(statement);
-      } else if (get instanceof Statements.EndLoop
-          || get instanceof Statements.EndWhile
-          || get instanceof Statements.EndSelect
-          || get instanceof Statements.EndDo) {
+      } else if (endsLoop(statement)) {
         stack.pop();
       } else if (this.conf.allowCheck === false && get instanceof Statements.Check && stack.length === 0) {
         const message = "CHECK is not allowed outside of loops";

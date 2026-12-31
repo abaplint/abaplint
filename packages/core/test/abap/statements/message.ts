@@ -1,4 +1,4 @@
-import {statementType, statementVersionOk, statementVersionFail} from "../_utils";
+import {statementExpectFail, statementType, statementVersionOk, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src/version";
 
@@ -40,6 +40,8 @@ const tests = [
   `message e100(c+) raising INCONSISTENT_INPUT.`,
   `MESSAGE s027(b~).`,
   `MESSAGE e014(r§).`,
+  `MESSAGE 'first part of a long text ' & 'second part'(w01) TYPE 'W'.`,
+  `MESSAGE 'first part'(w01) & ' second part' TYPE 'W'.`,
 ];
 
 statementType(tests, "MESSAGE", Statements.Message);
@@ -76,3 +78,36 @@ const keyUserFail = [
 ];
 
 statementVersionFail(keyUserFail, "MESSAGE RAISING KeyUser restrictions");
+
+// text symbol on a part of a literal concatenation
+statementExpectFail([
+  `MESSAGE 'first part ' & 'second part'(w01 TYPE 'W'.`,
+], "MESSAGE");
+
+// classic function modules can have exceptions named by a number
+statementType([
+  "MESSAGE e001(zz) RAISING 01.",
+], "MESSAGE, numeric exception name", Statements.Message);
+
+// an operand in parentheses without blanks, parsed as Dynamic
+statementType([
+  "MESSAGE e372(k9) WITH (lv_filename) '128'.",
+  "MESSAGE e372(k9) WITH lv_filename (lv_filename).",
+  "MESSAGE e372(k9) WITH (lv_a) (lv_b) (lv_c) (lv_d).",
+  "MESSAGE e372(k9) WITH (ls_struc-field) lv_b INTO lv_msg.",
+  "MESSAGE e372(k9) WITH (lv_filename) RAISING error.",
+  "MESSAGE e372(k9) WITH (lv_filename) DISPLAY LIKE 'I'.",
+  "MESSAGE e372(k9) INTO lv_msg WITH (lv_filename).",
+  "MESSAGE ID lv_id TYPE lv_type NUMBER lv_number WITH (lv_filename) '128' INTO lv_msg.",
+  "MESSAGE ID 'K9' TYPE 'E' NUMBER 372 WITH lv_a (lv_b) RAISING error.",
+], "MESSAGE, WITH operand in parentheses", Statements.Message);
+
+statementExpectFail([
+  "MESSAGE (lv_text) TYPE 'E'.",
+  "MESSAGE e372(k9) WITH (lv_a) (lv_b) (lv_c) (lv_d) (lv_e).",
+  "MESSAGE e372(k9) WITH (lv_a '128'.",
+], "MESSAGE, WITH operand in parentheses");
+
+statementVersionFail([
+  {abap: "MESSAGE e372(k9) WITH (lv_filename) INTO lv_msg.", rel: Release.Newest, langVer: LanguageVersion.Cloud},
+], "MESSAGE, WITH operand in parentheses");

@@ -12,6 +12,19 @@ async function run(file: MemoryFile): Promise<Issue[]> {
 }
 
 describe("Message rule", () => {
+  it("accepts repeated numbered placeholders", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit><asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values>
+<T100A><ARBGB>ZMSAG</ARBGB><MASTERLANG>E</MASTERLANG><STEXT>test</STEXT></T100A>
+<T100><T100><SPRSL>E</SPRSL><ARBGB>ZMSAG</ARBGB><MSGNR>001</MSGNR>
+<TEXT>&amp;1 &amp;2 &amp;1 &amp;1 &amp;2</TEXT></T100></T100>
+</asx:values></asx:abap></abapGit>`;
+    expect((await run(new MemoryFile("zmsag.msag.xml", xml))).length).to.equal(0);
+    const missing = xml.replace("&amp;1 &amp;2 &amp;1 &amp;1 &amp;2", "&amp;1 &amp;3");
+    const issues = await run(new MemoryFile("zmsag.msag.xml", missing));
+    expect(issues[0]?.getMessage()).to.include("Expected placeholder &2");
+  });
+
   it("Empty Message class", async () => {
     const xml =
 `<?xml version="1.0" encoding="utf-8"?>
@@ -170,4 +183,48 @@ describe("Message rule", () => {
     expect(issues.length).to.equal(1);
   });
 
+});
+
+describe("Message rule, message order", () => {
+  const msag = (numbers: string[]) => `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_MSAG" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <T100A>
+    <ARBGB>ZMSAG</ARBGB>
+    <MASTERLANG>E</MASTERLANG>
+    <STEXT>Message class</STEXT>
+   </T100A>
+   <T100>
+${numbers.map(n => `    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZMSAG</ARBGB>
+     <MSGNR>${n}</MSGNR>
+     <TEXT>Message ${n}</TEXT>
+    </T100>`).join("\n")}
+   </T100>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  it("messages sorted by number, no issue", async () => {
+    const issues = await run(new MemoryFile("zmsag.msag.xml", msag(["001", "002", "010"])));
+    expect(issues.length).to.equal(0);
+  });
+
+  it("sorted with gaps, no issue", async () => {
+    const issues = await run(new MemoryFile("zmsag.msag.xml", msag(["001", "005", "100"])));
+    expect(issues.length).to.equal(0);
+  });
+
+  it("messages not sorted by number", async () => {
+    const issues = await run(new MemoryFile("zmsag.msag.xml", msag(["001", "003", "002"])));
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.include("sorted");
+  });
+
+  it("one issue per message that breaks the order", async () => {
+    const issues = await run(new MemoryFile("zmsag.msag.xml", msag(["003", "002", "001"])));
+    expect(issues.length).to.equal(2);
+  });
 });

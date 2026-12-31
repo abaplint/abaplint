@@ -126,6 +126,17 @@ foobar.`;
     expect(definition).to.not.equal(undefined);
   });
 
+  it("resolve type defined in type pool", () => {
+    const pool = new MemoryFile("ztp.type.abap", `TYPE-POOL ztp.
+TYPES ztp_bar TYPE i.`);
+    const prog = new MemoryFile("zprog.prog.abap", "DATA foo TYPE ztp_bar.");
+    const reg = new Registry().addFile(pool).addFile(prog).parse();
+
+    const def = new Definition(reg).find({uri: prog.getFilename()}, LServer.Position.create(0, 18));
+    expect(def).to.not.equal(undefined);
+    expect(def?.uri).to.equal(pool.getFilename());
+  });
+
 // todo
 // INHERITING FROM zcl_jump_here
 // INTERFACES zif_jump_here

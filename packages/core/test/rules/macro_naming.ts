@@ -6,6 +6,8 @@ const tests = [
   {abap: "WRITE 'hello'.", cnt: 0},
   {abap: "DEFINE foo. END-OF-DEFINITION.", cnt: 1},
   {abap: "DEFINE _foo. END-OF-DEFINITION.", cnt: 0},
+  {abap: "DEFINE _ins-lg. END-OF-DEFINITION.", cnt: 0},
+  {abap: "DEFINE ins-lg. END-OF-DEFINITION.", cnt: 1},
 ];
 
 testRule(tests, MacroNaming);

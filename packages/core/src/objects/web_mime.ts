@@ -57,6 +57,7 @@ export class WebMIME extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {params: {}};
+    this.dirty = false;
     const parsed = super.parseRaw2();
 
     if (parsed === undefined

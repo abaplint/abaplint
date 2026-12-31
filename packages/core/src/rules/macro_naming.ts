@@ -60,11 +60,13 @@ END-OF-DEFINITION.`,
       }
 
       const token = expr.getFirstToken();
+      // the name can contain dashes, "DEFINE ins-lg."
+      const name = expr.concatTokens();
 
-      if (this.regex.exec(token.getStr())) {
+      if (this.regex.exec(name)) {
         continue;
       } else {
-        const message = "Bad macro name naming, expected \"" + this.conf.pattern + "\", got \"" + token.getStr() + "\"";
+        const message = "Bad macro name naming, expected \"" + this.conf.pattern + "\", got \"" + name + "\"";
         const issue = Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity);
         issues.push(issue);
       }

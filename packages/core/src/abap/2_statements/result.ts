@@ -68,16 +68,6 @@ export class Result {
     return this;
   }
 
-  public popNode(): ExpressionNode | TokenNode | undefined {
-    if (this.nodes === undefined) {
-      return undefined;
-    }
-    const ret = this.nodes.node;
-    this.nodes = this.nodes.previous;
-    this.nodeCount--;
-    return ret;
-  }
-
   public getNodes(): (ExpressionNode | TokenNode)[] {
     const ret = new Array<ExpressionNode | TokenNode>(this.nodeCount);
     let current = this.nodes;
@@ -100,14 +90,6 @@ export class Result {
       this.nodes = {node, tokenCount: node.countTokens(), previous: this.nodes};
       this.nodeCount++;
     }
-  }
-
-  public getTokens(): readonly AbstractToken[] {
-    return this.tokens;
-  }
-
-  public getTokenIndex(): number {
-    return this.tokenIndex;
   }
 
   public remainingLength(): number {

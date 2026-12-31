@@ -134,7 +134,8 @@ result = xsdbool( sy-subrc = 0 ).`,
           const endloopStatement = loop.getLastChild();
           const endloopIndex = statements.findIndex((s) => s === endloopStatement);
           const afterEndloop = statements[endloopIndex + 1];
-          if (afterEndloop !== undefined && afterEndloop.concatTokens().toUpperCase().includes("SY-SUBRC")) {
+          if (this.getConfig().loopAllowIfSubrc === true
+              && afterEndloop !== undefined && afterEndloop.concatTokens().toUpperCase().includes("SY-SUBRC")) {
             continue;
           }
 

@@ -20,6 +20,26 @@ const tests = [
   {abap: `SELECT kunnr INTO lv_kunnr FROM kna1.
             CHECK sy-dbcnt > is_paging-skip.
           ENDSELECT.`, cnt: 0},
+  // all loop structures, and an ENDLOOP of an extract LOOP does not end the enclosing DO
+  {abap: `LOOP.
+            EXIT.
+          ENDLOOP.`, cnt: 0},
+  {abap: `PROVIDE FIELDS * FROM itab1 INTO wa1 VALID flag1 BOUNDS lower AND upper BETWEEN 1 AND 9.
+            EXIT.
+          ENDPROVIDE.`, cnt: 0},
+  {abap: `WITH +tmp AS ( SELECT carrid FROM scarr )
+            SELECT * FROM +tmp INTO @DATA(row).
+            CHECK row-carrid = 'AA'.
+          ENDWITH.`, cnt: 0},
+  {abap: `DO 3 TIMES.
+            LOOP.
+              EXIT.
+            ENDLOOP.
+            EXIT.
+          ENDDO.`, cnt: 0},
+  {abap: `DO 3 TIMES.
+          ENDDO.
+          EXIT.`, cnt: 1},
 ];
 
 testRule(tests, ExitOrCheck);

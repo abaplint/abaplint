@@ -14,8 +14,8 @@ export class Identifier {
     let name = this.token.getStr();
 
     // todo, should this be handled in the parser instead?
-    if (name.substr(0, 1) === "!") {
-      name = name.substr(1);
+    if (name.startsWith("!")) {
+      name = name.substring(1);
     }
 
     return name;

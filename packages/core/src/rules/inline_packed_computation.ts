@@ -15,6 +15,7 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata} from "./_irule";
 import {IRegistry} from "../_iregistry";
 import {chainType, resolvedAt, typedIdentifierAt} from "./_type_lookup";
+import {withoutParentheses} from "../abap/5_syntax/_parenthesized_operand";
 
 export class InlinePackedComputationConf extends BasicRuleConfig {
 }
@@ -81,7 +82,9 @@ diff = a - b.`,
         }
         const inline = statement.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.InlineData);
         const name = inline?.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-        const source = this.unwrapBrackets(statement.findDirectExpression(Expressions.Source));
+        // "( a + b )" around the whole right-hand side, the brackets do not change the calculation
+        const right = statement.findDirectExpression(Expressions.Source);
+        const source = right && withoutParentheses(right);
         if (name === undefined
             || source === undefined
             || source.findDirectExpression(Expressions.ArithOperator) === undefined) {
@@ -105,22 +108,6 @@ diff = a - b.`,
     }
 
     return issues;
-  }
-
-  /** "( a + b )" around the whole right-hand side, the brackets do not change the calculation */
-  private unwrapBrackets(source: ExpressionNode | undefined): ExpressionNode | undefined {
-    while (source !== undefined) {
-      const children = source.getChildren();
-      if (children.length !== 3
-          || children[0].getFirstToken().getStr() !== "("
-          || !(children[1] instanceof ExpressionNode)
-          || !(children[1].get() instanceof Expressions.Source)
-          || children[2].getFirstToken().getStr() !== ")") {
-        break;
-      }
-      source = children[1];
-    }
-    return source;
   }
 
   /** The types of the operands of an arithmetic expression, undefined when an operand is not of type

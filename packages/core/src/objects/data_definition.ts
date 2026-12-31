@@ -8,10 +8,11 @@ import {defaultRelease} from "../version";
 import {CDSParser} from "../cds/cds_parser";
 import {
   CDSAnnotate, CDSAnnotation, CDSAs, CDSAssociation, CDSDefineProjection, CDSElement, CDSExtendView, CDSName,
-  CDSPrefixedName, CDSRelation, CDSSelect, CDSSource, CDSWithParameters,
+  CDSPrefixedName, CDSRelation, CDSSelect, CDSWithParameters,
 } from "../cds/expressions";
-import {readParameterDeclarations, readSourceEntity} from "../cds/_cds_nodes";
-import {IRegistry} from "../_iregistry";
+import {readParameterDeclarations, readRelation, readSources} from "../cds/_cds_nodes";
+import {findNamed} from "../cds/_names";
+import {IRegistryLookup} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IParseResult} from "./_iobject";
 
@@ -27,6 +28,8 @@ export type ParsedDataDefinition = {
   parameters: {name: string, type: string, annotations: string[]}[];
   sources: {name: string, as: string | undefined}[];
   associations: {name: string, as: string | undefined}[],
+  /** associations declared in this definition and exposed in its element list, by element name */
+  exposedAssociations: string[];
   relations: {name: string, as: string | undefined}[];
   tree: ExpressionNode | undefined;
 };
@@ -58,6 +61,13 @@ export class DataDefinition extends AbstractObject {
     return this.parsedData?.definitionName;
   }
 
+  /** true for "extend view", "extend view entity", "extend custom entity" and "extend abstract entity", the
+   * definition name is then the name of the extended entity */
+  public isExtension(): boolean {
+    this.parse();
+    return this.parsedData?.tree?.get() instanceof CDSExtendView;
+  }
+
   public getDescription(): string | undefined {
     this.parse();
     return this.parsedData?.description;
@@ -69,7 +79,7 @@ export class DataDefinition extends AbstractObject {
     return this.parsedData?.sourceType;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parse();
     if (this.typeCache === undefined || this.typeCacheData !== this.parsedData) {
       this.typeCacheData = this.parsedData;
@@ -80,6 +90,13 @@ export class DataDefinition extends AbstractObject {
 
   public getParsedData() {
     return this.parsedData;
+  }
+
+  /** true if the element list exposes an association declared in this definition */
+  public exposesAssociation(name: string): boolean {
+    this.parse();
+    const upper = name.toUpperCase();
+    return this.parsedData?.exposedAssociations.some(a => a.toUpperCase() === upper) === true;
   }
 
   public listSources() {
@@ -133,6 +150,7 @@ export class DataDefinition extends AbstractObject {
       sources: [],
       relations: [],
       associations: [],
+      exposedAssociations: [],
       tree: undefined,
     };
 
@@ -257,8 +275,9 @@ export class DataDefinition extends AbstractObject {
       }
 
       const name = found?.concatTokens();
-      if (this.parsedData?.associations.some(a =>
-        a.name.toUpperCase() === name.toUpperCase() || a.as?.toUpperCase() === name.toUpperCase())) {
+      if (findNamed(this.parsedData!.associations, name) !== undefined) {
+        // associations are not part of the structure type, but can be used by consuming definitions
+        this.parsedData!.exposedAssociations.push(name);
         continue;
       }
 
@@ -290,35 +309,14 @@ export class DataDefinition extends AbstractObject {
     }
   }
 
-  /** the name of the entity, a path expression as written, eg. "I_FOO._ASSOC", as its target is not resolved */
-  private sourceName(source: ExpressionNode): string {
-    const entity = readSourceEntity(source);
-    if (entity !== undefined && entity.kind !== "path") {
-      return entity.name.toUpperCase();
-    }
-    return source.getFirstChild()?.concatTokens().toUpperCase().replace(/ /g, "") || "ERROR";
-  }
-
   private findSourcesAndRelations(tree: ExpressionNode) {
-    for (const e of tree.findAllExpressions(CDSSource)) {
-      const name = this.sourceName(e);
-      const as = e.findDirectExpression(CDSAs)?.findDirectExpression(CDSName)?.concatTokens().toUpperCase();
-      this.parsedData!.sources.push({name, as});
+    for (const source of readSources(tree)) {
+      this.parsedData!.sources.push({name: source.name.toUpperCase(), as: source.alias?.toUpperCase()});
     }
 
     for (const e of tree.findAllExpressions(CDSRelation)) {
-      // For namespace-prefixed names like /PF1/C_VH_TRANSTYPE, getFirstToken() only yields "/".
-      // Collect all tokens NOT part of the CDSAs child to reconstruct the full name.
-      const asNode = e.findDirectExpression(CDSAs);
-      const asTokenSet = new Set(
-        asNode ? asNode.getTokens().map(t => `${t.getStart().getRow()}:${t.getStart().getCol()}`) : [],
-      );
-      const name = e.getTokens()
-        .filter(t => !asTokenSet.has(`${t.getStart().getRow()}:${t.getStart().getCol()}`))
-        .map(t => t.getStr())
-        .join("") || "ERROR";
-      const as = asNode?.findDirectExpression(CDSName)?.getFirstToken().getStr();
-      this.parsedData!.relations.push({name, as});
+      const relation = readRelation(e);
+      this.parsedData!.relations.push({name: relation.name, as: relation.alias});
     }
 
     for (const e of tree.findAllExpressions(CDSAssociation)) {
@@ -326,22 +324,8 @@ export class DataDefinition extends AbstractObject {
       if (j === undefined) {
         continue;
       }
-      // CDSRelation: seq(opt(/NS/), entityName, opt(CDSAs))
-      // For namespace-prefixed names like /PF1/C_VH_TRANSTYPE, getFirstToken() only yields "/"
-      // Collect all tokens that are NOT part of the CDSAs child to reconstruct the full name
-      const asNode = j.findDirectExpression(CDSAs);
-      const asTokenSet = new Set(
-        asNode ? asNode.getTokens().map(t => `${t.getStart().getRow()}:${t.getStart().getCol()}`) : [],
-      );
-      const name = j.getTokens()
-        .filter(t => !asTokenSet.has(`${t.getStart().getRow()}:${t.getStart().getCol()}`))
-        .map(t => t.getStr())
-        .join("") || "ERROR";
-      const as = asNode?.findDirectExpression(CDSName)?.getFirstToken().getStr();
-      this.parsedData!.associations.push({
-        name: name,
-        as: as,
-      });
+      const relation = readRelation(j);
+      this.parsedData!.associations.push({name: relation.name, as: relation.alias});
     }
   }
 }

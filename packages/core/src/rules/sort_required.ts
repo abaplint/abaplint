@@ -150,7 +150,7 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
             message = `${verb} on ${table.concatTokens()} needs it sorted by ${fields.join(" ").toLowerCase()}, `
               + `the SORT before is by ${by}`;
           }
-        } else if (this.sortedLaterInLoop(name, statements, start, i) === false
+        } else if (this.sortedLaterInLoop(name, statements, i) === false
             && this.filled(name, statements, start, end, Fill.unknown) === false
             && this.filled(name, statements, start, end, Fill.unordered) === true) {
           message = `${verb} on ${table.concatTokens()} needs it sorted by ${fields.join(" ").toLowerCase()}, `
@@ -267,24 +267,16 @@ READ TABLE lt_tadir WITH KEY object = lv_type obj_name = lv_name BINARY SEARCH T
   }
 
   /** a SORT of the table after the statement but inside a loop around it runs before the next pass */
-  private sortedLaterInLoop(name: string, statements: readonly StatementNode[], start: number, index: number): boolean {
-    let outer: number | undefined = undefined;
-    let depth = 0;
-    for (let i = index - 1; i > start; i--) {
-      if (endsLoop(statements[i])) {
-        depth++;
-      } else if (startsLoop(statements[i])) {
-        if (depth === 0) {
-          outer = i;
-        } else {
-          depth--;
-        }
-      }
+  private sortedLaterInLoop(name: string, statements: readonly StatementNode[], index: number): boolean {
+    // the outermost loop around the statement
+    let outer = innermostLoop(index, statements);
+    for (let next = outer; next !== undefined; next = innermostLoop(next, statements)) {
+      outer = next;
     }
     if (outer === undefined) {
       return false;
     }
-    depth = 0;
+    let depth = 0;
     for (let i = outer + 1; i < statements.length; i++) {
       const statement = statements[i];
       if (startsLoop(statement)) {

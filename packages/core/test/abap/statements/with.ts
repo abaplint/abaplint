@@ -210,3 +210,33 @@ statementType([
    WITH ASSOCIATIONS ( +cte1~\\zassoc1[ #my_tag WHERE zcol = @lv ] AS x )
    SELECT k FROM +cte1 INTO TABLE @lt.`,
 ], "WITH ASSOCIATIONS qualified +cte~\\assoc path", Statements.With);
+
+statementType([
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~matnr FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~matnr, +a~ernam FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT matnr, +a~ernam FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~matnr AS m FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~* FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT FROM +a FIELDS +a~matnr INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr, qty FROM mara ) SELECT matnr, MAX( qty ) AS s FROM +a GROUP BY +a~matnr INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr, qty FROM mara ) SELECT matnr FROM +a ORDER BY +a~matnr INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr, qty FROM mara ) SELECT +a~qty + +a~qty AS d FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr, qty FROM mara ) SELECT CASE +a~matnr WHEN 'A' THEN 'B' END AS d FROM +a INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~matnr, m~ernam FROM +a INNER JOIN mara AS m ON m~matnr = +a~matnr INTO TABLE @DATA(lt).`,
+  `WITH +a AS ( SELECT matnr, SUM( qty ) AS qty FROM mara GROUP BY matnr )
+   SELECT +a~matnr,
+          SUM( +a~qty ) AS qty,
+          CAST( CAST( COUNT( * ) AS CHAR( 20 ) ) AS NUMC( 5 ) ) AS cnt
+     FROM +a
+     GROUP BY +a~matnr
+     ORDER BY matnr
+     INTO CORRESPONDING FIELDS OF TABLE @et_entityset.`,
+], "WITH, +cte~field in field list, GROUP BY and ORDER BY", Statements.With);
+
+statementType([
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +a~matnr FROM +a INTO @DATA(ls).`,
+], "WITH, +cte~field in field list, loop", Statements.WithLoop);
+
+statementExpectFail([
+  `WITH +a AS ( SELECT matnr FROM mara ) SELECT +matnr FROM +a INTO TABLE @DATA(lt).`,
+], "WITH, + prefix requires a qualified field");

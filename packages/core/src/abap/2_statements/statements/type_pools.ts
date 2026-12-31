@@ -7,7 +7,8 @@ import {IStatementRunnable} from "../statement_runnable";
 export class TypePools implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const fieldName = reg(/^\w+$/);
+    // optionally in a namespace, eg. "/abc/"
+    const fieldName = reg(/^(\/\w+\/\w*|\w+)$/);
 
     const ret = seq("TYPE-POOLS", fieldName);
 

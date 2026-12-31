@@ -1,6 +1,8 @@
 /* eslint-disable max-len */
-import {statementType, statementVersion, statementVersionOk, statementVersionFail, statementExpectFail} from "../_utils";
+import {expect} from "chai";
+import {statementType, statementVersion, statementVersionOk, statementVersionFail, statementExpectFail, getStatements} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
+import * as Expressions from "../../../src/abap/2_statements/expressions";
 import {Version, Release, LanguageVersion} from "../../../src/version";
 
 const tests = [
@@ -604,6 +606,11 @@ WHERE  but000~partner IN ('1000' , '2000' , '3000' ).`,
   `SELECT col FROM ztab WHERE col = @class_name=>const_attr INTO TABLE @DATA(lt_r).`,
   `SELECT col FROM ztab WHERE NOT col LIKE '/prefix_pattern' INTO TABLE @DATA(lt_r).`,
   `SELECT COUNT(*) FROM (tab) CLIENT SPECIFIED CONNECTION (foo-bar) BYPASSING BUFFER WHERE (lt_where).`,
+  // missing spaces at host expressions and comma separated field lists, reported by parser_missing_space
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @('OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT SINGLE objnr FROM jest WHERE objnr = @( 'OR' && lv_obj(12) ) INTO @DATA(ls_row).`,
+  `SELECT a~f1,a~f2,( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
+  `SELECT a~f1,a~f2, ( a~f1 && a~f2 ) AS combined INTO TABLE @DATA(lt_tab) FROM t1 AS a.`,
 ];
 
 
@@ -758,6 +765,83 @@ statementVersionOk([
                    HAVING MAX( datefield ) < @sy-datum )
     INTO TABLE @rt_range.`, rel: Version.OpenABAP},
 ], "SELECT host constants, CAST and EXISTS subquery with HAVING, open-abap", Statements.Select);
+
+statementType([
+  "SELECT CAST( object_id AS CHAR( @lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS CHAR( @zif_const=>len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( object_id AS NUMC( @lc_len ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  `SELECT 'I' AS sign,
+          'EQ' AS option,
+          CAST( object_id AS CHAR( @lc_i_10 ) ) AS low,
+          '0000000000' AS high
+     FROM toa01
+     WHERE ar_date IN @iv_rg_ar_date
+     INTO TABLE @DATA(lt_rg_toa01_tknum).`,
+], "SELECT CAST length and decimals as host constant", Statements.Select);
+
+statementType([
+  "SELECT CAST( amount AS CURR( 13, 2 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( @lc_len, @lc_dec ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS CURR ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS DEC( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( 13 ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity", Statements.Select);
+
+statementType([
+  "SELECT CAST( f AS TIMS ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DATN ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS TIMN ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UTCL ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16N ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D34N ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CLNT ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LANG ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CUKY ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAW ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS STRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( 20 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( @lc_len ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( 3 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS unit( 2 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( @lc_len ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CHAR( @( 2 ) ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DEC( @( lc_len ),@( 2 ) ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DEC( 10,@lc_dec ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST, the other target types", Statements.Select);
+
+statementExpectFail([
+  "SELECT CAST( f AS TIMS( 6 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CLNT( 3 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LANG( 1 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS CUKY( 5 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16N( 16 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D34N( 34 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAW( 10 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS STRING( 10 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTRING( 20,2 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( 3,0 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UNIT( ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS ACCP ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS D16D ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS DECFLOAT34 ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS RAWSTRING ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS SSTR ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS LCHR( 300 ) ) AS p FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( f AS UTCLONG ) AS p FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST, types that are no target and types without a length");
+
+statementExpectFail([
+  "SELECT CAST( amount AS CURR( 13, ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+  "SELECT CAST( amount AS QUAN( lc_len ) ) AS a FROM ztab INTO TABLE @DATA(lt).",
+], "SELECT CAST currency and quantity, invalid precision");
+
+statementExpectFail([
+  "SELECT CAST( object_id AS CHAR( lc_i_10 ) ) AS low FROM toa01 INTO TABLE @DATA(lt).",
+], "SELECT CAST length, host constant requires @");
 
 const windowVersions = [
   {abap: `SELECT company, category, item, price, row_number( ) over( ) AS rn FROM @ztable AS t ORDER BY rn INTO TABLE @DATA(result).`, rel: Release.v757},
@@ -1079,6 +1163,22 @@ statementVersion([
   {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) PACKAGE SIZE 17 UP TO 1 ROWS OFFSET 2.`, rel: Release.v751},
 ], "SELECT OFFSET after INTO UP TO", Statements.SelectLoop);
 
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+  {abap: `SELECT col FROM ztab ORDER BY (lv_dyn) INTO CORRESPONDING FIELDS OF TABLE @lt_r OFFSET @lv_off UP TO @lv_max ROWS.`, rel: Release.v751},
+  {abap: `SELECT FROM ztab FIELDS col ORDER BY col INTO TABLE @DATA(lt_r) OFFSET 5 UP TO 10 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO TABLE", Statements.Select);
+
+statementVersion([
+  {abap: `SELECT col FROM ztab ORDER BY col INTO @DATA(lv_r) OFFSET 5 UP TO 1 ROWS.`, rel: Release.v751},
+], "SELECT OFFSET before UP TO after INTO", Statements.SelectLoop);
+
+statementExpectFail([
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt OFFSET 5 UP TO 10 ROWS OFFSET 5.`,
+  `SELECT col FROM ztab ORDER BY col INTO TABLE @lt UP TO 10 ROWS OFFSET 5 UP TO 10 ROWS.`,
+  `SELECT * FROM tadir INTO TABLE @lt_tadir ORDER BY obj_name OFFSET 5 UP TO 10 ROWS.`,
+], "SELECT, OFFSET and UP TO at most once, not directly after ORDER BY");
+
 statementType([
   `WITH +cte AS ( SELECT col FROM ztab ) SELECT FROM +cte FIELDS col INTO TABLE @DATA(lt_r).`,
 ], "WITH parses as With not Select", Statements.With);
@@ -1169,6 +1269,7 @@ statementType([
   `SELECT COMPARE FROM ztab INTO @wa.`,
   `SELECT COMPARISON FROM ztab INTO @wa.`,
   `SELECT CONDITION FROM ztab INTO @wa.`,
+  `SELECT CONNECTION FROM ztab INTO @wa.`,
   `SELECT CONVERT_LEGACY_COLUMNS FROM ztab INTO @wa.`,
   `SELECT CORR FROM ztab INTO @wa.`,
   `SELECT CORRESPONDING FROM ztab INTO @wa.`,
@@ -1402,7 +1503,6 @@ statementExpectFail([
   `SELECT APPENDING FROM ztab INTO @wa.`,
   `SELECT AS FROM ztab INTO @wa.`,
   `SELECT CASE FROM ztab INTO @wa.`,
-  `SELECT CONNECTION FROM ztab INTO @wa.`,
   `SELECT EXCEPT FROM ztab INTO @wa.`,
   `SELECT EXISTS FROM ztab INTO @wa.`,
   `SELECT FOR FROM ztab INTO @wa.`,
@@ -1463,6 +1563,7 @@ statementType([
   `SELECT SINGLE COMPARE FROM ztab INTO @wa.`,
   `SELECT SINGLE COMPARISON FROM ztab INTO @wa.`,
   `SELECT SINGLE CONDITION FROM ztab INTO @wa.`,
+  `SELECT SINGLE CONNECTION FROM ztab INTO @wa.`,
   `SELECT SINGLE CONVERT_LEGACY_COLUMNS FROM ztab INTO @wa.`,
   `SELECT SINGLE CORR FROM ztab INTO @wa.`,
   `SELECT SINGLE CORRESPONDING FROM ztab INTO @wa.`,
@@ -1694,7 +1795,6 @@ statementType([
 statementExpectFail([
   `SELECT SINGLE APPENDING FROM ztab INTO @wa.`,
   `SELECT SINGLE CASE FROM ztab INTO @wa.`,
-  `SELECT SINGLE CONNECTION FROM ztab INTO @wa.`,
   `SELECT SINGLE EXCEPT FROM ztab INTO @wa.`,
   `SELECT SINGLE EXISTS FROM ztab INTO @wa.`,
   `SELECT SINGLE FOR FROM ztab INTO @wa.`,
@@ -2172,3 +2272,139 @@ statementExpectFail([
   `SELECT FROM dbdtab AS t1 INNER JOIN db2 AS t2 ON t1~f1 = t2~f1 && 'X' FIELDS t1~f1 INTO TABLE @DATA(itab).`,
   `SELECT FROM dbdtab FIELDS f1 WHERE f1 = f2 && 'X' INTO TABLE @DATA(itab).`,
 ], "SELECT, && on the right side of a comparison");
+
+// IN list without whitespace, "@" host variables directly after the comma
+statementVersion([
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b,
+                                                         @c_c).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b).`, rel: Release.v740sp05},
+  {abap: `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a, @c_b, @c_c).`, rel: Release.v740sp05},
+], "SELECT IN list without whitespace", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@c_b.`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,,@c_b).`,
+  `SELECT * FROM jest INTO TABLE @DATA(lt) WHERE stat IN (@c_a,@ c_b).`,
+], "SELECT IN list without whitespace");
+
+// host expression in WHERE
+statementVersionOk([
+  {abap: `SELECT SINGLE objnr FROM jest
+  WHERE objnr = @( 'OR' && lv_aufnr ) AND stat = 'I0010'
+  INTO @DATA(ls).`, rel: Release.v750},
+], "SELECT host expression in WHERE", Statements.Select);
+
+// parenthesized CASE as right hand operand in WHERE, SQL expressions on the right side are 7.55
+statementVersion([
+  {abap: `SELECT value FROM tab
+  WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' WHEN 'B' THEN 'Y'
+                   ELSE @space END )
+  ORDER BY werks
+  INTO @lv.`, rel: Release.v755},
+], "SELECT parenthesized CASE on right side of WHERE", Statements.SelectLoop);
+
+// nested join without parentheses, ON conditions close inner to outer
+statementVersionOk([
+  {abap: `SELECT a~f1, c~f2 FROM a
+  INNER JOIN b ON b~id = a~id
+  INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k
+  WHERE a~f1 = @lv INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 FROM a INNER JOIN c LEFT OUTER JOIN d JOIN e ON d~k = e~k ON c~k = d~k ON c~k = a~k INTO TABLE @DATA(lt).`, rel: Release.v740sp05},
+  {abap: `SELECT a~f1 INTO TABLE lt FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k.`, rel: Release.v702},
+], "SELECT nested join without parentheses", Statements.Select);
+
+statementExpectFail([
+  `SELECT value FROM tab WHERE param EQ ( CASE @lv_user WHEN 'A' THEN 'X' END INTO @lv.`,
+  `SELECT value FROM tab WHERE param EQ (CASE @lv_user WHEN 'A' THEN 'X' END ) INTO @lv.`,
+  `SELECT f1 f2( f3 + f4 ) FROM t INTO TABLE lt.`,
+  `SELECT f1, f2( f3 + f4 ) FROM t INTO TABLE @lt.`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k WHERE a~f1 = @lv INTO TABLE @DATA(lt).`,
+  `SELECT a~f1 FROM a INNER JOIN c JOIN d ON c~k = d~k ON c~k = a~k ON a~k = d~k INTO TABLE @DATA(lt).`,
+], "SELECT SQL expressions");
+
+// old syntax host variable dereferenced via an interface attribute, "intf~attr->comp"
+statementType([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ /foo/if_profile~mh_data->mv_project_id.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->ms_data-project_id AND ext~f = 'A'.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id IN lif_profile~mh_data->mt_range.`,
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id BETWEEN lif_profile~mh_data->mv_low AND lif_profile~mh_data->mv_high.`,
+], "SELECT", Statements.Select);
+
+statementExpectFail([
+  `SELECT * FROM zsome_table INTO TABLE lt WHERE project_id EQ lif_profile~mh_data->.`,
+  `SELECT * FROM zsome_table WHERE project_id EQ @lif_profile~mh_data-> INTO TABLE @lt.`,
+], "SELECT, interface attribute reference");
+
+statementVersion([
+  {abap: `SELECT SINGLE FROM ztab FIELDS @abap_true WHERE a = @b INTO @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+  {abap: `SELECT FROM ztab FIELDS * WHERE a = @b ORDER BY a INTO CORRESPONDING FIELDS OF TABLE @DATA(r) PRIVILEGED ACCESS.`, rel: Release.v758},
+], "SELECT trailing privileged access", Statements.Select);
+
+// CONNECTION is an addition, but not a reserved word, it can be a column name
+statementType([
+  `SELECT * FROM zdbtab INTO CORRESPONDING FIELDS OF TABLE @lt WHERE connection IN @s10_conn.`,
+  `SELECT * FROM zdbtab INTO TABLE @lt WHERE connection = @space.`,
+  `SELECT * FROM zdbtab INTO TABLE lt WHERE connection = space.`,
+  `SELECT * FROM zdbtab INTO TABLE @lt WHERE field = @space AND connection = @space.`,
+  `SELECT * FROM zdbtab WHERE connection = @space INTO TABLE @lt.`,
+  `SELECT SINGLE * FROM zdbtab INTO @ls WHERE connection = @space.`,
+  `SELECT field connection FROM zdbtab INTO TABLE lt.`,
+  `SELECT field, connection FROM zdbtab INTO TABLE @lt.`,
+  `SELECT connection, field FROM zdbtab INTO TABLE @lt.`,
+  `SELECT FROM zdbtab FIELDS field, connection INTO TABLE @lt.`,
+  `SELECT * FROM zdbtab INTO TABLE @lt ORDER BY connection.`,
+  `SELECT * FROM zdbtab INTO TABLE lt ORDER BY field connection DESCENDING.`,
+  `SELECT * FROM zdbtab INTO TABLE @lt ORDER BY field, connection.`,
+  `SELECT * FROM zdbtab ORDER BY connection INTO TABLE @lt.`,
+  `SELECT field FROM zdbtab INTO TABLE @lt GROUP BY connection.`,
+  `SELECT field FROM zdbtab INTO TABLE lt GROUP BY field connection.`,
+  `SELECT field FROM zdbtab INTO TABLE @lt GROUP BY field, connection.`,
+  `SELECT * FROM zdbtab INNER JOIN zother ON connection = field INTO TABLE @lt.`,
+  `SELECT * FROM zdbtab INNER JOIN zother ON field = connection INTO TABLE @lt.`,
+  `SELECT * FROM zdbtab AS a INNER JOIN zother AS b ON a~connection = b~connection INTO TABLE @lt.`,
+], "SELECT, CONNECTION as column name", Statements.Select);
+
+describe("SELECT, CONNECTION addition after column lists", () => {
+  const tests: {abap: string, conn: string}[] = [
+    {abap: `SELECT * FROM zt CONNECTION con INTO TABLE lt WHERE a = b.`, conn: "CONNECTION con"},
+    {abap: `SELECT * FROM zt CONNECTION (dyn) INTO TABLE lt WHERE connection = b.`, conn: "CONNECTION (dyn)"},
+    {abap: `SELECT * FROM zt INTO TABLE lt WHERE a = b CONNECTION con.`, conn: "CONNECTION con"},
+    {abap: `SELECT * FROM zt INTO TABLE lt WHERE connection IN b CONNECTION con.`, conn: "CONNECTION con"},
+    {abap: `SELECT * FROM zt INTO TABLE lt WHERE a = b ORDER BY a CONNECTION con.`, conn: "CONNECTION con"},
+    {abap: `SELECT * FROM zt INTO TABLE lt WHERE a = b ORDER BY a CONNECTION (dyn).`, conn: "CONNECTION (dyn)"},
+    {abap: `SELECT * FROM zt INTO TABLE lt WHERE a = b ORDER BY connection CONNECTION con.`, conn: "CONNECTION con"},
+    {abap: `SELECT a FROM zt INTO TABLE lt WHERE a = b GROUP BY a CONNECTION con.`, conn: "CONNECTION con"},
+    {abap: `SELECT a FROM zt INTO TABLE lt GROUP BY a CONNECTION (dyn).`, conn: "CONNECTION (dyn)"},
+    {abap: `SELECT a FROM zt INTO TABLE lt GROUP BY connection CONNECTION 'R/3*X'.`, conn: "CONNECTION 'R/3*X'"},
+    {abap: `SELECT a connection FROM zt CONNECTION con INTO TABLE lt.`, conn: "CONNECTION con"},
+    {abap: `SELECT SINGLE * FROM zt INTO ls WHERE connection = b CONNECTION con.`, conn: "CONNECTION con"},
+  ];
+  for (const t of tests) {
+    it(t.abap, () => {
+      const statement = getStatements(t.abap)[0];
+      expect(statement.get()).to.be.instanceof(Statements.Select);
+      expect(statement.findFirstExpression(Expressions.DatabaseConnection)?.concatTokens()).to.equal(t.conn);
+    });
+  }
+});
+
+describe("SELECT, the component of a host variable is not a subtraction", () => {
+  const tests: {column: string, hosts: string[]}[] = [
+    {column: "@sy-uname", hosts: ["sy-uname"]},
+    {column: "@wa-a-b", hosts: ["wa-a-b"]},
+    {column: "@sy-tabix - @sy-index", hosts: ["sy-tabix", "sy-index"]},
+    {column: "CASE WHEN n = 1 THEN @sy-uname ELSE @sy-msgv1 END", hosts: ["sy-uname", "sy-msgv1"]},
+    {column: "CASE WHEN n = 1 THEN @sy-tabix - 1 END", hosts: ["sy-tabix"]},
+  ];
+  for (const t of tests) {
+    it(t.column, () => {
+      const statement = getStatements(`SELECT ${t.column} AS p FROM zt INTO TABLE @lt.`)[0];
+      expect(statement.get()).to.be.instanceof(Statements.Select);
+      const field = statement.findFirstExpression(Expressions.SQLField)!;
+      expect(field.findAllExpressionsMulti([Expressions.SimpleFieldChain2, Expressions.FieldChain]).map(e => e.concatTokens()))
+        .to.deep.equal(t.hosts);
+    });
+  }
+});

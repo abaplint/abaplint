@@ -3,7 +3,7 @@ import * as Statements from "../abap/2_statements/statements";
 import * as Structures from "../abap/3_structures/structures";
 import {IStatement, MacroCall, MacroContent, MacroRecursion, Unknown} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode, StructureNode, TokenNode} from "../abap/nodes";
-import {Dash, InstanceArrow, StaticArrow} from "../abap/1_lexer/tokens";
+import {isComponentName} from "./_type_lookup";
 import {Issue} from "../issue";
 import {ABAPRule} from "./_abap_rule";
 import {BasicRuleConfig} from "./_basic_rule_config";
@@ -11,6 +11,7 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {condImpliesNotInitial, negationImpliesNotInitial} from "./_initial_condition";
+import {structurePath} from "./_structure_path";
 
 export class DynamicWhereEmptyConf extends BasicRuleConfig {
   /** Check SELECT and SELECT loops */
@@ -223,7 +224,7 @@ ENDMETHOD.`,
       }
     }
 
-    const path = this.findPath(procedure, statement);
+    const path = structurePath(procedure, statement);
     if (path === undefined) {
       return false;
     }
@@ -323,20 +324,6 @@ ENDMETHOD.`,
     return assigned;
   }
 
-  private findPath(node: StructureNode, statement: StatementNode): StructureNode[] | undefined {
-    for (const child of node.getChildren()) {
-      if (child === statement) {
-        return [node];
-      } else if (child instanceof StructureNode) {
-        const found = this.findPath(child, statement);
-        if (found !== undefined) {
-          return [node, ...found];
-        }
-      }
-    }
-    return undefined;
-  }
-
   /** DATA lv in the procedure, not a component of a DATA BEGIN OF structure */
   private findDeclaration(procedure: StructureNode, name: string): StatementNode | undefined {
     const components = new Set<StatementNode>();
@@ -368,9 +355,7 @@ ENDMETHOD.`,
 
   private nameTokens(statement: StatementNode, name: string) {
     const tokens = statement.getTokens();
-    return tokens.filter((t, i) => t.getStr().toUpperCase() === name
-      && !(tokens[i - 1] instanceof Dash || tokens[i - 1] instanceof InstanceArrow || tokens[i - 1] instanceof StaticArrow
-        || tokens[i - 1]?.getStr() === "~"));
+    return tokens.filter((t, i) => t.getStr().toUpperCase() === name && !isComponentName(tokens, i));
   }
 
   /** lv can be changed through a reference, field symbol or a call where it is not a target */

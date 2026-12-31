@@ -20,6 +20,11 @@ DATA gv_xstr TYPE xstring.
 DATA gt_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
 DATA gr_ref TYPE REF TO i.
 DATA go_obj TYPE REF TO object.
+DATA gt_hl_flat TYPE STANDARD TABLE OF ty_flat WITH HEADER LINE.
+DATA gt_hl_deep TYPE STANDARD TABLE OF ty_deep WITH HEADER LINE.
+DATA: BEGIN OF gt_occurs OCCURS 0,
+        a TYPE c LENGTH 1,
+      END OF gt_occurs.
 START-OF-SELECTION.
 ${body}`;
 
@@ -31,6 +36,8 @@ describe("syntax.ts, HIDE", () => {
     ["data reference", `HIDE gr_ref.`],
     ["object reference", `HIDE go_obj.`],
     ["structure containing a string", `HIDE gs_deep.`],
+    ["header line containing a string", `HIDE gt_hl_deep.`],
+    ["table body of table with header line", `HIDE gt_hl_flat[].`],
   ];
   for (const [name, body] of errors) {
     it("error, " + name, () => {
@@ -58,6 +65,9 @@ describe("syntax.ts, HIDE", () => {
     ["structure component", `HIDE gs_deep-a.`],
     ["chained", `HIDE: gv_row, gv_int.`],
     ["sy field", `HIDE sy-tabix.`],
+    ["flat header line", `HIDE gt_hl_flat.`],
+    ["flat header line, OCCURS", `HIDE gt_occurs.`],
+    ["header line component", `HIDE gt_hl_deep-a.`],
   ];
   for (const [name, body] of ok) {
     it("ok, " + name, () => {

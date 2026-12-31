@@ -157,6 +157,27 @@ describe("Rule: subrc_after_assign, fix and message by shape", () => {
     expect(issues[0].getMessage()).to.contain("UNASSIGN <attri>");
   });
 
+  const loops = [
+    {open: "SELECT * FROM t000 INTO @DATA(row).", close: "ENDSELECT."},
+    {open: "LOOP AT SCREEN.", close: "ENDLOOP."},
+    {open: "WITH +tmp AS ( SELECT mandt FROM t000 ) SELECT * FROM +tmp INTO @DATA(row).", close: "ENDWITH."},
+    {open: "PROVIDE FIELDS * FROM tab INTO row VALID flag BOUNDS lower AND upper BETWEEN 1 AND 9.", close: "ENDPROVIDE."},
+  ];
+  for (const loop of loops) {
+    it("inside " + loop.close.replace("END", "").replace(".", "") + ": no quick fix", () => {
+      const issues = findIssues(method(`    FIELD-SYMBOLS <attri> TYPE any.
+    ${loop.open}
+      ASSIGN (name) TO <attri>.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+    ${loop.close}`));
+      expect(issues.length).to.equal(1);
+      expect(issues[0].getDefaultFix()).to.equal(undefined);
+      expect(issues[0].getMessage()).to.contain("it is inside a loop");
+    });
+  }
+
   it("bound earlier by LOOP ASSIGNING: no quick fix", () => {
     const issues = findIssues(method(`    DATA tab TYPE STANDARD TABLE OF string WITH EMPTY KEY.
     FIELD-SYMBOLS <attri> TYPE any.

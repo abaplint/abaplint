@@ -4,6 +4,8 @@ import {Release, LanguageVersion} from "../../../src";
 
 const tests = [
   "NODES blah.",
+  "NODES node TYPE ztab.",
+  "nodes node type ztab.",
 ];
 
 statementType(tests, "NODES", Statements.Nodes);

@@ -11,6 +11,7 @@ import {EditHelper, IEdit} from "../edit_helper";
 import {IStatement} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode} from "../abap/nodes";
 import {SourceFieldSymbol} from "../abap/2_statements/expressions";
+import {BuiltIn} from "../abap/5_syntax/_builtin";
 
 
 export class ObsoleteStatementConf extends BasicRuleConfig {
@@ -60,7 +61,8 @@ export class ObsoleteStatementConf extends BasicRuleConfig {
   public sortByFS: boolean = true;
   /** Checks for CALL TRANSFORMATION OBJECTS */
   public callTransformation: boolean = true;
-  /** Check for POSIX REGEX usage */
+  /** Check for POSIX REGEX usage: FIND/REPLACE REGEX, the posix methods of cl_abap_regex and cl_abap_matcher,
+   * and regex = of the built-in string functions */
   public regex: boolean = true;
   /** Check for OCCURENCES vs OCCURRENCES usage */
   public occurences: boolean = true;
@@ -82,6 +84,8 @@ export class ObsoleteStatementConf extends BasicRuleConfig {
   public translate: boolean = true;
   /** Checks for GET REFERENCE, only with language version Cloud, where it is deprecated */
   public getReference: boolean = true;
+  /** Checks for obsolete offset and length specifications, e.g. field(*), field(+2), field+0 */
+  public offsetAndLength: boolean = true;
 }
 
 export class ObsoleteStatement extends ABAPRule {
@@ -141,7 +145,9 @@ CLIENT SPECIFIED, from 754: https://help.sap.com/doc/abapdocu_latest_index_htm/l
 TRANSLATE: https://help.sap.com/docs/abap-cloud/abap-keywords-standard-abap/translate
 
 GET REFERENCE: only with language version Cloud, where it is deprecated, use REF instead,
-https://github.com/SAP-samples/abap-cheat-sheets/blob/main/19_ABAP_for_Cloud_Development.md`,
+https://github.com/SAP-samples/abap-cheat-sheets/blob/main/19_ABAP_for_Cloud_Development.md
+
+Offset and length: field(*), field(+2), and field+0 are obsolete.`,
       badExample: `REFRESH itab.
 
 COMPUTE foo = 2 + 2.
@@ -392,6 +398,10 @@ ENDIF.`,
         issues.push(issue);
       }
 
+      if (this.conf.offsetAndLength) {
+        issues.push(...this.checkOffsetAndLength(file, staNode));
+      }
+
       if (releaseAtLeast(configRelease, Release.v754) && this.conf.clientSpecified
           && (sta instanceof Statements.Select
           || sta instanceof Statements.SelectLoop
@@ -413,6 +423,7 @@ ENDIF.`,
             issues.push(issue);
           }
         } else {
+          issues.push(...this.checkRegexBuiltin(file, staNode));
           const classNameExpression = staNode.findFirstExpression(Expressions.ClassName);
           const methodNameExpression = staNode.findFirstExpression(Expressions.MethodName);
 
@@ -438,6 +449,91 @@ ENDIF.`,
     return issues;
   }
 
+  /** Checks for obsolete offset/length specifications: field(*), field(+2), field+0 */
+  private checkOffsetAndLength(file: ABAPFile, node: StatementNode | ExpressionNode): Issue[] {
+    const issues: Issue[] = [];
+    const children = node.getChildren();
+
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (!(child instanceof ExpressionNode)) {
+        continue;
+      }
+
+      const expr = child.get();
+      if (expr instanceof Expressions.FieldOffset) {
+        if (child.concatTokens() === "+0") {
+          const next = children[i + 1];
+          const hasLength = next instanceof ExpressionNode && next.get() instanceof Expressions.FieldLength;
+          if (!hasLength) {
+            const start = child.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete offset +0", this.getMetadata().key, this.conf.severity, fix));
+          }
+        }
+      } else if (expr instanceof Expressions.FieldLength) {
+        const concat = child.concatTokens();
+        if (concat === "(*)") {
+          const prev = i > 0 ? children[i - 1] : undefined;
+          const prevIsOffset = prev instanceof ExpressionNode && prev.get() instanceof Expressions.FieldOffset;
+          if (!prevIsOffset) {
+            const start = child.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete length (*)", this.getMetadata().key, this.conf.severity, fix));
+          } else if (prev.concatTokens() === "+0") {
+            const start = prev.getFirstToken().getStart();
+            const end = child.getLastToken().getEnd();
+            const fix = EditHelper.deleteRange(file, start, end);
+            issues.push(Issue.atRange(file, start, end,
+                                      "Obsolete offset and length +0(*)", this.getMetadata().key, this.conf.severity, fix));
+          }
+        } else if (concat.startsWith("(+")) {
+          const start = child.getFirstToken().getStart();
+          const end = child.getLastToken().getEnd();
+          const plusToken = child.getTokens()[1];
+          const fix = plusToken?.getStr() === "+" ? EditHelper.deleteToken(file, plusToken) : undefined;
+          issues.push(Issue.atRange(file, start, end,
+                                    "Obsolete '+' in length specification", this.getMetadata().key, this.conf.severity, fix));
+        }
+      }
+
+      issues.push(...this.checkOffsetAndLength(file, child));
+    }
+
+    return issues;
+  }
+
+  /** the built-in string functions take a POSIX regular expression with "regex =", "pcre =" is the replacement */
+  private checkRegexBuiltin(file: ABAPFile, statementNode: StatementNode): Issue[] {
+    const issues: Issue[] = [];
+    if (statementNode.getPragmas().some(p => p.getStr().toUpperCase() === "##REGEX_POSIX")) {
+      return issues;
+    }
+    for (const call of statementNode.findAllExpressionsRecursive(Expressions.MethodCall)) {
+      const name = call.findDirectExpression(Expressions.MethodName)?.concatTokens().toLowerCase();
+      if (BuiltIn.hasOptionalParameter(name, "regex") === false) {
+        continue;
+      }
+      // a built-in function is called without an object or class in front of it
+      const chain = statementNode.findAllExpressionsRecursive(Expressions.MethodCallChain).find(c => c.getChildren().includes(call));
+      if (chain === undefined || chain.getFirstChild() !== call) {
+        continue;
+      }
+      const regex = call.findDirectExpression(Expressions.MethodCallParam)?.findDirectExpression(Expressions.ParameterListS)
+        ?.findDirectExpressions(Expressions.ParameterS)
+        .find(p => p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toLowerCase() === "regex");
+      if (regex !== undefined) {
+        const message = "regex = of " + name + "( ) is POSIX, obsolete, use pcre =";
+        issues.push(Issue.atToken(file, regex.getFirstToken(), message, this.getMetadata().key, this.conf.severity));
+      }
+    }
+    return issues;
+  }
+
   private getFix(file: ABAPFile, statement: IStatement, statementNode: StatementNode): IEdit | undefined {
     if (statement instanceof Statements.Refresh) {
       if (statementNode.getChildren().length === 6) {
@@ -447,7 +543,7 @@ ENDIF.`,
       return EditHelper.replaceToken(file, statementNode.getFirstToken(), "CLEAR");
     } else if (statement instanceof Statements.Compute) {
       const children = statementNode.getChildren();
-      if (children.length === 5) {
+      if (statementNode.findDirectTokenByText("EXACT") === undefined) {
         const tokenForDeletion = statementNode.getFirstToken();
         let endPosition = tokenForDeletion.getEnd();
         endPosition = new Position(endPosition.getRow(), endPosition.getCol() + 1);
@@ -520,24 +616,14 @@ ENDIF.`,
     return undefined;
   }
 
+  /** TRANSLATE target TO UPPER|LOWER CASE, no fix for TRANSLATE target USING source */
   private getTranslateFix(file: ABAPFile, statementNode: StatementNode): IEdit | undefined {
-    const tokens = statementNode.getTokens();
-    // tokens: TRANSLATE <target> TO UPPER|LOWER CASE .
-    // or:     TRANSLATE <target> USING <source> .
-    if (tokens.length < 4) {
+    const target = statementNode.findDirectExpression(Expressions.Target)?.concatTokens();
+    const upper = statementNode.findDirectTokenByText("UPPER") !== undefined;
+    if (target === undefined || (upper === false && statementNode.findDirectTokenByText("LOWER") === undefined)) {
       return undefined;
     }
-    const thirdToken = tokens[2].getStr().toUpperCase();
-    if (thirdToken !== "TO") {
-      return undefined;
-    }
-    const targetStr = tokens[1].getStr();
-    const directionToken = tokens[3].getStr().toUpperCase();
-    if (directionToken === "UPPER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_upper( " + targetStr + " ).");
-    } else if (directionToken === "LOWER") {
-      return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), targetStr + " = to_lower( " + targetStr + " ).");
-    }
-    return undefined;
+    const replacement = `${target} = ${upper ? "to_upper" : "to_lower"}( ${target} ).`;
+    return EditHelper.replaceRange(file, statementNode.getStart(), statementNode.getEnd(), replacement);
   }
 }

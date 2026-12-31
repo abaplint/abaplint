@@ -20,7 +20,8 @@ export class MSAGConsistency implements IRule {
       title: "MSAG consistency check",
       shortDescription: `Checks the validity of messages in message classes`,
       extendedInformation: `Message numbers must be 3 digits, message text must not be empty,\n` +
-        `message text must not exceed 73 characters, no message number duplicates`,
+        `message text must not exceed 73 characters, no message number duplicates,\n` +
+        `messages must be sorted by number in the XML`,
     };
   }
 
@@ -48,6 +49,7 @@ export class MSAGConsistency implements IRule {
     }
 
     const numbers = new Set<string>();
+    let previous: string | undefined = undefined;
 
     for (const message of obj.getMessages()) {
 // todo, get the right positions in xml file, and report the issue there
@@ -81,6 +83,15 @@ export class MSAGConsistency implements IRule {
       } else {
         numbers.add(num);
       }
+
+      // abapGit serializes the messages sorted by number
+      if (previous !== undefined && num < previous) {
+        const text = `Messages must be sorted by number in the XML, message ${num} comes after ${previous}`;
+        const position = new Position(1, 1);
+        const issue = Issue.atPosition(obj.getFiles()[0], position, text, this.getMetadata().key, this.conf.severity);
+        issues.push(issue);
+      }
+      previous = num;
 
       if (this.getConfig().numericParameters === true) {
         const placeholderCount = message.getPlaceholderCount();

@@ -29,6 +29,7 @@ const constructors = [
   `COND i( WHEN i = 0 THEN 1 )`,
   `SWITCH i( i WHEN 0 THEN 1 )`,
   `VALUE i( )`,
+  `EXACT i( 1 )`,
   `REDUCE i( INIT a = 0 FOR j = 1 UNTIL j > 2 NEXT a = a + j )`,
 ];
 
@@ -103,6 +104,10 @@ s = COND #( WHEN i = 0 THEN 'A' ) && 'B' && s.`);
     {code: `CONV i( 1 ) ** 2`, type: "f"},
     {code: `COND #( WHEN i = 0 THEN i ) + p`, type: "p LENGTH 8 DECIMALS 0"},
     {code: `CONV d( d ) - d`, type: "i"},
+    {code: `EXACT i( 1 )`, type: "i"},
+    {code: `EXACT #( c ) + 1`, type: "p LENGTH 8 DECIMALS 0"},
+    {code: `EXACT i( i + 1 ) + f`, type: "f"},
+    {code: `EXACT string( c ) && 'a'`, type: "string"},
     {code: `CONV i( 1 ) && 'a'`, type: "string"},
     {code: `VALUE i( ) && s`, type: "string"},
   ];

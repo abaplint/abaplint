@@ -23,14 +23,15 @@ interface IWalkState {
 }
 
 /*
- * The lexer records whitespace around parentheses in the token type, eg. "WParenLeft" is a "(" with whitespace
- * before but not after. In the expressions below the grammar also accepts the variants without inner whitespace,
- * this rule reports them. Elsewhere the grammar is strict, and missing whitespace gives a parser error instead.
- * Matched on the constructor, none of these expressions is subclassed.
+ * The lexer records whitespace around parentheses and brackets in the token type, eg. "WParenLeft" is a "(" with
+ * whitespace before but not after. In the expressions below the grammar also accepts the variants without inner
+ * whitespace, this rule reports them. Elsewhere the grammar is strict, and missing whitespace gives a parser error
+ * instead. Matched on the constructor, none of these expressions is subclassed.
  */
 const PAREN_EXPRESSIONS = new Set<unknown>([
   Expressions.MethodCallParam, Expressions.CondSub, Expressions.ComponentCondSub, Expressions.SQLCond,
-  Expressions.ValueBodyLine, Expressions.NewObject, Expressions.Source]);
+  Expressions.ValueBodyLine, Expressions.NewObject, Expressions.Source, Expressions.TableExpression,
+  Expressions.SQLSource, Expressions.SQLSourceSimple]);
 
 export class ParserMissingSpace extends ABAPRule {
   private conf = new ParserMissingSpaceConf();
@@ -100,6 +101,8 @@ This rule makes sure the spaces are consistently required across the language.`,
 
     if (PAREN_EXPRESSIONS.has(type.constructor)) {
       this.checkParens(node, state);
+    } else if (type instanceof Expressions.SQLFieldList) {
+      this.checkCommaParen(node, state);
     }
 
     for (const child of node.getChildren()) {
@@ -134,6 +137,22 @@ This rule makes sure the spaces are consistently required across the language.`,
         }
       } else if (token instanceof Tokens.WParenRight || token instanceof Tokens.WParenRightW) {
         dynamicAccess = false;
+      } else if (token instanceof Tokens.BracketRight || token instanceof Tokens.BracketRightW) {
+        // "tab[ key = 'A']"
+        this.report(state, token.getStart());
+      }
+    }
+  }
+
+  /** "a~f1,( a~f1 && a~f2 )", a comma directly before a parenthesis enclosing an SQL expression */
+  private checkCommaParen(node: ExpressionNode, state: IWalkState): void {
+    const children = node.getChildren();
+    for (let i = 1; i < children.length - 1; i++) {
+      const token = children[i].get();
+      if (token instanceof Tokens.ParenLeftW
+          && children[i - 1].get() instanceof Tokens.Punctuation
+          && children[i + 1].get() instanceof Expressions.SQLField) {
+        this.report(state, token.getStart());
       }
     }
   }
@@ -142,6 +161,12 @@ This rule makes sure the spaces are consistently required across the language.`,
                      state: IWalkState): void {
     const prev = state.prev;
     if (prev !== undefined) {
+      // "|{ foo PAD = '0'}|"
+      if ((current instanceof Tokens.StringTemplateEnd || current instanceof Tokens.StringTemplateMiddle)
+          && this.isAdjacent(prev, current)) {
+        this.report(state, current.getStart());
+      }
+
       // "foo( )= bar"
       if ((prev instanceof Tokens.ParenRight || prev instanceof Tokens.WParenRight) && current.getStr() === "=") {
         this.report(state, current.getStart());

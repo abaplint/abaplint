@@ -1,31 +1,37 @@
-import {DataReference, VoidType} from "../../types/basic";
+import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {DataReference, StringType, StructureType, TableType, VoidType} from "../../types/basic";
 import * as Expressions from "../../2_statements/expressions";
 import {IMethodDefinition} from "../../types/_method_definition";
-import {ExpressionNode} from "../../nodes";
+import {ExpressionNode, TokenNode} from "../../nodes";
 import {InlineData} from "./inline_data";
 import {Target} from "./target";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {INode} from "../../nodes/_inode";
 import {Source} from "./source";
 import {TypeUtils} from "../_type_utils";
-import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {CheckSyntaxKey, SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
+import {checkStringExpression} from "./_check_string_expression";
+import {isSourceCompatible, isSubstringCompatible} from "../_substring_parameter";
 import {BuiltInMethod} from "../_builtin";
+import {EnumType} from "../../types/basic/enum_type";
 import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
   name: string;
+  nameToken: AbstractToken;
   target: ExpressionNode;
   targetType: AbstractType | undefined;
 }
 
 interface IListItemS {
   name: string;
+  nameToken: AbstractToken;
   source: ExpressionNode;
   sourceType: AbstractType | undefined;
 }
@@ -34,11 +40,57 @@ function normalizeParameterName(name: string): string {
   return name.replace(/^!/, "").toUpperCase();
 }
 
-// nmax( ) and nmin( ) compare numbers, which a utclong cannot be converted into, but their parameters are typed "simple"
-function isTimeStampExtremum(method: IMethodDefinition, type: AbstractType | undefined): boolean {
-  return type instanceof UTCLongType
-    && method instanceof BuiltInMethod
-    && ["NMAX", "NMIN"].includes(method.getName().toUpperCase());
+// nmax( ) and nmin( ) compare numbers, and dec, prec and mode of round( ) and rescale( ) are converted to i,
+// a utclong cannot be converted into a number, but these parameters are typed "simple"
+function isNotConvertibleToNumber(method: IMethodDefinition, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)) {
+    return false;
+  }
+  const name = method.getName().toUpperCase();
+  if (["NMAX", "NMIN"].includes(name)) {
+    return type instanceof UTCLongType;
+  } else if (["ROUND", "RESCALE"].includes(name)) {
+    return type instanceof UTCLongType || TypeUtils.isReference(type);
+  }
+  return false;
+}
+
+// the result of a constructor expression passed to cmax( ) or cmin( ) is converted to string,
+// also where it is not character-like, "cmax( val1 = CONV i( c ) val2 = s )"
+function isConvertedToString(method: IMethodDefinition, source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod) || !["CMAX", "CMIN"].includes(method.getName().toUpperCase())) {
+    return false;
+  }
+  const first = source.getFirstChild();
+  if (!(first instanceof TokenNode)
+      || !["COND", "CONV", "EXACT", "REDUCE", "SWITCH", "VALUE"].includes(first.concatTokens().toUpperCase())
+      // not the first operand of a calculation
+      || source.findDirectExpression(Expressions.ArithOperator) !== undefined) {
+    return false;
+  }
+  return !(type instanceof StructureType || type instanceof TableType || TypeUtils.isReference(type));
+}
+
+// case of to_mixed( ) and from_mixed( ) is expected to be a character-like data object of fixed length,
+// a field or a text field literal of any length, not a string, a string expression or a function result
+function isNotFixedLengthCase(method: IMethodDefinition, name: string,
+                              source: ExpressionNode, type: AbstractType | undefined): boolean {
+  if (!(method instanceof BuiltInMethod)
+      || !["TO_MIXED", "FROM_MIXED"].includes(method.getName().toUpperCase())
+      || name !== "CASE") {
+    return false;
+  }
+  const children = source.getChildren();
+  if (children.length !== 1) {
+    return true;
+  }
+  const child = children[0];
+  if (child.get() instanceof Expressions.Constant) {
+    return child.getFirstToken().getStr().startsWith("'") === false;
+  } else if (child.get() instanceof Expressions.FieldChain || child.get() instanceof Expressions.TextElement) {
+    return type instanceof StringType || type instanceof EnumType;
+  }
+  return true;
 }
 
 export class MethodParameters {
@@ -137,7 +189,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getExporting().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method exporting parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -150,9 +202,10 @@ export class MethodParameters {
         const message = "Could not determine target type";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (item.targetType && new TypeUtils(input.scope).isAssignableStrict(parameterType, item.targetType) === false) {
+      } else if ((isSubstringCompatible(parameterType, item.target, input)
+          ?? new TypeUtils(input.scope).isAssignableStrict(parameterType, item.targetType)) === false) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
@@ -173,7 +226,7 @@ export class MethodParameters {
         const parameter = method.getParameters().getChanging().find(p => p.getName().toUpperCase() === item.name);
         if (parameter === undefined) {
           const message = "Method changing parameter \"" + item.name + "\" does not exist";
-          input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+          input.issues.push(syntaxIssue(input, item.nameToken, message));
           return;
         }
         parameterType = parameter.getType();
@@ -182,21 +235,28 @@ export class MethodParameters {
       this.requiredParameters?.delete(item.name);
 
       const typeUtils = new TypeUtils(input.scope);
-      if (item.targetType && (typeUtils.isAssignableStrict(parameterType, item.targetType) === false
+      if (item.targetType && ((isSubstringCompatible(parameterType, item.target, input)
+          ?? typeUtils.isAssignableStrict(parameterType, item.targetType)) === false
           // a CHANGING parameter is read and written, so a data reference is checked in both directions
           || (parameterType instanceof DataReference && item.targetType instanceof DataReference
             && typeUtils.isAssignableStrict(item.targetType, parameterType) === false))) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
   }
 
   public checkExporting(node: INode, input: SyntaxInput,
-                        method: IMethodDefinition | VoidType, errors = true): void {
+                        method: IMethodDefinition | VoidType, errors = true,
+                        types?: Map<string, AbstractType>): void {
 
     const items = this.parameterListS(node, input, method);
+    for (const item of items) {
+      if (item.sourceType !== undefined) {
+        types?.set(item.name, item.sourceType);
+      }
+    }
     if (method instanceof VoidType) {
       return;
     }
@@ -208,13 +268,15 @@ export class MethodParameters {
 
     const typeUtils = new TypeUtils(input.scope);
     const assignable = method instanceof BuiltInMethod
-      ? typeUtils.isAssignableBuiltin.bind(typeUtils)
-      : typeUtils.isAssignableStrict.bind(typeUtils);
+      ? (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
+        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure(), method.convertsEnumerated())
+      : (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
+        isSourceCompatible(node, source, target, input);
     for (const item of items) {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
       if (parameter === undefined) {
         const message = "Method importing parameter \"" + item.name + "\" does not exist";
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         continue;
       }
       // the parameter is supplied, even if its type is wrong
@@ -223,10 +285,14 @@ export class MethodParameters {
         return;
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
         return;
-      } else if (assignable(item.sourceType, parameter.getType(), item.source) === false
-          || isTimeStampExtremum(method, item.sourceType)) {
+      } else if (checkStringExpression(item.source, item.sourceType, item.name, parameter.getType(), method, input)) {
+        return;
+      } else if ((isConvertedToString(method, item.source, item.sourceType) === false
+            && assignable(item.sourceType, parameter.getType(), item.source) === false)
+          || isNotConvertibleToNumber(method, item.sourceType)
+          || isNotFixedLengthCase(method, item.name, item.source, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       } else if (new TypeUtils(input.scope).checkReferenceCompatible(item.source, item.sourceType, parameter, method, input)) {
         return;
@@ -269,11 +335,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListS, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const source = c.findDirectExpression(Expressions.Source);
       if (source === undefined) {
@@ -306,7 +368,7 @@ export class MethodParameters {
         }
       }
 
-      ret.push({name, source, sourceType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), source, sourceType});
     }
 
     return ret;
@@ -335,11 +397,7 @@ export class MethodParameters {
       if (name === undefined || nameNode === undefined) {
         throw new AssertError("parameterListT, no name determined");
       }
-      if (supplied.has(name)) {
-        const message = `Method parameter "${name}" is supplied more than once`;
-        input.issues.push(syntaxIssue(input, nameNode.getFirstToken(), message));
-      }
-      supplied.add(name);
+      checkSuppliedOnce(input, nameNode.getFirstToken(), name, supplied, "Method parameter");
 
       const target = c.findDirectExpression(Expressions.Target);
       if (target === undefined) {
@@ -348,7 +406,7 @@ export class MethodParameters {
 
       const targetType = Target.runSyntax(target, input);
 
-      ret.push({name, target, targetType});
+      ret.push({name, nameToken: nameNode.getFirstToken(), target, targetType});
     }
 
     return ret;

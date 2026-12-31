@@ -165,6 +165,39 @@ ENDCLASS.`;
     expect(sicfNew).to.include("<ICFHANDLER>ZCL_HANDLER_NEW</ICFHANDLER>");
   });
 
+  it("renames names in literals, with the option", async () => {
+    const clas = `CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+ENDCLASS.`;
+    const prog = `REPORT zprog.
+DATA ref TYPE REF TO object.
+CREATE OBJECT ref TYPE ('ZCL_FOO').`;
+
+    for (const literals of [true, false]) {
+      const fileClass = new MemoryFile("zcl_foo.clas.abap", clas);
+      const fileProg = new MemoryFile("zprog.prog.abap", prog);
+      const reg = new Registry().addFiles([fileClass, fileProg]).parse();
+
+      const jsonFiles: any = {};
+      jsonFiles[fileClass.getFilename()] = fileClass.getRaw();
+      jsonFiles[fileProg.getFilename()] = fileProg.getRaw();
+      const volume = memfs.Volume.fromJSON(jsonFiles);
+      const mockFS = memfs.createFsFromVolume(volume);
+
+      const config = reg.getConfig().get();
+      config.rename = {literals, "patterns": [
+        {"type": "CLAS", "oldName": "zcl_foo", "newName": "zcl_bar"},
+      ]};
+
+      new Rename(reg).run(config, "base", mockFS, true);
+
+      expect(mockFS.readFileSync("zcl_bar.clas.abap").toString()).to.include("CLASS zcl_bar");
+      const progNew = mockFS.readFileSync("zprog.prog.abap").toString();
+      expect(progNew).to.include(literals ? "TYPE ('ZCL_BAR')" : "TYPE ('ZCL_FOO')");
+    }
+  });
+
   it("renames an icf service into a namespace and writes the node of the namespace", async () => {
     const sicf = `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_SICF" serializer_version="v1.0.0">
@@ -453,6 +486,314 @@ ENDINTERFACE.`;
       normalize(root + "/cfg/lint/out/src/sub/yif_intf.intf.abap"),
       normalize(root + "/src/sub/zif_intf.intf.abap"),
     ]);
+  });
+
+  it("FUNC, the function modules of a group are offered to the patterns", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>foo</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZFOOTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZFOO</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_FOO_GET</FUNCNAME>
+     <SHORT_TEXT>get</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const files = [
+      new MemoryFile("zfoo.fugr.xml", xml),
+      new MemoryFile("zfoo.fugr.saplzfoo.abap", "INCLUDE lzfootop."),
+      new MemoryFile("zfoo.fugr.lzfootop.abap", "FUNCTION-POOL zfoo."),
+      new MemoryFile("zfoo.fugr.z_foo_get.abap", "FUNCTION z_foo_get.\nENDFUNCTION."),
+      new MemoryFile("zfoo_report.prog.abap", "REPORT zfoo_report.\nCALL FUNCTION 'Z_FOO_GET'."),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [
+      {"type": "FUGR", "oldName": "^zfoo$", "newName": "zbar"},
+      {"type": "FUNC", "oldName": "^z_foo_(.*)$", "newName": "z_bar_$1"},
+    ]};
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.readFileSync("zbar.fugr.xml").toString()).to.include("<FUNCNAME>Z_BAR_GET</FUNCNAME>");
+    expect(mockFS.readFileSync("zbar.fugr.z_bar_get.abap").toString()).to.include("FUNCTION z_bar_get.");
+    expect(mockFS.readFileSync("zbar.fugr.lzbartop.abap").toString()).to.include("FUNCTION-POOL zbar.");
+    expect(mockFS.readFileSync("zfoo_report.prog.abap").toString()).to.include("CALL FUNCTION 'Z_BAR_GET'.");
+    expect(mockFS.existsSync("zfoo.fugr.z_foo_get.abap")).to.equal(false);
+  });
+
+  it("names: a listed object gets its own name, the others follow the patterns", async () => {
+    const clas = (name: string, body: string) => `CLASS ${name} DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS ${name} IMPLEMENTATION.
+  METHOD run.${body}
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const file1 = new MemoryFile("zcl_a_name_of_26_characters.clas.abap", clas("zcl_a_name_of_26_characters", ""));
+    const file2 = new MemoryFile("zcl_short.clas.abap", clas("zcl_short", `
+    NEW zcl_a_name_of_26_characters( )->run( ).`));
+    const reg = new Registry().addFiles([file1, file2]).parse();
+
+    const jsonFiles: any = {};
+    for (const f of [file1, file2]) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {
+      "names": [{"type": "clas", "oldName": "ZCL_A_NAME_OF_26_CHARACTERS", "newName": "zlonger_cl_a_name_26"}],
+      "patterns": [{"type": "CLAS", "oldName": "^zcl_(.*)$", "newName": "zlonger_cl_$1"}],
+    };
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.existsSync("zlonger_cl_a_name_26.clas.abap")).to.equal(true);
+    expect(mockFS.readFileSync("zlonger_cl_a_name_26.clas.abap").toString()).to.include("CLASS zlonger_cl_a_name_26 DEFINITION");
+    const caller = mockFS.readFileSync("zlonger_cl_short.clas.abap").toString();
+    expect(caller).to.include("CLASS zlonger_cl_short DEFINITION");
+    expect(caller).to.include("NEW zlonger_cl_a_name_26( )->run( ).");
+  });
+
+  it("names: the length limit holds for a listed name too", async () => {
+    const file1 = new MemoryFile("zcl_short.clas.abap", `CLASS zcl_short DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS zcl_short IMPLEMENTATION.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([file1]).parse();
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON({[file1.getFilename()]: file1.getRaw()}));
+
+    const config = reg.getConfig().get();
+    config.rename = {
+      "names": [{"type": "CLAS", "oldName": "zcl_short", "newName": "zcl_a_name_of_31_characters_xxx"}],
+      "patterns": [],
+    };
+
+    let message = "";
+    try {
+      new Rename(reg).run(config, "base", mockFS, true);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).to.include("CLAS ZCL_SHORT -> zcl_a_name_of_31_characters_xxx, 31 characters, at most 30");
+    expect(mockFS.existsSync("zcl_short.clas.abap")).to.equal(true);
+  });
+
+  it("names: a function module gets its own name", async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_FUGR" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <AREAT>foo</AREAT>
+   <INCLUDES>
+    <SOBJ_NAME>LZFOOTOP</SOBJ_NAME>
+    <SOBJ_NAME>SAPLZFOO</SOBJ_NAME>
+   </INCLUDES>
+   <FUNCTIONS>
+    <item>
+     <FUNCNAME>Z_FOO_GET</FUNCNAME>
+     <SHORT_TEXT>get</SHORT_TEXT>
+    </item>
+   </FUNCTIONS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const files = [
+      new MemoryFile("zfoo.fugr.xml", xml),
+      new MemoryFile("zfoo.fugr.saplzfoo.abap", "INCLUDE lzfootop."),
+      new MemoryFile("zfoo.fugr.lzfootop.abap", "FUNCTION-POOL zfoo."),
+      new MemoryFile("zfoo.fugr.z_foo_get.abap", "FUNCTION z_foo_get.\nENDFUNCTION."),
+      new MemoryFile("zfoo_report.prog.abap", "REPORT zfoo_report.\nCALL FUNCTION 'Z_FOO_GET'."),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {
+      "names": [{"type": "FUNC", "oldName": "z_foo_get", "newName": "z_read"}],
+      "patterns": [
+        {"type": "FUGR", "oldName": "^zfoo$", "newName": "zbar"},
+        {"type": "FUNC", "oldName": "^z_foo_(.*)$", "newName": "z_bar_$1"},
+      ]};
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.readFileSync("zbar.fugr.xml").toString()).to.include("<FUNCNAME>Z_READ</FUNCNAME>");
+    expect(mockFS.readFileSync("zbar.fugr.z_read.abap").toString()).to.include("FUNCTION z_read.");
+    expect(mockFS.readFileSync("zfoo_report.prog.abap").toString()).to.include("CALL FUNCTION 'Z_READ'.");
+  });
+
+  it("a data definition and the behavior definition of the same name, both matched by a pattern", async () => {
+    const files = [
+      new MemoryFile("zi_ticket.ddls.asddls", "define root view entity ZI_TICKET as select from ztticket\n{\n  key id\n}"),
+      new MemoryFile("zi_ticket.bdef.asbdef", "managed implementation in class zbp_i_ticket unique;\ndefine behavior for ZI_TICKET\n{\n  create;\n}"),
+      new MemoryFile("zprog_eml.prog.abap", "REPORT zprog_eml.\nCOMMIT ENTITIES RESPONSE OF zi_ticket FAILED DATA(failed) REPORTED DATA(reported)."),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [{"type": "DDLS|BDEF", "oldName": "^zi_ticket$", "newName": "zi_case"}]};
+
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.readFileSync("zi_case.ddls.asddls").toString()).to.include("define root view entity ZI_CASE");
+    expect(mockFS.readFileSync("zi_case.bdef.asbdef").toString()).to.include("define behavior for ZI_CASE");
+    expect(mockFS.readFileSync("zprog_eml.prog.abap").toString()).to.include("COMMIT ENTITIES RESPONSE OF zi_case FAILED");
+    expect(mockFS.existsSync("zi_ticket.bdef.asbdef")).to.equal(false);
+  });
+
+
+  describe("dependencies", () => {
+    const dep = `CLASS zcl_dep DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_dep IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+    const own = `CLASS zcl_own DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_own IMPLEMENTATION.
+  METHOD run.
+    zcl_dep=>run( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const other = `CLASS zcl_other_dep DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_other_dep IMPLEMENTATION.
+  METHOD run.
+    zcl_dep=>run( ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const root = process.platform === "win32" ? "C:/abaplint_rename_dep_test" : "/abaplint_rename_dep_test";
+
+    function setup(dependencies: boolean | undefined, output?: string) {
+      const ownFile = new MemoryFile(root + "/src/zcl_own.clas.abap", own);
+      const depFile = new MemoryFile(root + "/deps/zcl_dep.clas.abap", dep);
+      const otherFile = new MemoryFile(root + "/deps/zcl_other_dep.clas.abap", other);
+      const reg = new Registry().addFile(ownFile).addDependencies([depFile, otherFile]).parse();
+      const jsonFiles: any = {};
+      for (const f of [ownFile, depFile, otherFile]) {
+        jsonFiles[f.getFilename()] = f.getRaw();
+      }
+      const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+      const config = reg.getConfig().get();
+      config.rename = {
+        patterns: [{type: "CLAS", oldName: "^zcl_dep$", newName: "ycl_dep"}, {type: "CLAS", oldName: "^zcl_own$", newName: "ycl_own"}],
+        dependencies,
+        output,
+      };
+      new Rename(reg).run(config, root, mockFS, true);
+      return {reg, mockFS};
+    }
+
+    it("by default an object of a dependency is not renamed, nor the references to it", async () => {
+      const {mockFS} = setup(undefined);
+      const ownNew = mockFS.readFileSync(root + "/src/ycl_own.clas.abap").toString();
+      expect(ownNew).to.include("CLASS ycl_own DEFINITION");
+      expect(ownNew).to.include("zcl_dep=>run( ).");
+      expect(mockFS.readFileSync(root + "/deps/zcl_dep.clas.abap").toString()).to.equal(dep);
+    });
+
+    it("dependencies, the references in the own files follow, the files of the dependencies stay", async () => {
+      const {reg, mockFS} = setup(true);
+      const ownNew = mockFS.readFileSync(root + "/src/ycl_own.clas.abap").toString();
+      expect(ownNew).to.include("CLASS ycl_own DEFINITION");
+      expect(ownNew).to.include("ycl_dep=>run( ).");
+      expect(mockFS.existsSync(root + "/src/zcl_own.clas.abap")).to.equal(false);
+      expect(mockFS.readFileSync(root + "/deps/zcl_dep.clas.abap").toString()).to.equal(dep);
+      expect(mockFS.readFileSync(root + "/deps/zcl_other_dep.clas.abap").toString()).to.equal(other);
+      expect(mockFS.existsSync(root + "/deps/ycl_dep.clas.abap")).to.equal(false);
+      // in the registry the renamed object is still a dependency
+      const renamed = reg.getObject("CLAS", "YCL_DEP");
+      expect(renamed).to.not.equal(undefined);
+      expect(reg.isDependency(renamed!)).to.equal(true);
+    });
+
+    it("dependencies, an output folder holds the own files only", async () => {
+      const {mockFS} = setup(true, "out");
+      expect(mockFS.readFileSync(root + "/out/src/ycl_own.clas.abap").toString()).to.include("ycl_dep=>run( ).");
+      expect(mockFS.existsSync(root + "/out/deps")).to.equal(false);
+    });
+
+    it("dependencies, an object of a dependency that matches no pattern stays", async () => {
+      const {reg} = setup(true);
+      const kept = reg.getObject("CLAS", "ZCL_OTHER_DEP");
+      expect(kept).to.not.equal(undefined);
+      expect(reg.isDependency(kept!)).to.equal(true);
+    });
+  });
+
+  it("SMIM, the patterns match the file name of a MIME object, the GUID stays", async () => {
+    const guid = "027c66aaa6591edfa9bb6b42f39e45dd";
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_SMIM" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <URL>/SAP/PUBLIC/BC/ABAP/mime_demo/zdemo_sound.mp3</URL>
+   <CLASS>M_APP_L</CLASS>
+   <EXTRA>
+    <FILE_NAME>zdemo_sound.mp3</FILE_NAME>
+   </EXTRA>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+    const prog = `REPORT zdemo_prog.
+DATA(url) = \`/SAP/PUBLIC/BC/ABAP/mime_demo/zdemo_sound.mp3\`.`;
+    const files = [
+      new MemoryFile(guid + ".smim.xml", xml),
+      new MemoryFile(guid + ".smim.zdemo_sound.mp3", "data"),
+      new MemoryFile("zdemo_prog.prog.abap", prog),
+    ];
+    const reg = new Registry().addFiles(files).parse();
+    const jsonFiles: any = {};
+    for (const f of files) {
+      jsonFiles[f.getFilename()] = f.getRaw();
+    }
+    const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+
+    const config = reg.getConfig().get();
+    config.rename = {"patterns": [{"type": ".*", "oldName": "^zdemo_(.*)", "newName": "zcase_$1"}]};
+    new Rename(reg).run(config, "base", mockFS, true);
+
+    expect(mockFS.existsSync(guid + ".smim.zdemo_sound.mp3")).to.equal(false);
+    expect(mockFS.readFileSync(guid + ".smim.zcase_sound.mp3").toString()).to.equal("data");
+    const newXML = mockFS.readFileSync(guid + ".smim.xml").toString();
+    expect(newXML).to.include("<URL>/SAP/PUBLIC/BC/ABAP/mime_demo/zcase_sound.mp3</URL>");
+    expect(newXML).to.include("<FILE_NAME>zcase_sound.mp3</FILE_NAME>");
+    expect(mockFS.readFileSync("zcase_prog.prog.abap").toString()).to.include("mime_demo/zcase_sound.mp3`");
   });
 
 });

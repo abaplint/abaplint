@@ -82,6 +82,35 @@ ENDCLASS.`;
     }
   });
 
+  it("CLAS, with usage in IS INSTANCE OF and IS NOT INSTANCE OF", () => {
+    const clas = `CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.
+ENDCLASS.
+CLASS ZCL_FOO IMPLEMENTATION.
+ENDCLASS.`;
+    const prog = `DATA obj TYPE REF TO object.
+IF obj IS INSTANCE OF zcl_foo.
+ENDIF.
+IF obj IS NOT INSTANCE OF zcl_foo.
+ENDIF.`;
+
+    const reg = new Registry().addFiles([
+      new MemoryFile("zcl_foo.clas.abap", clas),
+      new MemoryFile("zfoo.prog.abap", prog),
+    ]).parse();
+
+    new Renamer(reg).rename("CLAS", "zcl_foo", "cl_foo");
+
+    for (const f of reg.getFiles()) {
+      if (f.getFilename() === "zfoo.prog.abap") {
+        expect(f.getRaw()).to.equal(`DATA obj TYPE REF TO object.
+IF obj IS INSTANCE OF cl_foo.
+ENDIF.
+IF obj IS NOT INSTANCE OF cl_foo.
+ENDIF.`);
+      }
+    }
+  });
+
   it("Two classes, static method call", () => {
     const clas1 = `CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.

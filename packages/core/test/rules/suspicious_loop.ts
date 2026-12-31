@@ -12,6 +12,7 @@ const tests: IRedundantTest[] = [
   {abap: inMethod("DATA lv_i TYPE i.\nWHILE lv_i < imp AND lv_i < lcl=>co.\n  result = result + 1.\nENDWHILE."), cnt: 1},
   {abap: inMethod("DATA lv_i TYPE i.\nWHILE lv_i < 10.\n  IF result > 3.\n    CONTINUE.\n  ENDIF.\n  result = result + 1.\nENDWHILE."), cnt: 1},
   {abap: inMethod("DATA lv_i TYPE i.\nWHILE lv_i < 10.\n  LOOP AT tab INTO DATA(x).\n    EXIT.\n  ENDLOOP.\nENDWHILE."), cnt: 1},
+  {abap: inMethod("DATA lv_i TYPE i.\nWHILE lv_i < 10.\n  WITH +tmp AS ( SELECT carrid FROM scarr )\n    SELECT * FROM +tmp INTO @DATA(row).\n    EXIT.\n  ENDWITH.\nENDWHILE."), cnt: 1},
   {abap: inMethod("DATA lv_i TYPE i.\nDATA lv_j TYPE i.\nWHILE lv_i < 10.\n  lv_j = lv_j + 1.\nENDWHILE."), cnt: 1},
   // condition set to the same value in every iteration: the shape of abap2UI5 c4e9ac8
   {abap: inMethod("DATA(lo_x) = ref.\nWHILE lo_x IS BOUND.\n  result = result + lo_x->get( ).\n  lo_x = ref->ref.\nENDWHILE."), cnt: 1},

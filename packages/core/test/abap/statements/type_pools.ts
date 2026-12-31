@@ -4,6 +4,7 @@ import {Release, LanguageVersion} from "../../../src";
 
 const tests = [
   "TYPE-POOLS abap.",
+  "TYPE-POOLS /abc/.",
 ];
 
 statementType(tests, "TYPE-POOLS", Statements.TypePools);

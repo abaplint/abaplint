@@ -2,7 +2,7 @@ import {UnknownType, VoidType} from "../abap/types/basic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DDIC} from "../ddic";
 import {IObjectAndToken} from "../_iddic_references";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 
 export class AuthorizationCheckField extends AbstractObject {
@@ -31,7 +31,7 @@ export class AuthorizationCheckField extends AbstractObject {
     return this.parsedXML?.rollname;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     this.parse();
 
     const references: IObjectAndToken[] = [];
@@ -60,6 +60,7 @@ export class AuthorizationCheckField extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
     const parsed = super.parseRaw2();
 
     if (parsed === undefined

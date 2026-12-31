@@ -1,5 +1,8 @@
 import {ExpressionNode} from "../../nodes";
-import {ObjectReferenceType, VoidType, DataReference, UnknownType} from "../../types/basic";
+import {ObjectReferenceType, VoidType, DataReference, UnknownType, StructureType, TableType} from "../../types/basic";
+import {Let} from "./let";
+import {ValueBody} from "./value_body";
+import {parenthesized} from "../_parenthesized_operand";
 import * as Expressions from "../../2_statements/expressions";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {ReferenceType} from "../_reference";
@@ -9,6 +12,7 @@ import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "./method_parameters";
 import {BasicTypes} from "../basic_types";
 import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {TypedIdentifier} from "../../types/_typed_identifier";
@@ -108,13 +112,7 @@ export class NewObject {
       }
     }
 
-    if (ret instanceof ObjectReferenceType) {
-      this.parameters(node, ret, input);
-    } else {
-      for (const s of node.findAllExpressions(Expressions.Source)) {
-        Source.runSyntax(s, input, ret);
-      }
-    }
+    this.content(node, ret, input);
 
     if (ret instanceof UnknownType && input.scope.getDDIC().inErrorNamespace(typeName) === true) {
       const message = "Class or type \"" + typeName + "\" not found";
@@ -123,6 +121,88 @@ export class NewObject {
     }
 
     return ret;
+  }
+
+  /** NEW takes a single value or named parameters, or the components and rows VALUE takes, all optionally after LET */
+  private static content(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
+    const isBody = node.findDirectExpression(Expressions.FieldAssignment) !== undefined
+      || node.findDirectExpression(Expressions.ValueBodyLine) !== undefined;
+    if (isBody && type instanceof ObjectReferenceType) {
+      const message = "NewObject, constructor parameters expected, " + type.getIdentifier().getName();
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    } else if (isBody) {
+      ValueBody.runSyntax(node, input, type instanceof DataReference ? type.getType() : type);
+      return;
+    }
+
+    if (!(type instanceof ObjectReferenceType) && this.duplicateComponent(node, input)) {
+      return;
+    }
+
+    const letScoped = Let.runSyntax(node.findDirectExpression(Expressions.Let), input);
+    if (type instanceof ObjectReferenceType) {
+      this.parameters(node, type, input);
+    } else if (type instanceof DataReference) {
+      this.dataContent(node, type.getType(), input);
+    } else {
+      const sources = [...node.findDirectExpressions(Expressions.Source)];
+      for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
+        sources.push(...p.findDirectExpressions(Expressions.Source));
+      }
+      for (const s of sources) {
+        Source.runSyntax(s, input, type);
+      }
+    }
+    if (letScoped === true) {
+      input.scope.pop(node.getLastToken().getEnd());
+    }
+  }
+
+  /** components of a data type parse as named parameters, "NEW ty( f = 1 f = 2 )" gives a component twice */
+  private static duplicateComponent(node: ExpressionNode, input: SyntaxInput): boolean {
+    const names = new Set<string>();
+    for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
+      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
+      if (name && names.has(name)) {
+        const message = "Duplicate field assignment";
+        input.issues.push(syntaxIssue(input, p.getFirstToken(), message));
+        return true;
+      }
+      if (name) {
+        names.add(name);
+      }
+    }
+    return false;
+  }
+
+  /** a single value or components of a data type, each source infers from the type of what it fills */
+  private static dataContent(node: ExpressionNode, type: AbstractType, input: SyntaxInput) {
+    const source = node.findDirectExpression(Expressions.Source);
+    const parameters = node.findDirectExpression(Expressions.ParameterListS);
+    if (source === undefined && parameters === undefined && node.findDirectExpression(Expressions.Let)) {
+      // only a constructor can do without anything after LET
+      const message = "NewObject, value expected after LET";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    if (source) {
+      // one row "( val )" of a table parses as a single Source too
+      const row = type instanceof TableType ? parenthesized(source) : undefined;
+      if (row && type instanceof TableType) {
+        const sourceType = Source.runSyntax(row, input, type.getRowType());
+        ValueBody.checkRow(row, sourceType, type.getRowType(), type, input);
+      } else {
+        Source.runSyntax(source, input, type);
+      }
+    }
+
+    for (const p of parameters?.findDirectExpressions(Expressions.ParameterS) || []) {
+      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
+      const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
+      Source.runSyntax(p.findDirectExpression(Expressions.Source), input, component ?? type);
+    }
   }
 
   private static parameters(node: ExpressionNode, obj: ObjectReferenceType, input: SyntaxInput) {
@@ -145,7 +225,7 @@ export class NewObject {
         return;
       }
       const sourceType = Source.runSyntax(source, input, type);
-      if (new TypeUtils(input.scope).isAssignableStrict(sourceType, type) === false) {
+      if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

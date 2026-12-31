@@ -6,6 +6,7 @@ import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {IParseResult} from "./_iobject";
 import {ABAPFile} from "../abap/abap_file";
 import {IRegistry} from "../_iregistry";
+import {escapeObjectName} from "../files/_object_name_escaping";
 
 export interface ITextElements {[key: string]: {entry: string, maxLength: number}}
 export interface ITranslationTextElements {language: string, textElements: ITextElements}
@@ -42,11 +43,16 @@ export abstract class ABAPObject extends AbstractObject {
       return {updated: false, runtime: 0};
     }
 
+    // dependencies are assumed to be without syntax errors, and syntax and rules of the project use the definitions
+    // of their procedures; a project program can INCLUDE a dependency include, the procedure bodies there are not
+    // seen then
+    const skipProcedureBodies = reg?.isDependency(this) === true
+      && reg.getConfig().getGlobal().skipDependencyProcedures !== false;
     const abapFiles = this.getFiles().filter(f => f.getFilename().endsWith(".abap"));
     let result;
     this.parsing = true;
     try {
-      result = new ABAPParser({release, globalMacros, reg, languageVersion}).parse(abapFiles);
+      result = new ABAPParser({release, globalMacros, reg, languageVersion, skipProcedureBodies}).parse(abapFiles);
     } finally {
       this.parsing = false;
     }
@@ -90,8 +96,10 @@ export abstract class ABAPObject extends AbstractObject {
   public getMainABAPFile(): ABAPFile | undefined {
     const search = this.getName().replace(/\//g, "#").toLowerCase() + "." + this.getType().toLowerCase() + ".abap";
     const encodedSearch = search.replace(/#/g, "%23");
+    // abapGit escapes special characters, eg. "=" as "%3d"
+    const escapedSearch = escapeObjectName(this.getName()).replace(/\//g, "#") + "." + this.getType().toLowerCase() + ".abap";
     for (const file of this.getABAPFiles()) {
-      if (file.getFilename().endsWith(search) || file.getFilename().endsWith(encodedSearch)) {
+      if (file.getFilename().endsWith(search) || file.getFilename().endsWith(encodedSearch) || file.getFilename().endsWith(escapedSearch)) {
         return file;
       }
     }

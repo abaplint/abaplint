@@ -10,8 +10,8 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@abaplint/core": "^2.120.109",
-    "@abaplint/monaco": "^2.120.109",
+    "@abaplint/core": "^2.120.154",
+    "@abaplint/monaco": "^2.120.154",
     "@types/node": "^25.9.9",
     "buffer": "^6.0.3",
     "fuse.js": "=7.1.0",

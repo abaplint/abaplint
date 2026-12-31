@@ -33,6 +33,7 @@ describe("Rule: unsecure_fae", () => {
     WHERE field = @lt_list-field.`;
     const issues = await run(abap);
     expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Unsecure FAE, an empty driver table selects every row");
   });
 
 
@@ -47,6 +48,7 @@ CLASS lcl IMPLEMENTATION.
   METHOD run.
     DATA it LIKE mt_attr.
     DATA it2 LIKE mt_attr.
+    DATA wa LIKE LINE OF it2.
     DATA lt_t000 TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
 ${body}
   ENDMETHOD.
@@ -98,6 +100,25 @@ ENDCLASS.`;
   for (const t of unchecked) {
     it("unchecked, " + t.name, async () => {
       const issues = await run(inMethod(t.body));
+      expect(issues.length).to.equal(1);
+    });
+  }
+
+  // a CHECK inside a loop does not guard, and a write later in a loop around the SELECT reaches it, in every loop
+  const loops = [
+    {name: "a WITH loop", open: "WITH +tmp AS ( SELECT mandt FROM t000 ) SELECT * FROM +tmp INTO @DATA(row).", close: "ENDWITH."},
+    {name: "PROVIDE", open: "PROVIDE FIELDS * FROM it2 INTO wa VALID flag BOUNDS lower AND upper BETWEEN 1 AND 9.",
+      close: "ENDPROVIDE."},
+    {name: "an extract LOOP", open: "LOOP.", close: "ENDLOOP."},
+  ];
+  for (const loop of loops) {
+    it("unchecked, CHECK inside " + loop.name, async () => {
+      const issues = await run(inMethod(`${loop.open}\nCHECK it IS NOT INITIAL.\n${select()}\n${loop.close}`));
+      expect(issues.length).to.equal(1);
+    });
+
+    it("unchecked, written later in " + loop.name, async () => {
+      const issues = await run(inMethod(`IF it IS NOT INITIAL.\n${loop.open}\n${select()}\nCLEAR it.\n${loop.close}\nENDIF.`));
       expect(issues.length).to.equal(1);
     });
   }

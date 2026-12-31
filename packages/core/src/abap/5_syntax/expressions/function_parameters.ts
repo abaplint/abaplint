@@ -1,11 +1,12 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {Source} from "./source";
 import {Target} from "./target";
 import {FieldChain} from "./field_chain";
 import {ReferenceType} from "../_reference";
-import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
+import {AbstractType} from "../../types/basic/_abstract_type";
+import {TableAccessType, TableType} from "../../types/basic";
 
 export class FunctionParameters {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -24,13 +25,18 @@ export class FunctionParameters {
     }
 
     // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
-    // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
+    // only CHANGING is checked for all read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
     const changingList = node.findExpressionAfterToken("CHANGING");
+    const tablesList = node.findExpressionAfterToken("TABLES");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
+      const allowReadOnly = paramList === changingList ? "none" : paramList === tablesList ? "all" : "variables";
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const t = param.findDirectExpression(Expressions.Target);
         if (t) {
-          Target.runSyntax(t, input, paramList !== changingList);
+          const type = Target.runSyntax(t, input, allowReadOnly);
+          if (paramList === tablesList) {
+            this.checkStandardTable(t, type, input);
+          }
         }
       }
     }
@@ -47,6 +53,22 @@ export class FunctionParameters {
     }
   }
 
+  /** a TABLES parameter takes a standard table only, also in a dynamic call: a sorted or hashed
+   *  table, or one typed generically as INDEX TABLE or ANY TABLE, is refused */
+  private static checkStandardTable(target: ExpressionNode, type: AbstractType | undefined, input: SyntaxInput): void {
+    if (!(type instanceof TableType)) {
+      return;
+    }
+    const access = type.getAccessType();
+    if (access === TableAccessType.sorted
+        || access === TableAccessType.hashed
+        || access === TableAccessType.index
+        || access === TableAccessType.any) {
+      const message = "\"" + target.concatTokens() + "\" is not a standard table, TABLES parameters take standard tables only";
+      input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
+    }
+  }
+
   /** a parameter or exception name given twice within the same section, EXPORTING, IMPORTING, TABLES, CHANGING or EXCEPTIONS */
   private static checkDuplicates(node: ExpressionNode, input: SyntaxInput): void {
     const sections: ExpressionNode[] = [];
@@ -58,15 +80,15 @@ export class FunctionParameters {
     for (const section of sections) {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
-        const token = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName)?.getFirstToken() : undefined;
-        this.checkDuplicate(token, token?.getStr().toUpperCase(), supplied, "Function module parameter", input);
+        const name = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName) : undefined;
+        checkSuppliedOnce(input, name?.getFirstToken(), name?.concatTokens().toUpperCase(), supplied, "Function module parameter");
       }
     }
 
     const exceptions = node.findDirectExpression(Expressions.ParameterListExceptions);
     const supplied = new Set<string>();
     for (const e of exceptions?.findDirectExpressions(Expressions.ParameterException) || []) {
-      this.checkDuplicate(e.getFirstToken(), this.exceptionName(e), supplied, "Exception", input);
+      checkSuppliedOnce(input, e.getFirstToken(), this.exceptionName(e), supplied, "Exception");
     }
   }
 
@@ -79,15 +101,5 @@ export class FunctionParameters {
       name += c.concatTokens();
     }
     return name.toUpperCase();
-  }
-
-  private static checkDuplicate(token: AbstractToken | undefined, name: string | undefined,
-                                supplied: Set<string>, what: string, input: SyntaxInput): void {
-    if (token === undefined || name === undefined) {
-      return;
-    } else if (supplied.has(name)) {
-      input.issues.push(syntaxIssue(input, token, `${what} "${name}" is supplied more than once`));
-    }
-    supplied.add(name);
   }
 }

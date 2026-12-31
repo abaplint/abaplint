@@ -1,5 +1,5 @@
 import {seq, ver, tok, plus, optPrio, star, altPrio, Expression, AlsoIn} from "../combi";
-import {FieldSub, ClassName, Constant, Source, MethodCallChain, CompareOperator, SourceFieldSymbolChain} from ".";
+import {FieldSub, ClassName, Constant, Source, MethodCallChain, CompareOperator, SourceFieldSymbolChain, SelectionTable} from ".";
 import {WParenLeft, ParenRightW} from "../../1_lexer/tokens";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -25,15 +25,14 @@ export class Compare extends Expression {
 
     const between = seq(optPrio("NOT"), "BETWEEN", Source, "AND", Source);
 
-// https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-us/abennews-740_sp08-expressions.html
-// but also seems to work in v740sp05, blah
-    const predicate = ver(Release.v740sp08, MethodCallChain, {also: AlsoIn.OpenABAP});
+// a predicative method call, or a predicate function like contains( ), the release is checked in syntax
+    const predicate = MethodCallChain;
 
     const rett = seq(Source, altPrio(seq(CompareOperator, Source), inn, between, sopt));
 
     const fsassign = seq(SourceFieldSymbolChain, "IS", optPrio("NOT"), "ASSIGNED");
 
-    const ret = seq(star("NOT"), altPrio(rett, predicate, fsassign));
+    const ret = seq(star("NOT"), altPrio(rett, predicate, fsassign, SelectionTable));
 
     return ret;
   }

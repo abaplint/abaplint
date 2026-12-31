@@ -87,23 +87,19 @@ so the issue is reported only where ORDER BY PRIMARY KEY can be added, https://g
           continue;
         }
 
+        const fae = s.findFirstExpression(Expressions.SQLForAllEntries) !== undefined;
         if (this.isTargetSortedOrHashed(s, spaghetti, file)) {
           continue;
-        } else if (s.findFirstExpression(Expressions.SQLJoin) && s.findFirstExpression(Expressions.SQLForAllEntries)) {
+        } else if (fae && s.findFirstExpression(Expressions.SQLJoin)) {
 // see https://github.com/abaplint/abaplint/issues/2957
           continue;
-        }
-
-        if (s.findFirstExpression(Expressions.SQLForAllEntries)) {
+        } else if (fae && this.primaryKeyAllowed(s) === false) {
           // only ORDER BY PRIMARY KEY is allowed, see https://github.com/abaplint/abaplint/issues/3131
-          if (this.primaryKeyAllowed(s) === false) {
-            continue;
-          }
-          issues.push(Issue.atStatement(file, s, "Add ORDER BY PRIMARY KEY", this.getMetadata().key, this.conf.severity));
           continue;
         }
 
-        issues.push(Issue.atStatement(file, s, "Add ORDER BY", this.getMetadata().key, this.conf.severity));
+        const message = fae ? "Add ORDER BY PRIMARY KEY" : "Add ORDER BY";
+        issues.push(Issue.atStatement(file, s, message, this.getMetadata().key, this.conf.severity));
       }
     }
 

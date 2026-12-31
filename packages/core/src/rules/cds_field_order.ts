@@ -4,7 +4,8 @@ import {IObject} from "../objects/_iobject";
 import {IRegistry} from "../_iregistry";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {DataDefinition} from "../objects";
-import {CDSSelect, CDSElement, CDSAssociation, CDSComposition, CDSAs, CDSName, CDSPrefixedName, CDSRelation} from "../cds/expressions";
+import {CDSSelect, CDSElement, CDSAssociation, CDSComposition, CDSName, CDSPrefixedName, CDSRelation} from "../cds/expressions";
+import {readRelation} from "../cds/_cds_nodes";
 import {ExpressionNode} from "../abap/nodes/expression_node";
 
 export class CDSFieldOrderConf extends BasicRuleConfig {
@@ -109,16 +110,8 @@ export class CDSFieldOrder implements IRule {
       if (relation === undefined) {
         continue;
       }
-      const asNode = relation.findDirectExpression(CDSAs);
-      if (asNode) {
-        const nameNode = asNode.findDirectExpression(CDSName);
-        if (nameNode) {
-          names.add(nameNode.getFirstToken().getStr().toUpperCase());
-        }
-      } else {
-        const name = relation.getFirstToken().getStr();
-        names.add(name.toUpperCase());
-      }
+      const {name, alias} = readRelation(relation);
+      names.add((alias ?? name).toUpperCase());
     }
     return names;
   }

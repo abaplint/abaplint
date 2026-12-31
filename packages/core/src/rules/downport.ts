@@ -17,10 +17,11 @@ import {ABAPFile} from "../abap/abap_file";
 import {ExpressionNode, StatementNode, StructureNode, TokenNode} from "../abap/nodes";
 import {IClassDefinition} from "../abap/types/_class_definition";
 import {IMethodDefinition} from "../abap/types/_method_definition";
-import {TypedIdentifier} from "../abap/types/_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {AnyType, DataReference, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
+import {AnyType, DataReference, GenericObjectReferenceType, ObjectReferenceType, StructureType, TableAccessType, TableType, VoidType} from "../abap/types/basic";
 import {Config} from "../config";
+import {DDIC} from "../ddic";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Issue} from "../issue";
 import {Class, Program} from "../objects";
@@ -33,6 +34,7 @@ import {Release} from "../version";
 import {VirtualPosition} from "../virtual_position";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRule, IRuleMetadata, RuleTag} from "./_irule";
+import {findConstructor} from "./_type_lookup";
 
 // todo: refactor each sub-rule to new classes?
 // todo: add configuration
@@ -150,6 +152,7 @@ class SpagHelper {
 export class Downport implements IRule {
   private lowReg: IRegistry;
   private highReg: IRegistry;
+  private highStatements: readonly StatementNode[] = [];
   private conf = new DownportConf();
   private counter: number;
   private graph: IncludeGraph | undefined;
@@ -338,6 +341,7 @@ Make sure to test the downported code, it might not always be completely correct
 
       const lowStatements = lowFile.getStatements();
       const highStatements = highFile.getStatements();
+      this.highStatements = highStatements;
       if (lowStatements.length !== highStatements.length) {
         // after applying a fix, there might be more statements in lowFile
         // should highReg be initialized again?
@@ -351,6 +355,8 @@ Make sure to test the downported code, it might not always be completely correct
         continue;
       }
 
+      // the issues of this file, an open issue in one file of the object does not stop the rewrite of the others
+      const fileIssues: Issue[] = [];
       let containsUnknown = false;
       const notDownported: Issue[] = [];
       for (let i = 0; i < lowStatements.length; i++) {
@@ -363,7 +369,7 @@ Make sure to test the downported code, it might not always be completely correct
           try {
             const issue = this.checkStatement(low, high, lowFile, highSyntax, highFile);
             if (issue) {
-              ret.push(issue);
+              fileIssues.push(issue);
             } else {
               const nope = this.notDownported(low, high, lowFile, highSyntax);
               if (nope) {
@@ -373,7 +379,7 @@ Make sure to test the downported code, it might not always be completely correct
 
           } catch (e) {
             if (e instanceof SkipToNextFile) {
-              ret.push(e.issue);
+              fileIssues.push(e.issue);
               break;
             } else {
               throw e;
@@ -382,25 +388,36 @@ Make sure to test the downported code, it might not always be completely correct
         }
       }
 
-      if (ret.length === 0 && containsUnknown) {
+      if (fileIssues.length === 0 && containsUnknown) {
 // this is a hack in order not to change too many unit tests
         for (let i = 0; i < lowStatements.length; i++) {
           const high = highStatements[i];
           if (high.get() instanceof Statements.Data) {
             const issue = this.anonymousTableType(high, lowFile, highSyntax);
             if (issue) {
-              ret.push(issue);
+              fileIssues.push(issue);
             }
           }
         }
       }
 
-      if (ret.length === 0 && lowFile.getRaw().includes(" xsdbool(")) {
+      if (fileIssues.length === 0 && lowFile.getRaw().includes(" xsdbool(")) {
         for (let i = 0; i < lowStatements.length; i++) {
           const high = highStatements[i];
           const issue = this.replaceXsdBool(high, lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
+          }
+        }
+      }
+
+      // a predicative method call, "IF foo( ).", parses in the low version, the syntax check refuses it
+      if (fileIssues.length === 0) {
+        for (let i = 0; i < lowStatements.length; i++) {
+          const issue = this.replaceMethodConditional(lowStatements[i], highStatements[i], lowFile, highSyntax, true);
+          if (issue) {
+            fileIssues.push(issue);
+            break;
           }
         }
       }
@@ -408,11 +425,26 @@ Make sure to test the downported code, it might not always be completely correct
       // a chained call with EXPORTING/IMPORTING/CHANGING/RECEIVING/EXCEPTIONS parses in the low
       // version, but 702 reads the last call of a chain as a functional call,
       // "Unexpected word CHANGING in functional method call"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineChainedCallParameters(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
+            break;
+          }
+        }
+      }
+
+      // READ TABLE with a 702 built-in function as a key operand parses in the low version, but 702
+      // reads the function as a method call, "Method TO_UPPER is unknown"
+      if (fileIssues.length === 0) {
+        for (let i = 0; i < lowStatements.length; i++) {
+          if (lowStatements[i].getFirstToken().getStart() instanceof VirtualPosition) {
+            continue;
+          }
+          const issue = this.outlineReadTableKeyBuiltin(highStatements[i], lowFile, highSyntax);
+          if (issue) {
+            fileIssues.push(issue);
             break;
           }
         }
@@ -420,11 +452,11 @@ Make sure to test the downported code, it might not always be completely correct
 
       // INSERT with a 702 built-in function as the operand parses in the low version, but 702
       // reads the function as a method call, "Method SUBSTRING does not exist"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineInsertBuiltin(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -432,11 +464,11 @@ Make sure to test the downported code, it might not always be completely correct
 
       // CASE with a 702 built-in function as the operand parses in the low version, but before
       // 740sp02 the operand takes only the functions called with one unnamed argument, like strlen( )
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const issue = this.outlineCaseBuiltin(lowStatements[i], highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -444,14 +476,14 @@ Make sure to test the downported code, it might not always be completely correct
 
       // MOVE-CORRESPONDING between tables parses in the low version, but is only allowed from
       // v740sp05, "MOVE-CORRESPONDING with tables possible from v740sp05"
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           if (lowStatements[i].getFirstToken().getStart() instanceof VirtualPosition) {
             continue;
           }
           const issue = this.downportMoveCorrespondingTables(highStatements[i], lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
             break;
           }
         }
@@ -459,28 +491,87 @@ Make sure to test the downported code, it might not always be completely correct
 
       // INTO after WHERE parses as a valid SELECT in the low version, but is only allowed in
       // strict SQL syntax, so move it also when the statement is no longer Unknown
-      if (ret.length === 0) {
+      if (fileIssues.length === 0) {
         for (let i = 0; i < lowStatements.length; i++) {
           const low = lowStatements[i];
           const high = highStatements[i];
           const issue = this.downportSQLMoveInto(low, high, lowFile, highSyntax);
           if (issue) {
-            ret.push(issue);
+            fileIssues.push(issue);
           }
         }
       }
 
       // nothing could be rewritten, name the statements which stay invalid in the low version
-      if (ret.length === 0) {
-        ret.push(...notDownported);
+      if (fileIssues.length === 0) {
+        fileIssues.push(...notDownported);
       }
 
+      ret.push(...fileIssues);
     }
 
     return ret;
   }
 
 ////////////////////
+
+  /** the name of a void type written as "TYPE name" for a method parameter, where the value is that of the parameter
+   * itself: an inline declaration receiving the result of a method call or an IMPORTING/RECEIVING actual, or a #
+   * constructor passed as an actual. A row, component or dereference of it is void without a name */
+  private namedVoid(type: AbstractType, node: ExpressionNode): string | undefined {
+    const name = type instanceof VoidType ? type.getQualifiedName() : undefined;
+    if (name === undefined) {
+      return undefined;
+    }
+    const start = node.getFirstToken().getStart();
+    const statement = this.highStatements.find(s => (s.getStart().isBefore(start) || s.getStart().equals(start)) && start.isAfter(s.getEnd()) === false);
+    const path = statement === undefined ? undefined : this.pathTo(statement, node);
+    if (statement === undefined || path === undefined) {
+      return undefined;
+    }
+
+    if (node.get() instanceof Expressions.InlineData) {
+      const target = path[path.length - 1];
+      const parent = path[path.length - 2];
+      if (parent instanceof ExpressionNode && parent.get() instanceof Expressions.ParameterT) {
+        return name.toLowerCase();
+      }
+      const source = statement.findDirectExpression(Expressions.Source);
+      const chain = source?.getChildren().length === 1 ? source.findDirectExpression(Expressions.MethodCallChain) : undefined;
+      if (statement.get() instanceof Statements.Move
+          && parent === statement
+          && target.get() instanceof Expressions.Target
+          && chain?.getLastChild()?.get() instanceof Expressions.MethodCall) {
+        return name.toLowerCase();
+      }
+    } else if (node.get() instanceof Expressions.TypeNameOrInfer) {
+      // path: ..., Source, constructor body or keyword ..., TypeNameOrInfer
+      let sourceIndex = path.length - 1;
+      while (sourceIndex > 0 && !(path[sourceIndex].get() instanceof Expressions.Source)) {
+        sourceIndex--;
+      }
+      const parent = sourceIndex > 0 ? path[sourceIndex - 1] : undefined;
+      if (parent?.get() instanceof Expressions.ParameterS || parent?.get() instanceof Expressions.MethodCallParam) {
+        return name.toLowerCase();
+      }
+    }
+    return undefined;
+  }
+
+  /** the nodes from the statement down to the node, the statement first, the node not included */
+  private pathTo(root: StatementNode | ExpressionNode, node: ExpressionNode): (StatementNode | ExpressionNode)[] | undefined {
+    for (const child of root.getChildren()) {
+      if (child === node) {
+        return [root];
+      } else if (child instanceof ExpressionNode) {
+        const found = this.pathTo(child, node);
+        if (found) {
+          return [root, ...found];
+        }
+      }
+    }
+    return undefined;
+  }
 
   /** for a statement no downport applies to, an issue without fix if it stays invalid in the low version */
   private notDownported(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -500,7 +591,7 @@ Make sure to test the downported code, it might not always be completely correct
           && r.position.getStart().equals(token.getStart())
           && r.resolved instanceof TypedIdentifier
           && r.resolved.getType() instanceof VoidType
-          && r.resolved.getType().getQualifiedName() === undefined);
+          && this.namedVoid(r.resolved.getType(), infer) === undefined);
         if (voided === true) {
           return Issue.atToken(lowFile, token, "Cannot downport, inferred type is void",
                                this.getMetadata().key, this.conf.severity);
@@ -511,13 +602,14 @@ Make sure to test the downported code, it might not always be completely correct
 
     // the statement might still parse in the low version, eg. DATA(name) as offset/length access
     for (const i of high.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
       const found = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename())?.findVariable(name);
-      if (found?.getType() instanceof VoidType && found.getType().getQualifiedName() === undefined) {
+      if (found?.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         return Issue.atToken(lowFile, i.getFirstToken(), `Cannot downport, type of ${name} is void`,
                              this.getMetadata().key, this.conf.severity);
       }
@@ -570,6 +662,16 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
+    found = this.whileToDo(low, high, lowFile, highFile);
+    if (found) {
+      return found;
+    }
+
+    found = this.tryLineNotFoundToIf(low, high, lowFile, highFile);
+    if (found) {
+      return found;
+    }
+
     found = this.downportEnum(low, high, lowFile, highSyntax, highFile);
     if (found) {
       return found;
@@ -610,7 +712,12 @@ Make sure to test the downported code, it might not always be completely correct
       return found;
     }
 
-    found = this.assignWithTable(low, high, lowFile);
+    found = this.outlineReadTableKeyBuiltin(high, lowFile, highSyntax);
+    if (found) {
+      return found;
+    }
+
+    found = this.assignWithTable(low, high, lowFile, highSyntax);
     if (found) {
       return found;
     }
@@ -861,6 +968,9 @@ Make sure to test the downported code, it might not always be completely correct
     if (!(high.get() instanceof Statements.Select)
         && !(high.get() instanceof Statements.SelectLoop)) {
       return undefined;
+    } else if (this.lowReg.getConfig().isOpenABAP() && !(low.get() instanceof Unknown)) {
+      // open-abap supports strict SQL syntax, with INTO as the last clause
+      return undefined;
     }
 
     // note: SQLCond is also used in JOIN(FROM) conditions. INTO after any of WHERE, GROUP BY,
@@ -983,6 +1093,25 @@ Make sure to test the downported code, it might not always be completely correct
     return name;
   }
 
+  /** the column names of the database tables and views the statement names, upper case - a table that
+   * is not known, eg. void, adds none */
+  private sqlColumnNames(high: StatementNode): Set<string> {
+    const ret = new Set<string>();
+    const ddic = new DDIC(this.highReg);
+    for (const table of high.findAllExpressionsRecursive(Expressions.DatabaseTable)) {
+      if (table.findDirectExpression(Expressions.Dynamic) !== undefined) {
+        continue;
+      }
+      const type = ddic.lookupTableOrView(table.concatTokens()).type;
+      if (type instanceof StructureType) {
+        for (const component of type.getComponents()) {
+          ret.add(component.name.toUpperCase());
+        }
+      }
+    }
+    return ret;
+  }
+
   /** removes @'s and commas */
   private downportSQLExtras(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (!(low.get() instanceof Unknown)) {
@@ -1039,6 +1168,17 @@ ${indentation}${uniqueName} = ${source?.concatTokens()}.\n${indentation}`);
           const fix2 = EditHelper.replaceRange(lowFile, c.getFirstToken().getStart(), c.getLastToken().getEnd(), "@" + uniqueName);
           const fix = EditHelper.merge(fix2, fix1);
           return Issue.atToken(lowFile, low.getFirstToken(), "SQL, outline complex @", this.getMetadata().key, this.conf.severity, fix);
+        } else if (c.get() instanceof Expressions.SQLTarget === false
+            && tokens.length === 2
+            && this.sqlColumnNames(high).has(tokens[1].getStr().toUpperCase())) {
+          // without the @ a host variable named like a column of the statement's tables is that column,
+          // WHERE id = id compares the column with itself, so the value goes through a variable of its own
+          const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+          const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+          const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), `DATA(${uniqueName}) = ${tokens[1].getStr()}.\n${indentation}`);
+          const fix2 = EditHelper.replaceRange(lowFile, c.getFirstToken().getStart(), c.getLastToken().getEnd(), "@" + uniqueName);
+          const fix = EditHelper.merge(fix2, fix1);
+          return Issue.atToken(lowFile, low.getFirstToken(), "SQL, outline @ named like a column", this.getMetadata().key, this.conf.severity, fix);
         } else {
           addFix(c.getFirstToken());
         }
@@ -1404,7 +1544,7 @@ ${indentation}`);
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const firstToken = high.getFirstToken();
       const fix1 = EditHelper.insertAt(lowFile, firstToken.getStart(), `DATA ${uniqueName} LIKE LINE OF ${target?.concatTokens()}.
-${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks()}.\n${indentation}`);
+${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks(true)}.\n${indentation}`);
       const fix2 = EditHelper.replaceRange(lowFile, source.getFirstToken().getStart(), source.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
 
@@ -1470,7 +1610,7 @@ ${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLineb
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const firstToken = high.getFirstToken();
       const fix1 = EditHelper.insertAt(lowFile, firstToken.getStart(), `DATA ${uniqueName} LIKE LINE OF ${target?.concatTokens()}.
-${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks()}.\n${indentation}`);
+${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks(true)}.\n${indentation}`);
       const fix2 = EditHelper.replaceRange(lowFile, source.getFirstToken().getStart(), source.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
 
@@ -1590,7 +1730,10 @@ ${indentation}`);
         return [];
       }
 
-      if (child.findAllExpressionsRecursive(Expressions.FieldChain).includes(target) === false) {
+      // whether the operand holds the target, a table expression's field chain or a line_exists( ) call
+      const from = target.getFirstToken().getStart();
+      const to = target.getLastToken().getEnd();
+      if (from.isBefore(child.getFirstToken().getStart()) || child.getLastToken().getEnd().isBefore(to)) {
         term.push(child);
         continue;
       }
@@ -1724,6 +1867,55 @@ ${indentation}`);
         return Issue.atToken(lowFile, child.getFirstToken(), "Outline built-in function in table expression key",
                              this.getMetadata().key, this.conf.severity, fix);
       }
+    }
+
+    return undefined;
+  }
+
+  /** READ TABLE tab ... WITH [TABLE] KEY comp = to_upper( x ): before 7.40 a key operand is no expression
+   * position, a built-in function from 7.02 on is read as a functional method call there and is unknown on the
+   * system. The statement parses at 702, so the low statement is not Unknown; the operand is outlined into a
+   * variable of the type the built-in function returns. Older built-ins and functional method calls stay. */
+  private outlineReadTableKeyBuiltin(high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
+    if (!(high.get() instanceof Statements.ReadTable)) {
+      return undefined;
+    } else if (this.lowReg.getConfig().isOpenABAP()) {
+      return undefined;
+    }
+    const compare = high.findDirectExpression(Expressions.ComponentCompareSimple);
+    if (compare === undefined) {
+      return undefined;
+    }
+
+    let afterComponent = false;
+    for (const child of compare.getChildren()) {
+      if (child.get() instanceof Expressions.ComponentChainSimple) {
+        afterComponent = true;
+        continue;
+      } else if (afterComponent === false
+          || !(child instanceof ExpressionNode)
+          || !(child.get() instanceof Expressions.Source || child.get() instanceof Expressions.SimpleSource4)) {
+        continue;
+      }
+      afterComponent = false;
+
+      const type = this.builtinReturnType(child, lowFile, highSyntax);
+      if (type === undefined) {
+        continue;
+      }
+
+      const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+      const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const code = `DATA ${uniqueName} TYPE ${type}.\n` +
+        indentation + `${uniqueName} = ${child.concatTokens()}.\n` +
+        indentation;
+
+      const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), code);
+      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), uniqueName);
+      const fix = EditHelper.merge(fix2, fix1);
+
+      return Issue.atToken(lowFile, child.getFirstToken(), "Outline built-in function in READ TABLE key",
+                           this.getMetadata().key, this.conf.severity, fix);
     }
 
     return undefined;
@@ -1950,7 +2142,9 @@ ${indentation}CATCH ${className} INTO ${targetName}.`;
    *  as LIKE REF TO a generically typed field symbol or parameter does not activate */
   private refTypeOf(sourceName: string, node: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): string {
     const spag = highSyntax.spaghetti.lookupPosition(node.getFirstToken().getStart(), lowFile.getFilename());
-    if (spag?.findVariable(sourceName)?.getType().isGeneric() === true) {
+    const variable = spag?.findVariable(sourceName);
+    // a field symbol TYPE c, n, x or p without a length is generic as well
+    if (variable?.getType().isGeneric() === true || variable?.getMeta().includes(IdentifierMeta.GenericLength)) {
       return "TYPE REF TO data";
     }
     return "LIKE REF TO " + sourceName;
@@ -2505,7 +2699,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     return Issue.atToken(lowFile, high.getFirstToken(), "Downport, REF", this.getMetadata().key, this.conf.severity, fix);
   }
 
-  private assignWithTable(low: StatementNode, high: StatementNode, lowFile: ABAPFile): Issue | undefined {
+  private assignWithTable(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
     if (!(low.get() instanceof Unknown)) {
       return undefined;
     }
@@ -2516,7 +2710,14 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
       return undefined;
     }
 
-    const fieldChain = high.findDirectExpression(Expressions.AssignSource)?.findDirectExpression(Expressions.Source)?.findDirectExpression(Expressions.FieldChain);
+    const assignSource = high.findDirectExpression(Expressions.AssignSource);
+    // ASSIGN COMPONENT comp OF STRUCTURE itab[ ... ] TO <fs>: the table expression is the structure,
+    // the last Source - the component is assigned from the row, not the row itself
+    const isComponent = assignSource?.getFirstToken().getStr().toUpperCase() === "COMPONENT";
+    const structure = isComponent === true
+      ? assignSource?.findDirectExpressions(Expressions.Source).slice(-1)[0]
+      : assignSource?.findDirectExpression(Expressions.Source);
+    const fieldChain = structure?.findDirectExpression(Expressions.FieldChain);
     const tableExpression = fieldChain?.getLastChild();
     if (tableExpression === undefined
         || !(tableExpression.get() instanceof Expressions.TableExpression)
@@ -2535,7 +2736,28 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     }
 
     const fsTarget = high.findDirectExpression(Expressions.FSTarget);
-    const code = `READ TABLE ${pre} ${condition}ASSIGNING ${fsTarget?.concatTokens()}.`;
+    let code = `READ TABLE ${pre} ${condition}ASSIGNING ${fsTarget?.concatTokens()}.`;
+    if (isComponent === true) {
+      if (structure !== assignSource?.getLastChild()) {
+        return undefined;
+      }
+      // everything between ASSIGN and the structure: COMPONENT comp OF STRUCTURE
+      let component = "";
+      for (const c of assignSource!.getChildren()) {
+        if (c === structure) {
+          break;
+        }
+        component += (component === "" ? "" : " ") + c.concatTokens();
+      }
+      const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const rowName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax, true);
+      // not found: sy-subrc 4 and the target as it was, as ASSIGN with a table expression leaves it
+      code = `FIELD-SYMBOLS ${rowName} TYPE any.\n` +
+        indentation + `READ TABLE ${pre} ${condition}ASSIGNING ${rowName}.\n` +
+        indentation + `IF sy-subrc = 0.\n` +
+        indentation + `  ASSIGN ${component} ${rowName} TO ${fsTarget?.concatTokens()}.\n` +
+        indentation + `ENDIF.`;
+    }
 
     const fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
 
@@ -2612,7 +2834,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
     let code = `CLEAR ${target.concatTokens()}.\n`;
     for (const fieldAssignment of fieldAssignments) {
-      code += indentation + target.concatTokens() + "-" + fieldAssignment.concatTokensWithLinebreaks() + `.\n`;
+      code += indentation + target.concatTokens() + "-" + fieldAssignment.concatTokensWithLinebreaks(true) + `.\n`;
     }
     code = code.trimEnd();
 
@@ -2684,7 +2906,8 @@ CONSTANTS: BEGIN OF ${structureName},\n`;
     } else if (high.get() instanceof Statements.Clear
         || high.get() instanceof Statements.Free
         || high.get() instanceof Statements.Append
-        || high.get() instanceof Statements.InsertInternal) {
+        || high.get() instanceof Statements.InsertInternal
+        || high.get() instanceof Statements.DeleteInternal) {
       // the writable operand, eg. "CLEAR tab[ 1 ]-comp" or "APPEND 1 TO tab[ 1 ]-sub", is a Target
       // just like the left-hand side of an assignment, so it is lowered the same way
       target = high.findDirectExpressions(Expressions.Target).find(
@@ -2790,11 +3013,12 @@ ${indentation}`;
     for (const child of high.findAllExpressionsRecursive(Expressions.StringTemplateSource)) {
       const formatting = child.findDirectExpression(Expressions.StringTemplateFormatting)?.concatTokens().toUpperCase();
       if (formatting === undefined
-          || formatting?.startsWith("ALPHA = ") === false) {
+          || formatting.match(/(^| )ALPHA = /) === null) {
         continue;
       }
 
       let functionName: string;
+      let width: string | undefined = undefined;
       switch (formatting) {
         case "ALPHA = IN":
           functionName = "CONVERSION_EXIT_ALPHA_INPUT";
@@ -2803,27 +3027,66 @@ ${indentation}`;
           functionName = "CONVERSION_EXIT_ALPHA_OUTPUT";
           break;
         default:
-          return undefined;
+        {
+          const alphaWidth = this.alphaWithWidth(child.findDirectExpression(Expressions.StringTemplateFormatting)!);
+          if (alphaWidth === undefined) {
+            const message = "Cannot downport, ALPHA only with WIDTH, and for ALPHA = IN an integer literal as WIDTH";
+            return Issue.atToken(lowFile, high.getFirstToken(), message, this.getMetadata().key, this.conf.severity);
+          }
+          functionName = alphaWidth.functionName;
+          width = alphaWidth.width;
+        }
       }
 
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const source = child.findDirectExpression(Expressions.Source)?.concatTokens();
       const uniqueName = this.uniqueName(high.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
+      // ALPHA = IN pads to the length of the output field, so with WIDTH the field takes that length
+      const type = width !== undefined && functionName === "CONVERSION_EXIT_ALPHA_INPUT" ? `c LENGTH ${width}` : "string";
+      const replacement = width !== undefined ? `${uniqueName} WIDTH = ${width}` : uniqueName;
 
-      const code = `DATA ${uniqueName} TYPE string.
+      const code = `DATA ${uniqueName} TYPE ${type}.
 ${indentation}CALL FUNCTION '${functionName}'
 ${indentation}  EXPORTING
 ${indentation}    input  = ${source}
 ${indentation}  IMPORTING
 ${indentation}    output = ${uniqueName}.\n`;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), code);
-      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), uniqueName);
+      const fix2 = EditHelper.replaceRange(lowFile, child.getFirstToken().getStart(), child.getLastToken().getEnd(), replacement);
       const fix = EditHelper.merge(fix2, fix1);
       return Issue.atToken(lowFile, high.getFirstToken(), "Downport ALPHA", this.getMetadata().key, this.conf.severity, fix);
     }
 
     return undefined;
 
+  }
+
+  /** ALPHA = IN or OUT together with WIDTH and nothing else; for IN the width must be a positive integer literal,
+   * the length of the field the conversion exit fills */
+  private alphaWithWidth(formatting: ExpressionNode): {functionName: string, width: string} | undefined {
+    let alpha: string | undefined = undefined;
+    let width: string | undefined = undefined;
+    const children = formatting.getChildren();
+    for (let i = 0; i < children.length; i++) {
+      const name = children[i].concatTokens().toUpperCase();
+      if (name === "ALPHA" && children[i + 1]?.concatTokens() === "=" && children[i + 2] !== undefined) {
+        alpha = children[i + 2].concatTokens().toUpperCase();
+        i += 2;
+      } else if (name === "WIDTH" && children[i + 1]?.concatTokens() === "=" && children[i + 2] instanceof ExpressionNode) {
+        width = children[i + 2].concatTokens();
+        i += 2;
+      } else {
+        return undefined;
+      }
+    }
+    if (width === undefined) {
+      return undefined;
+    } else if (alpha === "OUT") {
+      return {functionName: "CONVERSION_EXIT_ALPHA_OUTPUT", width};
+    } else if (alpha === "IN" && width.match(/^[1-9]\d*$/) !== null) {
+      return {functionName: "CONVERSION_EXIT_ALPHA_INPUT", width};
+    }
+    return undefined;
   }
 
   private outlineLoopInput(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -2954,7 +3217,20 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     const loop = forLoop.findDirectExpression(Expressions.InlineLoopDefinition);
-    const indexInto = loop?.findExpressionAfterToken("INTO")?.concatTokens();
+    // FOR GROUPS has the additions directly in the FOR, FOR ... IN has them there when they are behind FROM, TO or STEP
+    const indexInto = (loop?.findExpressionAfterToken("INTO") ?? forLoop.findExpressionAfterToken("INTO"))?.concatTokens();
+
+    let additions = "";
+    const usingKey = (loop?.findExpressionAfterToken("KEY") ?? forLoop.findExpressionAfterToken("KEY"))?.concatTokens();
+    if (usingKey) {
+      additions += " USING KEY " + usingKey;
+    }
+    for (const name of ["FROM", "TO", "STEP"]) {
+      const value = forLoop.findExpressionAfterToken(name)?.concatTokens();
+      if (value) {
+        additions += " " + name + " " + value;
+      }
+    }
 
     if (forLoop.findDirectTokenByText("UNTIL")
         || forLoop.findDirectTokenByText("WHILE")) {
@@ -2983,11 +3259,6 @@ ${indentation}    output = ${uniqueName}.\n`;
 
       end += indentation + "ENDWHILE";
     } else if (loopTargetFieldName !== undefined) {
-      let from = forLoop.findExpressionAfterToken("FROM")?.concatTokens();
-      from = from ? " FROM " + from : "";
-      let to = forLoop.findExpressionAfterToken("TO")?.concatTokens();
-      to = to ? " TO " + to : "";
-
       let gby = "";
       for (const lg of forLoop.findDirectExpressions(Expressions.LoopGroupByComponent)) {
         if (gby !== "") {
@@ -2998,9 +3269,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       if (gby !== "") {
         gby = " GROUP BY ( " + gby + " )";
       }
-      const fc = forLoop.findDirectExpression(Expressions.FieldChain);
-      if (fc) {
-        gby = " GROUP BY " + fc.concatTokens();
+      const groupKey = forLoop.findExpressionAfterToken("BY");
+      if (groupKey?.get() instanceof Expressions.Source) {
+        gby = " GROUP BY " + groupKey.concatTokens();
       }
       if (forLoop.findDirectTokenByText("ASCENDING")) {
         gby += " ASCENDING";
@@ -3029,7 +3300,7 @@ ${indentation}    output = ${uniqueName}.\n`;
         into = "ASSIGNING FIELD-SYMBOL";
       }
       // todo, also backup sy-index / sy-tabix here?
-      body += indentation + `LOOP AT ${loopSource}${inGroup} ${into}(${loopTargetFieldName})${from}${to}${cond}${gby}.\n`;
+      body += indentation + `LOOP AT ${loopSource}${inGroup} ${into}(${loopTargetFieldName})${additions}${cond}${gby}.\n`;
       if (indexInto) {
         body += indentation + "  DATA(" + indexInto + ") = sy-tabix.\n";
       }
@@ -3037,7 +3308,7 @@ ${indentation}    output = ${uniqueName}.\n`;
     } else if (loopTargetFieldName === undefined) {
       // todo, also backup sy-index / sy-tabix here?
       const loopTargetFieldSymbol = forLoop.findFirstExpression(Expressions.TargetFieldSymbol)?.concatTokens();
-      body += indentation + `LOOP AT ${loopSource} ASSIGNING FIELD-SYMBOL(${loopTargetFieldSymbol})${cond}.\n`;
+      body += indentation + `LOOP AT ${loopSource} ASSIGNING FIELD-SYMBOL(${loopTargetFieldSymbol})${additions}${cond}.\n`;
       if (indexInto) {
         body += indentation + "  DATA(" + indexInto + ") = sy-tabix.\n";
       }
@@ -3133,17 +3404,18 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      for (const l of switchBody?.findDirectExpression(Expressions.Let)?.findDirectExpressions(Expressions.InlineFieldDefinition) || []) {
-        const name = l.getFirstToken().getStr();
-        body += indentation + `DATA(${name}) = ${switchBody.findFirstExpression(Expressions.Source)?.concatTokens()}.\n`;
-      }
-
       body += `DATA ${uniqueName} ${type}.\n`;
       let firstSource = false;
       let inWhen = false;
+      // operand, values and results keep their line breaks, joined onto one line a long one goes past
+      // the 255 characters a line can have
       for (const c of switchBody.getChildren()) {
-        if (c.get() instanceof Expressions.Source && firstSource === false) {
-          body += indentation + `CASE ${c.concatTokens()}.`;
+        const code = c instanceof ExpressionNode ? c.concatTokensWithLinebreaks(true) : c.concatTokens();
+        if (c instanceof ExpressionNode && c.get() instanceof Expressions.Let) {
+          // in front of the operand, or in front of a result
+          body += this.outlineLet(c, inWhen ? indentation + "    " : indentation, highSyntax, lowFile);
+        } else if (c.get() instanceof Expressions.Source && firstSource === false) {
+          body += indentation + `CASE ${code}.`;
           firstSource = true;
         } else if (c instanceof TokenNode && c.concatTokens().toUpperCase() === "THEN") {
           inWhen = true;
@@ -3157,9 +3429,11 @@ ${indentation}    output = ${uniqueName}.\n`;
           inWhen = true;
           body += `\n${indentation}  WHEN OTHERS.\n`;
         } else if (inWhen === false) {
-          body += c.concatTokens();
+          body += code;
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Throw) {
+          body += indentation + "    " + this.outlineThrow(c) + ".";
         } else {
-          body += indentation + "    " + uniqueName + " = " + c.concatTokens() + ".";
+          body += indentation + "    " + uniqueName + " = " + code + ".";
         }
       }
       body += "\n" + indentation + "ENDCASE.\n" + indentation;
@@ -3172,6 +3446,10 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  private outlineThrow(node: ExpressionNode): string {
+    return node.concatTokensWithLinebreaks(true).replace(/^THROW\s+/i, "RAISE EXCEPTION NEW ");
   }
 
   private outlineReduce(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -3432,7 +3710,7 @@ ${indentation}    output = ${uniqueName}.\n`;
                 body += data;
                 added = true;
               }
-              body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks() + ".\n";
+              body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ".\n";
             } else if (b instanceof ExpressionNode && b.get() instanceof Expressions.Source && this.isTextLiteral(b)) {
               // INSERT INTO TABLE does not convert its operand like VALUE does: a text literal is only compatible with
               // a row of type c of the same length, so it is assigned to the work area, which converts it
@@ -3445,10 +3723,10 @@ ${indentation}    output = ${uniqueName}.\n`;
               skip = true;
             } else if (b.get() instanceof Expressions.Source) {
 // note: it wont work with APPEND for Hashed/Sorted Tables, so use INSERT,
-              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
+              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ` INTO TABLE ${uniqueName}.\n`;
               skip = true;
             } else if (b.get() instanceof Expressions.ValueBodyLines) {
-              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
+              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ` INTO TABLE ${uniqueName}.\n`;
               skip = true;
             } else if (b.concatTokens() === ")") {
               if (added === false && previous?.concatTokens() === "(") {
@@ -3667,10 +3945,21 @@ ${indentation}    output = ${uniqueName}.\n`;
       if (r.referenceType === ReferenceType.InferredType
           && r.resolved
           && r.position.getStart().equals(firstToken.getStart())
-          && r.resolved instanceof TypedIdentifier
-          && r.extra?.foundQualified === true) {
-        inferred = r.resolved;
-        break;
+          && r.resolved instanceof TypedIdentifier) {
+        if (r.extra?.foundQualified === true) {
+          inferred = r.resolved;
+          break;
+        }
+        // REF TO object and REF TO data have no qualified name, the type is written as it is
+        const type = r.resolved.getType();
+        if (type instanceof GenericObjectReferenceType
+            || (type instanceof DataReference && type.toABAP().toUpperCase() === "REF TO DATA")) {
+          return type instanceof GenericObjectReferenceType ? "REF TO object" : "REF TO data";
+        }
+        const voidName = this.namedVoid(type, expr);
+        if (voidName !== undefined) {
+          return voidName;
+        }
       }
     }
     if (inferred === undefined) {
@@ -3756,8 +4045,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
       }
     }
-    const nameToken = inline?.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (table === undefined || inline === undefined || nameToken === undefined) {
+    const nameExpression = inline?.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (table === undefined || inline === undefined || nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
 
@@ -3767,7 +4057,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
     const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
     const fix1 = EditHelper.insertAt(lowFile, node.getFirstToken().getStart(), `DATA ${name} TYPE REF TO data.\n${indentation}`);
     const fix2 = EditHelper.replaceRange(lowFile, inline.getFirstToken().getStart(), inline.getLastToken().getEnd(), name);
@@ -3793,11 +4083,12 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const nameToken = inline.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (nameToken === undefined) {
+    const nameExpression = inline.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
 
     const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
     const found = spag?.findVariable(name);
@@ -3806,7 +4097,8 @@ ${indentation}    output = ${uniqueName}.\n`;
     if (isReference === true && !(table?.getType() instanceof VoidType)) {
       return undefined;
     } else if (isReference === false
-        && (!(found?.getType() instanceof VoidType) || found.getType().getQualifiedName() !== undefined)) {
+        && (!(found?.getType() instanceof VoidType)
+        || (found.getType().getQualifiedName() !== undefined && found.getType() !== table?.getType()))) {
       return undefined;
     }
 
@@ -3835,11 +4127,12 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     for (const i of node.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
 
       const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
       if (spag === undefined) {
@@ -3849,7 +4142,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       const found = spag.findVariable(name);
       if (found === undefined) {
         continue;
-      } else if (found.getType() instanceof VoidType && found.getType().getQualifiedName() === undefined) {
+      } else if (found.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         continue;
       } else if (found.getType() instanceof StructureType && found.getType().getQualifiedName() === undefined) {
         continue;
@@ -3893,18 +4186,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       }
 
       const uniqueName = this.uniqueName(i.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
-      let type = this.findType(i, lowFile, highSyntax);
+      const type = this.condType(i, high, lowFile, highSyntax);
       if (type === undefined) {
-        if (high.get() instanceof Statements.Move
-            && high.findDirectExpression(Expressions.Source) === i
-            && high.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.TargetField) !== undefined) {
-          type = "LIKE " + high.findDirectExpression(Expressions.Target)?.concatTokens();
-        }
-        if (type === undefined) {
-          continue;
-        }
-      } else {
-        type = "TYPE " + type;
+        continue;
       }
 
       const indent = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
@@ -3920,6 +4204,46 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  /** the type outlineCond( ) declares the result of a COND with, undefined if it cannot outline it */
+  private condType(i: ExpressionNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): string | undefined {
+    const type = this.findType(i, lowFile, highSyntax);
+    if (type !== undefined) {
+      return "TYPE " + type;
+    }
+    if (high.get() instanceof Statements.Move
+        && high.findDirectExpression(Expressions.Source) === i
+        && high.findDirectExpression(Expressions.Target)?.findDirectExpression(Expressions.TargetField) !== undefined) {
+      return "LIKE " + high.findDirectExpression(Expressions.Target)?.concatTokens();
+    }
+    return undefined;
+  }
+
+  /** the nodes inside the THEN and ELSE results of a COND that outlineCond( ) can outline: a CAST or a
+   * CONV there must not be outlined before the statement, it would run although its branch is not taken,
+   * the COND is outlined first and puts each result into its branch of the IF */
+  private insideCondResults(high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Set<ExpressionNode> {
+    const ret = new Set<ExpressionNode>();
+    for (const i of high.findAllExpressionsRecursive(Expressions.Source)) {
+      if (i.getFirstToken().getStr().toUpperCase() !== "COND") {
+        continue;
+      }
+      const body = i.findDirectExpression(Expressions.CondBody);
+      if (body === undefined || this.condType(i, high, lowFile, highSyntax) === undefined) {
+        continue;
+      }
+      for (const result of body.findDirectExpressions(Expressions.Source)) {
+        ret.add(result);
+        for (const e of result.findAllExpressionsRecursive(Expressions.Cast)) {
+          ret.add(e);
+        }
+        for (const e of result.findAllExpressionsRecursive(Expressions.Source)) {
+          ret.add(e);
+        }
+      }
+    }
+    return ret;
   }
 
   private buildCondBody(body: ExpressionNode, uniqueName: string, indent: string, lowFile: ABAPFile, highSyntax: ISyntaxResult) {
@@ -3949,13 +4273,15 @@ ${indentation}    output = ${uniqueName}.\n`;
             throw "buildCondBody, unexpected token";
         }
       } else if (c.get() instanceof Expressions.Cond) {
-        code += c.concatTokens();
+        // the condition and the results keep their line breaks, joined onto one line a long one goes past
+        // the 255 characters a line can have
+        code += c.concatTokensWithLinebreaks(true);
       } else if (c.get() instanceof Expressions.Let) {
         code += this.outlineLet(c, indent, highSyntax, lowFile);
       } else if (c.get() instanceof Expressions.Source) {
-        code += indent + "  " + uniqueName + " = " + c.concatTokens() + ".\n";
+        code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks(true) + ".\n";
       } else if (c.get() instanceof Expressions.Throw) {
-        code += indent + "  " + c.concatTokens().replace(/THROW /i, "RAISE EXCEPTION NEW ") + ".\n";
+        code += indent + "  " + this.outlineThrow(c) + ".\n";
       } else {
         throw "buildCondBody, unexpected expression, " + c.get().constructor.name;
       }
@@ -3977,8 +4303,9 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
+    const inBranch = this.insideCondResults(high, lowFile, highSyntax);
     for (const i of high.findAllExpressionsRecursive(Expressions.Source)) {
-      if (i.getFirstToken().getStr().toUpperCase() !== "CONV") {
+      if (i.getFirstToken().getStr().toUpperCase() !== "CONV" || inBranch.has(i)) {
         continue;
       }
       const end = i.findDirectTokenByText(")");
@@ -3986,7 +4313,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      const body = i.findDirectExpression(Expressions.ConvBody)?.concatTokens();
+      // with its line breaks, joined onto one line a long body goes past the 255 characters a line can have
+      const convBody = i.findDirectExpression(Expressions.ConvBody);
+      const body = convBody?.findDirectExpression(Expressions.Source)?.concatTokensWithLinebreaks(true);
       if (body === undefined) {
         continue;
       }
@@ -4004,7 +4333,11 @@ ${indentation}    output = ${uniqueName}.\n`;
         ? `DATA ${uniqueName} TYPE ${type}.`
         : `DATA ${uniqueName} LIKE LINE OF ${rowOf}.`;
 
+      const letNode = convBody?.findDirectExpression(Expressions.Let);
+      const letCode = letNode ? this.outlineLet(letNode, indent, highSyntax, lowFile) : "";
+
       const abap = declaration + "\n" +
+        letCode +
         indent + `${uniqueName} = ${body}.\n` +
         indent;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), abap);
@@ -4102,15 +4435,23 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
+    const inBranch = this.insideCondResults(high, lowFile, highSyntax);
     for (const i of high.findAllExpressionsRecursive(Expressions.Cast)) {
+      if (inBranch.has(i)) {
+        continue;
+      }
       const uniqueName = this.uniqueName(i.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
       const type = this.findType(i, lowFile, highSyntax, true);
       const body = i.findDirectExpression(Expressions.Source)?.concatTokens();
 
+      const indent = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const letNode = i.findDirectExpression(Expressions.Let);
+      const letCode = letNode ? this.outlineLet(letNode, indent, highSyntax, lowFile) : "";
+
       const abap = `DATA ${uniqueName} TYPE ${type}.\n` +
-        " ".repeat(high.getFirstToken().getStart().getCol() - 1) +
-        `${uniqueName} ?= ${body}.\n` +
-        " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+        letCode +
+        indent + `${uniqueName} ?= ${body}.\n` +
+        indent;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), abap);
       const fix2 = EditHelper.replaceRange(lowFile, i.getFirstToken().getStart(), i.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
@@ -4230,8 +4571,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
 
         // make sure to convert to the correct type, RTTI might be used on the result of XSDBOOL
-        // only the call itself is replaced, the rest of the expression stays as it is
-        const code = "CONV xsdboolean( boolc( " + children[2].concatTokens() + " ) )";
+        // only the call itself is replaced, the rest of the expression stays as it is; the condition keeps
+        // its line breaks, joined onto one line a long one goes past the 255 characters a line can have
+        const code = "CONV xsdboolean( boolc( " + (children[2] as ExpressionNode).concatTokensWithLinebreaks(true) + " ) )";
         const fix = EditHelper.replaceRange(lowFile, children[0].getFirstToken().getStart(), children[3].getLastToken().getEnd(), code);
         return Issue.atToken(lowFile, token, "Use BOOLC", this.getMetadata().key, this.conf.severity, fix);
       }
@@ -4249,14 +4591,20 @@ ${indentation}    output = ${uniqueName}.\n`;
     return undefined;
   }
 
-  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
-    if (!(low.get() instanceof Unknown)) {
+  // parsed: the statement parses in the low version, as a predicative method call does, only the
+  // syntax check refuses it, while a predicate function like contains( ) exists in 702 and stays
+  private replaceMethodConditional(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult,
+                                   parsed = false): Issue | undefined {
+    if (parsed === false && !(low.get() instanceof Unknown)) {
       return undefined;
     }
 
     for (const c of high.findAllExpressionsRecursive(Expressions.Compare)) {
       const chain = c.findDirectExpression(Expressions.MethodCallChain);
       if (chain === undefined) {
+        continue;
+      }
+      if (parsed === true && chain.getChildren().length === 1 && BuiltIn.isPredicate(chain.getFirstToken().getStr()) === true) {
         continue;
       }
 
@@ -4377,10 +4725,23 @@ ${indentation}    output = ${uniqueName}.\n`;
           continue;
         }
 
-        const tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        // in a chain, itab[ i ]-sub[ k ], the function asks for the last table expression, the table is the
+        // chain before it, which the next pass outlines, a row it does not find raises as in the original
+        const fieldChain = expression.findFirstExpression(Expressions.Source)?.findDirectExpression(Expressions.FieldChain);
+        const last = fieldChain?.getLastChild();
+        let tableExpression = expression.findFirstExpression(Expressions.TableExpression);
+        let tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
+        if (last instanceof ExpressionNode && last.get() instanceof Expressions.TableExpression) {
+          tableExpression = last;
+          tableName = "";
+          for (const c of fieldChain!.getChildren()) {
+            if (c === last) {
+              break;
+            }
+            tableName += c.concatTokens();
+          }
+        }
         const condition = tableExpression === undefined ? "" : this.tableCondition(tableExpression);
-
-        const tableName = expression.findFirstExpression(Expressions.Source)?.concatTokens().split("[")[0];
 
         const uniqueName = this.uniqueName(node.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
         const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
@@ -4404,19 +4765,32 @@ ${indentation}    output = ${uniqueName}.\n`;
           }
         }
 
+        // as for a table expression: the operands of an AND or OR in front of the function are evaluated
+        // first and can stop the evaluation, so the table is only read when they let it reach the function.
+        // An operand that still holds a table expression cannot be repeated in a guard before it is outlined,
+        // and table expressions wait for line functions, so that shape keeps the unconditional read
+        let guard: string[] = [];
+        if (node.get() instanceof Statements.If) {
+          const found = this.shortCircuitGuard(node.findDirectExpression(Expressions.Cond), expression);
+          guard = found === "later" ? [] : found;
+        }
+        const inner = guard.length > 0 ? indentation + "  " : indentation;
+
         const code = `DATA ${uniqueName} LIKE sy-subrc.\n` +
           keep.map(k => indentation + `DATA ${k.name} LIKE ${k.field}.\n`).join("") +
-          keep.map(k => indentation + `${k.name} = ${k.field}.\n`).join("") +
-          indentation + `READ TABLE ${tableName} ${condition}TRANSPORTING NO FIELDS.\n` +
+          (guard.length > 0 ? indentation + `IF ${guard.join(" AND ")}.\n` : "") +
+          keep.map(k => inner + `${k.name} = ${k.field}.\n`).join("") +
+          inner + `READ TABLE ${tableName} ${condition}TRANSPORTING NO FIELDS.\n` +
           (func === "LINE_EXISTS"
-            ? indentation + `${uniqueName} = sy-subrc.\n`
+            ? inner + `${uniqueName} = sy-subrc.\n`
             // line_index( ) is zero when the row is not found, sy-tabix is not, eg. after a binary search
-            : indentation + `IF sy-subrc = 0.\n` +
-              indentation + `  ${uniqueName} = sy-tabix.\n` +
-              indentation + `ELSE.\n` +
-              indentation + `  ${uniqueName} = 0.\n` +
-              indentation + `ENDIF.\n`) +
-          keep.map(k => indentation + `${k.field} = ${k.name}.\n`).join("") +
+            : inner + `IF sy-subrc = 0.\n` +
+              inner + `  ${uniqueName} = sy-tabix.\n` +
+              inner + `ELSE.\n` +
+              inner + `  ${uniqueName} = 0.\n` +
+              inner + `ENDIF.\n`) +
+          keep.map(k => inner + `${k.field} = ${k.name}.\n`).join("") +
+          (guard.length > 0 ? indentation + `ENDIF.\n` : "") +
           indentation ;
         const fix1 = EditHelper.insertAt(lowFile, insertAt, code);
         const start = expression.getFirstToken().getStart();
@@ -4530,6 +4904,114 @@ ${indentation}`;
     return ret;
   }
 
+  /** A WHILE condition that needs downporting becomes a DO with the condition as an IF at the start of
+   * each pass, the IF is then downported as any IF. Outlined in front of the WHILE, a table expression
+   * or line_exists( ) would be read once, before the first pass, and without the guard of an AND on
+   * its left. DO counts sy-index as WHILE does, and CONTINUE and EXIT behave the same */
+  private whileToDo(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highFile: ABAPFile): Issue | undefined {
+    if (!(low.get() instanceof Unknown) || !(high.get() instanceof Statements.While)) {
+      return undefined;
+    }
+
+    const loop = highFile.getStructure()?.findAllStructures(Structures.While).find(w => w.getFirstStatement() === high);
+    const endWhile = loop?.findDirectStatement(Statements.EndWhile);
+    const condition = high.findDirectExpression(Expressions.Cond);
+    if (endWhile === undefined || !(endWhile.get() instanceof Statements.EndWhile) || condition === undefined
+        || high.getChildren().length !== 3) {
+      return undefined;
+    }
+
+    const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+    const code = `DO.\n` +
+      indentation + `  IF ${condition.concatTokens()}.\n` +
+      indentation + `  ELSE.\n` +
+      indentation + `    EXIT.\n` +
+      indentation + `  ENDIF.`;
+    const fix1 = EditHelper.replaceRange(lowFile, endWhile.getFirstToken().getStart(), endWhile.getLastToken().getEnd(), "ENDDO.");
+    const fix2 = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), code);
+    const fix = EditHelper.merge(fix1, fix2);
+
+    return Issue.atToken(lowFile, high.getFirstToken(), "Downport, WHILE condition to DO", this.getMetadata().key, this.conf.severity, fix);
+  }
+
+  /** TRY. <statement with itab[ ... ]> ... CATCH cx_sy_itab_line_not_found. <handler> ENDTRY.
+   * becomes IF line_exists( itab[ ... ] ). ... ELSE. <handler> ENDIF., the class does not exist before 7.40,
+   * and a lowered table expression does not raise it unless tableExpressionNotFound is left at the default */
+  private tryLineNotFoundToIf(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highFile: ABAPFile): Issue | undefined {
+    if (!(low.get() instanceof Unknown)
+        || high.get() instanceof Statements.Assign
+        || high.findFirstExpression(Expressions.TableExpression) === undefined) {
+      return undefined;
+    }
+
+    const tryStructure = highFile.getStructure()?.findAllStructuresRecursive(Structures.Try)
+      .find(t => t.findDirectStructure(Structures.Body)?.getFirstStatement() === high);
+    const body = tryStructure?.findDirectStructure(Structures.Body);
+    const catches = tryStructure?.findDirectStructures(Structures.Catch) ?? [];
+    const catchStatement = catches[0]?.getFirstStatement();
+    const endTry = tryStructure?.findDirectStatement(Statements.EndTry);
+    if (tryStructure === undefined || body === undefined || endTry === undefined
+        || catches.length !== 1
+        || catchStatement === undefined
+        || tryStructure.findDirectStructure(Structures.Cleanup) !== undefined) {
+      return undefined;
+    }
+
+    // a single class, no INTO, no BEFORE UNWIND
+    const classNames = catchStatement.findDirectExpressions(Expressions.ClassName);
+    if (classNames.length !== 1
+        || classNames[0].concatTokens().toUpperCase() !== "CX_SY_ITAB_LINE_NOT_FOUND"
+        || catchStatement.findDirectExpression(Expressions.Target) !== undefined
+        || catchStatement.findDirectTokenByText("UNWIND") !== undefined) {
+      return undefined;
+    }
+
+    // the only table expression of the TRY, else the CATCH also stops another one
+    const tableExpressions = body.findAllExpressionsRecursive(Expressions.TableExpression);
+    if (tableExpressions.length !== 1) {
+      return undefined;
+    }
+    // a table expression with OPTIONAL or DEFAULT, or inside line_exists( ) or line_index( ), raises nothing
+    const concat = " " + high.concatTokens().toUpperCase() + " ";
+    if (concat.includes(" OPTIONAL ") || concat.includes(" DEFAULT ")
+        || concat.includes(" LINE_EXISTS( ") || concat.includes(" LINE_INDEX( ")) {
+      return undefined;
+    }
+
+    // the table and the table expression, eg. "lt_tab[ key = 1 ]" of "lt_tab[ key = 1 ]-comp"
+    const tableExpression = tableExpressions[0];
+    const chains = [...high.findAllExpressionsRecursive(Expressions.FieldChain),
+      ...high.findAllExpressionsRecursive(Expressions.Target)];
+    const parent = chains.find(e => e.getChildren().includes(tableExpression));
+    if (parent === undefined) {
+      return undefined;
+    }
+    const children = parent.getChildren();
+    const row = children.slice(0, children.indexOf(tableExpression) + 1);
+    if (row.length < 2) {
+      return undefined;
+    }
+    const start = row[0].getFirstToken().getStart();
+    const end = tableExpression.getLastToken().getEnd();
+    const rowCode = lowFile.getRaw().split("\n").slice(start.getRow() - 1, end.getRow()).map((line, i, all) => {
+      const from = i === 0 ? start.getCol() - 1 : 0;
+      const to = i === all.length - 1 ? end.getCol() - 1 : line.length;
+      return line.substring(from, to);
+    }).join("\n");
+
+    const tryStatement = tryStructure.getFirstStatement()!;
+    const fix1 = EditHelper.replaceRange(lowFile, tryStatement.getFirstToken().getStart(), tryStatement.getLastToken().getEnd(),
+                                         `IF line_exists( ${rowCode} ).`);
+    const fix2 = EditHelper.replaceRange(lowFile, catchStatement.getFirstToken().getStart(), catchStatement.getLastToken().getEnd(),
+                                         "ELSE.");
+    const fix3 = EditHelper.replaceRange(lowFile, endTry.getFirstToken().getStart(), endTry.getLastToken().getEnd(), "ENDIF.");
+    const fix = EditHelper.merge(fix1, EditHelper.merge(fix2, fix3));
+
+    return Issue.atToken(lowFile, tryStatement.getFirstToken(),
+                         "Downport, TRY with CATCH cx_sy_itab_line_not_found to IF line_exists( )",
+                         this.getMetadata().key, this.conf.severity, fix);
+  }
+
   private findStartOfIf(node: StatementNode, highFile: ABAPFile): Position | undefined {
     const structure = highFile.getStructure();
 
@@ -4562,7 +5044,9 @@ ${indentation}`;
           && found
           && source.concatTokens() === found.concatTokens()) {
         let abap = this.newDataReference(high, target, found, lowFile, highSyntax);
-        if (abap === undefined && target.findDirectExpression(Expressions.InlineData) === undefined) {
+        if (abap === undefined
+            && target.findDirectExpression(Expressions.InlineData) === undefined
+            && this.newNamedDataType(found, lowFile, highSyntax) === undefined) {
           abap = this.newParameters(found, target.concatTokens(), highSyntax, lowFile);
         }
         if (abap !== undefined) {
@@ -4577,19 +5061,30 @@ ${indentation}`;
         return undefined;
       }
       const name = this.uniqueName(found.getFirstToken().getStart(), lowFile.getFilename(), highSyntax);
-      const abap = this.newParameters(found, name, highSyntax, lowFile);
-      if (abap === undefined) {
-        return undefined;
-      }
-
-      const type = this.findType(found, lowFile, highSyntax);
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
-
-      const data = `DATA ${name} TYPE REF TO ${type}.\n` +
-        indentation + abap + "\n" +
-        indentation;
-      if (found.getFirstToken().getStart().equals(high.getFirstToken().getStart())
-          && found.getLastToken().getEnd().equals(high.getLastToken().getStart())) {
+      const dataType = this.newNamedDataType(found, lowFile, highSyntax);
+      let abap: string | undefined = undefined;
+      let data: string;
+      if (dataType !== undefined) {
+        // NEW of a data type in any other position: a typed helper reference, created and filled before the statement
+        const typeName = found.findDirectExpression(Expressions.TypeNameOrInfer)!.concatTokens();
+        const value = this.newContent(found, typeName, dataType);
+        data = `DATA ${name} TYPE REF TO ${typeName}.\n` +
+          indentation + `CREATE DATA ${name}.\n` +
+          (value === undefined ? "" : indentation + `${name}->* = ${value}.\n`) +
+          indentation;
+      } else {
+        abap = this.newParameters(found, name, highSyntax, lowFile);
+        if (abap === undefined) {
+          return undefined;
+        }
+        const type = this.findType(found, lowFile, highSyntax);
+        data = `DATA ${name} TYPE REF TO ${type}.\n` +
+          indentation + abap + "\n" +
+          indentation;
+      }
+      if (abap !== undefined && (found.getFirstToken().getStart().equals(high.getFirstToken().getStart())
+          && found.getLastToken().getEnd().equals(high.getLastToken().getStart()))) {
 // full statement = standalone NEW expression
         fix = EditHelper.replaceRange(lowFile, high.getFirstToken().getStart(), high.getLastToken().getEnd(), abap);
       } else {
@@ -4630,24 +5125,15 @@ ${indentation}`;
       return undefined;
     }
 
-    // what is between the parentheses: NEW, the type, "(", the content, ")"
-    const content = found.getChildren().slice(3, -1);
-    let value = content.map(c => c.concatTokens()).join(" ");
-    // one table row "( val )" parses as a Source too
-    const singleValue = content.length === 1
-      && content[0].get() instanceof Expressions.Source
-      && !(type.getType() instanceof TableType && value.startsWith("("));
-    if (singleValue === false) {
-      // structure components or table rows
-      value = `VALUE ${typeName}( ${value} )`;
-    }
+    // a named type decides between a value and a row, the target can be generic
+    const value = this.newContent(found, typeName!, this.newNamedDataType(found, lowFile, highSyntax) ?? type.getType());
 
     const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
     let abap = `CREATE DATA ${name}` + (typeName === "#" ? "" : ` TYPE ${typeName}`) + ".";
     if (inline) {
       abap = `DATA ${name} TYPE REF TO ${typeName}.\n` + indentation + abap;
     }
-    if (content.length === 0) {
+    if (value === undefined) {
       return abap;
     } else if (type.getType().isGeneric() === false) {
       return abap + `\n${indentation}${name}->* = ${value}.`;
@@ -4661,10 +5147,63 @@ ${indentation}`;
     return abap;
   }
 
+  /** the content of "NEW type( content )" as the source of an assignment, undefined without content */
+  private newContent(found: ExpressionNode, typeName: string, type: AbstractType): string | undefined {
+    // what is between the parentheses: NEW, the type, "(", the content, ")"
+    const content = found.getChildren().slice(3, -1);
+    if (content.length === 0) {
+      return undefined;
+    }
+    const value = content.map(c => c.concatTokens()).join(" ");
+    // one table row "( val )" parses as a Source too
+    const singleValue = content.length === 1
+      && content[0].get() instanceof Expressions.Source
+      && !(type instanceof TableType && value.startsWith("("));
+    // a single value after LET, which VALUE does not take
+    if (content.length === 2
+        && content[0].get() instanceof Expressions.Let
+        && content[1].get() instanceof Expressions.Source
+        && !(type instanceof TableType && content[1].getFirstToken().getStr() === "(")) {
+      return `CONV ${typeName}( ${value} )`;
+    }
+    // otherwise structure components or table rows
+    return singleValue ? value : `VALUE ${typeName}( ${value} )`;
+  }
+
+  /** the type named after NEW when it is a data type; undefined for #, a class, an object reference or a void type */
+  private newNamedDataType(found: ExpressionNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): AbstractType | undefined {
+    const typeExpr = found.findDirectExpression(Expressions.TypeNameOrInfer);
+    if (typeExpr === undefined || typeExpr.concatTokens() === "#") {
+      return undefined;
+    }
+    const from = typeExpr.getFirstToken().getStart();
+    const to = typeExpr.getLastToken().getEnd();
+    const spag = highSyntax.spaghetti.lookupPosition(from, lowFile.getFilename());
+    for (const r of spag?.getData().references || []) {
+      const start = r.position.getStart();
+      if ((r.referenceType !== ReferenceType.TypeReference && r.referenceType !== ReferenceType.BuiltinTypeReference)
+          || start.isBefore(from)
+          || start.isBefore(to) === false
+          || !(r.resolved instanceof TypedIdentifier)) {
+        continue;
+      }
+      const type = r.resolved.getType();
+      return type instanceof ObjectReferenceType || type instanceof VoidType ? undefined : type;
+    }
+    // a built-in type like string or i leaves no reference
+    const builtin = typeExpr.getChildren().length === 1 && spag?.findType(typeExpr.concatTokens()) === undefined
+      ? new DDIC(this.highReg).lookupBuiltinType(typeExpr.concatTokens().toUpperCase())
+      : undefined;
+    return builtin instanceof VoidType ? undefined : builtin;
+  }
+
   private newParameters(found: ExpressionNode, name: string, highSyntax: ISyntaxResult, lowFile: ABAPFile): string | undefined {
+    if (found.findDirectExpression(Expressions.Let) !== undefined) {
+      return undefined; // todo, the LET variables must be outlined first
+    }
     const typeToken = found.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken();
     let extra = typeToken?.getStr() === "#" ? "" : " TYPE " + typeToken?.getStr();
-    const parameters = found.findFirstExpression(Expressions.ParameterListS);
+    const parameters = found.findDirectExpression(Expressions.ParameterListS);
     if (parameters) {
       extra = parameters ? extra + " EXPORTING " + parameters.concatTokens() : extra;
     } else if (typeToken) {
@@ -4697,7 +5236,7 @@ ${indentation}`;
         if (cdef && cdef.getMethodDefinitions === undefined) {
           return undefined; // something wrong
         }
-        const importing = this.findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
+        const importing = findConstructor(cdef, spag)?.getParameters().getDefaultImporting();
         if (importing) {
           extra += " EXPORTING " + importing + " = " + source;
         } else if (spag === undefined) {
@@ -4713,22 +5252,6 @@ ${indentation}`;
     const abap = `CREATE OBJECT ${name}${extra}.`;
 
     return abap;
-  }
-
-  private findConstructor(cdef: IClassDefinition | undefined, spag: ISpaghettiScopeNode | undefined): any {
-    let def = cdef;
-    while (def !== undefined) {
-      const method = def?.getMethodDefinitions().getByName("CONSTRUCTOR");
-      if (method) {
-        return method;
-      }
-      const name = def.getSuperClass();
-      if (name) {
-        def = spag?.findClassDefinition(name);
-      } else {
-        return undefined;
-      }
-    }
   }
 
 }

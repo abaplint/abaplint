@@ -42,7 +42,7 @@ export class EditDraft {
     }
 
     const str = this.rows[pos.getRow() - 1];
-    this.rows[pos.getRow() - 1] = str.substr(0, pos.getCol() - 1) + value + str.substr(pos.getCol() + value.length - 1);
+    this.rows[pos.getRow() - 1] = str.substring(0, pos.getCol() - 1) + value + str.substring(pos.getCol() + value.length - 1);
   }
 
   public toEdit(): IEdit {
@@ -228,14 +228,14 @@ export function applyEditSingle(reg: IRegistry, edit: IEdit) {
       if (e.range.start.getRow() === e.range.end.getRow()) {
         const line = rows[e.range.start.getRow() - 1];
         rows[e.range.start.getRow() - 1] =
-          line.substr(0, e.range.start.getCol() - 1) +
+          line.substring(0, e.range.start.getCol() - 1) +
           e.newText +
-          line.substr(e.range.end.getCol() - 1);
+          line.substring(e.range.end.getCol() - 1);
       } else {
         const first = rows[e.range.start.getRow() - 1];
-        let res = first.substr(0, e.range.start.getCol() - 1) + e.newText;
+        let res = first.substring(0, e.range.start.getCol() - 1) + e.newText;
         const last = rows[e.range.end.getRow() - 1];
-        res = res + last.substr(e.range.end.getCol() - 1);
+        res = res + last.substring(e.range.end.getCol() - 1);
         // delete middle lines
         rows.splice(e.range.start.getRow(), e.range.end.getRow() - e.range.start.getRow());
         // clean up

@@ -115,6 +115,20 @@ ENDCLASS.`, cnt: 0},
 TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
 DATA lt_tab TYPE ty_tab.
 DATA wk_row LIKE LINE OF lt_tab OCCURS 0 WITH HEADER LINE.`, cnt: 0},
+
+  {abap: `
+TYPES: BEGIN OF ty_item,
+         group_code TYPE c LENGTH 18,
+       END OF ty_item.
+DATA wa_item TYPE ty_item.
+SELECT-OPTIONS s_group FOR wa_item-group_code+3(5).`, cnt: 0},
+
+  {abap: `
+TYPES: BEGIN OF ty_item,
+         group_code TYPE c LENGTH 18,
+       END OF ty_item.
+DATA wa_item TYPE ty_item.
+SELECT-OPTIONS s_group FOR wa_item-group_name+3(5).`, cnt: 1},
 ];
 
 testRule(tests, UnknownTypes);
@@ -2684,6 +2698,22 @@ START-OF-SELECTION.
     let issues = runMulti([{filename: "zfoobar.prog.abap", contents: abap}]);
     issues = issues.filter(i => i.getKey() === key);
     expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("CDS simple type and CDS enumerated type", () => {
+    const abap = `
+DATA simple TYPE zsimple.
+DATA stacked TYPE zstacked.
+DATA enumerated TYPE zenum.
+DATA missing TYPE zmissing.`;
+    let issues = runMulti([
+      {filename: "zfoobar.prog.abap", contents: abap},
+      {filename: "zsimple.drty.acds", contents: "define type zsimple : abap.int4"},
+      {filename: "zstacked.drty.acds", contents: "define type zstacked : zsimple"},
+      {filename: "zenum.drty.acds", contents: "define type zenum : abap.int1 enum { ONE = initial; TWO = 2; }"},
+    ]);
+    issues = issues.filter(i => i.getKey() === key);
+    expect(issues.map(i => i.getMessage())).to.deep.equal([`Variable "MISSING" contains unknown: ZMISSING not found, lookup`]);
   });
 
 });

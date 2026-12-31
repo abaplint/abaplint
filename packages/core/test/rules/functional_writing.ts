@@ -2,6 +2,9 @@ import {FunctionalWriting} from "../../src/rules/functional_writing";
 import {testRule, testRuleFix} from "./_utils";
 
 const tests = [
+  {abap: "CALL METHOD: foo=>bar, foo=>baz.", cnt: 2, fix: false},
+  {abap: 'CALL METHOD " keep this comment\n  foo=>bar.', cnt: 1, fix: false},
+  {abap: "CALL METHOD foo=>bar PARAMETER-TABLE params.", cnt: 1, fix: false},
   {abap: "CALL METHOD zcl_class=>method( ).", cnt: 1},
   {abap: "CALL METHOD (lv_class_name)=>jump.", cnt: 0},
   {abap: "CALL METHOD mo_plugin->('SET_FILES').", cnt: 0},
@@ -47,6 +50,32 @@ START-OF-SELECTION.
 testRule(tests, FunctionalWriting);
 
 const fixTests = [
+  {
+    input: `  CALL METHOD me->obj->copy
+    EXPORTING
+      source = 1 " amount in cents
+* keep this comment
+    CHANGING
+      target = amount.`,
+    output: `  me->obj->copy(
+    EXPORTING
+      source = 1 " amount in cents
+* keep this comment
+    CHANGING
+      target = amount ).`,
+  },
+  {
+    input: `CALL METHOD foo=>bar(
+  " keep the parameter layout
+  iv_param = 'abc' ).`,
+    output: `foo=>bar(
+  " keep the parameter layout
+  iv_param = 'abc' ).`,
+  },
+  {
+    input: "CALL METHOD foo=>bar EXPORTING iv_param = 'abc' ##NO_TEXT.",
+    output: "foo=>bar( EXPORTING iv_param = 'abc' ) ##NO_TEXT.",
+  },
   {input: "CALL METHOD foo=>bar( ).", output: "foo=>bar( )."},
   {input: "CALL METHOD foo=>bar.", output: "foo=>bar( )."},
   {

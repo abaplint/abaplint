@@ -35,5 +35,5 @@ export function sessionVariableType(ddic: DDIC, name: string, infoText: string):
   if (variable === undefined) {
     return new UnknownType("CDS session variable " + name + " not found, " + infoText);
   }
-  return resolveCDSType(ddic, variable.type, infoText);
+  return resolveCDSType(ddic, variable.type, infoText).type;
 }

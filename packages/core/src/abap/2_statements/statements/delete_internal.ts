@@ -1,8 +1,8 @@
 import {IStatement} from "./_statement";
-import {seq, alt, opt, optPrio, per, plus, altPrio, verNotLang} from "../combi";
+import {seq, alt, opt, optPrio, per, plus, altPrio, ver, verNotLang, AlsoIn} from "../combi";
 import {Target, Source, Dynamic, ComponentCompare, ComponentCond, SimpleName, FieldOffset, FieldLength, SimpleFieldChain2} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
-import {LanguageVersion} from "../../../version";
+import {LanguageVersion, Release} from "../../../version";
 
 export class DeleteInternal implements IStatement {
 
@@ -15,8 +15,10 @@ export class DeleteInternal implements IStatement {
 
     const from = seq("FROM", Source);
 
-    const fromTo = seq(optPrio(from),
-                       optPrio(seq("TO", Source)));
+    const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
+
+    // USING KEY, FROM, TO and STEP in any order
+    const fromTo = opt(per(using, from, seq("TO", Source), step));
 
     // WHERE (dynamic) blocked in KeyUser
     const where = seq("WHERE", alt(ComponentCond, verNotLang(LanguageVersion.KeyUser, Dynamic)));
@@ -34,13 +36,16 @@ export class DeleteInternal implements IStatement {
 
     const f = seq(SimpleFieldChain2, optPrio(FieldOffset), optPrio(FieldLength));
 
-    const adjacent = seq("ADJACENT DUPLICATES FROM",
-                         Target,
-                         optPrio(using),
-                         opt(seq("COMPARING", altPrio("ALL FIELDS", plus(altPrio(f, Dynamic))))),
-                         optPrio(using));
+    const duplicates = seq("DUPLICATES FROM",
+                           Target,
+                           optPrio(using),
+                           opt(seq("COMPARING", altPrio("ALL FIELDS", plus(altPrio(f, Dynamic))))),
+                           optPrio(using));
 
-    return seq("DELETE", alt(table, adjacent, other));
+    const adjacent = seq("ADJACENT", duplicates);
+
+    // before "other", there it is the deletion from an internal table named "duplicates"
+    return seq("DELETE", alt(table, adjacent, ver(Release.Newest, duplicates), other));
   }
 
 }

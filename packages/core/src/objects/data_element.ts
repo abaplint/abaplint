@@ -1,6 +1,6 @@
 import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
 import * as Types from "../abap/types/basic";
 import {toNumber, xmlToArray} from "../xml_utils";
@@ -85,7 +85,7 @@ export class DataElement extends AbstractObject {
 
   /** parseType() cannot distinguish DEC, CURR, and QUAN because they all become PackedType.
    * Return the original DDIC datatype instead, resolving domain-backed data elements when possible. */
-  public getDataType(reg?: IRegistry): string | undefined {
+  public getDataType(reg?: IRegistryLookup): string | undefined {
     this.parse();
     if (this.parsedXML?.datatype) {
       return this.parsedXML.datatype;
@@ -95,7 +95,7 @@ export class DataElement extends AbstractObject {
 
   /** DDIC length, eg. number of digits for DEC, which parseType() cannot give.
    * Taken from the same place as getDataType(), ie. the data element or its domain. */
-  public getLength(reg?: IRegistry): number | undefined {
+  public getLength(reg?: IRegistryLookup): number | undefined {
     this.parse();
     if (this.parsedXML?.datatype) {
       return toNumber(this.parsedXML.leng);
@@ -104,7 +104,7 @@ export class DataElement extends AbstractObject {
   }
 
   /** DDIC decimals, taken from the same place as getDataType(), ie. the data element or its domain. */
-  public getDecimals(reg?: IRegistry): number | undefined {
+  public getDecimals(reg?: IRegistryLookup): number | undefined {
     this.parse();
     if (this.parsedXML?.datatype) {
       return toNumber(this.parsedXML.decimals);
@@ -112,7 +112,7 @@ export class DataElement extends AbstractObject {
     return this.findDomain(reg)?.getDecimals();
   }
 
-  private findDomain(reg?: IRegistry): Domain | undefined {
+  private findDomain(reg?: IRegistryLookup): Domain | undefined {
     if (reg && this.parsedXML?.refkind === "D" && this.parsedXML.domname) {
       const domain = reg.getObject("DOMA", this.parsedXML.domname);
       if (domain instanceof Domain) {
@@ -142,7 +142,7 @@ export class DataElement extends AbstractObject {
     return this.parsedXML?.dtelmaster;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     const references: IObjectAndToken[] = [];
     let lookup: ILookupResult | undefined;
 
@@ -214,10 +214,13 @@ export class DataElement extends AbstractObject {
       }
     }
 
+    const unresolved: string[] = [];
     if (lookup.object) {
       references.push({object: lookup.object});
+    } else if (this.parsedXML?.domname) {
+      unresolved.push(this.parsedXML.domname);
     }
-    reg.getDDICReferences().setUsing(this, references);
+    reg.getDDICReferences().setUsing(this, references, unresolved);
 
     if (!(lookup.type instanceof Types.UnknownType)) {
       // the referenced type might not exist or contain syntax errors(for CLAS)
@@ -234,6 +237,7 @@ export class DataElement extends AbstractObject {
 
     const start = Date.now();
     this.parsedXML = {};
+    this.dirty = false;
 
     const jsonFile = this.getAFFFile();
     if (jsonFile) {

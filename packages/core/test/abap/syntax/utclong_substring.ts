@@ -18,6 +18,7 @@ DATA u TYPE utclong.
 DATA u2 TYPE utclong.
 DATA s TYPE string.
 DATA off TYPE i.
+CONSTANTS len TYPE i VALUE 8.
 DATA struc TYPE ty_struc.
 DATA ref TYPE REF TO utclong.
 DATA sref TYPE REF TO ty_struc.
@@ -61,8 +62,13 @@ ${code}`;
     });
   }
 
-  // the offset 0 and the length "*" take the whole field
+  // the offset 0, the length "*" and the length 8 take the whole field
   const ok: string[] = [
+    `s = u(8).`,
+    `s = u+0(8).`,
+    `u(8) = s.`,
+    `s = u(len).`,
+    `u2 = <u>(8).`,
     `u2 = u+0.`,
     `u2 = u+00.`,
     `u2 = u(*).`,
@@ -70,6 +76,43 @@ ${code}`;
     `u+0 = u2.`,
     `u+0(*) = u2.`,
     `u2 = <u>+0(*).`,
+  ];
+
+  for (const abap of ok) {
+    it("ok: " + abap, () => {
+      const issues = runProgram(program(abap));
+      expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+    });
+  }
+});
+
+describe("syntax.ts, a utclong as offset or length", () => {
+  const program = (code: string): string => `
+DATA off TYPE utclong.
+DATA c TYPE c LENGTH 5.
+DATA s TYPE string.
+DATA i TYPE i.
+DATA n TYPE n LENGTH 1.
+${code}`;
+
+  const errors: string[] = [
+    `s = c+off.`,
+    `s = c(off).`,
+    `s = c+off(1).`,
+    `c+off = s.`,
+    `c(off) = s.`,
+  ];
+
+  for (const abap of errors) {
+    it("error: " + abap, () => {
+      const issues = runProgram(program(abap));
+      expect(issues.map(i => i.getMessage())).to.include(`"off" of type utclong cannot be used as an offset or length`);
+    });
+  }
+
+  const ok: string[] = [
+    `s = c+i(i).`,
+    `s = c+n(n).`,
   ];
 
   for (const abap of ok) {

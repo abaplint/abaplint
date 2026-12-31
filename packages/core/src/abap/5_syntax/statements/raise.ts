@@ -93,29 +93,17 @@ export class Raise implements StatementSyntax {
       RaiseWith.runSyntax(s, input);
     }
 
-    for (const s of node.findDirectExpressions(Expressions.Source)) {
-      Source.runSyntax(s, input);
-    }
-    for (const s of node.findDirectExpressions(Expressions.SimpleSource2)) {
-      Source.runSyntax(s, input);
+    // the exception object after EXCEPTION is checked above
+    for (const s of [...node.findDirectExpressions(Expressions.Source), ...node.findDirectExpressions(Expressions.SimpleSource2)]) {
+      if (s !== c) {
+        Source.runSyntax(s, input);
+      }
     }
 
     for (const s of node.findDirectExpressions(Expressions.MessageSource)) {
       MessageSource.runSyntax(s, input);
     }
 
-    const id = node.findExpressionAfterToken("ID")?.concatTokens();
-    let number = node.findDirectExpression(Expressions.MessageNumber)?.concatTokens();
-    if (number === undefined) {
-      const num = node.findExpressionAfterToken("NUMBER")?.concatTokens();
-      if (num?.startsWith("'")) {
-        number = num.substring(1, num.length - 1).toUpperCase();
-      }
-    }
-    if (id?.startsWith("'") && number) {
-      const messageClass = id.substring(1, id.length - 1).toUpperCase();
-      input.scope.getMSAGReferences().addUsing(input.filename, node.getFirstToken(), messageClass, number);
-    }
-
+    MessageSource.addIdReference(node, input);
   }
 }

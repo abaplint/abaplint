@@ -181,3 +181,62 @@ ENDCLASS.`;
     expect(issues.length).to.equals(0);
   });
 });
+describe("rule, remove_descriptions, parameter and exception descriptions", () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_CLAS" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <VSEOCLASS>
+    <CLSNAME>ZCL_SUBDESC</CLSNAME>
+    <LANGU>E</LANGU>
+    <DESCRIPT>Sub descriptions</DESCRIPT>
+    <STATE>1</STATE>
+    <CLSCCINCL>X</CLSCCINCL>
+    <FIXPT>X</FIXPT>
+    <UNICODE>X</UNICODE>
+   </VSEOCLASS>
+   <DESCRIPTIONS_SUB>
+    <SEOSUBCOTX>
+     <CMPNAME>RUN</CMPNAME>
+     <SCONAME>CX_STATIC_CHECK</SCONAME>
+     <LANGU>E</LANGU>
+     <DESCRIPT>Exception</DESCRIPT>
+    </SEOSUBCOTX>
+    <SEOSUBCOTX>
+     <CMPNAME>RUN</CMPNAME>
+     <SCONAME>CX_STATIC_CHECK</SCONAME>
+     <LANGU>D</LANGU>
+     <DESCRIPT>Ausnahme</DESCRIPT>
+    </SEOSUBCOTX>
+    <SEOSUBCOTX>
+     <CMPNAME>RUN</CMPNAME>
+     <SCONAME>IV_INPUT</SCONAME>
+     <LANGU>E</LANGU>
+     <DESCRIPT>Input</DESCRIPT>
+    </SEOSUBCOTX>
+   </DESCRIPTIONS_SUB>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+  const abap = `
+CLASS zcl_subdesc DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run IMPORTING iv_input TYPE i RAISING cx_static_check.
+ENDCLASS.
+CLASS zcl_subdesc IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+
+  it("reports each parameter/exception description once", async () => {
+    const reg = new Registry().addFile(new MemoryFile("zcl_subdesc.clas.xml", xml));
+    reg.addFile(new MemoryFile("zcl_subdesc.clas.abap", abap));
+    await reg.parseAsync();
+    const issues = new RemoveDescriptions().initialize(reg).run(reg.getFirstObject()!);
+
+    expect(issues.length).to.equals(2);
+    expect(issues[0].getMessage()).to.contain("RUN/CX_STATIC_CHECK");
+    expect(issues[1].getMessage()).to.contain("RUN/IV_INPUT");
+  });
+});
