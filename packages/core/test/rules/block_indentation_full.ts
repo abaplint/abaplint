@@ -75,7 +75,7 @@ ENDIF.
     output: `IF a = 1
   AND " first
     b = 2
-* second
+  " second
   AND c = 3 " third
 .
 ENDIF.
@@ -379,7 +379,7 @@ CLASS lcl IMPLEMENTATION.
 
       TRY.
           foo( ).
-* star
+          " star
           " in front of catch
         CATCH cx.
       ENDTRY.
@@ -440,6 +440,46 @@ READ TABLE tab INTO row WITH KEY
     ).
 `,
   },
+  {
+    title: "comments that start with *",
+    input: `*&---*
+* report
+FORM foo.
+IF a = 1.
+*  b = 2.
+*!no doc
+*#EC no pseudo comment
+***
+DATA: b TYPE i,
+*     c TYPE i,
+      d TYPE i.
+foo( a = 1
+* second
+     b = 2 ).
+ENDIF.
+ENDFORM.
+`,
+    output: `"&---*
+" report
+FORM foo.
+  IF a = 1.
+    "  b = 2.
+    " !no doc
+    " #EC no pseudo comment
+    "**
+    DATA:
+      b TYPE i,
+      "     c TYPE i,
+      d TYPE i.
+    foo(
+      a = 1
+      " second
+      b = 2
+    ).
+  ENDIF.
+ENDFORM.
+`,
+  },
 ];
 
 const good = [
@@ -450,6 +490,9 @@ const good = [
   "IF a = 1 AND ( b = 2 OR c = 3 ).\nENDIF.\n",
   "a = b+1(2).\n",
   "a = |x   { b }   y| && `   ` && 'a   b'. \" comment   with   blanks\n",
+  // comments of tools
+  "FORM foo.\n*\"*\"Local Interface:\n*{   INSERT\n  a = 1.\n*}   INSERT\n*$*$-Start: (1)\nENDFORM.\n",
+  "DEFINE foo.\n* comment\n  a = 1.\nEND-OF-DEFINITION.\n",
   "EXEC SQL.\n  SELECT   a   FROM b\nENDEXEC.\n",
   // a comment in front of WHEN is about the block or about the next WHEN
   "CASE a.\n  WHEN 1.\n  \" two\n  WHEN 2.\n    foo( ).\n    \" foo\n  WHEN 3.\nENDCASE.\n",

@@ -73,6 +73,8 @@ The option fullFormat checks the full format of the code. There is one format an
 same everywhere. Nothing is aligned with other lines, and one step is always two blanks. In addition to the above:
 - statements, chains and comments are indented like the default of the rule indentation, with one statement per line
 - keywords are upper case and identifiers lower case, like the default of the rule keyword_case
+- comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
+with *", *{, *} or *$, which are from tools
 - there is one blank where the code has more than one, also in front of a comment, and none in front of the end of the statement
 - there is at most one empty line in a row, none at the start of the file, no blanks at the end of a line, and one line break at
 the end of the file
@@ -86,8 +88,8 @@ words like EXPORTING are alone on their lines, with each parameter on a line of 
 - if a SELECT is not on one line, then each clause starts a line, and also each field if the fields are not on one line
 - all other lines are indented by one step from the start of the statement or argument
 
-Line breaks are only added for these cases, there is no maximum length of a line. Native SQL, the content of macros, comments that
-start with "*", and statements with syntax errors are not changed. The indentation is not checked in files with syntax errors.
+Line breaks are only added for these cases, there is no maximum length of a line. Native SQL, the content of macros,
+and statements with syntax errors are not changed. The indentation, also of comments, is not checked in files with syntax errors.
 
 Rules to switch off with fullFormat, as this rule decides the layout:
 - these contradict it, their quick fixes and the one of this rule undo each other: align_parameters, align_pseudo_comments,
@@ -282,7 +284,8 @@ l_text = me->reader(
       const token = statement.getFirstToken();
       const row = token.getRow();
       const after = next.get(statement);
-      if (inside[row] === true || token.getStr().startsWith("\"") === false
+      const text = this.formatComment(token.getStr());
+      if (inside[row] === true || text.startsWith("\"") === false
           || this.isOtherLanguage(previous) || this.isOtherLanguage(after)) {
         continue;
       }
@@ -301,12 +304,24 @@ l_text = me->reader(
         blanks = outer !== undefined && outer < block && before.length === outer ? outer : block;
         message = `Indent the comment to column ${blanks + 1}`;
       }
-      if (before !== code + " ".repeat(blanks)) {
-        const fix = EditHelper.replaceRange(file, new Position(row, code.length + 1), token.getStart(), " ".repeat(blanks));
+      if (text !== token.getStr()) {
+        message = "Start the comment with a quotation mark";
+      }
+      if (before !== code + " ".repeat(blanks) || text !== token.getStr()) {
+        const fix = EditHelper.replaceRange(file, new Position(row, code.length + 1), token.getEnd(), " ".repeat(blanks) + text);
         issues.push(Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity, fix));
       }
     }
     return issues;
+  }
+
+  /** a comment that starts with "*" gets a quotation mark instead, so it can be indented */
+  private formatComment(comment: string): string {
+    if (/^\*(?!["{}$])/.test(comment) === false) {
+      return comment; // also the comments of tools: interfaces of function modules, modifications and enhancements
+    }
+    // not ABAP Doc or a pseudo comment
+    return "\"" + (/^\*[!#@]/.test(comment) ? " " : "") + comment.substring(1);
   }
 
   private isOtherLanguage(statement: StatementNode | undefined): boolean {
@@ -601,6 +616,7 @@ l_text = me->reader(
 
     const indent = this.indentation(last) + (isClosing ? STEP : 0);
     const middle = lines.slice(1)
+      .map(l => l.startsWith("*") ? this.formatComment(l) : l)
       .map(l => l.trim() === "" || l.startsWith("*") ? l.trimEnd() : " ".repeat(indent) + l.trim())
       .filter((l, i, list) => l !== "" || i === 0 || list[i - 1] !== "");
     return [first, ...middle, last].join(newline);
