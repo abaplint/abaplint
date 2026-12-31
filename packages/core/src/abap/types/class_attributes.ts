@@ -3,9 +3,10 @@ import * as Statements from "../2_statements/statements";
 import * as Expressions from "../2_statements/expressions";
 import {ClassAttribute} from "./class_attribute";
 import {ClassConstant} from "./class_constant";
-import {StructureNode, StatementNode} from "../nodes";
+import {StructureNode, StatementNode, TokenNode, ExpressionNode} from "../nodes";
+import {INode} from "../nodes/_inode";
 import {Visibility} from "../4_file_information/visibility";
-import {TypedIdentifier} from "./_typed_identifier";
+import {IdentifierMeta, TypedIdentifier} from "./_typed_identifier";
 import {ClassData as ClassDataStatement} from "../5_syntax/statements/class_data";
 import {ClassData as ClassDataStructure} from "../5_syntax/structures/class_data";
 import {Data as DataStatement} from "../5_syntax/statements/data";
@@ -21,32 +22,32 @@ import {Type} from "../5_syntax/statements/type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {ReferenceType} from "../5_syntax/_reference";
 import {Alias} from "./alias";
+import {checkDataValues} from "./_data_values";
 import {IInterfaceDefinition} from "./_interface_definition";
+import {ObjectOriented} from "../5_syntax/_object_oriented";
 
 export class Attributes implements IAttributes {
   private readonly static: ClassAttribute[];
   private readonly instance: ClassAttribute[];
   private readonly constants: ClassConstant[];
   private readonly types: TypeDefinitions;
-  private readonly tlist: {type: TypedIdentifier, visibility: Visibility}[];
   private readonly filename: string;
   private readonly aliases: Alias[];
   private readonly declaredInterfaces: string[];
-  private readonly all: readonly ClassAttribute[];
+  private readonly all: ClassAttribute[];
   private readonly byName: {[index: string]: ClassAttribute | ClassConstant};
 
-  public constructor(node: StructureNode, input: SyntaxInput) {
+  /** empty until parse() is called, so that the definition can already refer to the attributes while they are parsed */
+  public constructor(filename: string) {
     this.static = [];
     this.instance = [];
     this.constants = [];
     this.aliases = [];
     this.declaredInterfaces = [];
-    this.tlist = [];
-    this.filename = input.filename;
-    this.parse(node, input);
-    this.all = this.static.concat(this.instance);
-    this.byName = this.buildByName();
-    this.types = new TypeDefinitions(this.tlist);
+    this.all = [];
+    this.byName = {};
+    this.types = new TypeDefinitions([]);
+    this.filename = filename;
   }
 
   public getTypes(): TypeDefinitions {
@@ -107,31 +108,8 @@ export class Attributes implements IAttributes {
     return this.byName[name.toUpperCase()];
   }
 
-/////////////////////////////
-
-  private buildByName(): {[index: string]: ClassAttribute | ClassConstant} {
-    const ret: {[index: string]: ClassAttribute | ClassConstant} = {};
-
-    for (const a of this.static) {
-      ret[a.getName().toUpperCase()] = a;
-    }
-    for (const a of this.instance) {
-      const name = a.getName().toUpperCase();
-      if (ret[name] === undefined) {
-        ret[name] = a;
-      }
-    }
-    for (const a of this.constants) {
-      const name = a.getName().toUpperCase();
-      if (ret[name] === undefined) {
-        ret[name] = a;
-      }
-    }
-
-    return ret;
-  }
-
-  private parse(node: StructureNode, input: SyntaxInput): void {
+  /** adds the components one by one, a component can refer to those declared before it */
+  public parse(node: StructureNode, input: SyntaxInput): void {
     const cdef = node.findDirectStructure(Structures.ClassDefinition);
     if (cdef) {
       for (const i of cdef.findAllStatements(Statements.InterfaceDef)) {
@@ -161,6 +139,33 @@ export class Attributes implements IAttributes {
     throw new Error("MethodDefinition, expected ClassDefinition or InterfaceDefinition");
   }
 
+/////////////////////////////
+
+  private addStatic(attr: ClassAttribute) {
+    // the static attributes are first in the list of all
+    this.all.splice(this.static.length, 0, attr);
+    this.static.push(attr);
+    this.addByName(attr);
+  }
+
+  private addInstance(attr: ClassAttribute) {
+    this.all.push(attr);
+    this.instance.push(attr);
+    this.addByName(attr);
+  }
+
+  private addConstant(attr: ClassConstant) {
+    this.constants.push(attr);
+    this.addByName(attr);
+  }
+
+  private addByName(attr: ClassAttribute | ClassConstant) {
+    const name = attr.getName().toUpperCase();
+    if (this.byName[name] === undefined) {
+      this.byName[name] = attr;
+    }
+  }
+
   private parseSection(node: StructureNode | undefined, visibility: Visibility, input: SyntaxInput): void {
     if (node === undefined) {
       return;
@@ -172,22 +177,22 @@ export class Attributes implements IAttributes {
         if (ctyp instanceof Structures.Data) {
           const found = DataStructure.runSyntax(c, input);
           if (found !== undefined) {
-            const attr = new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
-            this.instance.push(attr);
+            const attr = new ClassAttribute(found, visibility, this.withReadOnly(found, c.getFirstStatement()), found.getValue());
+            this.addInstance(attr);
             input.scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Structures.ClassData) {
           const found = new ClassDataStructure().runSyntax(c, input);
           if (found !== undefined) {
-            const attr = new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
-            this.static.push(attr);
+            const attr = new ClassAttribute(found, visibility, this.withReadOnly(found, c.getFirstStatement()), found.getValue());
+            this.addStatic(attr);
             input.scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Structures.Constants) {
           const {type: found, values} = new Constants().runSyntax(c, input);
           if (found !== undefined) {
             const attr = new ClassConstant(found, visibility, values);
-            this.constants.push(attr);
+            this.addConstant(attr);
             input.scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Structures.TypeEnum) {
@@ -195,24 +200,24 @@ export class Attributes implements IAttributes {
           for (const v of values) {
           // for now add ENUM values as constants
             const attr = new ClassConstant(v, visibility, "novalueClassAttributeEnum");
-            this.constants.push(attr);
+            this.addConstant(attr);
             input.scope.addIdentifier(attr);
           }
           for (const t of types) {
-            this.tlist.push({type: t, visibility});
+            this.types.add({type: t, visibility});
 //            scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Structures.TypeMesh) {
           const res = new TypeMesh().runSyntax(c, input);
           if (res) {
             input.scope.addType(res);
-            this.tlist.push({type: res, visibility});
+            this.types.add({type: res, visibility});
           }
         } else if (ctyp instanceof Structures.Types) {
           const res = new Types().runSyntax(c, input);
           if (res) {
             input.scope.addType(res);
-            this.tlist.push({type: res, visibility});
+            this.types.add({type: res, visibility});
           }
         } else {
           // begin recursion
@@ -220,23 +225,25 @@ export class Attributes implements IAttributes {
         }
       } else if (c instanceof StatementNode) {
         if (ctyp instanceof Statements.Data) {
-          this.instance.push(this.parseAttribute(c, visibility, input));
+          this.addInstance(this.parseAttribute(c, visibility, input));
         } else if (ctyp instanceof Statements.ClassData) {
-          this.static.push(this.parseAttribute(c, visibility, input));
+          this.addStatic(this.parseAttribute(c, visibility, input));
         } else if (ctyp instanceof Statements.Aliases) {
           this.parseAlias(c, visibility, input);
+        } else if (ctyp instanceof Statements.InterfaceDef) {
+          checkDataValues(c, input);
         } else if (ctyp instanceof Statements.Constant) {
           const found = new ConstantStatement().runSyntax(c, input);
           if (found) {
             const attr = new ClassConstant(found, visibility, found.getValue());
-            this.constants.push(attr);
+            this.addConstant(attr);
             input.scope.addIdentifier(attr);
           }
         } else if (ctyp instanceof Statements.Type) {
           const res = new Type().runSyntax(c, input);
           if (res) {
             input.scope.addType(res);
-            this.tlist.push({type: res, visibility});
+            this.types.add({type: res, visibility});
           }
         }
       }
@@ -256,12 +263,14 @@ export class Attributes implements IAttributes {
       if (idef) {
         input.scope.addReference(compToken, idef, ReferenceType.ObjectOrientedReference, input.filename, {ooName: name.toUpperCase(), ooType: "INTF"});
 
-        const foundType = idef.getTypeDefinitions()!.getByName(compName.split("~")[1]);
+        // the component can be an alias declared in the interface
+        const helper = new ObjectOriented(input.scope);
+        const foundType = helper.searchTypeName(idef, compName.split("~")[1]);
         if (foundType) {
           input.scope.addTypeNamed(aliasName.getStr(), foundType);
         }
 
-        const foundAttribute = idef.getAttributes().findByName(compName.split("~")[1]);
+        const foundAttribute = helper.searchAttributeOrConstant(idef, compName.split("~")[1]);
         if (foundAttribute) {
           input.scope.addNamedIdentifier(aliasName.getStr(), foundAttribute);
         }
@@ -329,7 +338,29 @@ export class Attributes implements IAttributes {
 
     input.scope.addIdentifier(found);
 
-    return new ClassAttribute(found, visibility, found.getMeta(), found.getValue());
+    const definition = node.findDirectExpression(Expressions.DataDefinition);
+    return new ClassAttribute(found, visibility, this.withReadOnly(found, definition), found.getValue());
+  }
+
+  /** adds AttributeReadOnly to the meta if the declaration has the addition READ-ONLY */
+  private withReadOnly(found: TypedIdentifier, node: INode | undefined): readonly IdentifierMeta[] {
+    const meta = found.getMeta();
+    if (node === undefined || meta.includes(IdentifierMeta.AttributeReadOnly)) {
+      return meta;
+    }
+    // the addition is parsed as part of a table type or derived type
+    const nodes: INode[] = [node];
+    if (node instanceof ExpressionNode) {
+      nodes.push(...node.findDirectExpressions(Expressions.TypeTable), ...node.findDirectExpressions(Expressions.TypeStructure));
+    }
+    for (const n of nodes) {
+      // READ-ONLY is three tokens, a character literal 'READ-ONLY' is one
+      const words = n.getChildren().filter(c => c instanceof TokenNode).map(c => c.getFirstToken().getStr().toUpperCase());
+      if (words.some((w, i) => w === "READ" && words[i + 1] === "-" && words[i + 2] === "ONLY")) {
+        return [...meta, IdentifierMeta.AttributeReadOnly];
+      }
+    }
+    return meta;
   }
 
 }

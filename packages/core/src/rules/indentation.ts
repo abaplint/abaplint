@@ -12,9 +12,11 @@ import {DDIC} from "../ddic";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 import {EditHelper} from "../edit_helper";
+import {getCachedRawRows} from "../files/raw_rows_cache";
+import {mergeEdits} from "./_procedure_analysis";
 import {ABAPFile} from "../abap/abap_file";
 import {StatementNode} from "../abap/nodes";
-import {NativeSQL} from "../abap/2_statements/statements/_statement";
+import {Comment, NativeSQL} from "../abap/2_statements/statements/_statement";
 
 export class IndentationConf extends BasicRuleConfig {
   /** Ignore global exception classes */
@@ -99,7 +101,8 @@ ENDCLASS.`,
     const ret: Issue[] = [];
     let previous: StatementNode | undefined = undefined;
 
-    for (const statement of file.getStatements()) {
+    const statements = file.getStatements();
+    for (const [index, statement] of statements.entries()) {
       const position = statement.getFirstToken().getStart();
       if (position instanceof VirtualPosition) {
         continue;
@@ -133,7 +136,7 @@ ENDCLASS.`,
         }
       }
 
-      if (statement.get() instanceof NativeSQL) {
+      if (statement.get() instanceof NativeSQL || statement.get() instanceof Comment) {
         continue;
       }
 
@@ -146,7 +149,22 @@ ENDCLASS.`,
 
       if (indent && indent > 0 && indent !== position.getCol()) {
         const expected = indent - 1;
-        const fix = EditHelper.replaceRange(file, new Position(position.getRow(), 1), position, " ".repeat(expected));
+        const edits = [EditHelper.replaceRange(file, new Position(position.getRow(), 1), position, " ".repeat(expected))];
+        const delta = indent - position.getCol();
+        const lastRow = this.lastRow(statements, index);
+        for (let row = position.getRow() + 1; row <= lastRow; row++) {
+          const line = getCachedRawRows(file)[row - 1];
+          const spaces = line.search(/\S/);
+          if (spaces < 0 || line.startsWith("*")) {
+            continue;
+          }
+          // Moving a multiplication operator into column one would turn it into a comment.
+          const shifted = Math.max(line[spaces] === "*" ? 1 : 0, spaces + delta);
+          if (shifted !== spaces) {
+            edits.push(EditHelper.replaceRange(file, new Position(row, 1), new Position(row, spaces + 1), " ".repeat(shifted)));
+          }
+        }
+        const fix = mergeEdits(file, edits);
         const message = "Indentation problem, expected " + expected + " spaces";
         const issue = Issue.atPosition(file, position, message, this.getMetadata().key, this.conf.severity, fix);
         ret.push(issue);
@@ -159,5 +177,23 @@ ENDCLASS.`,
     }
 
     return ret;
+  }
+
+  // The parser splits a chain at commas and lists comments separately.
+  private lastRow(statements: readonly StatementNode[], index: number): number {
+    const colon = statements[index].getColon();
+    let last = statements[index];
+    if (colon) {
+      for (let i = index + 1; i < statements.length; i++) {
+        const next = statements[i];
+        if (next.get() instanceof Comment) {
+          continue;
+        } else if (!next.getColon()?.getStart().equals(colon.getStart())) {
+          break;
+        }
+        last = next;
+      }
+    }
+    return last.getLastToken().getRow();
   }
 }

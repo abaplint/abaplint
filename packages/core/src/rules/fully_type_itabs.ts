@@ -5,8 +5,11 @@ import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
+import {endsProcedure, startsProcedure} from "./_statement_blocks";
 
 export class FullyTypeITabsConf extends BasicRuleConfig {
+  /** Ignore DATA declarations in methods, forms and function modules */
+  public ignoreLocalVariables?: boolean = false;
 }
 
 export class FullyTypeITabs extends ABAPRule {
@@ -36,9 +39,20 @@ DATA lt_bar TYPE STANDARD TABLE OF ty.`,
 
   public runParsed(file: ABAPFile): Issue[] {
     const issues: Issue[] = [];
+    let ignoreData = false;
 
     for (const statement of file.getStatements()) {
-      if (!(statement.get() instanceof Statements.Data || statement.get() instanceof Statements.Type)) {
+      const s = statement.get();
+      if (this.conf.ignoreLocalVariables === true) {
+        if (startsProcedure(statement)) {
+          // Dialog modules share the global data of the program.
+          ignoreData = !(s instanceof Statements.Module);
+        } else if (endsProcedure(statement)) {
+          ignoreData = false;
+        }
+      }
+
+      if (!(s instanceof Statements.Type || (s instanceof Statements.Data && !ignoreData))) {
         continue;
       }
 

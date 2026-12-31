@@ -1,8 +1,8 @@
 import {SyntaxInput} from "../_syntax_input";
 import {Data as DataSyntax} from "../statements/data";
-import {IStructureComponent} from "../../types/basic";
 import {StatementNode, StructureNode, TokenNode} from "../../nodes";
-import {Identifier as TokenIdentifier} from "../../1_lexer/tokens/identifier";
+import {OpenStructure} from "../_open_structure";
+import {definitionToken} from "../_dashed_variable";
 import {Type} from "../statements/type";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {Types} from "./types";
@@ -26,15 +26,16 @@ export class Data {
       return undefined;
     }
 
-    const nameExpr = node.findFirstExpression(Expressions.DefinitionName)!;
-    let name = nameExpr.getFirstToken();
-    if (nameExpr.countTokens() > 1) { // workaround for names with dashes
-      name = new TokenIdentifier(name.getStart(), nameExpr.concatTokens());
-    }
+    const name = definitionToken(node.findFirstExpression(Expressions.DefinitionName)!);
+    return input.scope.declareStructure({kind: "data", name, filename: input.filename, components: []},
+                                        open => this.runComponents(node, input, open));
+  }
+
+  private static runComponents(node: StructureNode, input: SyntaxInput, {name, components}: OpenStructure): TypedIdentifier {
     let table: boolean = false;
+    let initialSize: number | undefined = undefined;
     const values: {[index: string]: string} = {};
 
-    const components: IStructureComponent[] = [];
     for (const c of node.getChildren()) {
       const ctyp = c.get();
       if (c instanceof StatementNode && ctyp instanceof Statements.Data) {
@@ -58,13 +59,17 @@ export class Data {
       } else if (c instanceof StatementNode && ctyp instanceof Statements.DataBegin) {
         if (c.findDirectTokenByText("OCCURS")) {
           table = true;
+          const size = c.findExpressionAfterToken("OCCURS");
+          if (size?.get() instanceof Expressions.Integer) {
+            initialSize = parseInt(size.concatTokens(), 10);
+          }
         }
       } else if (c instanceof StatementNode && ctyp instanceof Statements.IncludeType) {
         // INCLUDES
         const found = new IncludeType().runSyntax(c, input);
         if (found instanceof Basic.VoidType) {
           if (table === true) {
-            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default});
+            const ttyp = new Basic.TableType(found, {withHeader: true, keyType: Basic.TableKeyType.default, initialSize});
             return new TypedIdentifier(name, input.filename, ttyp);
           } else {
             return new TypedIdentifier(name, input.filename, found);
@@ -81,7 +86,7 @@ export class Data {
 
     if (table === true) {
       return new TypedIdentifier(name, input.filename, new Basic.TableType(
-        new Basic.StructureType(components), {withHeader: true, keyType: Basic.TableKeyType.default}));
+        new Basic.StructureType(components), {withHeader: true, keyType: Basic.TableKeyType.default, initialSize}));
     } else {
       const val = Object.keys(values).length > 0 ? values : undefined;
       return new TypedIdentifier(name, input.filename, new Basic.StructureType(components), undefined, val);

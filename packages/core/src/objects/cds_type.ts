@@ -6,7 +6,7 @@ import {CDSParser} from "../cds/cds_parser";
 import {resolveCDSType} from "../cds/_cds_types";
 import {CDSEnumeration, CDSType as CDSTypeExpression} from "../cds/expressions";
 import {DDIC} from "../ddic";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {AbstractObject} from "./_abstract_object";
 import {IParseResult} from "./_iobject";
 
@@ -52,7 +52,7 @@ export class CDSType extends AbstractObject {
   }
 
   /** a simple type is typed by a built-in type, a data element or another simple type, an enumerated type is void */
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     const typeNode = this.getTree()?.findDirectExpression(CDSTypeExpression);
     if (typeNode === undefined) {
       return new UnknownType("DRTY " + this.getName() + ", parser error");

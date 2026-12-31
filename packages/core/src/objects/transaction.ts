@@ -22,6 +22,8 @@ export class Transaction extends AbstractObject {
     return {
       maxLength: 20,
       allowNamespace: true,
+      // names can contain "+"
+      customRegex: /^(\/[A-Z_\d]{3,8}\/)?[A-Z_\d<> +]+$/i,
     };
   }
 

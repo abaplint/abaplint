@@ -15,6 +15,8 @@ export const enum IdentifierMeta {
   FormParameter = "form_parameter",
   FormParameterStructure = "form_parameter_structure",
   ReadOnly = "read_only",
+  /** a class or interface attribute declared with the addition READ-ONLY, it can be changed only inside its class */
+  AttributeReadOnly = "attribute_read_only",
   Tables = "tables",
   Abstract = "abstract",
   PassByValue = "pass_by_value",
@@ -24,6 +26,8 @@ export const enum IdentifierMeta {
   Static = "static",
   Enum = "enum",
   SelectionScreenTab = "selection_screen_tab",
+  /** a selection table declared with SELECT-OPTIONS for a data object, not for a dynamic name */
+  SelectOption = "select_option",
   /** a field symbol typed c, n, x or p without a length, the length is taken from what it points to */
   GenericLength = "generic_length",
 // todo, MethodPreferred

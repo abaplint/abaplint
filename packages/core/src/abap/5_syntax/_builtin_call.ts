@@ -81,7 +81,11 @@ export class BuiltInCall {
 
   // the call has a single argument, without a parameter name, that is a data object and not an expression
   public static hasDataObjectArgument(call: ExpressionNode): boolean {
-    const argument = this.unnamedArgument(call);
+    return this.isDataObject(this.unnamedArgument(call));
+  }
+
+  // the source is a data object and not an expression
+  public static isDataObject(argument: ExpressionNode | undefined): boolean {
     const children = argument?.getChildren() || [];
     // a literal or a text symbol, text-001
     if (children.length === 1

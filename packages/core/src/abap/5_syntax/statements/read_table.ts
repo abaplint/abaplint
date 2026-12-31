@@ -1,22 +1,35 @@
 import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
-import {VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType, ObjectReferenceType, StringType, TableAccessType} from "../../types/basic";
+import {
+  VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType,
+  ObjectReferenceType, StringType, TableAccessType, TableKeyType, CharacterType, HexType,
+} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {ComponentCompareSimple} from "../expressions/component_compare_simple";
 import {StatementSyntax} from "../_statement_syntax";
+import {checkDynamicKeyNames, readDynamicNames} from "../_using_key";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping, checkFieldSymbolTyping} from "../_typing_check";
 import {BuiltIn} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {Release, releaseAtLeast} from "../../../version";
+import {FieldLength} from "../expressions/field_length";
+import {FieldOffset} from "../expressions/field_offset";
+import {ComponentCond} from "../expressions/component_cond";
+import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
     const concat = node.concatTokens().toUpperCase();
     const sources = node.findDirectExpressionsMulti([Expressions.Source, Expressions.SimpleSource2]);
 
@@ -40,6 +53,14 @@ export class ReadTable implements StatementSyntax {
       rowType = rowType.getRowType();
     }
 
+    // TRANSPORTING NO FIELDS is a ReadTableTarget, next to it the statement can take another TRANSPORTING
+    if (node.findDirectExpression(Expressions.ReadTableTarget)?.findDirectTokenByText("TRANSPORTING") !== undefined
+        && node.findDirectTokenByText("TRANSPORTING") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING can only be specified once";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     const components = node.findDirectExpression(Expressions.ComponentCompareSimple);
     if (components !== undefined) {
       ComponentCompareSimple.runSyntax(components, input, rowType);
@@ -48,7 +69,30 @@ export class ReadTable implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), keyMessage));
         return;
       }
+      if (concat.includes(" WITH TABLE KEY ")) {
+        const tableKeyMessage = this.checkTableKeyComplete(node, components, sourceType, firstSource.concatTokens(), input);
+        if (tableKeyMessage !== undefined) {
+          input.issues.push(syntaxIssue(input, components.getFirstToken(), tableKeyMessage));
+          return;
+        }
+      }
     }
+
+    const cond = node.findDirectExpression(Expressions.ComponentCond);
+    if (cond !== undefined) {
+      ComponentCond.runSyntax(cond, input, rowType);
+      if (checkWhereStringOffset(cond, rowType, input) === true) {
+        return;
+      }
+      if (sourceType instanceof TableType && node.findDirectTokenByText("USING") !== undefined) {
+        const whereMessage = checkSecondaryKeyWhere(node, cond, sourceType, "READ TABLE", input);
+        if (whereMessage !== undefined) {
+          input.issues.push(syntaxIssue(input, node.getFirstToken(), whereMessage));
+          return;
+        }
+      }
+    }
+    readDynamicNames(node, input);
 
     const indexSource = node.findExpressionAfterToken("INDEX");
     if (indexSource) {
@@ -57,7 +101,9 @@ export class ReadTable implements StatementSyntax {
         const message = "READ TABLE, INDEX must be simple, got " + indexType?.constructor.name;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (sourceType instanceof TableType && sourceType.getAccessType() === TableAccessType.hashed) {
+      } else if (sourceType instanceof TableType
+          && sourceType.getAccessType() === TableAccessType.hashed
+          && this.usesSecondaryIndex(node, sourceType) === false) {
         const message = "INDEX on hashed table not possible";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
@@ -97,6 +143,7 @@ export class ReadTable implements StatementSyntax {
 
     const target = node.findDirectExpression(Expressions.ReadTableTarget);
     if (target) {
+      const tableRowType = rowType;
       if (concat.includes(" REFERENCE INTO ")) {
         rowType = new DataReference(rowType);
       }
@@ -108,14 +155,30 @@ export class ReadTable implements StatementSyntax {
         InlineData.runSyntax(inline, input, rowType);
       } else if (fst) {
         FSTarget.runSyntax(fst, input, InlineFS.typeForTableRow(rowType));
+        // with CASTING the row takes the type of the field symbol, the addition can also be separate from the target
+        const casting = target.findDirectTokenByText("CASTING") !== undefined
+          || node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(fst, tableRowType, input)) {
+          return;
+        }
       } else if (t) {
         const targetType = Target.runSyntax(t, input);
         if (new TypeUtils(input.scope).isAssignable(rowType, targetType) === false) {
           const message = "Incompatible types";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
+        } else if (concat.includes(" REFERENCE INTO ") && checkDataReferenceTyping(t, rowType, targetType, input)) {
+          return;
         }
       }
+    }
+
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS next to another target
+    const targetKind = target?.getFirstToken().getStr().toUpperCase();
+    if ((targetKind === "ASSIGNING" || targetKind === "REFERENCE") && node.findDirectTokenByText("NO") !== undefined) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     if (target === undefined && concat.includes(" TRANSPORTING NO FIELDS ") === false) {
@@ -127,23 +190,35 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+    if (input.scope.isAnyOO() && this.isWorkAreaNotFilled(node, target)) {
+      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with INTO, except with COMPARING";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     const transporting = node.findDirectExpression(Expressions.TransportingFields);
+    if (transporting) {
+      readDynamicNames(transporting, input);
+    }
     if (transporting
         && !(rowType instanceof VoidType)
         && !(rowType instanceof UnknownType)
         && !(rowType instanceof AnyType)) {
-      if (!(rowType instanceof StructureType)) {
+      const fields = transporting.findDirectExpressions(Expressions.FieldSub)
+        .map(f => f.concatTokens())
+        // the pseudo component table_line is the whole row, for any row type
+        .filter(f => f.toUpperCase() !== "TABLE_LINE");
+      if (fields.length > 0 && !(rowType instanceof StructureType)) {
         const message = "READ TABLE, source not structured";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      for (const t of transporting?.findDirectExpressions(Expressions.FieldSub) || []) {
-        const field = t.concatTokens();
+      for (const field of fields) {
         if (field.includes("-")) {
           // todo
           continue;
         }
-        if (rowType.getComponentByName(field) === undefined) {
+        if (rowType instanceof StructureType && rowType.getComponentByName(field) === undefined) {
           const message = "READ TABLE, field " + field + " not found in source";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
@@ -151,6 +226,155 @@ export class ReadTable implements StatementSyntax {
       }
     }
 
+  }
+
+  // the work area of INTO has no use with TRANSPORTING NO FIELDS, unless COMPARING reads it; outside of
+  // ABAP Objects this is expected to be tolerated
+  private isWorkAreaNotFilled(node: StatementNode, target: ExpressionNode | undefined): boolean {
+    // "NO" is a token of the statement only in TRANSPORTING NO FIELDS, behind COMPARING it is a FieldSub
+    if (target?.getFirstToken().getStr().toUpperCase() !== "INTO"
+        || node.findDirectTokenByText("NO") === undefined) {
+      return false;
+    }
+    if (node.findDirectTokenByText("COMPARING") === undefined) {
+      return true;
+    }
+    const compared = node.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens().toUpperCase());
+    return compared.join(" ") === "NO FIELDS";
+  }
+
+  // with USING KEY and a sorted secondary key, INDEX is a row number in the index of that key, which a
+  // hashed table has too; nothing is known about a dynamic key name
+  private usesSecondaryIndex(node: StatementNode, tableType: TableType): boolean {
+    if (node.findDirectTokenByText("USING") === undefined) {
+      return false;
+    }
+    const keyName = node.findExpressionAfterToken("KEY");
+    if (keyName?.get() instanceof Expressions.Dynamic) {
+      return true;
+    }
+    return keyName !== undefined
+      && tableType.findSecondaryKey(keyName.concatTokens())?.type === TableAccessType.sorted;
+  }
+
+  // WITH TABLE KEY is the access by a key, so it has to name every component of that key, a search by
+  // a part of it is WITH KEY; only a key with known components is checked, not a default key
+  private checkTableKeyComplete(node: StatementNode, components: ExpressionNode,
+                                sourceType: AbstractType, tableName: string, input: SyntaxInput): string | undefined {
+    if (!(sourceType instanceof TableType)) {
+      return undefined;
+    }
+    const options = sourceType.getOptions();
+    if (options.keyType === TableKeyType.default) {
+      return undefined;
+    }
+
+    let keyName = "PRIMARY_KEY";
+    if (node.findDirectTokenByText("COMPONENTS") !== undefined) {
+      const name = node.findExpressionAfterToken("KEY");
+      if (name === undefined || !(name.get() instanceof Expressions.Field)) {
+        return undefined;
+      }
+      keyName = name.concatTokens().toUpperCase();
+    }
+
+    const key = keyName === "PRIMARY_KEY" || keyName === options.primaryKey?.alias?.toUpperCase()
+      ? options.primaryKey
+      : sourceType.findSecondaryKey(keyName);
+    if (key === undefined || key.keyFields.length === 0) {
+      return undefined;
+    }
+
+    if (components.findDirectExpression(Expressions.Dynamic) !== undefined) {
+      return undefined;
+    }
+    const givenComponents = components.findDirectExpressions(Expressions.ComponentChainSimple);
+    const given = new Set(givenComponents.map(c => c.concatTokens().toUpperCase().replace(/\s+/g, "")));
+    const rowType = sourceType.getRowType();
+    if (givenComponents.some(c => this.isCompleteTableLineSubstring(c, key.keyFields, rowType, input))) {
+      return undefined;
+    }
+    const missing = key.keyFields.find(f => given.has(f.toUpperCase()) === false
+      && givenComponents.some(c => this.isCompleteSubstringKeyField(c, f, rowType, input)) === false);
+    if (missing === undefined) {
+      return undefined;
+    }
+    return `Component "${missing.toUpperCase()}" of key "${keyName}" of table "${tableName.toUpperCase()}"`
+      + " is not specified or is incomplete";
+  }
+
+  private isCompleteSubstringKeyField(component: ExpressionNode, keyField: string, rowType: AbstractType,
+                                      input: SyntaxInput): boolean {
+    const names = component.findDirectExpressions(Expressions.ComponentName);
+    if (names.length !== 1 || names[0].concatTokens().toUpperCase() !== keyField.toUpperCase()) {
+      return false;
+    }
+
+    const offsetNode = component.findDirectExpression(Expressions.FieldOffset);
+    const lengthNode = component.findDirectExpression(Expressions.FieldLength);
+    if (offsetNode === undefined && lengthNode === undefined) {
+      return false;
+    }
+    const offset = offsetNode === undefined ? 0 : FieldOffset.runSyntax(offsetNode, input);
+    if (offset !== 0) {
+      return false;
+    }
+
+    const fieldType = keyField.toUpperCase() === "TABLE_LINE"
+      ? rowType
+      : rowType instanceof StructureType ? rowType.getComponentByName(keyField) : undefined;
+    const fieldLength = fieldType instanceof CharacterType || fieldType instanceof HexType
+      ? fieldType.getLength()
+      : undefined;
+    if (fieldLength === undefined) {
+      return false;
+    }
+    if (lengthNode === undefined || FieldLength.isFull(lengthNode)) {
+      return true;
+    }
+    return FieldLength.value(lengthNode, input) === fieldLength;
+  }
+
+  private isCompleteTableLineSubstring(component: ExpressionNode, keyFields: string[],
+                                       rowType: AbstractType, input: SyntaxInput): boolean {
+    if (!(rowType instanceof StructureType)) {
+      return false;
+    }
+    const names = component.findDirectExpressions(Expressions.ComponentName);
+    if (names.length !== 1 || names[0].concatTokens().toUpperCase() !== "TABLE_LINE") {
+      return false;
+    }
+    const lengthNode = component.findDirectExpression(Expressions.FieldLength);
+    if (lengthNode === undefined) {
+      return false;
+    }
+    const offsetNode = component.findDirectExpression(Expressions.FieldOffset);
+    const offset = offsetNode === undefined ? 0 : FieldOffset.runSyntax(offsetNode, input);
+    if (offset !== 0) {
+      return false;
+    }
+
+    const keyFieldSet = new Set(keyFields.map(f => f.toUpperCase()));
+    const leadingComponents = rowType.getComponents().slice(0, keyFields.length);
+    if (leadingComponents.length !== keyFields.length
+        || leadingComponents.some(c => keyFieldSet.has(c.name.toUpperCase()) === false)
+        || keyFields.some(f => leadingComponents.some(c => c.name.toUpperCase() === f.toUpperCase()) === false)) {
+      return false;
+    }
+
+    let keyLength = 0;
+    for (const c of leadingComponents) {
+      if (c.type instanceof CharacterType || c.type instanceof HexType) {
+        keyLength += c.type.getLength();
+      } else {
+        return false;
+      }
+    }
+    if (FieldLength.isFull(lengthNode)) {
+      return true;
+    }
+    const length = FieldLength.value(lengthNode, input);
+    return length !== undefined && length >= keyLength;
   }
 
   // before 7.40 a WITH [TABLE] KEY operand is not an expression position, a built-in function from 7.02 on

@@ -66,25 +66,18 @@ ENDCLASS.`,
         continue;
       }
 
-      const cdefConcat = cdef?.concatTokens().toUpperCase();
-      if (cdefConcat?.includes(" FOR TESTING") === false) {
+      if (cdef.findDirectTokenByText("TESTING") === undefined) {
         continue;
       }
 
-      const hasDuration = cdefConcat?.includes(" DURATION ");
-      const hasRiskLevel = cdefConcat?.includes(" RISK LEVEL ");
+      const hasDuration = cdef.findDirectTokenByText("DURATION") !== undefined;
+      const hasRiskLevel = cdef.findDirectTokenByText("RISK") !== undefined;
       if (hasDuration === true && hasRiskLevel === true) {
         continue;
       }
 
-      let hasTestMethod = false;
-      for (const mdef of classStructure.findAllStatements(Statements.MethodDef)) {
-        const concat = mdef.concatTokens().toUpperCase();
-        if (concat.includes(" FOR TESTING")) {
-          hasTestMethod = true;
-        }
-      }
-
+      const hasTestMethod = classStructure.findAllStatements(Statements.MethodDef)
+        .some(m => m.findDirectTokenByText("TESTING") !== undefined);
       if (hasTestMethod === false) {
         continue;
       }

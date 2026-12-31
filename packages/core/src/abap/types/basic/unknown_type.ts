@@ -28,6 +28,10 @@ export class UnknownType extends AbstractType {
     return false;
   }
 
+  public containsUnknown() {
+    return true;
+  }
+
   public toCDS() {
     return "abap.TODO_UNKNOWN";
   }

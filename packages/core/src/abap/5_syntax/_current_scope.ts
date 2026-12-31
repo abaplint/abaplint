@@ -7,11 +7,11 @@ import {SpaghettiScope, SpaghettiScopeNode} from "./spaghetti_scope";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {Identifier} from "../4_file_information/_identifier";
 import {ScopeType} from "./_scope_type";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
 import {IFormDefinition} from "../types/_form_definition";
-import {IScopeIdentifier} from "./_spaghetti_scope";
+import {DeferredInformation, IScopeIdentifier} from "./_spaghetti_scope";
 import {ReferenceType, IReferenceExtras} from "./_reference";
 
 import {IObject} from "../../objects/_iobject";
@@ -25,13 +25,14 @@ import {IDDICReferences} from "../../_iddic_references";
 import {FunctionGroup} from "../../objects";
 import {IMSAGReferences} from "../../_imsag_references";
 import {AbstractType} from "../types/basic/_abstract_type";
-import {UnknownType, VoidType} from "../types/basic";
+import {OpenStructure} from "./_open_structure";
+import {CharacterType, HexType, NumericType, PackedType, UnknownType, VoidType} from "../types/basic";
 
 /** scopes of constructor expressions, their names are local to the expression */
 const EXPRESSION_SCOPES = new Set<string>([ScopeType.For, ScopeType.Let, ScopeType.OpenSQL]);
 
 export class CurrentScope {
-  protected readonly reg: IRegistry;
+  protected readonly reg: IRegistryLookup;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
   /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
@@ -46,7 +47,10 @@ export class CurrentScope {
    *  a LOOP AT ... GROUP BY binds the group until its ENDLOOP */
   private readonly groupMemberTypes: Map<string, AbstractType> = new Map();
 
-  public static buildDefault(reg: IRegistry, obj: IObject): CurrentScope {
+  /** the structures around the current declaration that are not finished, outermost first */
+  private readonly openStructures: OpenStructure[] = [];
+
+  public static buildDefault(reg: IRegistryLookup, obj: IObject): CurrentScope {
     const s = new CurrentScope(reg, obj);
 
     s.push(ScopeType.BuiltIn, ScopeType.BuiltIn, new Position(1, 1), BuiltIn.filename);
@@ -71,7 +75,7 @@ export class CurrentScope {
     }
   }
 
-  private constructor(reg: IRegistry, obj: IObject) {
+  private constructor(reg: IRegistryLookup, obj: IObject) {
     this.current = undefined;
     this.parentObj = obj;
     this.reg = reg;
@@ -95,7 +99,7 @@ export class CurrentScope {
     return this.reg.getConfig().isOpenABAP();
   }
 
-  public getRegistry(): IRegistry {
+  public getRegistry(): IRegistryLookup {
     return this.reg;
   }
 
@@ -120,6 +124,20 @@ export class CurrentScope {
       throw new Error(`"${name}" already defined`);
     }
     this.current.setType(upper, type);
+  }
+
+  /** runs "declare", which adds the components to the open structure one by one */
+  public declareStructure<T>(open: OpenStructure, declare: (open: OpenStructure) => T): T {
+    this.openStructures.push(open);
+    try {
+      return declare(open);
+    } finally {
+      this.openStructures.pop();
+    }
+  }
+
+  public getOpenStructures(): readonly OpenStructure[] {
+    return this.openStructures;
   }
 
   public addExtraLikeType(type: TypedIdentifier | undefined) {
@@ -229,11 +247,20 @@ export class CurrentScope {
     this.addNamedIdentifier(identifier.getName(), identifier);
   }
 
-  public addDeferred(token: AbstractToken | undefined, type: "CLAS" | "INTF") {
+  public addDeferred(token: AbstractToken | undefined, type: "CLAS" | "INTF", filename?: string, isPublic?: boolean) {
     if (token === undefined) {
       return;
     }
-    this.current!.setDeferred(token.getStr().toUpperCase(), {token, ooType: type});
+    this.current!.setDeferred(token.getStr().toUpperCase(), {token, ooType: type, filename, isPublic});
+  }
+
+  /** the DEFINITION DEFERRED statements of the current scope and the scopes around it */
+  public listDeferred(): DeferredInformation[] {
+    const ret: DeferredInformation[] = [];
+    for (let node = this.current; node !== undefined; node = node.getParent()) {
+      ret.push(...Object.values(node.getData().deferred));
+    }
+    return ret;
   }
 
   public addListPrefix(identifiers: readonly TypedIdentifier[], prefix: string) {
@@ -450,14 +477,14 @@ export class CurrentScope {
       return undefined;
     }
 
-    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
-      // this is tricky, it should not do recursion when parsing the type pool itself,
-      // think about DTEL ABAP_ENCOD vs TYPE ABAP
+    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
+    if (typePool === undefined) {
       return undefined;
     }
 
-    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
-    if (typePool === undefined) {
+    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
+      // this is tricky, it should not do recursion when parsing the type pool itself,
+      // think about DTEL ABAP_ENCOD vs TYPE ABAP
       return undefined;
     }
 
@@ -516,6 +543,21 @@ export class CurrentScope {
       return found;
     }
     return this.findTypePoolConstant(name);
+  }
+
+  /** true if the variable "name" is declared in a scope inside the one that declares "other" */
+  public isInnerVariable(name: string, other: string): boolean {
+    let search = this.current;
+    while (search !== undefined) {
+      const vars = search.getData().vars;
+      if (vars[other.toUpperCase()] !== undefined) {
+        return false;
+      } else if (vars[name.toUpperCase()] !== undefined) {
+        return true;
+      }
+      search = search.getParent();
+    }
+    return false;
   }
 
   public findReturningParameter(): TypedIdentifier | undefined {
@@ -638,6 +680,7 @@ export class CurrentScope {
    * globals seen from a method or a form are only obscured, which ABAP reports as a warning.
    * Within a procedure, a name can be reused by another expression only with the same type.
    */
+  /** checks an inline name of FOR, LET or an inline declaration, see findLocalNameType( ) for the type to give it */
   public checkLocalName(name: string, type: AbstractType | undefined): string | undefined {
     const upper = name.toUpperCase();
     let procedure = this.current;
@@ -671,10 +714,34 @@ export class CurrentScope {
     const previous = names.get(upper);
     if (previous === undefined) {
       names.set(upper, type);
-    } else if (previous.toText(0) !== type.toText(0)) {
+    } else if (previous.toText(0) !== type.toText(0) && CurrentScope.isSameUnnamedKind(previous, type) === false) {
       return `Variable ${name} already defined with a different type`;
     }
     return undefined;
+  }
+
+  /** the type a reused inline name keeps from its first declaration in the procedure, undefined if there is none */
+  public findLocalNameType(name: string): AbstractType | undefined {
+    let procedure = this.current;
+    while (procedure !== undefined && EXPRESSION_SCOPES.has(procedure.getIdentifier().stype)) {
+      procedure = procedure.getParent();
+    }
+    if (procedure === undefined) {
+      return undefined;
+    }
+    return this.localNameTypes.get(procedure)?.get(name.toUpperCase());
+  }
+
+  /** ABAP is expected to compare a type without a name, like the type of a literal or of DATA ... TYPE c LENGTH 2,
+   *  by its kind only, the length and the decimals do not matter */
+  private static isSameUnnamedKind(previous: AbstractType, type: AbstractType): boolean {
+    if (previous.getQualifiedName() !== undefined || type.getQualifiedName() !== undefined) {
+      return false;
+    }
+    return (previous instanceof CharacterType && type instanceof CharacterType)
+      || (previous instanceof NumericType && type instanceof NumericType)
+      || (previous instanceof HexType && type instanceof HexType)
+      || (previous instanceof PackedType && type instanceof PackedType);
   }
 
   /** types are compared by their structure, ABAP compares the declared types, so this finds a subset of the errors */
@@ -702,6 +769,19 @@ export class CurrentScope {
     return group.getFilename() + ":" + group.getStart().getRow() + ":" + group.getStart().getCol();
   }
 
+  /** the class whose definition or implementation encloses the current code, undefined outside a class */
+  public getEnclosingClassOrDefinitionName(): string | undefined {
+    let curr = this.current;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassImplementation || stype === ScopeType.ClassDefinition) {
+        return curr.getIdentifier().sname;
+      }
+      curr = curr.getParent();
+    }
+    return undefined;
+  }
+
   public getEnclosingMethodName(): string | undefined {
     let curr = this.current;
     while (curr !== undefined) {
@@ -723,6 +803,30 @@ export class CurrentScope {
       curr = curr.getParent();
     }
     return undefined;
+  }
+
+  /** true in the code of a program, a function module or a form, outside any class or interface */
+  public isOutsideOO(): boolean {
+    let curr = this.current;
+    let program = false;
+    while (curr !== undefined) {
+      const stype = curr.getIdentifier().stype;
+      if (stype === ScopeType.ClassDefinition
+          || stype === ScopeType.ClassImplementation
+          || stype === ScopeType.Interface
+          || stype === ScopeType.MethodDefinition
+          || stype === ScopeType.Dummy) {
+        return false;
+      } else if (stype === ScopeType.Program
+          || stype === ScopeType.FunctionGroup
+          || stype === ScopeType.FunctionModule
+          || stype === ScopeType.Form
+          || stype === ScopeType.SelectionEvent) {
+        program = true;
+      }
+      curr = curr.getParent();
+    }
+    return program;
   }
 
   public isGlobalOO(): boolean {

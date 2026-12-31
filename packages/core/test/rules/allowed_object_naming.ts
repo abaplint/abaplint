@@ -13,6 +13,13 @@ async function findIssues(filename: string): Promise<Issue[]> {
 
 describe("Rule: allowed_object_naming", () => {
 
+  for (const kind of ["wdcc", "wdca"]) {
+    it(`${kind}, padded configuration name`, async () => {
+      expect(await findIssues(`zwdcc_demo${" ".repeat(22)}00.${kind}.xml`)).to.have.length(0);
+      expect(await findIssues(`${"a".repeat(35)}.${kind}.xml`)).to.have.length(1);
+    });
+  }
+
   it("DTEL, exceeds length", async () => {
     const issues = await findIssues("very_long_data_element_name_moo_foobar_boo.dtel.xml");
     expect(issues.length).to.equal(1);
@@ -161,6 +168,50 @@ describe("Rule: allowed_object_naming", () => {
   it("ENQU, ok", async () => {
     const issues = await findIssues("eysdf.enqu.xml");
     expect(issues.length).to.equal(0);
+  });
+
+  it("SHI5, with dashes", async () => {
+    expect(await findIssues("zab-cd-efg1.shi5.xml")).to.have.length(0);
+  });
+
+  it("SHI3, with dashes", async () => {
+    expect(await findIssues("zfi-cr.shi3.xml")).to.have.length(0);
+  });
+
+  it("SCVI, with spaces and #, abapGit escapes # as %2523", async () => {
+    expect(await findIssues("zvariant a%2523b c.scvi.xml")).to.have.length(0);
+  });
+
+  it("TRAN, with plus", async () => {
+    expect(await findIssues("ztr+0.tran.xml")).to.have.length(0);
+  });
+
+  it("TRAN, with dash, fail", async () => {
+    expect(await findIssues("ztr-0.tran.xml")).to.have.length(1);
+  });
+
+  it("PROG, escaped = counts as one character", async () => {
+    expect(await findIssues("zmy_program%3d%3d%3d%3d%3d%3d%3d%3d%3d%3d%3dvc.prog.xml")).to.have.length(0);
+  });
+
+  it("PROG, escaped =, too long", async () => {
+    expect(await findIssues("zmy_program" + "%3d".repeat(30) + "vc.prog.xml")).to.have.length(1);
+  });
+
+  it("SCVI, slash in the name", async () => {
+    const reg = new Registry().addFile(new MemoryFile("ztest g#l us.scvi.xml", ""));
+    await reg.parseAsync();
+    const obj = reg.getFirstObject()!;
+    expect(obj.getName()).to.equal("ZTEST G/L US");
+    expect(new AllowedObjectNaming().run(obj)).to.have.length(0);
+  });
+
+  it("SCVI, namespaced", async () => {
+    expect(await findIssues("#abc#variant.scvi.xml")).to.have.length(0);
+  });
+
+  it("SCVI, bad characters", async () => {
+    expect(await findIssues("ztest@us.scvi.xml")).to.have.length(1);
   });
 
 });

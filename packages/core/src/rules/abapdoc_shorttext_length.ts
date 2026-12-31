@@ -5,6 +5,7 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {Comment} from "../abap/2_statements/statements/_statement";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
+import {shorttexts} from "./_abapdoc";
 
 export class AbapdocShorttextLengthConf extends BasicRuleConfig {
 }
@@ -69,21 +70,12 @@ ENDINTERFACE.`,
 
   private checkBlock(file: ABAPFile, block: AbstractToken[]): Issue[] {
     const issues: Issue[] = [];
-    if (block.length === 0) {
-      return issues;
-    }
-
-    const text = block.map(t => t.getStr().substring(2)).join("\n");
-    const regex = /<p\s[^>]*class\s*=\s*"shorttext(?:\s+synchronized)?"[^>]*>([\s\S]*?)<\/p>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(text)) !== null) {
-      const length = this.decode(match[1].replace(/\s+/g, " ").trim()).length;
-      if (length <= MAX_LENGTH) {
-        continue;
+    for (const shorttext of shorttexts(block)) {
+      const length = this.decode(shorttext.text).length;
+      if (length > MAX_LENGTH) {
+        const message = `Shorttext must not exceed ${MAX_LENGTH} characters, found ${length}`;
+        issues.push(Issue.atToken(file, shorttext.token, message, this.getMetadata().key, this.conf.severity));
       }
-      const token = block[text.substring(0, match.index).split("\n").length - 1];
-      const message = `Shorttext must not exceed ${MAX_LENGTH} characters, found ${length}`;
-      issues.push(Issue.atToken(file, token, message, this.getMetadata().key, this.conf.severity));
     }
 
     return issues;

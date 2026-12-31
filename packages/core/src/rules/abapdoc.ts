@@ -14,6 +14,8 @@ export class AbapdocConf extends BasicRuleConfig {
   public interfaceDefinition: boolean = false;
   /** Ignores classes flagged as FOR TESTING */
   public ignoreTestClasses: boolean = true;
+  /** Do not require ABAP Doc for instance and static constructors. */
+  public ignoreConstructors: boolean = false;
 }
 
 export class Abapdoc extends ABAPRule {
@@ -57,7 +59,8 @@ https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#abap-doc-on
       if (this.conf.ignoreTestClasses === true && classDef.isForTesting === true) {
         continue;
       }
-      methods = methods.concat(classDef.methods.filter(m => m.visibility === Visibility.Public));
+      methods = methods.concat(classDef.methods.filter(m => m.visibility === Visibility.Public
+        && !(this.conf.ignoreConstructors === true && ["CONSTRUCTOR", "CLASS_CONSTRUCTOR"].includes(m.name.toUpperCase()))));
 
       if (this.conf.classDefinition === true) {
         const previousRow = classDef.identifier.getStart().getRow() - 2;

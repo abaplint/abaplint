@@ -10,7 +10,7 @@ import {Identifier} from "../4_file_information/_identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {IMethodParameters} from "../types/_method_parameters";
 import {ABAPRelease, Release, releaseAtLeast} from "../../version";
-import {IRegistry} from "../../_iregistry";
+import {IRegistryLookup} from "../../_iregistry";
 
 interface IBuiltinMethod {
   counter: number,
@@ -25,7 +25,7 @@ interface IBuiltinMethod {
   decimalFloating?: boolean,
   // the floating point functions without a decimal floating point variant calculate with binary floating point
   // numbers, the rounding functions with decimal floating point numbers, one arithmetic expression cannot contain
-  // both; exp, log, log10 and sqrt have both variants and combine with either
+  // both; exp, log, log10, sqrt and the functions of releases 9.15 and 9.16 have both variants and combine with either
   floatingPoint?: BuiltinFloatingPoint,
   return: AbstractType;
   cache?: BuiltInMethod | undefined;
@@ -58,6 +58,12 @@ export class BuiltInMethod extends Identifier implements IMethodDefinition, IMet
    * structure with only character-like components is handled like a field of type c, unlike in string functions */
   public acceptsCharacterLikeStructure(): boolean {
     return ["CHARLEN", "NUMOFCHAR", "STRLEN"].includes(this.getName().toUpperCase());
+  }
+
+  /** the character-like arguments are string expression positions, where an enumerated value is converted to its name.
+   * The functions that return a number, like strlen( ), find( ) and count( ), take only character-like operands */
+  public convertsEnumerated(): boolean {
+    return !(this.method.return instanceof IntegerType);
   }
 
   /** first release where the built-in function exists, undefined if not known */
@@ -222,6 +228,18 @@ export class BuiltIn {
       },
       return: XStringType.get(),
       release: Release.v702,
+    },
+
+    "BINOMIAL": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Calculation,
+      decimalFloating: true,
+      mandatory: {
+        "n": new NumericGenericType(),
+        "k": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v915,
     },
 
     "BOOLC": {
@@ -488,6 +506,50 @@ export class BuiltIn {
       release: Release.v702,
     },
 
+    "ERF": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
+    "ERFC": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
+    "ERFC_INV": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
+    "ERF_INV": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
     "ESCAPE": {
       counter: BuiltIn.counter++,
       mandatory: {
@@ -506,6 +568,17 @@ export class BuiltIn {
         "val": new NumericGenericType(),
       },
       return: new FloatType(),
+    },
+
+    "FACTORIAL": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "n": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v915,
     },
 
     "FIND": {
@@ -607,6 +680,33 @@ export class BuiltIn {
       release: Release.v702,
     },
 
+    "GAMMA": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
+    "GAMMA_LOWER": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Calculation,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+        "limit": new NumericGenericType(),
+      },
+      optional: {
+        "inverse": new CharacterType(1),
+        "normalized": new CharacterType(1),
+      },
+      return: new FloatType(),
+      release: Release.v916,
+    },
+
     "INSERT": {
       counter: BuiltIn.counter++,
       mandatory: {
@@ -677,6 +777,17 @@ export class BuiltIn {
         "val": new NumericGenericType(),
       },
       return: new FloatType(),
+    },
+
+    "LOG_GAMMA": {
+      counter: BuiltIn.counter++,
+      numeric: BuiltinNumericKind.Unary,
+      decimalFloating: true,
+      mandatory: {
+        "arg": new NumericGenericType(),
+      },
+      return: new FloatType(),
+      release: Release.v916,
     },
 
     "MATCH": {
@@ -1129,11 +1240,11 @@ export class BuiltIn {
   };
 
   private row = 1;
-  private readonly reg: IRegistry;
-  private static readonly syCache = new WeakMap<IRegistry, TypedIdentifier[]>();
+  private readonly reg: IRegistryLookup;
+  private static readonly syCache = new WeakMap<IRegistryLookup, TypedIdentifier[]>();
 
   /** reg: the components of sy are named with the data elements of SYST that the registry has */
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
@@ -1163,8 +1274,8 @@ export class BuiltIn {
 
   // functions called with exactly one unnamed argument, all others take named arguments like "val"
   private static readonly unnamedArgument = new Set([
-    "ABS", "ACOS", "ASIN", "ATAN", "BOOLC", "CEIL", "CHARLEN", "COS", "COSH", "DBMAXLEN", "EXP", "FLOOR",
-    "FRAC", "LINES", "LOG", "LOG10", "NUMOFCHAR", "SIGN", "SIN", "SINH", "SQRT", "STRLEN", "TAN", "TANH",
+    "ABS", "ACOS", "ASIN", "ATAN", "BOOLC", "CEIL", "CHARLEN", "COS", "COSH", "DBMAXLEN", "ERF", "ERFC", "ERFC_INV",
+    "ERF_INV", "EXP", "FACTORIAL", "FLOOR", "FRAC", "GAMMA", "LINES", "LOG", "LOG10", "LOG_GAMMA", "NUMOFCHAR", "SIGN", "SIN", "SINH", "SQRT", "STRLEN", "TAN", "TANH",
     "TRUNC", "XSTRLEN"]);
 
   public static hasUnnamedArgument(name: string | undefined): boolean {
@@ -1174,12 +1285,29 @@ export class BuiltIn {
     return BuiltIn.unnamedArgument.has(name.toUpperCase());
   }
 
+  /** true if the built-in function has an optional parameter of this name, eg. "regex" */
+  public static hasOptionalParameter(name: string | undefined, parameter: string): boolean {
+    if (name === undefined) {
+      return false;
+    }
+    return BuiltIn.methods[name.toUpperCase()]?.optional?.[parameter.toLowerCase()] !== undefined;
+  }
+
   /** the parameters which give the result type of a function, undefined if the result type is fixed */
   public static getCalculationArguments(name: string | undefined): readonly string[] | undefined {
     if (name === undefined) {
       return undefined;
     }
     return BuiltIn.methods[name.toUpperCase()]?.calculationArguments?.map(n => n.toUpperCase());
+  }
+
+  /** the type of the result if it is a string or an i whatever the arguments are, else undefined, e.g. for "abs" */
+  public static fixedResultType(name: string): StringType | IntegerType | undefined {
+    const def = BuiltIn.methods[name.toUpperCase()];
+    if (def === undefined || def.calculationArguments !== undefined) {
+      return undefined;
+    }
+    return def.return instanceof StringType || def.return instanceof IntegerType ? def.return : undefined;
   }
 
   /** the result is a decimal floating point number if the argument is one, else of type f */

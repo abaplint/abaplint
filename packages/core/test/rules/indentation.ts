@@ -293,6 +293,56 @@ IF foo = bar.
 ENDIF.`);
   });
 
+  it("shift the whole method call to the left", () => {
+    testFix(`REPORT zfoobar.
+  cl_abap_unit_assert=>assert_equals(
+    exp = '1'
+    act = 1 ).`, `REPORT zfoobar.
+cl_abap_unit_assert=>assert_equals(
+  exp = '1'
+  act = 1 ).`);
+  });
+
+  it("shift right, keeping blank lines and column-one comments", () => {
+    testFix(`IF foo = bar.
+do_it(
+  a = 1 " keep
+
+* comment
+  b = 2 ).
+ENDIF.`, `IF foo = bar.
+  do_it(
+    a = 1 " keep
+
+* comment
+    b = 2 ).
+ENDIF.`);
+  });
+
+  it("never remove code on a less indented continuation line", () => {
+    testFix(`    do_it(
+ a = 1
+b = 2 ).`, `do_it(
+a = 1
+b = 2 ).`);
+  });
+
+  it("keep a multiplication operator out of column one", () => {
+    testFix(`  result = a
+  * b.`, `result = a
+ * b.`);
+  });
+
+  it("shift a chain once, including its last item", () => {
+    testFix(`  WRITE:
+    / a, " first
+    / b.
+WRITE c.`, `WRITE:
+  / a, " first
+  / b.
+WRITE c.`);
+  });
+
   it("Chained statement", async () => {
     const filename = "foo.prog.abap";
     const abap = `

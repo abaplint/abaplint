@@ -79,7 +79,7 @@ https://docs.abapopenchecks.org/checks/16/`,
         const endPos = new Position(i + 1, rows[i].length + 1);
         let fix: IEdit | undefined = EditHelper.replaceRange(file, startPos, endPos, rowContent);
 
-        if (rows[i - 1] === undefined || rows[i - 1].indexOf("*") === 0 || rows[i - 1].includes(`"`)) {
+        if (rows[i - 1] === undefined || rows[i - 1].trimStart().startsWith("*") || rows[i - 1].includes(`"`)) {
           fix = undefined;
         }
 

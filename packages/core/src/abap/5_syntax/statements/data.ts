@@ -3,6 +3,7 @@ import {StatementNode} from "../../nodes";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {DataDefinition} from "../expressions/data_definition";
 import {UnknownType} from "../../types/basic/unknown_type";
+import {definitionToken} from "../_dashed_variable";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {VoidType} from "../../types/basic";
 import {checkReservedName} from "../_reserved_names";
@@ -41,7 +42,7 @@ export class Data {
         const message = "DATA name too long, " + name.concatTokens();
         input.issues.push(syntaxIssue(input, name.getFirstToken(), message));
       }
-      return new TypedIdentifier(name.getFirstToken(), input.filename, new UnknownType("data, fallback"));
+      return new TypedIdentifier(definitionToken(name), input.filename, new UnknownType("data, fallback"));
     }
 
     return undefined;

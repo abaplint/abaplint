@@ -15,6 +15,8 @@ export class CheckSubrcConf extends BasicRuleConfig {
   public authorityCheck: boolean = true;
   public selectSingle: boolean = true;
   public selectTable: boolean = true;
+  /** Allow SELECT SINGLE and SELECT INTO TABLE when execution continues at ENDMETHOD */
+  public allowSelectAtMethodEnd: boolean = false;
   public updateDatabase: boolean = true;
   public insertDatabase: boolean = true;
   public modifyDatabase: boolean = true;
@@ -39,6 +41,9 @@ export class CheckSubrc extends ABAPRule {
       extendedInformation: `Pseudo comment "#EC CI_SUBRC can be added to suppress findings
 
 If sy-dbcnt is checked after database statements, it is considered okay.
+
+INSERT dbtab FROM TABLE itab is not checked unless it has ACCEPTING DUPLICATE KEYS: without it a duplicate key raises
+CX_SY_OPEN_SQL_DB instead of setting sy-subrc, so a check of sy-subrc after it cannot fail.
 
 "SELECT SINGLE @abap_true FROM " is considered as an existence check, also "SELECT COUNT( * )" is considered okay
 
@@ -100,7 +105,7 @@ after the statement`,
       relevant = config.deleteDatabase === true;
       dbcnt = true;
     } else if (get instanceof Statements.InsertDatabase) {
-      relevant = config.insertDatabase === true;
+      relevant = config.insertDatabase === true && this.isInsertFromTable(statement) === false;
       dbcnt = true;
     } else if (get instanceof Statements.ModifyDatabase) {
       relevant = config.modifyDatabase === true;
@@ -161,6 +166,13 @@ after the statement`,
   }
 
 ////////////////
+
+  /** INSERT dbtab FROM TABLE itab without ACCEPTING DUPLICATE KEYS raises CX_SY_OPEN_SQL_DB on a duplicate key
+   * instead of setting sy-subrc 4, so a check of sy-subrc after it cannot fail */
+  private isInsertFromTable(statement: StatementNode): boolean {
+    return statement.findDirectTokenByText("TABLE") !== undefined
+      && statement.findDirectTokenByText("ACCEPTING") === undefined;
+  }
 
   private isSimpleAssign(statement: StatementNode): boolean {
     if (statement.getChildren().length === 5) {
@@ -253,6 +265,8 @@ after the statement`,
       } else if (statement.get() instanceof Statements.Catch
           || statement.get() instanceof Statements.Cleanup) {
         i = findClosing(i, statements, [Statements.Try], Statements.EndTry, false) ?? statements.length;
+      } else if (statement.get() instanceof Statements.EndMethod) {
+        return this.conf.allowSelectAtMethodEnd === true && statements[index].get() instanceof Statements.Select;
       } else {
         if (assigned && concat.includes(assigned)) {
           return true;

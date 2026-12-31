@@ -1,7 +1,7 @@
 import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import * as Types from "../abap/types/basic";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
 import {toNumber, xmlToArray} from "../xml_utils";
 import {Identifier} from "../abap/4_file_information/_identifier";
@@ -85,11 +85,11 @@ export class Domain extends AbstractObject {
     super.setDirty();
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     return this.parseDomainType(reg);
   }
 
-  public parseDomainType(reg: IRegistry, dataElement?: string, description?: string): AbstractType {
+  public parseDomainType(reg: IRegistryLookup, dataElement?: string, description?: string): AbstractType {
     // dont cache the DOMA parsed type, they are cached on DTEL level
     // also note that the type carries the name of the DTEL
     if (this.parsedXML === undefined) {

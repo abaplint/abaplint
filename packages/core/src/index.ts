@@ -28,7 +28,7 @@ import * as BasicTypes from "./abap/types/basic";
 import * as Types from "./abap/types";
 import * as Tokens from "./abap/1_lexer/tokens";
 import {IConfig, IDependency, IRenameSettings, IConfiguration} from "./_config";
-import {IRegistry} from "./_iregistry";
+import {IRegistry, IRegistryLookup} from "./_iregistry";
 import {IFile} from "./files/_ifile";
 import {IABAPFile} from "./abap/iabap_file";
 import {Position} from "./position";
@@ -87,5 +87,5 @@ export {Issue, Config, Version, LanguageVersion, ABAPRelease, Release, releaseAt
   IMethodDefinition, DDLParser, DDLKind, IDDLParserResult, IDDLParserResultField, LanguageServerTypes, CDSParser, ExpressionsCDS,
   ABAPParser, IABAPParserOptions, IABAPParserResult,
   Tokens, ABAPObject, SyntaxLogic, SpaghettiScope, IdentifierMeta, RulesRunner,
-  CurrentScope, IRegistry, Position, PrettyPrinter, Renamer as Rename,
+  CurrentScope, IRegistry, IRegistryLookup, Position, PrettyPrinter, Renamer as Rename,
   Diagnostics, IRenameSettings, Info, Visibility, Severity, RuleTag, LSPEdit};

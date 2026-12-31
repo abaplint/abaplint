@@ -4,7 +4,7 @@ import {Source} from "../expressions/source";
 import {FieldChain} from "../expressions/field_chain";
 import {ReferenceType} from "../_reference";
 import {StatementSyntax} from "../_statement_syntax";
-import {LanguageVersion} from "../../../version";
+import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {FunctionParameters} from "../expressions/function_parameters";
 import {MethodCallBody} from "../expressions/method_call_body";
@@ -25,6 +25,20 @@ export class CallFunction implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
+    }
+
+    // RFC takes PARAMETER-TABLE and EXCEPTION-TABLE from 7.57 on, the statement does not activate before:
+    // "Use of PARAMETER-TABLE and EXCEPTION-TABLE is not allowed in RFC and bgRFC" - the lexer splits
+    // PARAMETER-TABLE into PARAMETER, a dash and TABLE, in the static list they are no direct tokens
+    if (node.findDirectExpression(Expressions.Destination) !== undefined
+        && (node.findDirectTokenByText("PARAMETER") !== undefined
+          || node.findDirectTokenByText("EXCEPTION") !== undefined)
+        && !releaseAtLeast(input.scope.getRelease(), Release.v757)
+        && input.scope.getLanguageVersion() !== LanguageVersion.Cloud
+        && !input.scope.getOpenABAP()) {
+      const message = "PARAMETER-TABLE and EXCEPTION-TABLE in RFC require 7.57";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
     }
 
     for (const s of node.findDirectExpressions(Expressions.SimpleSource2)) {

@@ -29,7 +29,9 @@ Also see separate rule sql_escape_host_variables
 
 When INTO/APPENDING is written last, the ABAP options BYPASSING BUFFER and CONNECTION must follow it
 
-Activates from v750 and up`,
+Activates from v750 and up. From v740sp08 on, where INTO last is already possible, a SELECT with a dynamic
+table, field list or condition is checked too: for such a SELECT the system warns that an INTO/APPENDING in
+front of the other clauses is a possible runtime error`,
       tags: [RuleTag.Upport, RuleTag.Quickfix],
       badExample: `SELECT * FROM ztabl INTO TABLE @rt_content WHERE type = @iv_type ORDER BY PRIMARY KEY.`,
       goodExample: `SELECT * FROM ztabl WHERE type = @iv_type ORDER BY PRIMARY KEY INTO TABLE @rt_content.`,
@@ -52,8 +54,10 @@ Activates from v750 and up`,
       return [];
     }
 
-    if (!releaseAtLeast(this.reg.getConfig().getRelease(), Release.v750)
-        && this.reg.getConfig().getLanguageVersion() !== LanguageVersion.Cloud) {
+    const release = this.reg.getConfig().getRelease();
+    const strict = releaseAtLeast(release, Release.v750)
+      || this.reg.getConfig().getLanguageVersion() === LanguageVersion.Cloud;
+    if (strict === false && !releaseAtLeast(release, Release.v740sp08)) {
       return [];
     }
 
@@ -69,8 +73,13 @@ Activates from v750 and up`,
           || expr?.findDirectExpression(Expressions.SQLIntoTable);
         if (expr === undefined || into === undefined) {
           continue;
+        } else if (strict === false && this.isDynamic(expr) === false) {
+          // before v750 only a dynamic SELECT is checked, the case the system reports
+          continue;
         } else if (where === undefined || where.getFirstToken().getStart().isBefore(into.getFirstToken().getStart())) {
-          issues.push(...this.checkOptionsBeforeInto(file, expr, into));
+          if (strict === true) {
+            issues.push(...this.checkOptionsBeforeInto(file, expr, into));
+          }
           continue;
         }
 
@@ -88,6 +97,13 @@ Activates from v750 and up`,
     }
 
     return issues;
+  }
+
+  /** a dynamic table, field list or condition, a dynamic CONNECTION does not count */
+  private isDynamic(expr: ExpressionNode): boolean {
+    const connections = expr.findAllExpressions(Expressions.DatabaseConnection);
+    return expr.findAllExpressions(Expressions.Dynamic).some(d =>
+      connections.some(c => c.findAllExpressions(Expressions.Dynamic).includes(d)) === false);
   }
 
   /** with INTO/APPENDING written last, BYPASSING BUFFER and CONNECTION go behind it */

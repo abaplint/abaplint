@@ -29,10 +29,12 @@ The following positions are reported,
 * in the middle of a statement, ie. between the parameters of a METHODS definition,
 * directly in front of ENDCLASS, ENDINTERFACE or a SECTION statement,
 * in front of INTERFACES, which takes no ABAP Doc,
+* in front of CLASS ... DEFINITION DEFERRED, CLASS ... DEFINITION LOCAL FRIENDS and INTERFACE ... DEFERRED,
+  which take no ABAP Doc either,
 * separated from its declaration by a blank line or a normal comment, the system reads both as the end of the block,
   also inside a chain, between the ABAP Doc and the chained declaration.
 
-Only checks ABAP Doc inside class definitions and interfaces, and directly in front of them.
+Only checks ABAP Doc inside class definitions and interfaces, and directly in front of them and of the statements above.
 
 The quick fix for a blank line deletes the blank lines.`,
       tags: [RuleTag.SingleFile, RuleTag.Quickfix],
@@ -97,7 +99,8 @@ ENDCLASS.`,
         continue;
       } else if (definition === false
           && !(next.get() instanceof Statements.ClassDefinition)
-          && !(next.get() instanceof Statements.Interface)) {
+          && !(next.get() instanceof Statements.Interface)
+          && this.isDeclarationOnly(next) === false) {
         continue;
       }
 
@@ -142,6 +145,15 @@ ENDCLASS.`,
     return issues;
   }
 
+  /** CLASS ... DEFINITION DEFERRED, CLASS ... DEFINITION LOCAL FRIENDS and INTERFACE ... DEFERRED declare
+   *  no class or interface of their own, the documented definition is the full one */
+  private isDeclarationOnly(statement: StatementNode): boolean {
+    const type = statement.get();
+    return type instanceof Statements.ClassDeferred
+      || type instanceof Statements.ClassLocalFriends
+      || type instanceof Statements.InterfaceDeferred;
+  }
+
   private isAbapdoc(statement: StatementNode | undefined): boolean {
     return statement?.get() instanceof Comment
       && statement.getFirstToken().getStr().startsWith(`"!`);
@@ -173,6 +185,8 @@ ENDCLASS.`,
       return "ABAP Doc does not document anything, move or delete it";
     } else if (type instanceof Statements.InterfaceDef) {
       return "No ABAP Doc comments are possible for INTERFACES, use a normal comment";
+    } else if (this.isDeclarationOnly(next)) {
+      return "No ABAP Doc comments are possible for DEFERRED or LOCAL FRIENDS, use a normal comment";
     }
 
     const position = abapdoc.getStart();

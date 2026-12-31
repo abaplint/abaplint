@@ -413,3 +413,34 @@ describe("prefix is current class, meReferenceAllowedTests", () => {
   });
 
 });
+
+describe("prefix is current class, keepStaticCallsInInstanceMethods", () => {
+  const config = new PrefixIsCurrentClassConf();
+  config.keepStaticCallsInInstanceMethods = true;
+
+  const abap = `CLASS lcl_test DEFINITION.
+    PUBLIC SECTION.
+      METHODS run.
+      CLASS-METHODS helper IMPORTING num TYPE i OPTIONAL RETURNING VALUE(result) TYPE i.
+      CONSTANTS value TYPE i VALUE 1.
+  ENDCLASS.
+  CLASS lcl_test IMPLEMENTATION.
+    METHOD run.
+      lcl_test=>helper( ).
+      CALL METHOD lcl_test=>helper.
+      DATA(result) = lcl_test=>helper( ).
+    ENDMETHOD.
+    METHOD helper.
+      lcl_test=>helper( ).
+    ENDMETHOD.
+  ENDCLASS.`;
+
+  it("keeps qualified calls only inside instance methods", async () => {
+    expect(await run(abap, config)).to.equal(1);
+    expect(await run(abap)).to.equal(4);
+  });
+
+  it("still checks constants passed to a qualified call", async () => {
+    expect(await run(abap.replace("helper( ).", "helper( lcl_test=>value )."), config)).to.equal(2);
+  });
+});

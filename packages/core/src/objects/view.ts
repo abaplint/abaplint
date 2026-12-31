@@ -1,7 +1,7 @@
 import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IObjectAndToken} from "../_iddic_references";
@@ -63,7 +63,7 @@ export class View extends AbstractObject {
     super.setDirty();
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     if (this.parsedData === undefined) {
       this.parseXML();
     }

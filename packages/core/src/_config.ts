@@ -34,6 +34,9 @@ export interface IGlobalConfig {
    * @uniqueItems true
   */
   noIssues?: (string | INoIssues)[];
+  /** A rule given as a config object keeps the default of every option the object leaves out, default false:
+   * an option left out is undefined, which most rules read as off. Becomes the default behaviour in 3.0.0, see #543 */
+  ruleOptionDefaults?: boolean;
 }
 
 export interface INoIssues {
@@ -107,7 +110,8 @@ export interface IRenameSettings {
   patterns: {
     /** Object type, example "CLAS", regex, case insensitive. "FUNC" matches the function modules of the function groups */
     type: string,
-    /** Matches object name, regex, case insensitive */
+    /** Matches object name, regex, case insensitive. For a MIME object (SMIM), whose name is a GUID, it matches
+     * the file name, the last part of its URL */
     oldName: string,
     /** new name, match groups from oldName regex can be used */
     newName: string,

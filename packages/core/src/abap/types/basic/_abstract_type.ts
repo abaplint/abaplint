@@ -44,4 +44,8 @@ export abstract class AbstractType {
   public abstract toCDS(): string;
   public abstract isGeneric(): boolean;
   public abstract containsVoid(): boolean;
+  /** true if the type is or contains an UnknownType, toABAP( ) throws for it */
+  public containsUnknown(): boolean {
+    return false;
+  }
 }
