@@ -58,6 +58,7 @@ import {ClearExportingParametersConf} from "../src/rules/clear_exporting_paramet
 import {CloudTypesConf} from "../src/rules/cloud_types";
 import {ColonMissingSpaceConf} from "../src/rules/colon_missing_space";
 import {CommentedCodeConf} from "../src/rules/commented_code";
+import {CompleteStructureConversionConf} from "../src/rules/complete_structure_conversion";
 import {ConstantClassesConf} from "../src/rules/constant_classes";
 import {ConstantConditionConf} from "../src/rules/constant_condition";
 import {ConstructorVisibilityPublicConf} from "../src/rules/constructor_visibility_public";
@@ -356,6 +357,7 @@ export interface IConfig {
     "cloud_types"?: CloudTypesConf | boolean,
     "colon_missing_space"?: ColonMissingSpaceConf | boolean,
     "commented_code"?: CommentedCodeConf | boolean,
+    "complete_structure_conversion"?: CompleteStructureConversionConf | boolean,
     "constant_classes"?: ConstantClassesConf | boolean,
     "constant_condition"?: ConstantConditionConf | boolean,
     "constructor_visibility_public"?: ConstructorVisibilityPublicConf | boolean,
@@ -643,6 +645,7 @@ export interface IConfig {
     "cloud_types"?: CloudTypesConf | boolean,
     "colon_missing_space"?: ColonMissingSpaceConf | boolean,
     "commented_code"?: CommentedCodeConf | boolean,
+    "complete_structure_conversion"?: CompleteStructureConversionConf | boolean,
     "constant_classes"?: ConstantClassesConf | boolean,
     "constant_condition"?: ConstantConditionConf | boolean,
     "constructor_visibility_public"?: ConstructorVisibilityPublicConf | boolean,

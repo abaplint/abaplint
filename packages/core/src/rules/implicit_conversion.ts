@@ -11,17 +11,16 @@ import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {Constant as ConstantSyntax} from "../abap/5_syntax/expressions/constant";
 import {ReferenceType} from "../abap/5_syntax/_reference";
-import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
-import {IMethodParameters} from "../abap/types/_method_parameters";
-import {ClassDefinition, FunctionModuleParameterDirection, MethodDefinition} from "../abap/types";
+import {FunctionModuleParameterDirection, MethodDefinition} from "../abap/types";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {DecFloat34Type, PackedType, StructureType, TableType} from "../abap/types/basic";
 import {Release, releaseAtLeast} from "../version";
 import {VirtualPosition} from "../virtual_position";
 import {EditHelper} from "../edit_helper";
-import {findConstructor, methodReferences, positionKey, resolvedAt, typedIdentifierAt} from "./_type_lookup";
+import {methodReferences, typedIdentifierAt} from "./_type_lookup";
+import {actualParameters} from "./_actual_parameters";
 import {asNumber, dateOrTime, IOperand, OperandTypes} from "./_operand_type";
 import {FunctionModuleIndex} from "./_function_modules";
 import {splitComparison} from "./_compare";
@@ -142,8 +141,7 @@ short = CONV #( text ).`,
           issues.push(...this.checkValues(statement, file, syntax.spaghetti, types));
         }
         if (methods !== undefined) {
-          issues.push(...this.checkMethodCalls(statement, file, methods, types));
-          issues.push(...this.checkConstructorCalls(statement, file, syntax.spaghetti, types));
+          issues.push(...this.checkMethodCalls(statement, file, methods, syntax.spaghetti, types));
           issues.push(...this.checkFunctionCall(statement, file, types));
         }
         if (this.conf.comparisons) {
@@ -269,76 +267,10 @@ short = CONV #( text ).`,
   }
 
   private checkMethodCalls(statement: StatementNode, file: ABAPFile, methods: Map<string, MethodDefinition>,
-                           operands: OperandTypes): Issue[] {
-    const issues: Issue[] = [];
-    const check = (name: AbstractToken | undefined, call: ExpressionNode | undefined) => {
-      const method = name ? methods.get(positionKey(name.getStart())) : undefined;
-      if (method !== undefined && call !== undefined) {
-        issues.push(...this.checkArguments(call, method.getParameters(), file, operands));
-      }
-    };
-
-    for (const call of statement.findAllExpressionsRecursive(Expressions.MethodCall)) {
-      check(call.findDirectExpression(Expressions.MethodName)?.getFirstToken(), call.findDirectExpression(Expressions.MethodCallParam));
-    }
-    if (statement.get() instanceof Statements.Call) {
-      // CALL METHOD
-      const body = statement.findDirectExpression(Expressions.MethodCallBody);
-      check(statement.findDirectExpression(Expressions.MethodSource)?.getLastToken(),
-            body?.findDirectExpression(Expressions.MethodCallParam) ?? body);
-    }
-    return issues;
-  }
-
-  private checkConstructorCalls(statement: StatementNode, file: ABAPFile, spaghetti: ISpaghettiScope,
-                                operands: OperandTypes): Issue[] {
-    const issues: Issue[] = [];
-    const check = (name: AbstractToken | undefined, call: ExpressionNode | StatementNode) => {
-      const scope = name ? spaghetti.lookupPosition(name.getStart(), file.getFilename()) : undefined;
-      if (name === undefined || scope === undefined) {
-        return;
-      }
-      const resolved = resolvedAt(scope, name.getStart(), [ReferenceType.ConstructorReference]);
-      // there is no constructor reference for RAISE
-      const definition = resolved instanceof ClassDefinition ? resolved
-        : statement.get() instanceof Statements.Raise && call === statement ? scope.findClassDefinition(name.getStr()) : undefined;
-      const parameters = findConstructor(definition, scope)?.getParameters();
-      if (parameters !== undefined) {
-        issues.push(...this.checkArguments(call, parameters, file, operands));
-      }
-    };
-
-    for (const neww of statement.findAllExpressionsRecursive(Expressions.NewObject)) {
-      check(neww.findDirectExpression(Expressions.TypeNameOrInfer)?.getFirstToken(), neww);
-    }
-    if (statement.get() instanceof Statements.CreateObject || statement.get() instanceof Statements.Raise) {
-      const name = statement.findDirectExpression(Expressions.ClassName) ?? statement.findDirectExpression(Expressions.Target);
-      check(name?.getFirstToken(), statement);
-    }
-    return issues;
-  }
-
-  /** the arguments of a call: a single source, "name = source", or the ones behind EXPORTING */
-  private checkArguments(call: ExpressionNode | StatementNode, parameters: IMethodParameters, file: ABAPFile,
-                         operands: OperandTypes): Issue[] {
-    const issues: Issue[] = [];
-    const check = (name: string | undefined, source: ExpressionNode | undefined) => {
-      const formal = parameters.getImporting().find(p => p.getName().toUpperCase() === name?.toUpperCase());
-      if (formal !== undefined && source !== undefined) {
-        issues.push(...this.checkArgument(operands.operand(source), formal, file));
-      }
-    };
-
-    // the single source of RAISE EXCEPTION is no argument
-    if (call instanceof ExpressionNode) {
-      check(parameters.getDefaultImporting(), call.findDirectExpression(Expressions.Source));
-    }
-    const list = (call.findDirectExpression(Expressions.MethodParameters) ?? call).findDirectExpression(Expressions.ParameterListS);
-    for (const parameter of list?.findDirectExpressions(Expressions.ParameterS) ?? []) {
-      check(parameter.findDirectExpression(Expressions.ParameterName)?.concatTokens(),
-            parameter.findDirectExpression(Expressions.Source));
-    }
-    return issues;
+                           spaghetti: ISpaghettiScope, operands: OperandTypes): Issue[] {
+    return actualParameters(statement, file, methods, spaghetti)
+      .filter(p => p.actual.get() instanceof Expressions.Source)
+      .flatMap(p => this.checkArgument(operands.operand(p.actual), p.formal, file));
   }
 
   private checkArgument(actual: IOperand, formal: TypedIdentifier, file: ABAPFile): Issue[] {

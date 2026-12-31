@@ -1564,6 +1564,57 @@
       ],
       "type": "object"
     },
+    "CompleteStructureConversionConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowEntityMapping": {
+          "description": "With byName, allow an incomplete CORRESPONDING with MAPPING FROM ENTITY, MAPPING TO ENTITY or a control structure",
+          "type": "boolean",
+          "default": false
+        },
+        "byName": {
+          "description": "Report CORRESPONDING, MOVE-CORRESPONDING and INTO CORRESPONDING FIELDS OF if a component of the target gets no value",
+          "type": "boolean",
+          "default": false
+        },
+        "byPosition": {
+          "description": "Report structures that are assigned, compared or passed by position, and do not have the same component names and types in the same order",
+          "type": "boolean",
+          "default": true
+        },
+        "completeValues": {
+          "description": "Report VALUE if it does not name all components of the structure and has no BASE, \"VALUE #( )\" is allowed",
+          "type": "boolean",
+          "default": false
+        },
+        "differentTypes": {
+          "description": "With byPosition, also report assignments between two different types with the same components",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "byPosition",
+        "byName",
+        "differentTypes",
+        "completeValues",
+        "allowEntityMapping"
+      ],
+      "type": "object"
+    },
     "ConstantClassesConf": {
       "additionalProperties": false,
       "description": "Checks that constants classes are in sync with domain fixed values",
@@ -4075,6 +4126,17 @@
                 }
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
+            },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
             },
             "constant_classes": {
               "anyOf": [
@@ -7210,6 +7272,17 @@
                 }
               ],
               "description": "Detects usage of commented out code.\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/commented_code"
+            },
+            "complete_structure_conversion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CompleteStructureConversionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Every component of a structure gets a value, and by its name, where another structure is converted to it\nhttps://rules.abaplint.org/complete_structure_conversion"
             },
             "constant_classes": {
               "anyOf": [

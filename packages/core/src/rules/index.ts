@@ -56,6 +56,7 @@ export * from "./classic_exceptions_overlap";
 export * from "./cloud_types";
 export * from "./colon_missing_space";
 export * from "./commented_code";
+export * from "./complete_structure_conversion";
 export * from "./constant_classes";
 export * from "./constant_condition";
 export * from "./constructor_visibility_public";
