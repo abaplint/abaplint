@@ -168,6 +168,7 @@ export * from "./no_inheritance";
 export * from "./no_inline_in_optional_branches";
 export * from "./no_macros";
 export * from "./no_mandt_in_database_operations";
+export * from "./no_nested";
 export * from "./no_prefixes";
 export * from "./no_public_attributes";
 export * from "./no_yoda_conditions";

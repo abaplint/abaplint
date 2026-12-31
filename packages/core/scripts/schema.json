@@ -555,6 +555,11 @@
           "type": "array",
           "default": []
         },
+        "fullFormat": {
+          "description": "Checks the full format of the code, the other layout rules have to be switched off, see the description of the rule",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
@@ -1474,6 +1479,11 @@
     "ClearExportingParametersConf": {
       "additionalProperties": false,
       "properties": {
+        "allPaths": {
+          "description": "Also report parameters that are assigned, but not on every path to the end of the procedure or to a RETURN",
+          "type": "boolean",
+          "default": false
+        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -4774,7 +4784,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -5369,6 +5379,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -7920,7 +7941,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -8515,6 +8536,17 @@
                 }
               ],
               "description": "Do not specify the client in database operations; the ABAP runtime handles it automatically.\nTags: SingleFile, Syntax\nhttps://rules.abaplint.org/no_mandt_in_database_operations"
+            },
+            "no_nested": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoNestedConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports nested method calls, nested constructor expressions and nested BEGIN OF\nTags: SingleFile\nhttps://rules.abaplint.org/no_nested"
             },
             "no_prefixes": {
               "anyOf": [
@@ -11912,6 +11944,51 @@
           "default": "Error"
         }
       },
+      "type": "object"
+    },
+    "NoNestedConf": {
+      "additionalProperties": false,
+      "properties": {
+        "allowSimpleCalls": {
+          "description": "Allow nested method calls with at most one parameter, up to two levels below the outermost call or constructor expression",
+          "type": "boolean",
+          "default": false
+        },
+        "declarations": {
+          "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
+          "type": "boolean",
+          "default": true
+        },
+        "enabled": {
+          "description": "Nothing is reported unless it is set",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "expressions": {
+          "description": "Report method calls and constructor expressions inside the parentheses of another call or constructor expression",
+          "type": "boolean",
+          "default": true
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled",
+        "expressions",
+        "declarations",
+        "allowSimpleCalls"
+      ],
       "type": "object"
     },
     "NoPrefixesConf": {
