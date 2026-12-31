@@ -13,7 +13,7 @@ import {EditHelper, IEdit} from "../edit_helper";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 import {Indent} from "../pretty_printer/indent";
-import {IExpected, Join, Layout, STEP} from "./_block_layout";
+import {IExpected, Join, Layout, MAX_LIST, STEP} from "./_block_layout";
 import {KeywordCase} from "./keyword_case";
 
 export class BlockIndentationConf extends BasicRuleConfig {
@@ -111,25 +111,24 @@ ends the column, like an empty line or a comment. Only for these there can be mo
 with *", *{, *} or *$, which are from tools
 - there is one blank where the code has more than one, and none in front of the end of the statement
 - there is one empty line between methods, and none in a statement, except between the parts of a chain. Everywhere else there is at
-most one in a row, none at the start of the file, no blanks at the end of a line, and one line break at
-the end of the file
-- if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line
-- a line break in a calculation or concatenation is in front of the operator
+most one in a row, none at the start of the file, no blanks at the end of a line, and one line break at the end of the file
+- the line breaks in the source do not matter, only the ones at comments. A statement is on one line if it has at most 100 characters
+with its indentation, and otherwise it has line breaks at these places, from the outside to the inside, until the lines are short enough:
+the clauses of the statement, AND, OR and EQUIV in conditions, the operators with the lowest priority in calculations and
+concatenations, and the parts of lists. So a line can be longer, for example because of a long literal
 - brackets in conditions and calculations, of subqueries, table expressions and THROW have the layout of the other brackets
-- if a chain like "DATA: a TYPE i, b TYPE i." is not on one line, then each part of it starts a line, indented by one more step for
-each BEGIN OF around it
+- in a chain with more than one declaration, like "DATA: a TYPE i, b TYPE i.", each part starts a line, indented by one more step
+for each BEGIN OF around it. The parts of other chains, like "CLEAR: a, b.", are on one line if they have at most 60 characters
 - parameters, components, rows, key components, and the content of the brackets of all constructor expressions are on one line if they
 have at most 60 characters. If they are longer, or if there is a comment in them, each one starts a line. So the code is read
-from top to bottom, and a line break by the author changes nothing. The same applies to the parameters of METHODS, EVENTS, FORM,
-PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on
+from top to bottom. The same applies to the parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on
 - if there is more than one of the words like EXPORTING, they are never on one line. Each is alone on its line, with each parameter
 on a line of its own
-- if a SELECT, or a LOOP, READ, MODIFY or DELETE of an internal table is not on one line, then each
-clause starts a line, and also each field if these are not on one line
+- if the fields of a SELECT, or the key components of READ and DELETE, have more than 60 characters, then each of them starts a line
 - all other lines are indented by one step from the start of the statement or argument
 
-Line breaks are only added for these cases, not because a line is long. Native SQL, the content of macros,
-and statements with syntax errors are not changed. The indentation, also of comments, is not checked in files with syntax errors.
+Native SQL, the content of macros, and statements with syntax errors are not changed.
+The indentation, also of comments, is not checked in files with syntax errors.
 
 This is the only layout rule that is needed with fullFormat. Switch off all others, some of them contradict it, and then the quick
 fixes undo each other: align_parameters, align_pseudo_comments, align_type_expressions, colon_missing_space, contains_tab,
@@ -359,8 +358,7 @@ l_text = me->reader(
 
     for (const chain of this.findChains(statements)) {
       const row = chain[0].getFirstToken().getRow();
-      const oneLine = row === chain[chain.length - 1].getLastToken().getRow()
-        && chain.every(s => this.isOnOneLine(s, rows));
+      const oneLine = this.isOnOneLine(chain, rows);
       const indent = expected.get(chain[0]) ?? this.indentation(rows[row - 1]);
       let steps = 1;
       let last: AbstractToken | undefined = undefined;
@@ -381,12 +379,48 @@ l_text = me->reader(
     return ret;
   }
 
-  /** false if line breaks are added to a part of a chain, then the other parts start lines too */
-  private isOnOneLine(statement: StatementNode, rows: readonly string[]): boolean {
-    const colon = statement.getColon()!.getStart();
-    const tokens = statement.getTokens().filter(t => !(t instanceof Pragma));
-    const start = tokens.findIndex(t => t.getStart().isAfter(colon));
-    return start < 0 || this.findLayout(statement, tokens, true, start, rows).expected.every(e => e.line === undefined);
+  /** more than one declaration is never on one line, other chains are if they are short */
+  private isOnOneLine(chain: readonly StatementNode[], rows: readonly string[]): boolean {
+    if (chain.some(s => s.get() instanceof Unknown || s.get() instanceof Statements.ExecSQL)) {
+      return chain[0].getFirstToken().getRow() === chain[chain.length - 1].getLastToken().getRow(); // not valid, so it stays
+    }
+    let last: AbstractToken = chain[0].getColon()!;
+    let length = 0;
+    for (const statement of chain) {
+      const tokens = statement.getTokens().filter(t => !(t instanceof Pragma));
+      const start = tokens.findIndex(t => t.getStart().isAfter(chain[0].getColon()!.getStart()));
+      if (start < 0) {
+        continue;
+      } else if (this.rawText(rows, last.getEnd(), tokens[start].getStart()).trim() !== "") {
+        return false; // a comment
+      }
+      last = tokens[tokens.length - 1];
+      if (chain.length > 1) {
+        length += tokens.slice(start).reduce((sum, t) => sum + t.getStr().length + 1, 0);
+        const layout = this.findLayout(statement, tokens, true, start, rows, 0);
+        if (length > MAX_LIST || layout.expected.some(e => e.line !== undefined)) {
+          return false;
+        }
+      }
+    }
+    return chain.length === 1 || this.isDefinition(chain[0]) === false;
+  }
+
+  /** the statements that declare something */
+  private isDefinition(statement: StatementNode): boolean {
+    const type = statement.get();
+    return this.isDeclaration(statement)
+      || Indent.isBeginOfStructure(statement)
+      || type instanceof Statements.TypeEnumBegin
+      || type instanceof Statements.MethodDef
+      || type instanceof Statements.Events
+      || type instanceof Statements.Aliases
+      || type instanceof Statements.InterfaceDef
+      || type instanceof Statements.InterfaceDeferred
+      || type instanceof Statements.ClassDeferred
+      || type instanceof Statements.Parameter
+      || type instanceof Statements.SelectOption
+      || type instanceof Statements.Tables;
   }
 
   /** the position of VALUE in a declaration */
@@ -553,7 +587,9 @@ l_text = me->reader(
     // the tokens in front of the colon belong to all statements of the chain
     let tokens = colon === undefined ? all : all.filter(t => t.getStart().isAfter(colon.getStart()));
     let start = 0;
-    if (colon && place && tokens.length > 1) {
+    if (colon && place && place.previousInChain === undefined && all.length === tokens.length) {
+      return undefined; // nothing in front of the colon, so it is not valid
+    } else if (colon && place && tokens.length > 1) {
       const front = place.previousInChain ? [place.previousInChain] : [...all.slice(0, all.length - tokens.length), colon];
       start = front.length;
       tokens = [...front, ...tokens];
@@ -562,7 +598,8 @@ l_text = me->reader(
       return undefined;
     }
 
-    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows);
+    const indent = place?.indentInChain ?? place?.indent ?? this.indentation(rows[tokens[0].getRow() - 1]);
+    const layout = this.findLayout(statement, tokens, place !== undefined, start, rows, indent);
     if (place === undefined && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
@@ -695,29 +732,10 @@ l_text = me->reader(
     return Issue.atToken(file, problem.token, problem.message, this.getMetadata().key, this.conf.severity, fix);
   }
 
-  /** a line break that is added can be a reason for more line breaks around it, so repeat it until there are no new ones */
   private findLayout(statement: StatementNode, tokens: readonly AbstractToken[], full: boolean, start: number,
-                     rows: readonly string[]): Layout {
-    let lines = tokens.map(t => t.getRow());
-    if (full === false) {
-      return new Layout(statement, tokens, full, start, lines);
-    }
-
-    const gaps = tokens.map((t, i) => i > 0 ? this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()) : "");
-    for (;;) {
-      const layout = new Layout(statement, tokens, full, start, lines, gaps);
-      let added = 0;
-      const next = layout.rows.map((line, i, all) => {
-        if (i > start && layout.expected[i].line !== undefined && line === all[i - 1]) {
-          added++;
-        }
-        return line + added;
-      });
-      if (added === 0) {
-        return layout;
-      }
-      lines = next;
-    }
+                     rows: readonly string[], indent: number): Layout {
+    const gaps = full ? tokens.map((t, i) => i > 0 ? this.rawText(rows, tokens[i - 1].getEnd(), t.getStart()) : "") : [];
+    return new Layout(statement, tokens, full, start, gaps, indent);
   }
 
   /** the text in front of the first token of a statement */
@@ -772,7 +790,8 @@ l_text = me->reader(
     }
 
     const line = layout.expected[i].line;
-    const join = layout.expected[i].join ?? (layout.joined.has(i) && before.includes("\n") ? {blanks: 1, type: Join.KeepComment} : undefined);
+    const isJoined = before.includes("\n") && before.trim() === "";
+    const join = layout.expected[i].join ?? (isJoined ? {blanks: 1, type: Join.KeepComment} : undefined);
     const isEnd = i === layout.expected.length - 1;
     let gap: IGap;
     if (line) {
