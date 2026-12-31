@@ -250,9 +250,9 @@ PUBLIC SECTION.
   EVENTS changed EXPORTING VALUE(a) TYPE i VALUE(b) TYPE i OPTIONAL.
   METHODS foo ABSTRACT
     IMPORTING
-      !a TYPE i
+      !a         TYPE i
       VALUE(bcd) TYPE i DEFAULT 2
-      c TYPE i OPTIONAL
+      c          TYPE i OPTIONAL
       PREFERRED PARAMETER a
     EXPORTING
       d TYPE i
@@ -996,7 +996,7 @@ ENDFORM.
 `,
     output: `FORM foo
     USING
-      pv_first_long_parameter TYPE i
+      pv_first_long_parameter  TYPE i
       pv_second_long_parameter TYPE i
     CHANGING
       cv_long TYPE i.
@@ -1110,6 +1110,265 @@ lv_text = |Name: { lo_reader->get_name(
 `,
   },
   {
+    title: "columns of consecutive declarations and of parameters",
+    input: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+CONSTANTS c_a TYPE i VALUE 1.
+CONSTANTS c_longer TYPE string VALUE \`x\`.
+CONSTANTS c_none VALUE 'X'.
+DATA id TYPE i VALUE 1.
+DATA price LIKE sy-subrc VALUE 2 READ-ONLY.
+CLASS-DATA go_x TYPE REF TO zcl_foo.
+CLASS-DATA go_longer TYPE i.
+TYPES ty TYPE i.
+TYPES: ty_longer TYPE c LENGTH 10.
+TYPES ty_t TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+TYPES BEGIN OF ty_s.
+TYPES a TYPE i.
+TYPES longer TYPE i.
+TYPES END OF ty_s.
+TYPES ty_z TYPE i.
+METHODS read IMPORTING id TYPE i !price TYPE string OPTIONAL VALUE(description) TYPE string DEFAULT
+'a' type LIKE sy-subrc PREFERRED PARAMETER type EXPORTING ev TYPE i ev_long TYPE i RAISING cx_a cx_longer.
+METHODS: a IMPORTING VALUE(type) TYPE i REFERENCE(b) TYPE i c TYPE string OPTIONAL dddd TYPE i, longer IMPORTING a TYPE i.
+METHODS short IMPORTING a TYPE i bcd TYPE i.
+METHODS c IMPORTING aaaaa TYPE i " comment
+ b TYPE i
+ " other
+ cc TYPE i dddddddddddddddddddddd TYPE i.
+EVENTS foo EXPORTING VALUE(a_long_parameter) TYPE i VALUE(b) TYPE string VALUE(c) TYPE i.
+ENDCLASS.
+FORM foo TABLES pt STRUCTURE type pt_long LIKE lt_tab USING pv_a TYPE i pv_long TYPE string pv_b
+CHANGING cv TYPE i VALUE(cv_long) TYPE i.
+DATA: a TYPE i, data TYPE i, longer TYPE i.
+DATA b TYPE i.
+
+DATA longer TYPE i.
+STATICS s TYPE i.
+STATICS s_long TYPE i.
+FIELD-SYMBOLS <a> TYPE i.
+FIELD-SYMBOLS <long> TYPE any.
+a = 1.
+DATA c TYPE i. " one
+DATA cc TYPE string. " two
+ENDFORM.
+`,
+    output: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+  CONSTANTS c_a      TYPE i      VALUE 1.
+  CONSTANTS c_longer TYPE string VALUE \`x\`.
+  CONSTANTS c_none               VALUE 'X'.
+  DATA id    TYPE i        VALUE 1.
+  DATA price LIKE sy-subrc VALUE 2 READ-ONLY.
+  CLASS-DATA go_x      TYPE REF TO zcl_foo.
+  CLASS-DATA go_longer TYPE i.
+  TYPES ty         TYPE i.
+  TYPES: ty_longer TYPE c LENGTH 10.
+  TYPES ty_t       TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  TYPES BEGIN OF ty_s.
+    TYPES a      TYPE i.
+    TYPES longer TYPE i.
+  TYPES END OF ty_s.
+  TYPES ty_z TYPE i.
+  METHODS read
+    IMPORTING
+      id                 TYPE i
+      !price             TYPE string OPTIONAL
+      VALUE(description) TYPE string DEFAULT 'a'
+      type               LIKE sy-subrc
+      PREFERRED PARAMETER type
+    EXPORTING
+      ev      TYPE i
+      ev_long TYPE i
+    RAISING
+      cx_a
+      cx_longer.
+  METHODS:
+    a
+      IMPORTING
+        VALUE(type)  TYPE i
+        REFERENCE(b) TYPE i
+        c            TYPE string OPTIONAL
+        dddd         TYPE i,
+    longer IMPORTING a TYPE i.
+  METHODS short IMPORTING a TYPE i bcd TYPE i.
+  METHODS c
+    IMPORTING
+      aaaaa TYPE i " comment
+      b     TYPE i
+      " other
+      cc                     TYPE i
+      dddddddddddddddddddddd TYPE i.
+  EVENTS foo
+    EXPORTING
+      VALUE(a_long_parameter) TYPE i
+      VALUE(b)                TYPE string
+      VALUE(c)                TYPE i.
+ENDCLASS.
+FORM foo
+    TABLES
+      pt STRUCTURE type
+      pt_long LIKE lt_tab
+    USING
+      pv_a    TYPE i
+      pv_long TYPE string
+      pv_b
+    CHANGING
+      cv             TYPE i
+      VALUE(cv_long) TYPE i.
+  DATA:
+    a      TYPE i,
+    data   TYPE i,
+    longer TYPE i.
+  DATA b TYPE i.
+
+  DATA longer TYPE i.
+  STATICS s      TYPE i.
+  STATICS s_long TYPE i.
+  FIELD-SYMBOLS <a>    TYPE i.
+  FIELD-SYMBOLS <long> TYPE any.
+  a = 1.
+  DATA c  TYPE i.      " one
+  DATA cc TYPE string. " two
+ENDFORM.
+`,
+  },
+  {
+    title: "long declarations and parameters",
+    input: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+TYPES t_items TYPE STANDARD TABLE OF zshop_order_item WITH NON-UNIQUE DEFAULT KEY WITH UNIQUE HASHED
+KEY by_id COMPONENTS id WITH NON-UNIQUE SORTED KEY by_name COMPONENTS first_name last_name.
+TYPES: t_items2 TYPE STANDARD TABLE OF zshop_order_item_type WITH DEFAULT KEY WITH UNIQUE KEY bb COMPONENTS id.
+TYPES t_short TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+TYPES t_long_key TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_component
+second_component third_component fourth_component INITIAL SIZE 10.
+TYPES: BEGIN OF ty_s, a TYPE i, t_items TYPE STANDARD TABLE OF zshop_order_item WITH NON-UNIQUE
+DEFAULT KEY WITH UNIQUE HASHED KEY by_id COMPONENTS id, longer TYPE i, END OF ty_s.
+CONSTANTS c_a_constant_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name VALUE zcl_some_class=>c_a_constant.
+DATA mv_an_attribute_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name VALUE IS INITIAL READ-ONLY.
+METHODS read IMPORTING i_first_parameter_name TYPE zshop_order=>t_a_type_with_a_long_name DEFAULT
+zshop_order=>a_default_with_a_long_name i_b TYPE i VALUE(i_second_parameter_name) TYPE
+zshop_order=>t_a_type_with_a_long_name_that_is_longer_still OPTIONAL PREFERRED PARAMETER i_b.
+EVENTS e EXPORTING VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still OPTIONAL VALUE(b) TYPE i.
+ENDCLASS.
+DATA value TYPE i " comment
+VALUE 1.
+DATA read TYPE i.
+CONCATENATE: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy' lv_text INTO lv_name SEPARATED BY space_long_nm.
+`,
+    output: `CLASS zcl_foo DEFINITION PUBLIC.
+PUBLIC SECTION.
+  TYPES t_items TYPE STANDARD TABLE OF zshop_order_item
+    WITH NON-UNIQUE DEFAULT KEY
+    WITH UNIQUE HASHED KEY by_id COMPONENTS id
+    WITH NON-UNIQUE SORTED KEY by_name COMPONENTS first_name last_name.
+  TYPES: t_items2 TYPE STANDARD TABLE OF zshop_order_item_type
+    WITH DEFAULT KEY
+    WITH UNIQUE KEY bb COMPONENTS id.
+  TYPES t_short TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+  TYPES t_long_key TYPE SORTED TABLE OF zshop_order_item
+    WITH UNIQUE KEY
+      first_component
+      second_component
+      third_component
+      fourth_component
+    INITIAL SIZE 10.
+  TYPES:
+    BEGIN OF ty_s,
+      a TYPE i,
+      t_items TYPE STANDARD TABLE OF zshop_order_item
+        WITH NON-UNIQUE DEFAULT KEY
+        WITH UNIQUE HASHED KEY by_id COMPONENTS id,
+      longer TYPE i,
+    END OF ty_s.
+  CONSTANTS c_a_constant_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name
+    VALUE zcl_some_class=>c_a_constant.
+  DATA mv_an_attribute_with_a_long_name TYPE zcl_some_class=>ty_a_type_with_a_long_name
+    VALUE IS INITIAL
+    READ-ONLY.
+  METHODS read
+    IMPORTING
+      i_first_parameter_name TYPE zshop_order=>t_a_type_with_a_long_name
+        DEFAULT zshop_order=>a_default_with_a_long_name
+      i_b TYPE i
+      VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still
+        OPTIONAL
+      PREFERRED PARAMETER i_b.
+  EVENTS e
+    EXPORTING
+      VALUE(i_second_parameter_name) TYPE zshop_order=>t_a_type_with_a_long_name_that_is_longer_still
+        OPTIONAL
+      VALUE(b) TYPE i.
+ENDCLASS.
+DATA value TYPE i " comment
+  VALUE 1.
+DATA read TYPE i.
+CONCATENATE: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy' lv_text
+  INTO lv_name
+  SEPARATED BY space_long_nm.
+`,
+  },
+  {
+    title: "the columns do not make a line too long",
+    input: `DATA l_items TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_a_much_longer_variable_name TYPE i.
+DATA l_b TYPE string.
+
+DATA l_items TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_items_2 TYPE SORTED TABLE OF zshop_order_item_type WITH UNIQUE KEY first_name second_nm.
+DATA l_a_very_much_longer_variable TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_name.
+DATA l_b TYPE string.
+
+lo_object->foo( iv_a = lv_some_long_variable_name_here && lv_another_long_variable_name_here
+iv_a_much_longer_parameter_name = 1 iv_b = 2 ).
+foo( iv_a = 'a literal that can not be split, so the line is longer than others, but not too long'
+iv_a_much_longer_parameter_name = 1 iv_b = 2 ).
+DATA l_items TYPE SORTED TABLE OF i. " a comment that is long, it does not count for the length of the line
+DATA l_a_much_longer_variable_name TYPE i.
+CLASS zcl_foo DEFINITION.
+PUBLIC SECTION.
+METHODS read IMPORTING iv_a TYPE zshop_order=>t_a_type_with_name DEFAULT zshop_order=>a_default_name
+iv_a_much_longer_parameter_name TYPE i iv_b TYPE i.
+ENDCLASS.
+`,
+    output: `DATA l_items TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_a_much_longer_variable_name TYPE i.
+DATA l_b                           TYPE string.
+
+DATA l_items TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_items_2 TYPE SORTED TABLE OF zshop_order_item_type
+  WITH UNIQUE KEY first_name second_nm.
+DATA l_a_very_much_longer_variable TYPE SORTED TABLE OF zshop_order_item WITH UNIQUE KEY first_name.
+DATA l_b                           TYPE string.
+
+lo_object->foo(
+  iv_a = lv_some_long_variable_name_here
+    && lv_another_long_variable_name_here
+  iv_a_much_longer_parameter_name = 1
+  iv_b                            = 2
+).
+foo(
+  iv_a                            = 'a literal that can not be split, so the line is longer than others, but not too long'
+  iv_a_much_longer_parameter_name = 1
+  iv_b                            = 2
+).
+DATA l_items                       TYPE SORTED TABLE OF i. " a comment that is long, it does not count for the length of the line
+DATA l_a_much_longer_variable_name TYPE i.
+CLASS zcl_foo DEFINITION.
+PUBLIC SECTION.
+  METHODS read
+    IMPORTING
+      iv_a TYPE zshop_order=>t_a_type_with_name
+        DEFAULT zshop_order=>a_default_name
+      iv_a_much_longer_parameter_name TYPE i
+      iv_b                            TYPE i.
+ENDCLASS.
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
@@ -1154,7 +1413,7 @@ CONSTANTS:
       x TYPE i VALUE 1,
     END OF sub,
   END OF c.
-CONSTANTS lone TYPE i VALUE 1.
+CONSTANTS lone   TYPE i      VALUE 1.
 CONSTANTS lonely TYPE string VALUE \`1\`.
 TYPES:
   BEGIN OF ENUM e,
@@ -1311,7 +1570,7 @@ baz( ). " baz
   INCLUDE TYPE x.
   TYPES type TYPE i.
 TYPES END OF ty. " close
-DATA x TYPE i. " x
+DATA x      TYPE i. " x
 DATA longer TYPE i.
 DATA:
   a      TYPE i,      " a
@@ -1533,6 +1792,24 @@ describe("Rule: block_indentation, full format", () => {
     for (const test of fixes.filter(f => /["*#]|\n\r?\n|DEFINE|EXEC SQL/.test(f.output) === false)) {
       expect(fix(test.input.replace(/\s*\n\s*/g, " "))).to.equal(test.output);
     }
+  });
+
+  it("the columns do not make a line longer than ABAP allows", () => {
+    const literal = "'" + "x".repeat(215) + "'";
+    const rule = new BlockIndentation();
+    rule.setConfig(full);
+    testRuleFixAll(`CONSTANTS c TYPE string VALUE ${literal}.
+CONSTANTS c_a_much_longer_constant_nam TYPE string VALUE 'a'.
+foo( a = ${literal} a_much_longer_parameter_name_xxxxxxxxxxxxxx = 1 b = 2 ).
+`, `CONSTANTS c TYPE string
+  VALUE ${literal}.
+CONSTANTS c_a_much_longer_constant_nam TYPE string VALUE 'a'.
+foo(
+  a = ${literal}
+  a_much_longer_parameter_name_xxxxxxxxxxxxxx = 1
+  b                                           = 2
+).
+`, rule, undefined, undefined, 1);
   });
 
   it("off by default", () => {
