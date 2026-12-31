@@ -1009,12 +1009,20 @@
           "type": "array",
           "default": []
         },
+        "reportPossible": {
+          "description": "Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime, eg. for field symbols and data references. This can report calls that are fine.",
+          "type": "boolean",
+          "default": false
+        },
         "severity": {
           "$ref": "#/definitions/Severity",
           "description": "Problem severity",
           "default": "Error"
         }
       },
+      "required": [
+        "reportPossible"
+      ],
       "type": "object"
     },
     "ChangingSortedLineConf": {

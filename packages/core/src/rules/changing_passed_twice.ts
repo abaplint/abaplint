@@ -19,6 +19,9 @@ import {identicalTypes} from "./_procedure_analysis";
 import {chainType, methodReferences, positionKey, typedIdentifierAt} from "./_type_lookup";
 
 export class ChangingPassedTwiceConf extends BasicRuleConfig {
+  /** Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime,
+   * eg. for field symbols and data references. This can report calls that are fine. */
+  public reportPossible: boolean = false;
 }
 
 enum StepKind {
@@ -70,12 +73,15 @@ export class ChangingPassedTwice implements IRule {
       extendedInformation: `Parameters are passed by reference by default. If the same data is also passed to a CHANGING parameter, it
 changes while the method runs. In the bad example, the method adds the bonus twice, and a bonus of 5 becomes 20 instead of 15.
 
-Reported are method calls with
-1. the same variable, or one a part of the other, \`ls_order-bonus\` and \`ls_order\`. Different components are fine.
-2. a field symbol or a dereferenced data reference on either side, if the type of one argument occurs in the type of the other
-3. the same with a generic type, such as \`any\`, as it can be anything
+Reported are method calls with the same variable, or one a part of the other, \`ls_order-bonus\` and \`ls_order\`.
+Different components are fine.
 
-2 and 3 can report calls that are fine, as the rule does not know what the field symbol or reference points to.
+With the option \`reportPossible\`, calls are also reported if it is not known until runtime whether the arguments overlap,
+1. a field symbol or a dereferenced data reference on either side, if the type of one argument occurs in the type of the other
+2. the same with a generic type, such as \`any\`, as it can be anything
+3. rows or substrings of the same variable, if an index, key or offset is not a number, \`lt_items[ 1 ]\` and \`lt_items[ lv_index ]\`
+
+This can report calls that are fine, as the rule does not know what the field symbol or reference points to.
 Fix: copy the argument to a variable, and pass the variable.
 
 Not reported: parameters defined with VALUE( ), constants, and the results of methods and expressions, as these are copies.
@@ -83,7 +89,10 @@ The rule does not find arguments that are attributes of an object, if the method
 
 Two object references can point to the same object, but this is not reported, eg. \`lo_first->ms_order-bonus\` and
 \`lo_second->ms_order\`, or \`lo_first->ms_order-bonus\` and \`ms_order\`. Calls without CHANGING are not checked, also if the same
-variable is passed to an IMPORTING and an EXPORTING parameter of the method.`,
+variable is passed to an IMPORTING and an EXPORTING parameter of the method.
+
+An IMPORTING parameter that a method passes on can be a part of an attribute, or of what a field symbol or reference points to.
+This is not reported.`,
       tags: [RuleTag.Syntax],
       badExample: `CLASS lcl_order DEFINITION.
   PUBLIC SECTION.
@@ -215,7 +224,7 @@ START-OF-SELECTION.
             `${other.formal.getName().toLowerCase()} in the same call, ${advice}`};
         }
       }
-      if (found !== undefined) {
+      if (found !== undefined && (found.overlap === Overlap.Certain || this.conf.reportPossible === true)) {
         issues.push(Issue.atToken(file, argument.actual.getFirstToken(), found.message, this.getMetadata().key, this.conf.severity));
       }
     }
@@ -367,13 +376,23 @@ function comparePaths(first: ILocation, second: ILocation): Overlap | undefined 
 
   const rest = [...first.steps.slice(i), ...second.steps.slice(i)];
   if (rest.length === 0) {
-    const [a, b] = [first.range, second.range];
-    return a && b && (a[1] < b[0] || b[1] < a[0]) ? Overlap.None : ret;
+    return first.text.toUpperCase() === second.text.toUpperCase() ? ret : Math.min(ret, compareRanges(first.range, second.range));
   } else if (isReference(rest[0])) {
     // the reference itself is not a part of what it points to
     return Overlap.None;
   }
   return rest.some(isReference) ? undefined : ret;
+}
+
+/** for two substrings of the same field, a range is undefined if it is not known until runtime */
+function compareRanges(a: ILocation["range"], b: ILocation["range"]): Overlap {
+  const isWhole = (r: ILocation["range"]) => r !== undefined && r[0] === 0 && r[1] === Infinity;
+  if (isWhole(a) || isWhole(b)) {
+    return Overlap.Certain;
+  } else if (a === undefined || b === undefined) {
+    return Overlap.Possible;
+  }
+  return a[1] < b[0] || b[1] < a[0] ? Overlap.None : Overlap.Certain;
 }
 
 /** the step leaves the variable, and goes to the data or object it points to */

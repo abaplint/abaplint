@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import {MemoryFile} from "../../src/files/memory_file";
 import {Registry} from "../../src/registry";
-import {ChangingPassedTwice} from "../../src/rules";
+import {ChangingPassedTwice, ChangingPassedTwiceConf} from "../../src/rules";
 
 const setup = `
 TYPES: BEGIN OF ty_item,
@@ -95,12 +95,18 @@ CLASS lcl IMPLEMENTATION.
     FIELD-SYMBOLS <void> TYPE cl_unknown=>ty_unknown.
 `;
 
-async function run(statement: string): Promise<string[]> {
+async function run(statement: string, reportPossible?: boolean): Promise<string[]> {
   const abap = setup + statement + "\n  ENDMETHOD.\nENDCLASS.";
   const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap));
   await reg.parseAsync();
   const row = setup.split("\n").length;
-  return new ChangingPassedTwice().initialize(reg).run(reg.getFirstObject()!).map(i => {
+  const rule = new ChangingPassedTwice();
+  if (reportPossible !== undefined) {
+    const conf = new ChangingPassedTwiceConf();
+    conf.reportPossible = reportPossible;
+    rule.setConfig(conf);
+  }
+  return rule.initialize(reg).run(reg.getFirstObject()!).map(i => {
     expect(i.getStart().getRow()).to.equal(row);
     return i.getMessage();
   });
@@ -142,7 +148,11 @@ const tests: {call: string, expected: string[]}[] = [
   {call: "text( EXPORTING iv = order-name+0(2) CHANGING cv = order-name ).", expected: [certain("order-name+0(2)", "order-name", "cv")]},
   {call: "text( EXPORTING iv = order-name(2) CHANGING cv = order-name+2(2) ).", expected: []},
   {call: "text( EXPORTING iv = order-name(2) CHANGING cv = order-name+number(2) ).",
-    expected: [certain("order-name(2)", "order-name+number(2)", "cv")]},
+    expected: [possible("order-name(2)", "order-name+number(2)", "cv")]},
+  {call: "text( EXPORTING iv = order-name+number(2) CHANGING cv = order-name ).",
+    expected: [certain("order-name+number(2)", "order-name", "cv")]},
+  {call: "text( EXPORTING iv = order-name+number(2) CHANGING cv = order-name+number(2) ).",
+    expected: [certain("order-name+number(2)", "order-name+number(2)", "cv")]},
   // field symbols
   {call: "item( EXPORTING is = <item> CHANGING cs = order ).", expected: [possible("<item>", "order")]},
   {call: "item( EXPORTING is = item CHANGING cs = <order> ).", expected: [possible("item", "<order>")]},
@@ -168,6 +178,9 @@ const tests: {call: string, expected: string[]}[] = [
     expected: [certain("fobj->ms_order-bonus", "fobj->ms_order")]},
   {call: "add( EXPORTING iv = is_order-bonus CHANGING cs = order ).", expected: []},
   {call: "FINAL(fnumber) = order-bonus. add( EXPORTING iv = fnumber CHANGING cs = <order> ).", expected: []},
+  // an importing parameter that is passed on, a documented limit
+  {call: "add( EXPORTING iv = is_order-bonus CHANGING cs = <order> ).", expected: []},
+  {call: "add( EXPORTING iv = is_order-bonus CHANGING cs = ms_order ).", expected: []},
   // two object references, a documented limit
   {call: "add( EXPORTING iv = object->ms_order-bonus CHANGING cs = io_object->ms_order ).", expected: []},
   {call: "add( EXPORTING iv = object->ms_order-bonus CHANGING cs = ms_order ).", expected: []},
@@ -203,9 +216,18 @@ describe("Rule: changing_passed_twice", () => {
 
   for (const test of tests) {
     it(test.call, async () => {
-      expect(await run("    " + test.call)).to.deep.equal(test.expected);
+      expect(await run("    " + test.call, true)).to.deep.equal(test.expected);
+      // by default, only what is certain
+      const byDefault = test.expected.filter(m => !m.includes(" can overlap "));
+      expect(await run("    " + test.call)).to.deep.equal(byDefault);
     });
   }
+
+  it("certain and possible in the same call, by default only the certain one", async () => {
+    const call = "    add( EXPORTING iv = order-bonus iv2 = nref->* CHANGING cs = order ).";
+    expect(await run(call)).to.deep.equal([certain("order-bonus", "order")]);
+    expect(await run(call, true)).to.deep.equal([certain("order-bonus", "order"), possible("nref->*", "order")]);
+  });
 
   it("the test code has no syntax errors", async () => {
     const abap = setup + tests.map(t => "    " + t.call).join("\n") + "\n  ENDMETHOD.\nENDCLASS.";
