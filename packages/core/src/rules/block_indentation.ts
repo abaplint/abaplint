@@ -5,6 +5,7 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {Pragma} from "../abap/1_lexer/tokens";
+import * as Expressions from "../abap/2_statements/expressions";
 import * as Statements from "../abap/2_statements/statements";
 import {Comment, MacroCall, MacroContent, NativeSQL, Unknown} from "../abap/2_statements/statements/_statement";
 import {StatementNode} from "../abap/nodes";
@@ -30,13 +31,18 @@ interface IPlace {
   indent: number | undefined;
   /** the indentation of the part of the chain, undefined if there is no chain or if it is on one line */
   indentInChain: number | undefined;
-  /** its TYPE is in a column, it is a component of a structure or in a chain, and starts a line */
+  /** its TYPE and VALUE are in columns, it is a component of a structure or in a chain, and starts a line */
   hasColumn: boolean;
 }
 
 /** in front of these are as many blanks as needed for a column, they are replaced when all lines are known */
 const COMMENT_MARK = "\uE000";
 const TYPE_MARK = "\uE001";
+const VALUE_MARK = "\uE002";
+const PAIR_MARK = "\uE003";
+/** in the order of the columns */
+const MARKS = [TYPE_MARK, VALUE_MARK, PAIR_MARK, COMMENT_MARK];
+const ANY_MARK = /[\uE000-\uE003]/g;
 
 /** a part of the file, and the texts for it, the marks in them are replaced later */
 interface IPiece {
@@ -95,8 +101,9 @@ same everywhere. One step is always two blanks. In addition to the above:
 - there is one statement per line, and the statements in a block are indented by one step
 - a branch or section is in the column of the statement that it belongs to: ELSE of IF, CATCH and CLEANUP of TRY, WHEN of CASE,
 and PUBLIC SECTION of CLASS
-- comments behind the code in consecutive lines are in one column, and so is TYPE in consecutive lines of a chain or
-structure, if the lines have the same indentation. Nothing else is aligned
+- in consecutive lines with the same indentation, these are in one column: comments behind the code, TYPE and VALUE in a chain or
+structure, and the "=" of arguments and components that have a line of their own. An argument with more lines is not aligned and
+ends the column, like an empty line or a comment. Only for these there can be more than one blank, so not in statements like "a = 1."
 - keywords are upper case and identifiers lower case, without exceptions
 - comments start with a quotation mark, so a comment that starts with "*" is changed and indented, except for the ones that start
 with *", *{, *} or *$, which are from tools
@@ -185,7 +192,7 @@ l_text = me->reader(
 
   private runFullFormat(file: ABAPFile): Issue[] {
     const rows = file.getRawRows();
-    if (rows.some(r => /\r.|[\uE000\uE001]/.test(r))) {
+    if (rows.some(r => /\r.|[\uE000-\uE003]/.test(r))) {
       return []; // not a line break, so the positions of the tokens are not reliable, or a mark of alignColumns
     }
     const statements = file.getStatements().filter(s => !(s.getFirstToken().getStart() instanceof VirtualPosition));
@@ -245,25 +252,31 @@ l_text = me->reader(
     }
     const lines = (text + raw.substring(end)).split("\n");
 
-    const types = this.findColumns(lines, TYPE_MARK, false);
-    const aligned = lines.map((l, i) => l.replace(TYPE_MARK, () => " ".repeat(types[i])));
-    const comments = this.findColumns(aligned, COMMENT_MARK, true);
-    const blanks = lines.flatMap((l, i) => [
-      ...l.includes(TYPE_MARK) ? [types[i]] : [],
-      ...l.includes(COMMENT_MARK) ? [comments[i]] : [],
-    ]);
+    const columns = new Map<string, number[]>();
+    let aligned = lines;
+    for (const mark of MARKS) {
+      const found = this.findColumns(aligned, mark);
+      columns.set(mark, found);
+      aligned = aligned.map((l, i) => l.replace(mark, () => " ".repeat(found[i])));
+    }
+    const blanks = lines.flatMap((l, i) => (l.match(ANY_MARK) ?? []).map(mark => columns.get(mark)![i]));
 
     let next = 0;
     for (const piece of pieces) {
-      piece.texts = piece.texts.map(t => t.replace(/[\uE000\uE001]/g, () => " ".repeat(blanks[next++])));
+      piece.texts = piece.texts.map(t => t.replace(ANY_MARK, () => " ".repeat(blanks[next++])));
     }
   }
 
   /** the number of blanks for the mark in each line, consecutive lines with the same indentation have the same column */
-  private findColumns(lines: readonly string[], mark: string, isComment: boolean): number[] {
+  private findColumns(lines: readonly string[], mark: string): number[] {
     const ret = lines.map(() => 0);
+    // without a TYPE its column is empty, if there is a VALUE
+    const position = (line: string | undefined) => {
+      const found = line?.indexOf(mark) ?? -1;
+      return found < 0 && mark === TYPE_MARK ? line?.indexOf(VALUE_MARK) ?? -1 : found;
+    };
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].includes(mark) === false) {
+      if (position(lines[i]) < 0) {
         continue;
       }
       const indent = this.indentation(lines[i]);
@@ -273,11 +286,11 @@ l_text = me->reader(
       while (previous >= 0 && lines[previous].trim() === "") {
         previous--;
       }
-      const isEnd = isComment && previous >= 0 && this.indentation(lines[previous]) > indent;
-      while (isEnd === false && lines[last + 1]?.includes(mark) && this.indentation(lines[last + 1]) === indent) {
+      const isEnd = mark === COMMENT_MARK && previous >= 0 && this.indentation(lines[previous]) > indent;
+      while (isEnd === false && position(lines[last + 1]) >= 0 && this.indentation(lines[last + 1]) === indent) {
         last++;
       }
-      const widths = lines.slice(i, last + 1).map(l => l.indexOf(mark));
+      const widths = lines.slice(i, last + 1).map(position);
       const column = Math.max(...widths) + 1;
       widths.forEach((w, j) => ret[i + j] = column - w);
       i = last;
@@ -355,9 +368,19 @@ l_text = me->reader(
     return ret;
   }
 
+  /** the position of VALUE in a declaration */
+  private findValue(statement: StatementNode, tokens: readonly AbstractToken[]): number {
+    const value = statement.findFirstExpression(Expressions.Value)?.getFirstToken();
+    return tokens.findIndex((t, i) => t === value
+      || (/^VALUE$/i.test(t.getStr())
+      && /^IS$/i.test(tokens[i + 1]?.getStr() ?? "")
+      && /^INITIAL$/i.test(tokens[i + 2]?.getStr() ?? "")));
+  }
+
   private isDeclaration(statement: StatementNode): boolean {
     const type = statement.get();
     return type instanceof Statements.Type
+      || type instanceof Statements.TypeEnum
       || type instanceof Statements.Data
       || type instanceof Statements.ClassData
       || type instanceof Statements.Static
@@ -394,7 +417,9 @@ l_text = me->reader(
         continue;
       }
 
-      const before = rows[row - 1].substring(0, token.getCol() - 1);
+      // the column of the token is not correct if there are blanks behind the comment
+      const end = rows[row - 1].trimEnd().length;
+      const before = rows[row - 1].substring(0, end - token.getStr().length);
       const code = before.trimEnd();
       let blanks = 1;
       let message = "Use one blank in front of the comment, or more to align it with the lines around it";
@@ -411,7 +436,7 @@ l_text = me->reader(
       if (text !== token.getStr()) {
         message = "Start the comment with a quotation mark";
       }
-      pieces.push(this.buildPiece(file, rows, new Position(row, code.length + 1), token.getEnd(),
+      pieces.push(this.buildPiece(file, rows, new Position(row, code.length + 1), new Position(row, end + 1),
                                   (code === "" ? " ".repeat(blanks) : COMMENT_MARK) + text, message, token));
     }
     return pieces;
@@ -571,14 +596,35 @@ l_text = me->reader(
       const isType = hasColumn && gap.text === " " && i > (colon ? start : start + 1)
         && /^(TYPE|LIKE)$/i.test(tokens[i].getStr()) && texts.includes(TYPE_MARK) === false;
       texts.push(isType ? TYPE_MARK : gap.text);
-      problems.push(isType ? `Align "${tokens[i].getStr()}" with the lines around it` : gap.problem);
+      problems.push(gap.problem);
+    }
+
+    if (place) {
+      const value = hasColumn ? this.findValue(statement, tokens) : -1;
+      const typed = texts.indexOf(TYPE_MARK);
+      if (value > 0 && typed > value) {
+        texts[typed] = " "; // the other way around, so it does not fit the columns
+      } else if (value > 0 && texts[value] === " ") {
+        texts[value] = VALUE_MARK;
+      }
+      for (const {name, operator, end} of layout.pairs) {
+        // it has a line of its own, also after the fix, like in gofmt a value with more lines is not in the column
+        if (texts[name].includes("\n") && texts[operator] === " " && texts.slice(name + 1, end + 1).some(t => t.includes("\n")) === false) {
+          texts[operator] = PAIR_MARK;
+        }
+      }
+      texts.forEach((t, i) => {
+        if (t === TYPE_MARK || t === VALUE_MARK || t === PAIR_MARK) {
+          problems[i] = `Align "${tokens[i].getStr()}" with the lines around it`;
+        }
+      });
     }
 
     const draft: IDraft = {
       from: lead.from,
       to: tokens[tokens.length - 1].getStart(),
       // without a fix the statement stays as it is, and its lines have no columns
-      texts: fixable ? texts : texts.map(t => t.replace(/[\uE000\uE001]/g, " ")),
+      texts: fixable ? texts : texts.map(t => t.replace(ANY_MARK, " ")),
       fixable,
       getText: () => fixable
         ? draft.texts.map((t, i) => i === 0 ? t : strs[i - 1] + t).join("")

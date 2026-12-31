@@ -43,11 +43,21 @@ export interface IExpected {
   join?: {blanks: number, type: Join};
 }
 
+/** "name = value", positions are indexes of the tokens */
+export interface IPair {
+  name: number;
+  operator: number;
+  /** the last token of the value */
+  end: number;
+}
+
 /** finds the layout of the brackets, conditions and parameters of one statement, positions are indexes of the tokens */
 export class Layout {
   public readonly expected: IExpected[];
   /** the start of the innermost argument that the token is in, its other lines move together with it */
   public readonly partOf: (number | undefined)[];
+  /** the ones in lists, for these the "=" is in a column */
+  public readonly pairs: IPair[] = [];
   private readonly index = new Map<AbstractToken, number>();
   /** calculations that are done together with the one around them */
   private readonly done = new Set<Node>();
@@ -460,6 +470,7 @@ export class Layout {
         parts.push({first: c.getFirstToken(), steps});
         this.addBlank(nodes[i + 1]);
         this.addBlank(nodes[i + 2]);
+        this.addPair(c, nodes[i + 1], nodes[i + 2]);
       }
     });
     return parts;
@@ -583,6 +594,12 @@ export class Layout {
               } else if (isNested || isName) {
                 add(m, 2);
               }
+              if (isName) {
+                // the value ends in front of the next name
+                const next = mapping.findIndex((n, l) => l > k + 1
+                  && (n.get() instanceof Expressions.ComponentName || n.getFirstToken().getStr() === "("));
+                this.addPair(m, mapping[k + 1], mapping[(next < 0 ? mapping.length : next) - 1]);
+              }
             });
           } else if (j === 0 || (c instanceof TokenNode && /^EXCEPT$/i.test(c.getFirstToken().getStr()))) {
             add(c);
@@ -666,14 +683,29 @@ export class Layout {
         children.forEach((c, i) => {
           if (c instanceof TokenNode && c.getFirstToken().getStr().endsWith("=")) {
             // "+=" and "-=" are two tokens
-            const operator = children[i - 1] instanceof TokenNode ? children[i - 1] : c;
+            const isOperator = children[i - 1] instanceof TokenNode && (this.full === false || i > 1); // the first one is OTHERS
+            const operator = isOperator ? children[i - 1] : c;
             this.addBlank(operator);
             this.addBlank(children[i + 1]);
+            if (!(type instanceof Expressions.ReduceNext)) { // it can have more than one, and these are on one line
+              this.addPair(children[0], operator, children[children.length - 1]);
+            }
           }
         });
+      } else if (type instanceof Expressions.LoopGroupByComponent) {
+        const component = children[0].get() instanceof Expressions.ComponentCompareSingle
+          ? children[0].getChildren() as readonly Node[] : children;
+        this.addPair(component[0], component[1], component[component.length - 1]);
       } else {
         this.addAssignments(children);
       }
+    }
+  }
+
+  private addPair(name: Node, operator: Node, value: Node) {
+    const [first, equals, end] = [name.getFirstToken(), operator.getFirstToken(), value.getLastToken()].map(t => this.index.get(t));
+    if (first !== undefined && equals !== undefined && end !== undefined) {
+      this.pairs.push({name: first, operator: equals, end});
     }
   }
 

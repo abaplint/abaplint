@@ -155,7 +155,7 @@ ENDFORM.
       foo = 1.
   RAISE EXCEPTION TYPE cx
     EXPORTING
-      a = 1
+      a      = 1
       textid = 2.
   CALL METHOD foo->bar
     EXPORTING
@@ -173,7 +173,7 @@ ENDFORM.
       t = tab
     EXCEPTIONS
       system_failure = 1 MESSAGE text
-      OTHERS = 2.
+      OTHERS         = 2.
 ENDFORM.
 `,
   },
@@ -264,7 +264,7 @@ y = CORRESPONDING #(
 z = COND #(
   WHEN a = 1 THEN THROW cx(
     textid = 1
-    b = 2
+    b      = 2
   )
   ELSE 2
 ).
@@ -479,7 +479,7 @@ ENDLOOP.
 LOOP AT tab INTO row
   WHERE a = 1
   GROUP BY (
-    a = row-a
+    a    = row-a
     size = GROUP SIZE
   ) ASCENDING
   ASSIGNING <group>.
@@ -515,6 +515,188 @@ x = VALUE #(
   )
   ( g )
 ).
+`,
+  },
+  {
+    title: "columns of values",
+    input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
+b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
+" comment
+value TYPE i VALUE 2,
+d TYPE standard table of i with default key value is initial,
+ee VALUE 1 TYPE i.
+CONSTANTS: BEGIN OF c, one TYPE string VALUE \`1\`, three TYPE i VALUE 3, BEGIN OF sub, x TYPE i VALUE 1, END OF sub, END OF c.
+CONSTANTS lone TYPE i VALUE 1.
+CONSTANTS lonely TYPE string VALUE \`1\`.
+TYPES: BEGIN OF ENUM e, a VALUE IS INITIAL, bbb VALUE 1, c, END OF ENUM e.
+DATA: a TYPE i VALUE 1, bcd TYPE i, ef TYPE c VALUE 'a' LENGTH 1, g type c length 2 value 'ab'.
+TYPES: BEGIN OF ENUM e, a VALUE IS INITIAL, bbb VALUE 1, c,
+ END OF ENUM e.
+CONSTANTS: BEGIN OF c, one TYPE string VALUE \`1\`, three TYPE i VALUE 3, BEGIN OF sub, x TYPE i VALUE 1, yy VALUE 'a', END OF sub, 
+END OF c.
+CONSTANTS: BEGIN OF ENUM_like,
+a value 1, " foo
+bb value 2, " b
+long TYPE i,
+END OF ENUM_like.
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+CLASS-DATA: a TYPE i VALUE 1 READ-ONLY, bbb TYPE string value \`a\`,
+c TYPE i value 3.
+ENDCLASS.
+`,
+    output: `CONSTANTS:
+  a      TYPE i           VALUE 1,
+  longer TYPE string      VALUE \`x\`, " c
+  b                       VALUE 'X',
+  cc     TYPE c LENGTH 10 VALUE IS INITIAL,
+  " comment
+  value TYPE i                                    VALUE 2,
+  d     TYPE STANDARD TABLE OF i WITH DEFAULT KEY VALUE IS INITIAL,
+  ee VALUE 1 TYPE i.
+CONSTANTS: BEGIN OF c, one TYPE string VALUE \`1\`, three TYPE i VALUE 3, BEGIN OF sub, x TYPE i VALUE 1, END OF sub, END OF c.
+CONSTANTS lone TYPE i VALUE 1.
+CONSTANTS lonely TYPE string VALUE \`1\`.
+TYPES: BEGIN OF ENUM e, a VALUE IS INITIAL, bbb VALUE 1, c, END OF ENUM e.
+DATA: a TYPE i VALUE 1, bcd TYPE i, ef TYPE c VALUE 'a' LENGTH 1, g TYPE c LENGTH 2 VALUE 'ab'.
+TYPES:
+  BEGIN OF ENUM e,
+    a   VALUE IS INITIAL,
+    bbb VALUE 1,
+    c,
+  END OF ENUM e.
+CONSTANTS:
+  BEGIN OF c,
+    one   TYPE string VALUE \`1\`,
+    three TYPE i      VALUE 3,
+    BEGIN OF sub,
+      x  TYPE i VALUE 1,
+      yy        VALUE 'a',
+    END OF sub,
+  END OF c.
+CONSTANTS:
+  BEGIN OF enum_like,
+    a  VALUE 1, " foo
+    bb VALUE 2, " b
+    long TYPE i,
+  END OF enum_like.
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+  CLASS-DATA:
+    a   TYPE i      VALUE 1 READ-ONLY,
+    bbb TYPE string VALUE \`a\`,
+    c   TYPE i      VALUE 3.
+ENDCLASS.
+`,
+  },
+  {
+    title: "columns of arguments and components",
+    input: `x = VALUE #( a = 1 " one
+longer = 2 " two
+sub = VALUE #( z = 1
+ zzz = 2 )
+b = 3 bbb = 4
+" comment
+ccccc = 5
+
+d = 6 ).
+foo( EXPORTING a = 1
+  bcd = 2 IMPORTING e_text = x e = y
+  EXCEPTIONS not_found = 1 OTHERS = 2 ).
+CALL FUNCTION 'X' EXPORTING a = 1
+  bcd = 2 EXCEPTIONS not_found = 1 OTHERS = 2.
+READ TABLE t INTO w WITH KEY a = 1
+bbb = 2.
+w = t[ a = 1
+bbb = 2 ].
+LOOP AT t INTO w GROUP BY ( a = w-a
+size = GROUP SIZE idx = GROUP INDEX ) INTO g.
+ENDLOOP.
+z = CORRESPONDING #( w MAPPING a = b
+ccc = d DEFAULT 1 ( sub = sub2 MAPPING x = y long = z ) f = g EXCEPT q ).
+r = REDUCE #( INIT s = 0
+FOR x IN y NEXT s = s + 1 longer = 2 ).
+v = VALUE #( ( a = 1 bb = 2 )
+( aaa = 1 b = 2 ) ).
+a = 1.
+bbbb = 2. " foo   
+" foo   
+CREATE OBJECT o EXPORTING a = 1
+bbb = 2.
+`,
+    output: `x = VALUE #(
+  a      = 1 " one
+  longer = 2 " two
+  sub = VALUE #(
+    z   = 1
+    zzz = 2
+  )
+  b   = 3
+  bbb = 4
+  " comment
+  ccccc = 5
+
+  d = 6
+).
+foo(
+  EXPORTING
+    a   = 1
+    bcd = 2
+  IMPORTING
+    e_text = x
+    e      = y
+  EXCEPTIONS
+    not_found = 1
+    OTHERS    = 2
+).
+CALL FUNCTION 'X'
+  EXPORTING
+    a   = 1
+    bcd = 2
+  EXCEPTIONS
+    not_found = 1
+    OTHERS    = 2.
+READ TABLE t INTO w
+  WITH KEY
+    a   = 1
+    bbb = 2.
+w = t[
+  a   = 1
+  bbb = 2
+].
+LOOP AT t INTO w
+  GROUP BY (
+    a    = w-a
+    size = GROUP SIZE
+    idx  = GROUP INDEX
+  )
+  INTO g.
+ENDLOOP.
+z = CORRESPONDING #(
+  w
+  MAPPING
+    a   = b
+    ccc = d DEFAULT 1
+    ( sub = sub2 MAPPING x = y long = z )
+    f = g
+  EXCEPT q
+).
+r = REDUCE #(
+  INIT s = 0
+  FOR x IN y
+  NEXT s = s + 1 longer = 2
+).
+v = VALUE #(
+  ( a = 1 bb = 2 )
+  ( aaa = 1 b = 2 )
+).
+a = 1.
+bbbb = 2. " foo
+" foo
+CREATE OBJECT o
+  EXPORTING
+    a   = 1
+    bbb = 2.
 `,
   },
   {
@@ -717,6 +899,8 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
   {abap: "WHILE a = 1\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
   {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment, or more to align it with the lines around it`},
+  {abap: "foo(\n  a = 1\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
+  {abap: "a = 1. \" foo   \n", row: 1, col: 13, message: `End the file with one line break`},
   {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},
   {abap: "a = 1.  \nb = 1.\n", row: 1, col: 7, message: `Remove the blanks at the end of the line`},
   {abap: "a = 1.\n\n\nb = 1.\n", row: 3, col: 1, message: `Use at most one empty line, and none at the start`},
