@@ -6,12 +6,15 @@ import {ABAPFile} from "../abap/abap_file";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {Pragma} from "../abap/1_lexer/tokens";
 import * as Expressions from "../abap/2_statements/expressions";
+import {MacroCall, MacroContent, NativeSQL, Unknown} from "../abap/2_statements/statements/_statement";
 import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
 import {EditHelper, IEdit} from "../edit_helper";
 import {Position} from "../position";
 import {VirtualPosition} from "../virtual_position";
 
 export class BlockIndentationConf extends BasicRuleConfig {
+  /** Checks the full format of the code: also blanks, conditions and the parameters of CALL FUNCTION */
+  public fullFormat?: boolean = false;
 }
 
 const STEP = 2;
@@ -30,12 +33,21 @@ interface IBracket {
   content: readonly Node[];
 }
 
+enum Join {
+  /** a comment in between is reported */
+  Strict,
+  /** a comment or pragma in between stays */
+  KeepComment,
+  /** only the line is checked, not the blanks */
+  SameLine,
+}
+
 /** what is expected between a token and the token in front of it */
 interface IExpected {
   /** the token starts a line, indented by the steps from the start of the line with the opening bracket */
   line?: {open: number, steps: number};
-  /** the token is on the same line as the previous token, with this number of blanks if it was not */
-  join?: {blanks: number, exact: boolean};
+  /** the token is on the same line as the previous token, with this number of blanks */
+  join?: {blanks: number, type: Join};
 }
 
 interface IGap {
@@ -45,18 +57,23 @@ interface IGap {
   fixable: boolean;
 }
 
-/** finds the layout of the brackets of one statement, positions are indexes of the tokens */
+/** finds the layout of the brackets, conditions and parameters of one statement, positions are indexes of the tokens */
 class Layout {
   public readonly expected: IExpected[];
   /** the start of the innermost argument that the token is in, its other lines move together with it */
   public readonly partOf: (number | undefined)[];
   private readonly index = new Map<AbstractToken, number>();
 
-  public constructor(statement: StatementNode, private readonly tokens: readonly AbstractToken[]) {
+  public constructor(statement: StatementNode, private readonly tokens: readonly AbstractToken[], private readonly full: boolean) {
     this.expected = tokens.map(() => ({}));
     this.partOf = tokens.map(() => undefined);
     tokens.forEach((t, i) => this.index.set(t, i));
     this.visit(statement.getChildren());
+
+    const last = tokens.length - 1;
+    if (full && last > 0 && /^[.,]$/.test(tokens[last].getStr())) {
+      this.expected[last].join = {blanks: 0, type: Join.KeepComment};
+    }
   }
 
   private visit(nodes: readonly Node[]) {
@@ -67,15 +84,31 @@ class Layout {
       const bracket = this.findBracket(node);
       if (bracket && bracket.open.getRow() !== bracket.close.getRow()) {
         this.addBracket(bracket);
+      } else if (this.isCondition(node)) {
+        this.addCondition(node);
+      } else if (this.full && node.get() instanceof Expressions.FunctionParameters) {
+        this.addFunctionParameters(node);
       }
       this.visit(node.getChildren());
     }
   }
 
+  private isCondition(node: Node): boolean {
+    const type = node.get();
+    return this.full
+      && (type instanceof Expressions.Cond
+      || type instanceof Expressions.ComponentCond
+      || type instanceof Expressions.SQLCond);
+  }
+
   private findBracket(node: ExpressionNode): IBracket | undefined {
     const children = node.getChildren();
+    const condition = children.findIndex((c, i) => i > 0 && this.isCondition(c)
+      && children[i - 1] instanceof TokenNode && children[i - 1].getFirstToken().getStr() === "(");
     let open = 0;
-    if (!(node.get() instanceof Expressions.MethodCallParam || node.get() instanceof Expressions.ValueBodyLine)) {
+    if (condition > 0) {
+      open = condition - 1;
+    } else if (!(node.get() instanceof Expressions.MethodCallParam || node.get() instanceof Expressions.ValueBodyLine)) {
       // a constructor expression
       open = children.findIndex(c => c.get() instanceof Expressions.TypeNameOrInfer) + 1;
       if (open === 0) {
@@ -100,21 +133,70 @@ class Layout {
       return; // in front of the colon of a chained statement
     }
 
+    this.addParts(this.findParts(bracket.content), open, close);
+    this.expected[close].line = {open, steps: 0};
+    const next = this.tokens[close + 1]?.getStr();
+    if (next === "." || next === ",") {
+      this.expected[close + 1].join = {blanks: 0, type: Join.SameLine};
+    }
+    this.addAssignments(bracket.content);
+  }
+
+  /** each part starts a line, "end" is the token behind the last part */
+  private addParts(parts: readonly IPart[], open: number, end: number) {
     const starts: number[] = [];
-    for (const part of this.findParts(bracket.content)) {
+    for (const part of parts) {
       const start = this.index.get(part.first)!;
       this.expected[start].line = {open, steps: part.steps};
       starts.push(start);
     }
-    starts.forEach((start, i) => this.partOf.fill(start, start, starts[i + 1] ?? close));
+    starts.forEach((start, i) => this.partOf.fill(start, start, starts[i + 1] ?? end));
+  }
 
-    this.expected[close].line = {open, steps: 0};
-    const next = this.tokens[close + 1]?.getStr();
-    if (next === "." || next === ",") {
-      this.expected[close + 1].join = {blanks: 0, exact: false};
+  /** a condition that is not alone in a bracket, each AND and OR starts a line if one of them is at a line break */
+  private addCondition(node: ExpressionNode) {
+    const first = this.index.get(node.getFirstToken());
+    const last = this.index.get(node.getLastToken());
+    if (first === undefined || last === undefined || this.expected[first].line) {
+      return; // the last one is a condition in a bracket, it is done
     }
+    const operators = this.findOperators(node);
+    if (first === 0 || operators.some(o => this.isAtLineBreak(this.index.get(o.first)!)) === false) {
+      return;
+    }
+    this.expected[first].join = {blanks: 1, type: Join.KeepComment};
+    this.addParts(operators, first - 1, last + 1);
+    this.joinOperands(operators);
+  }
 
-    this.addAssignments(bracket.content);
+  private findOperators(condition: Node): IPart[] {
+    // NOT in front of a bracket is a child too
+    return (condition.getChildren() as readonly Node[])
+      .filter(c => c instanceof TokenNode && /^(AND|OR|EQUIV)$/i.test(c.getFirstToken().getStr()))
+      .map(c => ({first: c.getFirstToken(), steps: 1}));
+  }
+
+  private joinOperands(operators: readonly IPart[]) {
+    for (const o of operators) {
+      this.expected[this.index.get(o.first)! + 1].join = {blanks: 1, type: Join.KeepComment};
+    }
+  }
+
+  private isAtLineBreak(index: number): boolean {
+    const row = this.tokens[index].getRow();
+    return this.tokens[index - 1].getEnd().getRow() !== row || this.tokens[index + 1].getRow() !== row;
+  }
+
+  /** the parameters of CALL FUNCTION, these are not in a bracket */
+  private addFunctionParameters(node: ExpressionNode) {
+    const first = this.index.get(node.getFirstToken());
+    const last = this.index.get(node.getLastToken());
+    if (first === undefined || last === undefined || first === 0
+        || this.tokens[first - 1].getRow() === this.tokens[last].getRow()) {
+      return;
+    }
+    this.addParts(this.findParts([node]), 0, last + 1);
+    this.addAssignments([node]);
   }
 
   /** the arguments in the order of the source */
@@ -124,7 +206,12 @@ class Layout {
 
     nodes.forEach((node, i) => {
       const type = node.get();
-      if (type instanceof Expressions.MethodParameters) {
+      if (this.isCondition(node)) {
+        const operators = this.findOperators(node);
+        add(node);
+        parts.push(...operators);
+        this.joinOperands(operators);
+      } else if (type instanceof Expressions.MethodParameters || type instanceof Expressions.FunctionParameters) {
         for (const c of node.getChildren() as readonly Node[]) {
           if (c instanceof TokenNode) {
             add(c);
@@ -186,6 +273,8 @@ class Layout {
       if (type instanceof Expressions.ParameterS
           || type instanceof Expressions.ParameterT
           || type instanceof Expressions.ParameterException
+          || type instanceof Expressions.FunctionExportingParameter
+          || type instanceof Expressions.FunctionParameterT
           || type instanceof Expressions.FieldAssignment
           || type instanceof Expressions.InlineFieldDefinition
           || type instanceof Expressions.ReduceNext) {
@@ -206,7 +295,7 @@ class Layout {
   private addBlank(node: Node | undefined) {
     const found = node ? this.index.get(node.getFirstToken()) : undefined;
     if (found !== undefined) {
-      this.expected[found].join = {blanks: 1, exact: true};
+      this.expected[found].join = {blanks: 1, type: Join.Strict};
     }
   }
 }
@@ -239,7 +328,18 @@ These are arguments too: LET, BASE, FOR, WHERE of FOR, each row of a table, the 
 An argument can have more lines, for example a long calculation. These lines are not checked, the quick fix moves them
 together with the argument.
 
-At most one issue is reported per statement, the quick fix changes the whole statement.`,
+At most one issue is reported per statement, the quick fix changes the whole statement.
+
+The option fullFormat checks the full format of the code. There is one format and no options for its details, so code looks the
+same everywhere. Nothing is aligned with other lines, so it also contradicts align_type_expressions. In addition to the above:
+- there is one blank where the code has more than one, and none in front of the end of the statement
+- the end of the statement is on the same line as the code in front of it, if no comment is between them
+- if a condition has a line break at an AND, OR or EQUIV, then each of these starts a line, indented by two blanks from the start of
+the line where the condition starts
+- a bracket in a condition has the layout of the other brackets, also the one of xsdbool
+- if the parameters of CALL FUNCTION are not on the line of its name, then they have the layout of the parameters in a bracket
+
+Macros and native SQL are not checked.`,
       tags: [RuleTag.SingleFile, RuleTag.Whitespace, RuleTag.Quickfix],
       badExample: `me->read( EXPORTING i_name  = l_name
           IMPORTING e_text  = DATA(l_text)
@@ -282,8 +382,15 @@ l_text = me->reader(
 
     let rows: string[] | undefined = undefined;
     for (const statement of file.getStatements()) {
-      if (statement.getFirstToken().getRow() === statement.getLastToken().getRow()) {
+      if (this.conf.fullFormat !== true && statement.getFirstToken().getRow() === statement.getLastToken().getRow()) {
         continue;
+      }
+      const type = statement.get();
+      if (type instanceof Unknown
+          || type instanceof NativeSQL
+          || type instanceof MacroCall
+          || type instanceof MacroContent) {
+        continue; // blanks can have a meaning
       }
       rows = rows ?? file.getRawRows();
       const issue = this.checkStatement(file, rows, statement);
@@ -300,12 +407,13 @@ l_text = me->reader(
     // the tokens in front of the colon belong to all statements of the chain
     const tokens = statement.getTokens().filter(t => !(t instanceof Pragma)
       && (colon === undefined || t.getStart().isAfter(colon.getStart())));
-    if (tokens.length === 0 || tokens.some(t => t.getStart() instanceof VirtualPosition)) {
+    if (tokens.length < 2 || tokens.some(t => t.getStart() instanceof VirtualPosition)) {
       return undefined;
     }
 
-    const layout = new Layout(statement, tokens);
-    if (layout.expected.every(e => e.line === undefined)) {
+    const full = this.conf.fullFormat === true;
+    const layout = new Layout(statement, tokens, full);
+    if (full === false && layout.expected.every(e => e.line === undefined)) {
       return undefined;
     }
 
@@ -331,8 +439,13 @@ l_text = me->reader(
         gap = this.startLine(before, indents[expected.line.open] + expected.line.steps * STEP, newline, tokens[i]);
       } else if (expected.join) {
         gap = this.joinLine(before, expected.join, tokens[i]);
+      } else if (before.includes("\n")) {
+        gap = this.moveLine(before, moved[layout.partOf[i] ?? 0], newline, tokens[i]);
+      } else if (full === false) {
+        gap = {text: before, problem: undefined, fixable: true};
       } else {
-        gap = this.moveLine(before, moved[layout.partOf[i] ?? 0], newline);
+        // blanks are optional in some places, so none are added
+        gap = this.joinLine(before, {blanks: before === "" ? 0 : 1, type: Join.KeepComment}, tokens[i]);
       }
 
       if (gap.problem && problem === undefined) {
@@ -411,27 +524,34 @@ l_text = me->reader(
     };
   }
 
-  private joinLine(before: string, join: {blanks: number, exact: boolean}, token: AbstractToken): IGap {
+  private joinLine(before: string, join: {blanks: number, type: Join}, token: AbstractToken): IGap {
     const sameLine = before.includes("\n") === false;
     const onlyBlanks = before.trim() === "";
-    if (sameLine && (join.exact === false || onlyBlanks === false || before === " ".repeat(join.blanks))) {
+    if (before === " ".repeat(join.blanks)
+        || (onlyBlanks === false && (sameLine || join.type === Join.KeepComment))
+        || (sameLine && join.type === Join.SameLine)) {
       return {text: before, problem: undefined, fixable: true};
+    }
+    let problem = `Use ${join.blanks === 1 ? "one blank" : "no blanks"} in front of "${token.getStr()}"`;
+    if (join.type === Join.SameLine) {
+      problem = `Move "${token.getStr()}" behind the closing bracket`;
     }
     return {
       text: onlyBlanks ? " ".repeat(join.blanks) : before,
-      problem: join.exact ? `Use one blank in front of "${token.getStr()}"` : `Move "${token.getStr()}" behind the closing bracket`,
+      problem,
       fixable: onlyBlanks,
     };
   }
 
   /** a line inside of an argument, it keeps its distance to the start of the argument */
-  private moveLine(before: string, columns: number, newline: string): IGap {
-    if (columns === 0 || before.includes("\n") === false) {
+  private moveLine(before: string, columns: number, newline: string, token: AbstractToken): IGap {
+    if (columns === 0) {
       return {text: before, problem: undefined, fixable: true};
     }
     const lines = before.split(/\r?\n/);
     const last = lines.pop()!;
-    const indent = Math.max(0, this.indentation(last) + columns);
+    // a multiplication in the first column is a comment
+    const indent = Math.max(token.getStr().startsWith("*") ? 1 : 0, this.indentation(last) + columns);
     return {text: this.indentLines(lines, last, indent, newline), problem: undefined, fixable: true};
   }
 
