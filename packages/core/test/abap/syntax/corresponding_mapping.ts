@@ -235,6 +235,19 @@ const valid = [
   "<st> = CORRESPONDING #( ct FROM w USING la = a MAPPING so = lb ).",
   "<st> = CORRESPONDING #( ct FROM w USING la = a EXCEPT * ).",
   "names = CORRESPONDING #( rows FROM w USING la = a MAPPING a = lb EXCEPT b ).",
+
+  // the mapping is defined in the behavior definition, nothing is known about the names
+  "d = CORRESPONDING #( c MAPPING TO ENTITY ).",
+  "d = CORRESPONDING #( BASE ( d ) c MAPPING TO ENTITY CHANGING CONTROL ).",
+  "dt = CORRESPONDING #( ct MAPPING TO ENTITY ).",
+  "names = CORRESPONDING #( rows MAPPING TO ENTITY ).",
+  "void = CORRESPONDING #( c MAPPING TO ENTITY ).",
+  "voids = CORRESPONDING #( ct MAPPING TO ENTITY ).",
+  "d = CORRESPONDING #( void MAPPING TO ENTITY ).",
+  "dt = VALUE #( ( CORRESPONDING #( c MAPPING TO ENTITY ) ) ).",
+  "lcl=>run( CORRESPONDING #( c MAPPING TO ENTITY ) ).",
+  "DATA(res) = CORRESPONDING ty_d( c MAPPING TO ENTITY ).\nres-to = 'A'.",
+  "d = CORRESPONDING #( c MAPPING to = a ).",
 ];
 
 describe("syntax, names in MAPPING and EXCEPT of CORRESPONDING", () => {
@@ -250,6 +263,22 @@ describe("syntax, names in MAPPING and EXCEPT of CORRESPONDING", () => {
     it("valid: " + code, () => {
       const issues = runProgram(definitions + code);
       expect(issues[0]?.getMessage()).to.equal(undefined);
+    });
+  }
+});
+
+describe("syntax, CORRESPONDING with MAPPING TO ENTITY", () => {
+  const cases = [
+    ["d = CORRESPONDING #( nope MAPPING TO ENTITY ).", "nope"],
+    ["d = CORRESPONDING #( BASE ( nope ) c MAPPING TO ENTITY ).", "nope"],
+    // the result has the type of the target
+    ["DATA(res) = CORRESPONDING ty_d( c MAPPING TO ENTITY ).\nres-so = 'A'.", "so"],
+  ];
+  for (const [code, expected] of cases) {
+    it("error: " + code, () => {
+      const issues = runProgram(definitions + code);
+      expect(issues.length).to.equal(1);
+      expect(issues[0]?.getMessage()).to.contain(expected);
     });
   }
 });

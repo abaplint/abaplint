@@ -1,4 +1,4 @@
-import {seq, Expression, plus, ver, optPrio, opt, alt, starPrio, tok, AlsoIn} from "../combi";
+import {seq, Expression, plus, ver, optPrio, opt, alt, altPrio, starPrio, tok, AlsoIn} from "../combi";
 import {Dash} from "../../1_lexer/tokens";
 import {Source, Field, CorrespondingBodyBase, CorrespondingBodyMapping, SimpleName, ComponentName, ComponentChain} from ".";
 import {Release} from "../../../version";
@@ -19,16 +19,24 @@ export class CorrespondingBody extends Expression {
                        optPrio(seq("KEY", SimpleName)),
                        plus(seq(keyComponent, "=", ComponentChain)));
 
-    return seq(
-      opt(exactDeep),
-      optPrio(CorrespondingBodyBase),
-      Source,
+    // the counterpart of "MAPPING FROM ENTITY", no other additions are expected to be possible behind the source,
+    // while "MAPPING to = a" is a mapping of a component called "to"
+    const toEntity = seq("MAPPING TO ENTITY", optPrio("CHANGING CONTROL"));
+
+    const additions = seq(
       optPrio(discarding),
       optPrio(lookup),
       optPrio(CorrespondingBodyMapping),
       optPrio("CHANGING CONTROL"),
       optPrio(seq("MAPPING FROM ENTITY", optPrio("USING CONTROL"))), // todo, version something?
       optPrio(seq("EXCEPT", alt(plus(Field), "*"))),
+    );
+
+    return seq(
+      opt(exactDeep),
+      optPrio(CorrespondingBodyBase),
+      Source,
+      altPrio(toEntity, additions),
     );
   }
 }
