@@ -36,8 +36,10 @@ export class Rename {
     }
 
     this.skip(rconfig);
+    const dependencyFiles = this.dependencyFiles();
     const renamer = this.rename(rconfig, quiet);
     this.addUpdated(renamer.renameBySettings(rconfig));
+    this.dropDependencyFiles(dependencyFiles);
     if (rconfig.output === undefined || rconfig.output === "") {
       // write changes inline
       this.deletedFiles.forEach(f => {
@@ -99,6 +101,29 @@ export class Rename {
     }
   }
 
+  private dependencyFiles(): Set<string> {
+    const files = new Set<string>();
+    for (const o of this.reg.getObjects()) {
+      if (this.reg.isDependency(o) === true) {
+        o.getFiles().forEach(f => files.add(f.getFilename()));
+      }
+    }
+    return files;
+  }
+
+  /** with rename.dependencies an object of a dependency is renamed in the registry, so the references in
+   *  the own files follow, but the files of the dependencies are neither written nor deleted */
+  private dropDependencyFiles(before: Set<string>) {
+    const isDependency = (f: string) => before.has(f) || this.reg.isFileDependency(f);
+    for (const set of [this.deletedFiles, this.addedFiles, this.updatedFiles]) {
+      for (const f of Array.from(set)) {
+        if (isDependency(f)) {
+          set.delete(f);
+        }
+      }
+    }
+  }
+
   /** the files changed by a step after the renaming, a file added by the renaming is written anyhow */
   private addUpdated(result: ReturnType<abaplint.Rename["rename"]>) {
     result.updatedFiles.forEach(f => {
@@ -150,7 +175,7 @@ export class Rename {
   private findRenames(rconfig: abaplint.IRenameSettings): IRename[] {
     const renames: IRename[] = [];
     for (const o of this.reg.getObjects()) {
-      if (this.reg.isDependency(o) === true) {
+      if (this.reg.isDependency(o) === true && rconfig.dependencies !== true) {
         continue;
       }
       if (o instanceof abaplint.Objects.MIMEObject) {
