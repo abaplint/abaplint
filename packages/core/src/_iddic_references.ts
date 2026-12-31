@@ -8,9 +8,8 @@ export interface IObjectAndToken {
 }
 
 export interface IDDICReferences {
-  /** unresolved: lookups by type and name that found nothing while building obj,
-   * adding such an object sets obj dirty */
-  setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: readonly {type: string, name: string}[]): void;
+  /** unresolved: name looked up without finding an object, adding an object with that name sets obj dirty */
+  setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: string): void;
   addUsing(obj: IObject, using: IObjectAndToken | undefined): void;
   clear(obj: IObject): void;
   listUsing(obj: IObject): readonly IObjectAndToken[];

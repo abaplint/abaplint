@@ -4,32 +4,28 @@ import {IDDICReferences, IObjectAndToken} from "./_iddic_references";
 export class DDICReferences implements IDDICReferences {
   private readonly nameTypeIndex: { [name: string]: { [type: string]: IObjectAndToken[] } } = {};
   private readonly filenameIndex: { [filename: string]: { [line: number]: IObjectAndToken[] } } = {};
-  /** like nameTypeIndex, but the lookups by type and name that found nothing while building the object */
-  private readonly unresolvedNameTypeIndex: { [name: string]: { [type: string]: {type: string, name: string}[] } } = {};
-  /** reverse of unresolvedNameTypeIndex, name and type of a lookup that found nothing to the objects that made it */
-  private readonly unresolvedUsersIndex: { [name: string]: { [type: string]: {type: string, name: string}[] } } = {};
+  /** upper case name that was not found, to the objects that looked it up, only for cache invalidation */
+  private readonly unresolvedIndex: { [name: string]: {type: string, name: string}[] } = {};
 
-  public setUsing(obj: IObject, using: readonly IObjectAndToken[],
-                  unresolved: readonly {type: string, name: string}[] = []): void {
+  public setUsing(obj: IObject, using: readonly IObjectAndToken[], unresolved?: string): void {
     this.clear(obj);
     for (const u of using) {
       this.addUsing(obj, u);
     }
 
-    const user = {type: obj.getType(), name: obj.getName().toUpperCase()};
-    for (const u of unresolved) {
-      const lookup = {type: u.type, name: u.name.toUpperCase()};
-      if (this.unresolvedNameTypeIndex[user.name]?.[user.type]?.some(l => l.type === lookup.type && l.name === lookup.name)) {
-        continue;
+    if (unresolved !== undefined) {
+      const users = this.unresolvedIndex[unresolved.toUpperCase()] ??= [];
+      if (users.some(u => u.type === obj.getType() && u.name === obj.getName()) === false) {
+        users.push({type: obj.getType(), name: obj.getName()});
       }
-      DDICReferences.add(this.unresolvedNameTypeIndex, user.name, user.type, lookup);
-      DDICReferences.add(this.unresolvedUsersIndex, lookup.name, lookup.type, user);
     }
   }
 
-  /** the objects whose types were built with a lookup of obj's type and name that found nothing */
-  public listUnresolvedUsers(obj: IObject): readonly {type: string, name: string}[] {
-    return this.unresolvedUsersIndex[obj.getName().toUpperCase()]?.[obj.getType()] || [];
+  /** returns and forgets the users of the name, if it is still not found they are added when built again */
+  public takeUnresolvedUsers(name: string): readonly {type: string, name: string}[] {
+    const users = this.unresolvedIndex[name.toUpperCase()] || [];
+    delete this.unresolvedIndex[name.toUpperCase()];
+    return users;
   }
 
   public addUsing(obj: IObject, using: IObjectAndToken | undefined) {
@@ -77,8 +73,6 @@ export class DDICReferences implements IDDICReferences {
     if (this.nameTypeIndex[name]?.[type]) {
       this.nameTypeIndex[name][type] = [];
     }
-
-    this.removeUnresolved(name, type);
   }
 
   public listByFilename(filename: string, line: number): IObjectAndToken[] {
@@ -115,36 +109,6 @@ export class DDICReferences implements IDDICReferences {
     }
 
     return ret;
-  }
-
-  /** entries are deleted, not emptied, nothing is kept for objects that are gone, the language server runs long */
-  private removeUnresolved(name: string, type: string): void {
-    for (const lookup of this.unresolvedNameTypeIndex[name]?.[type] || []) {
-      const users = this.unresolvedUsersIndex[lookup.name][lookup.type].filter(u => u.type !== type || u.name !== name);
-      DDICReferences.replace(this.unresolvedUsersIndex, lookup.name, lookup.type, users);
-    }
-    DDICReferences.replace(this.unresolvedNameTypeIndex, name, type, []);
-  }
-
-  private static add<T>(index: { [name: string]: { [type: string]: T[] } }, name: string, type: string, value: T): void {
-    if (index[name] === undefined) {
-      index[name] = {};
-    }
-    if (index[name][type] === undefined) {
-      index[name][type] = [];
-    }
-    index[name][type].push(value);
-  }
-
-  private static replace<T>(index: { [name: string]: { [type: string]: T[] } }, name: string, type: string, values: T[]): void {
-    if (values.length > 0) {
-      index[name][type] = values;
-      return;
-    }
-    delete index[name]?.[type];
-    if (index[name] !== undefined && Object.keys(index[name]).length === 0) {
-      delete index[name];
-    }
   }
 
 }

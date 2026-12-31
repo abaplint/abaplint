@@ -2,7 +2,6 @@ import {AbstractObject} from "./_abstract_object";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {IRegistryLookup} from "../_iregistry";
 import {DDIC, ILookupResult} from "../ddic";
-import {UnresolvedRecordingRegistry} from "../unresolved_recording_registry";
 import * as Types from "../abap/types/basic";
 import {toNumber, xmlToArray} from "../xml_utils";
 import {IObjectAndToken} from "../_iddic_references";
@@ -145,7 +144,6 @@ export class DataElement extends AbstractObject {
 
   public parseType(reg: IRegistryLookup): AbstractType {
     const references: IObjectAndToken[] = [];
-    const recorder = new UnresolvedRecordingRegistry(reg);
     let lookup: ILookupResult | undefined;
 
     this.parse();
@@ -157,7 +155,7 @@ export class DataElement extends AbstractObject {
         return this.parsedType;
       }
 
-      const ddic = new DDIC(recorder);
+      const ddic = new DDIC(reg);
       const lookupPredefinedType = (): ILookupResult => {
         if (this.parsedXML?.datatype === undefined || this.parsedXML.datatype === "") {
           return {type: new Types.UnknownType("DATATYPE unexpectely empty in " + this.getName())};
@@ -219,7 +217,7 @@ export class DataElement extends AbstractObject {
     if (lookup.object) {
       references.push({object: lookup.object});
     }
-    reg.getDDICReferences().setUsing(this, references, recorder.listUnresolved());
+    reg.getDDICReferences().setUsing(this, references, lookup.object ? undefined : this.parsedXML?.domname);
 
     if (!(lookup.type instanceof Types.UnknownType)) {
       // the referenced type might not exist or contain syntax errors(for CLAS)

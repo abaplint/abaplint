@@ -128,18 +128,6 @@ describe("DDIC References, cached types follow the objects they were built from"
     expect(length(row())).to.equal(20);
   });
 
-  it("an object of another type named like a lookup that found nothing keeps the cached type", async () => {
-    // outside the error namespace, a missing domain is void and the table is cached
-    const reg = new Registry().addFiles([domainDataElement("ZDE", "doma_foo"), table("ZTAB", "ZDE")]);
-    await reg.parseAsync();
-    const before = structure(reg);
-    expect(field(reg)).to.be.instanceOf(VoidType);
-
-    reg.addFile(dataElement("DOMA_FOO", 10));
-    await reg.parseAsync();
-    expect(structure(reg)).to.equal(before);
-  });
-
   // table types and views cache no type, these pin that their types follow added objects, also if one is cached later
   it("a table type follows a data element being added", async () => {
     const reg = new Registry().addFile(tableType("ZTT", "ZDE"));

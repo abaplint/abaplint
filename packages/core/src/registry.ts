@@ -452,7 +452,7 @@ export class Registry implements IRegistry {
     return false;
   }
 
-  /** sets dirty the objects whose types were built with obj or with a lookup of its type and name that found nothing,
+  /** sets dirty the objects whose types were built with obj or with a lookup of its name that found nothing,
    * then the objects using those. ABAP objects are not set dirty, that would parse them again, their syntax results
    * are kept */
   private setUsersDirty(obj: IObject): void {
@@ -467,7 +467,7 @@ export class Registry implements IRegistry {
       user.setDirty();
       todo.push(user);
     };
-    this.ddicReferences.listUnresolvedUsers(obj).forEach(visit);
+    this.ddicReferences.takeUnresolvedUsers(obj.getName()).forEach(visit);
     this.ddicReferences.listWhereUsed(obj).forEach(visit);
     while (todo.length > 0) {
       this.ddicReferences.listWhereUsed(todo.pop()!).forEach(visit);
