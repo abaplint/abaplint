@@ -255,6 +255,7 @@ export class SpaghettiScopeNode extends ScopeData implements ISpaghettiScopeNode
     return undefined;
   }
 
+  /** an instance attribute that is not in the scope, undefined if a variable of an inner scope hides it */
   public findExtraLikeType(name: string): TypedIdentifier | undefined {
     let search: SpaghettiScopeNode | undefined = this;
 
@@ -263,6 +264,8 @@ export class SpaghettiScopeNode extends ScopeData implements ISpaghettiScopeNode
       const data = search.getData();
       if (data.extraLikeTypes[upper]) {
         return data.extraLikeTypes[upper];
+      } else if (data.vars[upper]) {
+        return undefined;
       }
       search = search.getParent();
     }

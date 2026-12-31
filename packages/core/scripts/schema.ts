@@ -23,6 +23,7 @@ import {BDEFCheckSyntaxConf} from "../src/rules/bdef_check_syntax";
 import {BDEFParserErrorConf} from "../src/rules/bdef_parser_error";
 import {BeginEndNamesConf} from "../src/rules/begin_end_names";
 import {BeginSingleIncludeConf} from "../src/rules/begin_single_include";
+import {BlockIndentationConf} from "../src/rules/block_indentation";
 import {BooleanFlagViaIfConf} from "../src/rules/boolean_flag_via_if";
 import {BoundCheckAfterCreateConf} from "../src/rules/bound_check_after_create";
 import {CallTransactionAuthorityCheckConf} from "../src/rules/call_transaction_authority_check";
@@ -43,6 +44,7 @@ import {CharacterFieldLiteralBlanksConf} from "../src/rules/character_field_lite
 import {CheckAbstractConf} from "../src/rules/check_abstract";
 import {CheckCommentsConf} from "../src/rules/check_comments";
 import {CheckDDICConf} from "../src/rules/check_ddic";
+import {CheckErrorParameterConf} from "../src/rules/check_error_parameter";
 import {CheckIncludeConf} from "../src/rules/check_include";
 import {CheckSubrcConf} from "../src/rules/check_subrc";
 import {CheckSyntaxConf} from "../src/rules/check_syntax";
@@ -71,6 +73,7 @@ import {DefinitionsInModuleConf} from "../src/rules/definitions_in_module";
 import {DefinitionsTopConf} from "../src/rules/definitions_top";
 import {DeleteIndexInLoopConf} from "../src/rules/delete_index_in_loop";
 import {DescriptionEmptyConf} from "../src/rules/description_empty";
+import {DoubleColonConf} from "../src/rules/double_colon";
 import {DoubleSpaceConf} from "../src/rules/double_space";
 import {DownportConf} from "../src/rules/downport";
 import {DownportUnavailableConf} from "../src/rules/downport_unavailable";
@@ -114,6 +117,7 @@ import {IdenticalFormNamesConf} from "../src/rules/identical_form_names";
 import {IdenticalMoveConf} from "../src/rules/identical_move";
 import {IfInIfConf} from "../src/rules/if_in_if";
 import {ImplementMethodsConf} from "../src/rules/implement_methods";
+import {ImplicitConversionConf} from "../src/rules/implicit_conversion";
 import {ImplicitStartOfSelectionConf} from "../src/rules/implicit_start_of_selection";
 import {ImportingReferenceEscapesConf} from "../src/rules/importing_reference_escapes";
 import {InStatementIndentationConf} from "../src/rules/in_statement_indentation";
@@ -160,8 +164,10 @@ import {NoAliasesConf} from "../src/rules/no_aliases";
 import {NoChainedAssignmentConf} from "../src/rules/no_chained_assignment";
 import {NoCommentsBetweenMethodsConf} from "../src/rules/no_comments_between_methods";
 import {NoDynamicStuffConf} from "../src/rules/no_dynamic_stuff";
+import {NoExceptionsConf} from "../src/rules/no_exceptions";
 import {NoExclamationEscapeConf} from "../src/rules/no_exclamation_escape";
 import {NoExternalFormCallsConf} from "../src/rules/no_external_form_calls";
+import {NoInheritanceConf} from "../src/rules/no_inheritance";
 import {NoInlineInOptionalBranchesConf} from "../src/rules/no_inline_in_optional_branches";
 import {NoMacrosConf} from "../src/rules/no_macros";
 import {NoMandtInDatabaseOperationsConf} from "../src/rules/no_mandt_in_database_operations";
@@ -212,6 +218,7 @@ import {SelectSingleFullKeyConf} from "../src/rules/select_single_full_key";
 import {SelectionScreenEmptyBlockConf} from "../src/rules/selection_screen_empty_block";
 import {SelectionScreenNamingConf} from "../src/rules/selection_screen_naming";
 import {SelectionScreenTextsMissingConf} from "../src/rules/selection_screen_texts_missing";
+import {SelfReferenceConf} from "../src/rules/self_reference";
 import {SequentialBlankConf} from "../src/rules/sequential_blank";
 import {SequentialReadSortedConf} from "../src/rules/sequential_read_sorted";
 import {ShortCaseConf} from "../src/rules/short_case";
@@ -228,6 +235,7 @@ import {SQLValueConversionConf} from "../src/rules/sql_value_conversion";
 import {StaleSubrcConf} from "../src/rules/stale_subrc";
 import {StartAtTabConf} from "../src/rules/start_at_tab";
 import {StaticCallViaInstanceConf} from "../src/rules/static_call_via_instance";
+import {StaticComponentPrefixConf} from "../src/rules/static_component_prefix";
 import {StrictSQLConf} from "../src/rules/strict_sql";
 import {SubrcAfterAssignConf} from "../src/rules/subrc_after_assign";
 import {SuperConstructorWithoutSuperclassConf} from "../src/rules/super_constructor_without_superclass";
@@ -314,6 +322,7 @@ export interface IConfig {
     "bdef_parser_error"?: BDEFParserErrorConf | boolean,
     "begin_end_names"?: BeginEndNamesConf | boolean,
     "begin_single_include"?: BeginSingleIncludeConf | boolean,
+    "block_indentation"?: BlockIndentationConf | boolean,
     "boolean_flag_via_if"?: BooleanFlagViaIfConf | boolean,
     "bound_check_after_create"?: BoundCheckAfterCreateConf | boolean,
     "call_transaction_authority_check"?: CallTransactionAuthorityCheckConf | boolean,
@@ -334,6 +343,7 @@ export interface IConfig {
     "check_abstract"?: CheckAbstractConf | boolean,
     "check_comments"?: CheckCommentsConf | boolean,
     "check_ddic"?: CheckDDICConf | boolean,
+    "check_error_parameter"?: CheckErrorParameterConf | boolean,
     "check_include"?: CheckIncludeConf | boolean,
     "check_subrc"?: CheckSubrcConf | boolean,
     "check_syntax"?: CheckSyntaxConf | boolean,
@@ -362,6 +372,7 @@ export interface IConfig {
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
+    "double_colon"?: DoubleColonConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
@@ -405,6 +416,7 @@ export interface IConfig {
     "identical_move"?: IdenticalMoveConf | boolean,
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
+    "implicit_conversion"?: ImplicitConversionConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
     "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
@@ -451,8 +463,10 @@ export interface IConfig {
     "no_chained_assignment"?: NoChainedAssignmentConf | boolean,
     "no_comments_between_methods"?: NoCommentsBetweenMethodsConf | boolean,
     "no_dynamic_stuff"?: NoDynamicStuffConf | boolean,
+    "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,
+    "no_inheritance"?: NoInheritanceConf | boolean,
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
@@ -503,6 +517,7 @@ export interface IConfig {
     "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
+    "self_reference"?: SelfReferenceConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
     "sequential_read_sorted"?: SequentialReadSortedConf | boolean,
     "short_case"?: ShortCaseConf | boolean,
@@ -519,6 +534,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,
@@ -594,6 +610,7 @@ export interface IConfig {
     "bdef_parser_error"?: BDEFParserErrorConf | boolean,
     "begin_end_names"?: BeginEndNamesConf | boolean,
     "begin_single_include"?: BeginSingleIncludeConf | boolean,
+    "block_indentation"?: BlockIndentationConf | boolean,
     "boolean_flag_via_if"?: BooleanFlagViaIfConf | boolean,
     "bound_check_after_create"?: BoundCheckAfterCreateConf | boolean,
     "call_transaction_authority_check"?: CallTransactionAuthorityCheckConf | boolean,
@@ -614,6 +631,7 @@ export interface IConfig {
     "check_abstract"?: CheckAbstractConf | boolean,
     "check_comments"?: CheckCommentsConf | boolean,
     "check_ddic"?: CheckDDICConf | boolean,
+    "check_error_parameter"?: CheckErrorParameterConf | boolean,
     "check_include"?: CheckIncludeConf | boolean,
     "check_subrc"?: CheckSubrcConf | boolean,
     "check_syntax"?: CheckSyntaxConf | boolean,
@@ -642,6 +660,7 @@ export interface IConfig {
     "definitions_top"?: DefinitionsTopConf | boolean,
     "delete_index_in_loop"?: DeleteIndexInLoopConf | boolean,
     "description_empty"?: DescriptionEmptyConf | boolean,
+    "double_colon"?: DoubleColonConf | boolean,
     "double_space"?: DoubleSpaceConf | boolean,
     "downport"?: DownportConf | boolean,
     "downport_unavailable"?: DownportUnavailableConf | boolean,
@@ -685,6 +704,7 @@ export interface IConfig {
     "identical_move"?: IdenticalMoveConf | boolean,
     "if_in_if"?: IfInIfConf | boolean,
     "implement_methods"?: ImplementMethodsConf | boolean,
+    "implicit_conversion"?: ImplicitConversionConf | boolean,
     "implicit_start_of_selection"?: ImplicitStartOfSelectionConf | boolean,
     "importing_reference_escapes"?: ImportingReferenceEscapesConf | boolean,
     "in_statement_indentation"?: InStatementIndentationConf | boolean,
@@ -731,8 +751,10 @@ export interface IConfig {
     "no_chained_assignment"?: NoChainedAssignmentConf | boolean,
     "no_comments_between_methods"?: NoCommentsBetweenMethodsConf | boolean,
     "no_dynamic_stuff"?: NoDynamicStuffConf | boolean,
+    "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,
+    "no_inheritance"?: NoInheritanceConf | boolean,
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
@@ -783,6 +805,7 @@ export interface IConfig {
     "selection_screen_empty_block"?: SelectionScreenEmptyBlockConf | boolean,
     "selection_screen_naming"?: SelectionScreenNamingConf | boolean,
     "selection_screen_texts_missing"?: SelectionScreenTextsMissingConf | boolean,
+    "self_reference"?: SelfReferenceConf | boolean,
     "sequential_blank"?: SequentialBlankConf | boolean,
     "sequential_read_sorted"?: SequentialReadSortedConf | boolean,
     "short_case"?: ShortCaseConf | boolean,
@@ -799,6 +822,7 @@ export interface IConfig {
     "stale_subrc"?: StaleSubrcConf | boolean,
     "start_at_tab"?: StartAtTabConf | boolean,
     "static_call_via_instance"?: StaticCallViaInstanceConf | boolean,
+    "static_component_prefix"?: StaticComponentPrefixConf | boolean,
     "strict_sql"?: StrictSQLConf | boolean,
     "subrc_after_assign"?: SubrcAfterAssignConf | boolean,
     "super_constructor_without_superclass"?: SuperConstructorWithoutSuperclassConf | boolean,

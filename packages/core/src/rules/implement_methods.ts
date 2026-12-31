@@ -5,7 +5,7 @@ import {ABAPObject} from "../objects/_abap_object";
 import {Class, Interface, Program} from "../objects";
 import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
-import {InfoClassImplementation, InfoClassDefinition, InfoInterfaceDefinition, InfoMethodDefinition, InfoImplementing} from "../abap/4_file_information/_abap_file_information";
+import {InfoClassImplementation, InfoClassDefinition, InfoInterfaceDefinition, InfoMethodDefinition} from "../abap/4_file_information/_abap_file_information";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {ABAPFile} from "../abap/abap_file";
@@ -114,7 +114,7 @@ export class ImplementMethods extends ABAPRule {
         const message = "Class implementation for \"" + def.name + "\" not found";
         const issue = Issue.atIdentifier(def.identifier, message, this.getMetadata().key, this.conf.severity);
         ret.push(issue);
-      } else if (found === undefined) {
+      } else if (found === undefined && this.isOptional(md.name, def) === false) {
         const message = "Implement method \"" + md.name + "\"";
         const fix = this.buildFix(impl, md.name);
         const issue = Issue.atIdentifier(impl.identifier, message, this.getMetadata().key, this.conf.severity, fix);
@@ -262,7 +262,7 @@ export class ImplementMethods extends ABAPRule {
           continue;
         }
 
-        if (def.isAbstract && this.isAbstract(m, interfaceInfo, def)) {
+        if (def.isAbstract && this.isAbstract(m, def)) {
           continue;
         }
 
@@ -283,21 +283,55 @@ export class ImplementMethods extends ABAPRule {
     return ret;
   }
 
-  private isAbstract(m: IMethod, interfaceInfo: InfoImplementing, def: InfoClassDefinition): boolean {
-    if (interfaceInfo.abstractMethods.includes(m.method.name.toUpperCase())) {
-      return true;
+  /** the method is abstract via INTERFACES in the class or in one of its super classes */
+  private isAbstract(m: IMethod, def: InfoClassDefinition): boolean {
+    const name = (m.objectName + "~" + m.method.name).toUpperCase();
+    const visited = new Set<string>();
+    let current: InfoClassDefinition | undefined = def;
+    while (current !== undefined && !visited.has(current.name.toUpperCase())) {
+      visited.add(current.name.toUpperCase());
+      if (this.isAbstractInClass(name, m.objectName.toUpperCase(), current)) {
+        return true;
+      }
+      current = current.superClassName ? this.findClass(current.superClassName)?.def : undefined;
     }
-    if (!def.superClassName) {
-      return false;
+    return false;
+  }
+
+  private isAbstractInClass(name: string, objectName: string, def: InfoClassDefinition): boolean {
+    const previous = new Set<string>();
+    for (const i of def.interfaces) {
+      const interfaceName = i.name.toUpperCase();
+      const included = this.listInterfaces(interfaceName, def.identifier);
+      // the additions do not count if a previous INTERFACES statement already includes the interface
+      if (previous.has(interfaceName) === false) {
+        const names = i.abstractMethods.filter(a => a.includes("~") === false).map(a => interfaceName + "~" + a);
+        if (previous.has(objectName) === false) {
+          if (i.allAbstract === true && included.has(objectName)) {
+            return true;
+          }
+          // "zif~m" belongs to an included interface, the other names are methods or aliases of the interface itself
+          names.push(...i.abstractMethods.filter(a => a.includes("~")));
+        }
+        if (names.some(n => this.resolveAliases(n, def) === name)) {
+          return true;
+        }
+      }
+      included.forEach(n => previous.add(n));
     }
-    // look up in superclass if method is abstract there
-    const superClass = this.findClass(def.superClassName);
-    const superInterface = superClass?.def.interfaces.find(iface => iface.name.toUpperCase() === m.objectName.toUpperCase());
-    if (superClass && superInterface) {
-      return this.isAbstract(m, superInterface, superClass.def);
-    } else {
-      return false;
+    return false;
+  }
+
+  /** upper case names of the interface and all the interfaces it includes */
+  private listInterfaces(name: string, usedAt: Identifier, found = new Set<string>()): Set<string> {
+    const upper = name.toUpperCase();
+    if (found.has(upper) === false) {
+      found.add(upper);
+      for (const i of this.findInterfaceByName(upper, usedAt)?.interfaces || []) {
+        this.listInterfaces(i.name, usedAt, found);
+      }
     }
+    return found;
   }
 
   private isImplemented(m: IMethod, def: InfoClassDefinition, impl: InfoClassImplementation | undefined): boolean {
@@ -318,6 +352,17 @@ export class ImplementMethods extends ABAPRule {
     }
 
     return false;
+  }
+
+  /** a redefined interface method with DEFAULT IGNORE or DEFAULT FAIL, the redefinition falls back to the default behavior */
+  private isOptional(name: string, def: InfoClassDefinition): boolean {
+    const [interfaceName, methodName] = this.resolveAliases(name, def).split("~");
+    if (methodName === undefined) {
+      return false;
+    }
+    const method = this.findInterfaceByName(interfaceName, def.identifier)?.methods
+      .find(m => m.name.toUpperCase() === methodName);
+    return method?.isDefaultIgnore === true || method?.isDefaultFail === true;
   }
 
   /** the implementation of the method, it can use the name of the method or of any alias for it */

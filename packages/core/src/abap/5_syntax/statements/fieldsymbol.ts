@@ -5,6 +5,7 @@ import {BasicTypes} from "../basic_types";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {TypeTable} from "../expressions/type_table";
 import {voidIfGeneric} from "../_generic_definition";
 import {AnyType, CGenericType, CharacterType, DataReference, DataType, HexType, NGenericType, NumericType, PackedType,
   PGenericType, VoidType, XGenericType} from "../../types/basic";
@@ -28,6 +29,9 @@ export class FieldSymbol implements StatementSyntax {
       const message = "FIELD-SYMBOLS name too long, " + name;
       input.issues.push(syntaxIssue(input, fsname, message));
     }
+
+    TypeTable.checkNoValue(node, "FIELD-SYMBOLS", input);
+    TypeTable.checkNoReadOnly(node, "FIELD-SYMBOLS", input);
 
     if (node.getChildren().length === 5) {
       // no type specified

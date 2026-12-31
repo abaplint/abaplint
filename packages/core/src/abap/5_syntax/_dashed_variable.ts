@@ -13,8 +13,9 @@ export type ChainStart = {
   variable: TypedIdentifier | undefined,
   /** index of the first child behind the name of the variable */
   next: number,
-  /** the variable is a structure that is being declared, it is not in the scope yet */
-  isOpen?: boolean,
+  /** findVariable does not find the variable: a structure that is being declared, or an instance attribute in a
+   * static method */
+  notInScope?: boolean,
 };
 
 /**

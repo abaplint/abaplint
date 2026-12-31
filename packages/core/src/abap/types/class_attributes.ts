@@ -22,6 +22,7 @@ import {Type} from "../5_syntax/statements/type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {ReferenceType} from "../5_syntax/_reference";
 import {Alias} from "./alias";
+import {checkDataValues} from "./_data_values";
 import {IInterfaceDefinition} from "./_interface_definition";
 import {ObjectOriented} from "../5_syntax/_object_oriented";
 
@@ -229,6 +230,8 @@ export class Attributes implements IAttributes {
           this.addStatic(this.parseAttribute(c, visibility, input));
         } else if (ctyp instanceof Statements.Aliases) {
           this.parseAlias(c, visibility, input);
+        } else if (ctyp instanceof Statements.InterfaceDef) {
+          checkDataValues(c, input);
         } else if (ctyp instanceof Statements.Constant) {
           const found = new ConstantStatement().runSyntax(c, input);
           if (found) {
@@ -345,10 +348,10 @@ export class Attributes implements IAttributes {
     if (node === undefined || meta.includes(IdentifierMeta.AttributeReadOnly)) {
       return meta;
     }
-    // after a table type the addition is parsed as part of the table key
+    // the addition is parsed as part of a table type or derived type
     const nodes: INode[] = [node];
     if (node instanceof ExpressionNode) {
-      nodes.push(...node.findAllExpressions(Expressions.TypeTableKey));
+      nodes.push(...node.findDirectExpressions(Expressions.TypeTable), ...node.findDirectExpressions(Expressions.TypeStructure));
     }
     for (const n of nodes) {
       // READ-ONLY is three tokens, a character literal 'READ-ONLY' is one
