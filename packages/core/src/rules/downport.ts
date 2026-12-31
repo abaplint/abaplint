@@ -3404,11 +3404,6 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      for (const l of switchBody?.findDirectExpression(Expressions.Let)?.findDirectExpressions(Expressions.InlineFieldDefinition) || []) {
-        const name = l.getFirstToken().getStr();
-        body += indentation + `DATA(${name}) = ${switchBody.findFirstExpression(Expressions.Source)?.concatTokens()}.\n`;
-      }
-
       body += `DATA ${uniqueName} ${type}.\n`;
       let firstSource = false;
       let inWhen = false;
@@ -3416,7 +3411,10 @@ ${indentation}    output = ${uniqueName}.\n`;
       // the 255 characters a line can have
       for (const c of switchBody.getChildren()) {
         const code = c instanceof ExpressionNode ? c.concatTokensWithLinebreaks(true) : c.concatTokens();
-        if (c.get() instanceof Expressions.Source && firstSource === false) {
+        if (c instanceof ExpressionNode && c.get() instanceof Expressions.Let) {
+          // in front of the operand, or in front of a result
+          body += this.outlineLet(c, inWhen ? indentation + "    " : indentation, highSyntax, lowFile);
+        } else if (c.get() instanceof Expressions.Source && firstSource === false) {
           body += indentation + `CASE ${code}.`;
           firstSource = true;
         } else if (c instanceof TokenNode && c.concatTokens().toUpperCase() === "THEN") {
@@ -3432,6 +3430,8 @@ ${indentation}    output = ${uniqueName}.\n`;
           body += `\n${indentation}  WHEN OTHERS.\n`;
         } else if (inWhen === false) {
           body += code;
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Throw) {
+          body += indentation + "    " + this.outlineThrow(c) + ".";
         } else {
           body += indentation + "    " + uniqueName + " = " + code + ".";
         }
@@ -3446,6 +3446,10 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  private outlineThrow(node: ExpressionNode): string {
+    return node.concatTokensWithLinebreaks(true).replace(/^THROW\s+/i, "RAISE EXCEPTION NEW ");
   }
 
   private outlineReduce(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -4277,7 +4281,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       } else if (c.get() instanceof Expressions.Source) {
         code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks(true) + ".\n";
       } else if (c.get() instanceof Expressions.Throw) {
-        code += indent + "  " + c.concatTokens().replace(/THROW /i, "RAISE EXCEPTION NEW ") + ".\n";
+        code += indent + "  " + this.outlineThrow(c) + ".\n";
       } else {
         throw "buildCondBody, unexpected expression, " + c.get().constructor.name;
       }
