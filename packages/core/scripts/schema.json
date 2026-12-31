@@ -998,7 +998,7 @@
       },
       "type": "object"
     },
-    "ChangingSortedLineConf": {
+    "ChangingPassedTwiceConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
@@ -1017,14 +1017,9 @@
       },
       "type": "object"
     },
-    "ChangingWithReferenceConf": {
+    "ChangingSortedLineConf": {
       "additionalProperties": false,
       "properties": {
-        "enabled": {
-          "description": "Report IMPORTING parameters passed by reference in methods with CHANGING parameters",
-          "type": "boolean",
-          "default": false
-        },
         "exclude": {
           "description": "List of file regex filename patterns to exclude, case insensitive",
           "items": {
@@ -1039,9 +1034,6 @@
           "default": "Error"
         }
       },
-      "required": [
-        "enabled"
-      ],
       "type": "object"
     },
     "CharacterFieldLiteralBlanksConf": {
@@ -3979,6 +3971,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -3989,17 +3992,6 @@
                 }
               ],
               "description": "A field symbol on a whole line of a sorted or hashed table, passed to a CHANGING parameter of a method\nTags: SingleFile\nhttps://rules.abaplint.org/changing_sorted_line"
-            },
-            "changing_with_reference": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/ChangingWithReferenceConf"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "description": "Reports IMPORTING parameters passed by reference in methods that also have CHANGING parameters\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/changing_with_reference"
             },
             "character_field_literal_blanks": {
               "anyOf": [
@@ -7180,6 +7172,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -7190,17 +7193,6 @@
                 }
               ],
               "description": "A field symbol on a whole line of a sorted or hashed table, passed to a CHANGING parameter of a method\nTags: SingleFile\nhttps://rules.abaplint.org/changing_sorted_line"
-            },
-            "changing_with_reference": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/ChangingWithReferenceConf"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "description": "Reports IMPORTING parameters passed by reference in methods that also have CHANGING parameters\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/changing_with_reference"
             },
             "character_field_literal_blanks": {
               "anyOf": [

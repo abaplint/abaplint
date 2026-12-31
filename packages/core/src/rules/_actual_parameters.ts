@@ -20,15 +20,16 @@ export interface IActualParameter {
  *  "methods" are the ones referenced in the file, from methodReferences( ) */
 export function actualParameters(statement: StatementNode, file: ABAPFile, methods: Map<string, MethodDefinition>,
                                  spaghetti: ISpaghettiScope): IActualParameter[] {
-  return [...ofMethods(statement, methods), ...ofConstructors(statement, file, spaghetti)];
+  return [...methodCalls(statement, methods).flat(), ...ofConstructors(statement, file, spaghetti)];
 }
 
-function ofMethods(statement: StatementNode, methods: Map<string, MethodDefinition>): IActualParameter[] {
-  const ret: IActualParameter[] = [];
+/** The actual parameters of the method calls in a statement, one list for each call */
+export function methodCalls(statement: StatementNode, methods: Map<string, MethodDefinition>): IActualParameter[][] {
+  const ret: IActualParameter[][] = [];
   const add = (name: AbstractToken | undefined, call: ExpressionNode | undefined) => {
     const method = name ? methods.get(positionKey(name.getStart())) : undefined;
     if (method !== undefined && call !== undefined) {
-      ret.push(...ofCall(call, method.getParameters()));
+      ret.push(ofCall(call, method.getParameters()));
     }
   };
 

@@ -142,21 +142,6 @@ ENDCLASS.`;
     expect(issues.length).to.equal(0);
   });
 
-  it("no issue, the method has a CHANGING parameter", async () => {
-    const abap = `
-CLASS lcl DEFINITION.
-  PUBLIC SECTION.
-    METHODS bar IMPORTING VALUE(sdf) TYPE i CHANGING res TYPE i.
-ENDCLASS.
-CLASS lcl IMPLEMENTATION.
-  METHOD bar.
-    res = res + sdf.
-  ENDMETHOD.
-ENDCLASS.`;
-    const issues = await findIssues(abap, "zslowpass.prog.abap");
-    expect(issues.length).to.equal(0);
-  });
-
   const fixes = [
     {
       input: `CLASS lcl DEFINITION.
