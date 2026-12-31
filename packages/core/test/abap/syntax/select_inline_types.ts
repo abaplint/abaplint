@@ -31,6 +31,8 @@ const table = `<?xml version="1.0" encoding="utf-8"?>
    ${field("DAY", "<INTTYPE>D</INTTYPE><INTLEN>000016</INTLEN><DATATYPE>DATS</DATATYPE><LENG>000008</LENG>")}
    ${field("TEXT", "<INTTYPE>g</INTTYPE><INTLEN>000008</INTLEN><DATATYPE>SSTR</DATATYPE><LENG>000256</LENG>")}
    ${field("PRECISE", "<INTTYPE>e</INTTYPE><INTLEN>000016</INTLEN><DATATYPE>D34N</DATATYPE><LENG>000034</LENG>")}
+   ${field("HASH", "<INTTYPE>X</INTTYPE><INTLEN>000010</INTLEN><DATATYPE>RAW</DATATYPE><LENG>000010</LENG>")}
+   ${field("NOTE", "<INTTYPE>g</INTTYPE><INTLEN>000008</INTLEN><DATATYPE>STRG</DATATYPE>")}
   </DD03P_TABLE>
  </asx:values></asx:abap></abapGit>`;
 
@@ -167,6 +169,9 @@ describe("syntax, SELECT, types of inline declarations", () => {
     {column: "INT8`5`", type: "int8"},
     {column: "RAW`AB12`", type: "x LENGTH 2"},
     {column: "DEC`5.25`", type: undefined},
+    {column: "UNIT`K`", type: "c LENGTH 2"},
+    {column: "UNIT`KG`", type: "c LENGTH 2"},
+    {column: "UNIT`KGM`", type: "c LENGTH 3"},
     // host variables
     {column: "@sy-uname", type: "c LENGTH 12"},
     {column: "@( sy-uname )", type: "c LENGTH 12"},
@@ -224,6 +229,31 @@ describe("syntax, SELECT, types of inline declarations", () => {
     {column: "CAST( id AS DATS )", type: "d"},
     {column: "CAST( qty AS FLTP )", type: "f"},
     {column: "CAST( qty AS INT8 )", type: "int8"},
+    {column: "CAST( id AS TIMS )", type: "t"},
+    {column: "CAST( id AS CLNT )", type: "c LENGTH 3"},
+    {column: "CAST( id AS LANG )", type: "c LENGTH 1"},
+    {column: "CAST( id AS CUKY )", type: "c LENGTH 5"},
+    {column: "CAST( qty AS D16N )", type: "decfloat16"},
+    {column: "CAST( qty AS D34N )", type: "decfloat34"},
+    {column: "CAST( day AS DATN )", type: "d"},
+    {column: "CAST( CAST( id AS TIMS ) AS TIMN )", type: "t"},
+    {column: "CAST( utcl_current( ) AS UTCL )", type: "utclong"},
+    {column: "CAST( qty AS SSTRING )", type: "string"},
+    {column: "CAST( id AS SSTRING( 20 ) )", type: "string"},
+    {column: "CAST( id AS SSTRING( @sy-abcde ) )", type: "string"},
+    {column: "CAST( id AS UNIT( 2 ) )", type: "c LENGTH 2"},
+    {column: "CAST( id AS UNIT( 3 ) )", type: "c LENGTH 3"},
+    {column: "CAST( NULL AS UNIT( 3 ) )", type: "c LENGTH 3"},
+    {column: "CAST( 'KG' AS UNIT )", type: "c LENGTH 2"},
+    {column: "CAST( 'KGM' AS UNIT )", type: "c LENGTH 3"},
+    {column: "CAST( CAST( id AS UNIT( 2 ) ) AS UNIT )", type: "c LENGTH 2"},
+    {column: "CAST( hash AS RAW )", type: "x LENGTH 10"},
+    {column: "CAST( note AS STRING )", type: "string"},
+    // the length is not known here
+    {column: "CAST( id AS UNIT )", type: undefined},
+    {column: "CAST( id AS UNIT( 5 ) )", type: undefined},
+    {column: "CAST( id AS CHAR( +2 ) )", type: undefined},
+    {column: "CAST( id AS CHAR( @( 2 ) ) )", type: undefined},
     // the packed type of DIVISION
     {column: "division( qty, 2, 3 )", type: "p LENGTH 7 DECIMALS 3"},
     {column: "division( qty, 2, 0 )", type: "p LENGTH 6 DECIMALS 0"},

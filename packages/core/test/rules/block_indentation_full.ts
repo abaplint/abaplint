@@ -60,10 +60,10 @@ x = xsdbool( a = 1 AND b = 2 ).
 ENDIF.
 `,
     output: `IF a = 1
-  AND " first
-    b = 2
-  " second
-  AND c = 3 " third
+    AND " first
+      b = 2
+    " second
+    AND c = 3 " third
 .
 ENDIF.
 `,
@@ -110,13 +110,13 @@ x = y.
 ENDFORM.
 `,
     output: `FORM foo
-  USING
-    a TYPE i
-    b
-  CHANGING
-    c
-  RAISING
-    cx.
+    USING
+      a TYPE i
+      b
+    CHANGING
+      c
+    RAISING
+      cx.
   PERFORM bar USING a b IF FOUND.
   CREATE OBJECT x TYPE y
     EXPORTING
@@ -377,9 +377,9 @@ x = VALUE #( FOR GROUPS g OF w IN t WHERE ( a = 1 ) GROUP BY ( a = w-a
     output: `LOOP AT tab INTO row USING KEY sorted FROM 1 TO 5 WHERE a = 1 AND b = 2.
 ENDLOOP.
 LOOP AT tab INTO row
-  WHERE a = 1
-  GROUP BY ( a = row-a size = GROUP SIZE ) ASCENDING
-  ASSIGNING <group>.
+    WHERE a = 1
+    GROUP BY ( a = row-a size = GROUP SIZE ) ASCENDING
+    ASSIGNING <group>.
 ENDLOOP.
 LOOP AT tab INTO row GROUP BY row-a INTO key.
 ENDLOOP.
@@ -816,15 +816,15 @@ DELETE ADJACENT DUPLICATES FROM tab COMPARING field+4(8).
 IF iv_selection_mode = if_salv_c_selection_mode=>multiple AND a = b.
 ENDIF.
 IF iv_selection_mode = if_salv_c_selection_mode=>multiple
-  AND ls_column-columnname = c_fieldname_selected
-  OR abc = 2.
+    AND ls_column-columnname = c_fieldname_selected
+    OR abc = 2.
 ENDIF.
 IF a = 1
-  AND (
-    iv_selection_mode = if_salv_c_selection_mode=>multiple
-    OR ls_column-columnname = c_fieldname_selected
-  )
-  AND b = 2.
+    AND (
+      iv_selection_mode = if_salv_c_selection_mode=>multiple
+      OR ls_column-columnname = c_fieldname_selected
+    )
+    AND b = 2.
 ENDIF.
 SELECT a, b FROM t INTO TABLE @x WHERE a = 1.
 SELECT a, b FROM t INTO TABLE @x.
@@ -862,15 +862,15 @@ CALL TRANSFORMATION id
   SOURCE XML lv_xml
   RESULT data = ls_data.
 WHEN 'favorite'
-  OR 'name'
-  OR 'package'
-  OR 'offline'
-  OR 'host'
-  OR 'write_protected'
-  OR 'objects'
-  OR 'files'
-  OR 'size'
-  OR 'error'.
+    OR 'name'
+    OR 'package'
+    OR 'offline'
+    OR 'host'
+    OR 'write_protected'
+    OR 'objects'
+    OR 'files'
+    OR 'size'
+    OR 'error'.
 lv_text = |some long text with { a_variable }, and more text|
   && |some long text with { a_variable }, and more text|
   && c.
@@ -878,7 +878,7 @@ lv_sum = some_long_variable_name * another_long_variable_name
   + some_long_variable_name * another_long_variable_name
   - c.
 LOOP AT io_files->mt_entries ASSIGNING <ls_item_chk>
-  WHERE k CP lv_pattern AND k <> <ls_item>-k AND v <> zif_abapgit_definitions=>c_method-rm.
+    WHERE k CP lv_pattern AND k <> <ls_item>-k AND v <> zif_abapgit_definitions=>c_method-rm.
 LOOP AT t INTO w WHERE a = 1.
 READ TABLE it_columns_to_display ASSIGNING <ls_column_to_display>
   WITH KEY name = ls_column-columnname
@@ -890,10 +890,10 @@ CLASS zcl_abapgit_some_long_name DEFINITION
   FINAL
   CREATE PUBLIC.
 CATCH
-    cx_sy_first_long_exception_name
-    cx_sy_second_long_exception_name
-    cx_sy_third_long_exception_name
-  INTO lx_error.
+      cx_sy_first_long_exception_name
+      cx_sy_second_long_exception_name
+      cx_sy_third_long_exception_name
+    INTO lx_error.
 ls_some_long_structure-some_long_component = zcl_some_class=>get_instance( )->read(
   iv_name = lv_name
   iv_text = lv_text
@@ -925,7 +925,7 @@ CLEAR:
   some_long_variable_name_2,
   some_long_variable_name_3.
 IF a = 1 " comment
-  AND b = 2.
+    AND b = 2.
 ENDIF.
 x = a " comment
   + b.
@@ -949,6 +949,164 @@ SUBMIT zsome_report
   NUMBER lv_count
   AND RETURN.
 DELETE ADJACENT DUPLICATES FROM tab COMPARING field+4(8).
+`,
+  },
+  {
+    title: "the lines of a statement are not in the column of its block",
+    input: `FORM foo USING pv_first_long_parameter TYPE i pv_second_long_parameter TYPE i CHANGING cv_long TYPE i.
+IF l_first_condition_name = l_second_value_name AND l_third_condition_name = l_fourth_value_name AND l_x = 1.
+l_a = 1.
+ELSEIF l_x = 1 AND ( l_first_condition_name = l_second_value_name OR l_third_condition_name = l_fourth_value_name ) AND l_y = 2.
+l_a = 2.
+ELSEIF lo_object->is_a_long_method_name( iv_first_long_parameter = lv_first iv_second_long_parameter
+= lv_second ) = abap_true AND a = 2.
+l_a = 3.
+ENDIF.
+IF a = 1 " comment
+AND b = 2.
+c = 1.
+ENDIF.
+IF a =  " comment
+ 1.
+c = 1.
+ENDIF.
+WHILE l_first_condition_name + l_second_value_name + l_third_condition_name > l_fourth_value_name + l_first_condition_name.
+c = 1.
+ENDWHILE.
+LOOP AT io_files->mt_entries ASSIGNING <ls_item_chk> WHERE ( a_long_component_name = lv_pattern OR k
+<> <ls_item>-k ) AND ( v <> zif_abapgit_definitions=>c_method-rm OR some_long_component = lv_value ).
+c = 1.
+ENDLOOP.
+CASE a.
+WHEN 'favorite' OR 'name' OR 'package' OR 'offline' OR 'host' OR 'write_protected' OR 'objects' OR 'files' OR 'size' OR 'error'.
+c = 1.
+ENDCASE.
+TRY.
+c = 1.
+CATCH cx_sy_first_long_exception_name cx_sy_second_long_exception_name cx_sy_third_long_exception_name INTO lx_error.
+c = 1.
+ENDTRY.
+SELECT some_long_field_name, another_long_field_name, a_third_long_field FROM some_table WHERE a = 1 AND b = 2 INTO @ls_result.
+c = 1.
+ENDSELECT.
+FIND FIRST OCCURRENCE OF REGEX \`filter=(.*)(.*)\` IN lv_text IGNORING CASE RESULTS lt_match SUBMATCHES lv_sub1 lv_sub2.
+OPEN DATASET lv_a_long_file_name FOR INPUT IN TEXT MODE ENCODING DEFAULT WITH SMART LINEFEED
+IGNORING CONVERSION ERRORS MESSAGE lv_msg.
+ENDFORM.
+`,
+    output: `FORM foo
+    USING
+      pv_first_long_parameter TYPE i
+      pv_second_long_parameter TYPE i
+    CHANGING
+      cv_long TYPE i.
+  IF l_first_condition_name = l_second_value_name
+      AND l_third_condition_name = l_fourth_value_name
+      AND l_x = 1.
+    l_a = 1.
+  ELSEIF l_x = 1
+      AND (
+        l_first_condition_name = l_second_value_name
+        OR l_third_condition_name = l_fourth_value_name
+      )
+      AND l_y = 2.
+    l_a = 2.
+  ELSEIF lo_object->is_a_long_method_name(
+    iv_first_long_parameter  = lv_first
+    iv_second_long_parameter = lv_second
+  ) = abap_true
+      AND a = 2.
+    l_a = 3.
+  ENDIF.
+  IF a = 1 " comment
+      AND b = 2.
+    c = 1.
+  ENDIF.
+  IF a = " comment
+      1.
+    c = 1.
+  ENDIF.
+  WHILE l_first_condition_name
+      + l_second_value_name
+      + l_third_condition_name > l_fourth_value_name + l_first_condition_name.
+    c = 1.
+  ENDWHILE.
+  LOOP AT io_files->mt_entries ASSIGNING <ls_item_chk>
+      WHERE ( a_long_component_name = lv_pattern OR k <> <ls_item>-k )
+        AND ( v <> zif_abapgit_definitions=>c_method-rm OR some_long_component = lv_value ).
+    c = 1.
+  ENDLOOP.
+  CASE a.
+  WHEN 'favorite'
+      OR 'name'
+      OR 'package'
+      OR 'offline'
+      OR 'host'
+      OR 'write_protected'
+      OR 'objects'
+      OR 'files'
+      OR 'size'
+      OR 'error'.
+    c = 1.
+  ENDCASE.
+  TRY.
+    c = 1.
+  CATCH
+        cx_sy_first_long_exception_name
+        cx_sy_second_long_exception_name
+        cx_sy_third_long_exception_name
+      INTO lx_error.
+    c = 1.
+  ENDTRY.
+  SELECT
+        some_long_field_name,
+        another_long_field_name,
+        a_third_long_field
+      FROM some_table
+      WHERE a = 1 AND b = 2
+      INTO @ls_result.
+    c = 1.
+  ENDSELECT.
+  FIND FIRST OCCURRENCE OF REGEX \`filter=(.*)(.*)\`
+    IN lv_text
+    IGNORING CASE
+    RESULTS lt_match
+    SUBMATCHES lv_sub1 lv_sub2.
+  OPEN DATASET lv_a_long_file_name
+    FOR INPUT
+    IN TEXT MODE
+    ENCODING DEFAULT
+    WITH SMART LINEFEED
+    IGNORING CONVERSION ERRORS
+    MESSAGE lv_msg.
+ENDFORM.
+`,
+  },
+  {
+    title: "calls in string templates, the text is not split",
+    input: `lv_text = |Name: { lo_reader->get_name( iv_id = lv_id iv_langu = sy-langu ) }|.
+lv_text = |Name: { lo_reader->get_name( iv_id = lv_customer_id
+ iv_langu = sy-langu iv_fallback = abap_true ) }, city: { lv_city }|.
+lv_text = |Name: { lo_reader->get_name( iv_id = lv_customer_id
+ iv_langu = sy-langu iv_fallback = abap_true )
+ }, city: { lo_reader->get_city(
+ iv_id = lv_customer_id iv_langu = sy-langu iv_fallback = abap_true ) }|.
+`,
+    output: `lv_text = |Name: { lo_reader->get_name( iv_id = lv_id iv_langu = sy-langu ) }|.
+lv_text = |Name: { lo_reader->get_name(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }, city: { lv_city }|.
+lv_text = |Name: { lo_reader->get_name(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }, city: { lo_reader->get_city(
+  iv_id       = lv_customer_id
+  iv_langu    = sy-langu
+  iv_fallback = abap_true
+) }|.
 `,
   },
   {
@@ -1321,7 +1479,7 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "write a.\n", row: 1, col: 1, message: `Write "write" as "WRITE"`},
   {abap: "  a = 1.\n", row: 1, col: 3, message: `Indent "a" to column 1`},
   {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
-  {abap: "WHILE a = 1 \" c\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
+  {abap: "WHILE a = 1 \" c\n  AND b = 2.\nENDWHILE.\n", row: 2, col: 3, message: `Indent "AND" to column 5`},
   {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment, or more to align it with the lines around it`},
   {abap: "foo( EXPORTING a = 1 IMPORTING b = c ).\n", row: 1, col: 6, message: `Start a new line at "EXPORTING"`},
   {abap: "foo(\n  a = 1\n).\n", row: 2, col: 3, message: `Use one blank in front of "a"`},
