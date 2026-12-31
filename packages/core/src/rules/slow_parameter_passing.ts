@@ -24,7 +24,10 @@ export class SlowParameterPassing implements IRule {
       key: "slow_parameter_passing",
       title: "Slow Parameter Passing",
       shortDescription: `Detects slow pass by value passing for methods where parameter is not changed`,
-      extendedInformation: `Method parameters defined in interfaces is not checked`,
+      extendedInformation: `Method parameters defined in interfaces is not checked
+
+Methods with CHANGING parameters are not checked: the caller can pass a part of the same variable to both parameters,
+and without VALUE( ) the input changes while the method runs, see the rule changing_with_reference`,
       tags: [RuleTag.Performance, RuleTag.Quickfix],
       badExample: `CLASS lcl DEFINITION.
   PUBLIC SECTION.
@@ -75,6 +78,10 @@ ENDCLASS.`,
       if (m.getIdentifier().sname.includes("~")) {
         // skip methods defined in interfaces
         // todo: checking for just "~" is not correct, there might be ALIASES
+        continue;
+      }
+      if (Object.values(vars).some(v => v.getMeta().includes(IdentifierMeta.MethodChanging))) {
+        // VALUE( ) protects the input from changes via the CHANGING parameter
         continue;
       }
       for (const v in vars) {

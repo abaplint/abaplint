@@ -1017,6 +1017,33 @@
       },
       "type": "object"
     },
+    "ChangingWithReferenceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Report IMPORTING parameters passed by reference in methods with CHANGING parameters",
+          "type": "boolean",
+          "default": false
+        },
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
     "CharacterFieldLiteralBlanksConf": {
       "additionalProperties": false,
       "properties": {
@@ -3962,6 +3989,17 @@
                 }
               ],
               "description": "A field symbol on a whole line of a sorted or hashed table, passed to a CHANGING parameter of a method\nTags: SingleFile\nhttps://rules.abaplint.org/changing_sorted_line"
+            },
+            "changing_with_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingWithReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports IMPORTING parameters passed by reference in methods that also have CHANGING parameters\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/changing_with_reference"
             },
             "character_field_literal_blanks": {
               "anyOf": [
@@ -7152,6 +7190,17 @@
                 }
               ],
               "description": "A field symbol on a whole line of a sorted or hashed table, passed to a CHANGING parameter of a method\nTags: SingleFile\nhttps://rules.abaplint.org/changing_sorted_line"
+            },
+            "changing_with_reference": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingWithReferenceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports IMPORTING parameters passed by reference in methods that also have CHANGING parameters\nTags: SingleFile, Quickfix\nhttps://rules.abaplint.org/changing_with_reference"
             },
             "character_field_literal_blanks": {
               "anyOf": [
