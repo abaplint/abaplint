@@ -164,6 +164,7 @@ import {NoAliasesConf} from "../src/rules/no_aliases";
 import {NoChainedAssignmentConf} from "../src/rules/no_chained_assignment";
 import {NoCommentsBetweenMethodsConf} from "../src/rules/no_comments_between_methods";
 import {NoDynamicStuffConf} from "../src/rules/no_dynamic_stuff";
+import {NoEventsConf} from "../src/rules/no_events";
 import {NoExceptionsConf} from "../src/rules/no_exceptions";
 import {NoExclamationEscapeConf} from "../src/rules/no_exclamation_escape";
 import {NoExternalFormCallsConf} from "../src/rules/no_external_form_calls";
@@ -464,6 +465,7 @@ export interface IConfig {
     "no_chained_assignment"?: NoChainedAssignmentConf | boolean,
     "no_comments_between_methods"?: NoCommentsBetweenMethodsConf | boolean,
     "no_dynamic_stuff"?: NoDynamicStuffConf | boolean,
+    "no_events"?: NoEventsConf | boolean,
     "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,
@@ -753,6 +755,7 @@ export interface IConfig {
     "no_chained_assignment"?: NoChainedAssignmentConf | boolean,
     "no_comments_between_methods"?: NoCommentsBetweenMethodsConf | boolean,
     "no_dynamic_stuff"?: NoDynamicStuffConf | boolean,
+    "no_events"?: NoEventsConf | boolean,
     "no_exceptions"?: NoExceptionsConf | boolean,
     "no_exclamation_escape"?: NoExclamationEscapeConf | boolean,
     "no_external_form_calls"?: NoExternalFormCallsConf | boolean,

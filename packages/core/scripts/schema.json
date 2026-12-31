@@ -5303,6 +5303,17 @@
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
             },
+            "no_events": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoEventsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the definition and raising of events, call a method of an interface instead\nTags: SingleFile\nhttps://rules.abaplint.org/no_events"
+            },
             "no_exceptions": {
               "anyOf": [
                 {
@@ -8459,6 +8470,17 @@
                 }
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
+            },
+            "no_events": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoEventsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the definition and raising of events, call a method of an interface instead\nTags: SingleFile\nhttps://rules.abaplint.org/no_events"
             },
             "no_exceptions": {
               "anyOf": [
@@ -11775,6 +11797,25 @@
         "exportImport",
         "assignOldVariantCloud"
       ],
+      "type": "object"
+    },
+    "NoEventsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "NoExceptionsConf": {
