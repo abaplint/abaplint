@@ -2344,3 +2344,22 @@ describe("SELECT, CONNECTION addition after column lists", () => {
     });
   }
 });
+
+describe("SELECT, the component of a host variable is not a subtraction", () => {
+  const tests: {column: string, hosts: string[]}[] = [
+    {column: "@sy-uname", hosts: ["sy-uname"]},
+    {column: "@wa-a-b", hosts: ["wa-a-b"]},
+    {column: "@sy-tabix - @sy-index", hosts: ["sy-tabix", "sy-index"]},
+    {column: "CASE WHEN n = 1 THEN @sy-uname ELSE @sy-msgv1 END", hosts: ["sy-uname", "sy-msgv1"]},
+    {column: "CASE WHEN n = 1 THEN @sy-tabix - 1 END", hosts: ["sy-tabix"]},
+  ];
+  for (const t of tests) {
+    it(t.column, () => {
+      const statement = getStatements(`SELECT ${t.column} AS p FROM zt INTO TABLE @lt.`)[0];
+      expect(statement.get()).to.be.instanceof(Statements.Select);
+      const field = statement.findFirstExpression(Expressions.SQLField)!;
+      expect(field.findAllExpressionsMulti([Expressions.SimpleFieldChain2, Expressions.FieldChain]).map(e => e.concatTokens()))
+        .to.deep.equal(t.hosts);
+    });
+  }
+});
