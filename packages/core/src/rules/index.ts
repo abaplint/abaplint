@@ -76,6 +76,7 @@ export * from "./double_colon";
 export * from "./double_space";
 export * from "./downport";
 export * from "./downport_unavailable";
+export * from "./dynamic_call_parameter_type";
 export * from "./dynamic_name_exists";
 export * from "./dynamic_where_empty";
 export * from "./dynpro_checks";
