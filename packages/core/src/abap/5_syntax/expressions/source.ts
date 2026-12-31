@@ -216,6 +216,8 @@ export class Source {
         }
         case "REF":
         {
+          const typeName = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() ?? "#";
+          const named = typeName !== "#";
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const sources = node.findDirectExpressions(Expressions.Source);
@@ -228,7 +230,18 @@ export class Source {
             Source.runSyntax(sources[1], input);
           }
 
-          if (foundType && foundType.isGeneric() && s) {
+          if (named === true && foundType !== undefined) {
+            if (foundType instanceof VoidType && foundType.getVoided() === CheckSyntaxKey) {
+              // the type is already reported
+              return foundType;
+            } else if (this.isGenericForRef(foundType)) {
+              const message = `A value of the generic type "${typeName.toUpperCase()}" cannot be constructed`;
+              input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+              return VoidType.get(CheckSyntaxKey);
+            }
+            // "REF type( dobj )" is a reference to the type, whatever the operand position expects
+            foundType = new DataReference(foundType);
+          } else if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
           } else if (foundType === undefined && s) {
             if (s instanceof AnyType) {
@@ -239,17 +252,15 @@ export class Source {
             } else {
               foundType = new DataReference(s);
             }
-          } else if (foundType && targetType === undefined) {
-            foundType = new DataReference(foundType);
           }
 
-          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it
+          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it,
+          // as it must fit the type of "REF type( dobj )"
           if (s !== undefined
               && foundType instanceof DataReference
               && sources[0] !== undefined
-              && node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
               && hasGenericLengthFieldSymbol(sources[0], input) === false
-              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, input)) {
+              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, typeName, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
 
@@ -952,6 +963,22 @@ export class Source {
       && options.primaryKey?.type === TableAccessType.standard
       && options.primaryKey.keyFields.length === 0
       && (options.secondary === undefined || options.secondary.length === 0);
+  }
+
+  /** "REF type( dobj )" takes a complete type or "data". The definition of a dictionary table type might lack its key,
+   * so such a type is not looked at */
+  private static isGenericForRef(type: AbstractType): boolean {
+    if (type instanceof DataType) {
+      return false;
+    } else if (type instanceof TableType) {
+      const access = type.getAccessType();
+      const keyLess = type.getOptions().keyType === TableKeyType.user && type.getOptions().primaryKey?.keyFields.length === 0;
+      return type.getDDICName() === undefined
+        && (access === TableAccessType.any || access === TableAccessType.index
+          || (access !== undefined && access !== TableAccessType.standard && keyLess)
+          || this.isTableTypeWithoutKey(type));
+    }
+    return type.isGeneric();
   }
 
   private static determineType(
