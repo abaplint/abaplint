@@ -4,6 +4,7 @@ import {Registry} from "../../src/registry";
 import {BlockIndentation, BlockIndentationConf} from "../../src/rules";
 import {Issue} from "../../src/issue";
 import {testRuleFixAll} from "./_utils";
+import {applyEditSingle} from "../../src/edit_helper";
 
 const full: BlockIndentationConf = {...new BlockIndentationConf(), fullFormat: true};
 
@@ -22,7 +23,9 @@ DATA :  b   TYPE i  ,c TYPE i.
 foo(   a = |x   { b }   y| ).
 `,
     output: `a = 1 + 2.
-DATA: b TYPE i, c TYPE i.
+DATA:
+  b TYPE i,
+  c TYPE i.
 foo( a = |x   { b }   y| ).
 `,
   },
@@ -40,28 +43,11 @@ ENDLOOP.
 x = xsdbool( a = 1
  AND b = 2 ).
 `,
-    output: `IF a = 1
-  AND b = 2
-  AND NOT (
-    c = 3
-    OR d = 4
-  )
-  OR foo(
-    x = 1
-    y = 2
-  ) = 3.
+    output: `IF a = 1 AND b = 2 AND NOT ( c = 3 OR d = 4 ) OR foo( x = 1 y = 2 ) = 3.
 ENDIF.
-LOOP AT tab INTO row
-  WHERE a = 1
-    AND (
-      b = 2
-      OR c = 3
-    ).
+LOOP AT tab INTO row WHERE a = 1 AND ( b = 2 OR c = 3 ).
 ENDLOOP.
-x = xsdbool(
-  a = 1
-  AND b = 2
-).
+x = xsdbool( a = 1 AND b = 2 ).
 `,
   },
   {
@@ -97,23 +83,11 @@ foo( a = 1 +
 x =
       y.
 `,
-    output: `x = |a|
-  && |b| && |c|
-  && |d|.
-x = (
-  a + b
-  * c
-) * 2
-  - 3.
-x = 'a'
-  & 'b'.
-foo(
-  a = 1
-    + 2
-  b = 3
-).
-x =
-  y.
+    output: `x = |a| && |b| && |c| && |d|.
+x = ( a + b * c ) * 2 - 3.
+x = 'a' & 'b'.
+foo( a = 1 + 2 b = 3 ).
+x = y.
 `,
   },
   {
@@ -143,20 +117,14 @@ ENDFORM.
     c
   RAISING
     cx.
-  PERFORM bar
-    USING
-      a
-      b IF FOUND.
+  PERFORM bar USING a b IF FOUND.
   CREATE OBJECT x TYPE y
     EXPORTING
       a = 1
       b = 2
     EXCEPTIONS
       foo = 1.
-  RAISE EXCEPTION TYPE cx
-    EXPORTING
-      a      = 1
-      textid = 2.
+  RAISE EXCEPTION TYPE cx EXPORTING a = 1 textid = 2.
   CALL METHOD foo->bar
     EXPORTING
       a = 1
@@ -164,11 +132,8 @@ ENDFORM.
       b = c.
   CALL FUNCTION 'FOO' DESTINATION dest
     EXPORTING
-      a = 1
-      bcd = foo(
-        x = 1
-        y = 2
-      )
+      a   = 1
+      bcd = foo( x = 1 y = 2 )
     TABLES
       t = tab
     EXCEPTIONS
@@ -196,39 +161,18 @@ SELECT b FROM u INTO TABLE @DATA(v).
 WITH +a AS ( SELECT x,
  y FROM t ) SELECT * FROM +a INTO TABLE @DATA(w).
 `,
-    output: `SELECT SINGLE a b
-  INTO (x, y)
-  FROM tab
-  WHERE a = 1 AND b IN (
-    SELECT c
-      FROM d
-      WHERE e = 1
-  ).
-SELECT
-    a~f,
-    b~g AS h,
-    COUNT( * ) AS cnt
+    output: `SELECT SINGLE a b INTO (x, y) FROM tab WHERE a = 1 AND b IN ( SELECT c FROM d WHERE e = 1 ).
+SELECT a~f, b~g AS h, COUNT( * ) AS cnt
   FROM tab AS a
-  INNER JOIN tob AS b ON a~x = b~x
-    AND a~y = b~y
+  INNER JOIN tob AS b ON a~x = b~x AND a~y = b~y
   FOR ALL ENTRIES IN @lt
   WHERE a~z = @lt-z
   GROUP BY a~f
   ORDER BY a~f
   INTO TABLE @DATA(res)
   UP TO 10 ROWS.
-SELECT a
-  FROM t
-  UNION ALL
-  SELECT b
-    FROM u
-  INTO TABLE @DATA(v).
-WITH +a AS (
-  SELECT
-      x,
-      y
-    FROM t
-) SELECT * FROM +a INTO TABLE @DATA(w).
+SELECT a FROM t UNION ALL SELECT b FROM u INTO TABLE @DATA(v).
+WITH +a AS ( SELECT x, y FROM t ) SELECT * FROM +a INTO TABLE @DATA(w).
 `,
   },
   {
@@ -243,31 +187,10 @@ y = CORRESPONDING #( foo MAPPING a = b
 z = COND #( WHEN a = 1 THEN THROW cx( textid = 1
   b = 2 ) ELSE 2 ).
 `,
-    output: `READ TABLE tab INTO row
-  WITH TABLE KEY k COMPONENTS
-    a = 1
-    b = 2
-  TRANSPORTING NO FIELDS.
-x = tab[
-  KEY k
-  a = 1
-  b = 2
-]-c.
-y = CORRESPONDING #(
-  foo
-  MAPPING
-    a = b
-    ( c = d MAPPING e = f )
-    g = h
-  EXCEPT i j
-).
-z = COND #(
-  WHEN a = 1 THEN THROW cx(
-    textid = 1
-    b      = 2
-  )
-  ELSE 2
-).
+    output: `READ TABLE tab INTO row WITH TABLE KEY k COMPONENTS a = 1 b = 2 TRANSPORTING NO FIELDS.
+x = tab[ KEY k a = 1 b = 2 ]-c.
+y = CORRESPONDING #( foo MAPPING a = b ( c = d MAPPING e = f ) g = h EXCEPT i j ).
+z = COND #( WHEN a = 1 THEN THROW cx( textid = 1 b = 2 ) ELSE 2 ).
 `,
   },
   {
@@ -301,14 +224,8 @@ TYPES:
       b TYPE i,
     END OF sub,
   END OF ty,
-  tt TYPE STANDARD TABLE OF ty
-    WITH EMPTY KEY.
-WRITE:
-  / foo( a = 1 ),
-  bar(
-    a = 1
-    b = 2
-  ).
+  tt TYPE STANDARD TABLE OF ty WITH EMPTY KEY.
+WRITE: / foo( a = 1 ), bar( a = 1 b = 2 ).
 `,
   },
   {
@@ -330,10 +247,7 @@ ENDCLASS.
 `,
     output: `CLASS lcl DEFINITION ABSTRACT.
 PUBLIC SECTION.
-  EVENTS changed
-    EXPORTING
-      VALUE(a) TYPE i
-      VALUE(b) TYPE i OPTIONAL.
+  EVENTS changed EXPORTING VALUE(a) TYPE i VALUE(b) TYPE i OPTIONAL.
   METHODS foo ABSTRACT
     IMPORTING
       !a TYPE i
@@ -348,15 +262,13 @@ PUBLIC SECTION.
       cx_static_check
       RESUMABLE(cx_dynamic_check).
   METHODS:
-    bar IMPORTING a TYPE i RETURNING VALUE(r) TYPE i,
-    moo
-      EXCEPTIONS
-        failed
-        other,
-    on_event FOR EVENT changed OF lcl
+    bar
       IMPORTING
-        a
-        b.
+        a TYPE i
+      RETURNING
+        VALUE(r) TYPE i,
+    moo EXCEPTIONS failed other,
+    on_event FOR EVENT changed OF lcl IMPORTING a b.
 ENDCLASS.
 `,
   },
@@ -427,21 +339,13 @@ a = 2.
   {
     title: "CRLF",
     input: "IF a = 1\r\n    AND b = 2.\r\n\r\n\r\nfoo( a = 1\r\n b = 2 ).  \r\nENDIF.",
-    output: "IF a = 1\r\n  AND b = 2.\r\n\r\n  foo(\r\n    a = 1\r\n    b = 2\r\n  ).\r\nENDIF.\r\n",
+    output: "IF a = 1 AND b = 2.\r\n\r\n  foo( a = 1 b = 2 ).\r\nENDIF.\r\n",
   },
   {
     title: "a line break that is added is a reason for more",
     input: "READ TABLE tab ASSIGNING\n  <row> WITH KEY\n  a = 1.\nREAD TABLE tab INTO row WITH KEY a = foo( b = 1\n  c = 2 ).\n",
-    output: `READ TABLE tab ASSIGNING
-  <row>
-  WITH KEY
-    a = 1.
-READ TABLE tab INTO row
-  WITH KEY
-    a = foo(
-      b = 1
-      c = 2
-    ).
+    output: `READ TABLE tab ASSIGNING <row> WITH KEY a = 1.
+READ TABLE tab INTO row WITH KEY a = foo( b = 1 c = 2 ).
 `,
   },
   {
@@ -470,51 +374,581 @@ MODIFY tab FROM row TRANSPORTING a b WHERE a = 1
 x = VALUE #( FOR GROUPS g OF w IN t WHERE ( a = 1 ) GROUP BY ( a = w-a
   b = w-b ) ( g ) ).
 `,
-    output: `LOOP AT tab INTO row
-  USING KEY sorted
-  FROM 1 TO 5
-  WHERE a = 1
-    AND b = 2.
+    output: `LOOP AT tab INTO row USING KEY sorted FROM 1 TO 5 WHERE a = 1 AND b = 2.
 ENDLOOP.
 LOOP AT tab INTO row
   WHERE a = 1
-  GROUP BY (
-    a    = row-a
-    size = GROUP SIZE
-  ) ASCENDING
+  GROUP BY ( a = row-a size = GROUP SIZE ) ASCENDING
   ASSIGNING <group>.
 ENDLOOP.
-LOOP AT tab INTO row
-  GROUP BY row-a
-  INTO key.
+LOOP AT tab INTO row GROUP BY row-a INTO key.
 ENDLOOP.
-READ TABLE tab INTO row
-  WITH KEY
-    a = 1
-    b = 2
-  TRANSPORTING NO FIELDS.
-READ TABLE tab INTO row
-  WITH KEY a = 1 b = 2
-  BINARY SEARCH.
-DELETE TABLE tab
-  WITH TABLE KEY
-    a = 1
-    b = 2.
-DELETE ADJACENT DUPLICATES FROM tab
-  COMPARING a.
-MODIFY tab FROM row
-  TRANSPORTING a b
-  WHERE a = 1
-    AND b = 2.
+READ TABLE tab INTO row WITH KEY a = 1 b = 2 TRANSPORTING NO FIELDS.
+READ TABLE tab INTO row WITH KEY a = 1 b = 2 BINARY SEARCH.
+DELETE TABLE tab WITH TABLE KEY a = 1 b = 2.
+DELETE ADJACENT DUPLICATES FROM tab COMPARING a.
+MODIFY tab FROM row TRANSPORTING a b WHERE a = 1 AND b = 2.
 x = VALUE #(
   FOR GROUPS g OF w IN t
   WHERE ( a = 1 )
-  GROUP BY (
-    a = w-a
-    b = w-b
-  )
+  GROUP BY ( a = w-a b = w-b )
   ( g )
 ).
+`,
+  },
+  {
+    title: "several sections are never on one line",
+    input: `me->two( EXPORTING i_a = 1 IMPORTING e_b = l_b ).
+me->count = me->add( i_a = 1 i_b = 2 ).
+me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one( i_a = me->add( i_a = 1 i_b = 2 ) ).
+x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+o = NEW lcl( a = 1 b = 2 ).
+RAISE EXCEPTION NEW lcx( a = 1 b = 2 ).
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1 b = 2.
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1.
+IF me->add( i_a = 1 i_b = 2 ) = 3 AND x = 1.
+ENDIF.
+s = |a { me->add( i_a = 1 i_b = 2 ) }|.
+CALL FUNCTION 'X' EXPORTING a = 1 EXCEPTIONS OTHERS = 1.
+CALL METHOD foo->bar EXPORTING a = 1 b = 2.
+PERFORM foo USING a b.
+PERFORM foo USING a.
+WRITE: / me->add( i_a = 1 i_b = 2 ), b.
+a = 1. me->add( i_a = 1 i_b = 2 ). " c
+s = replace( val = s sub = \`a\` with = \`b\` ).
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+METHODS a IMPORTING x TYPE i y TYPE i.
+METHODS a2 IMPORTING x TYPE i RETURNING VALUE(r) TYPE i.
+METHODS a3 IMPORTING VALUE(x) TYPE i.
+METHODS: b IMPORTING x TYPE i y TYPE i, c.
+METHODS: d IMPORTING x TYPE i, e.
+ENDCLASS.
+`,
+    output: `me->two(
+  EXPORTING
+    i_a = 1
+  IMPORTING
+    e_b = l_b
+).
+me->count = me->add( i_a = 1 i_b = 2 ).
+me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one( i_a = me->add( i_a = 1 i_b = 2 ) ).
+x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+o = NEW lcl( a = 1 b = 2 ).
+RAISE EXCEPTION NEW lcx( a = 1 b = 2 ).
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1 b = 2.
+RAISE EXCEPTION TYPE lcx EXPORTING a = 1.
+IF me->add( i_a = 1 i_b = 2 ) = 3 AND x = 1.
+ENDIF.
+s = |a { me->add( i_a = 1 i_b = 2 ) }|.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+  EXCEPTIONS
+    OTHERS = 1.
+CALL METHOD foo->bar EXPORTING a = 1 b = 2.
+PERFORM foo USING a b.
+PERFORM foo USING a.
+WRITE: / me->add( i_a = 1 i_b = 2 ), b.
+a = 1.
+me->add( i_a = 1 i_b = 2 ). " c
+s = replace( val = s sub = \`a\` with = \`b\` ).
+CLASS lcl DEFINITION.
+PUBLIC SECTION.
+  METHODS a IMPORTING x TYPE i y TYPE i.
+  METHODS a2
+    IMPORTING
+      x TYPE i
+    RETURNING
+      VALUE(r) TYPE i.
+  METHODS a3 IMPORTING VALUE(x) TYPE i.
+  METHODS:
+    b IMPORTING x TYPE i y TYPE i,
+    c.
+  METHODS:
+    d IMPORTING x TYPE i,
+    e.
+ENDCLASS.
+`,
+  },
+  {
+    title: "short lists are on one line",
+    input: `me->one(
+  i_a = 1
+).
+me->one( EXPORTING
+ i_a =
+  1 ).
+me->one(
+  2 ).
+me->one(
+).
+me->one(
+  i_a = me->one(
+    i_a = 1
+  )
+).
+me->one( me->add( i_a = 1 i_b = 2 ) ).
+me->one( " comment
+  1 ).
+me->one( i_a = 1 +
+  2 ).
+x = CONV i(
+  y ).
+o = NEW lcl(
+  a = 1 ).
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+
+  EXCEPTIONS
+
+    b = 2.
+me->one(
+  i_a = \`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\` ).
+`,
+    output: `me->one( i_a = 1 ).
+me->one( EXPORTING i_a = 1 ).
+me->one( 2 ).
+me->one( ).
+me->one( i_a = me->one( i_a = 1 ) ).
+me->one( me->add( i_a = 1 i_b = 2 ) ).
+me->one( " comment
+  1
+).
+me->one( i_a = 1 + 2 ).
+x = CONV i( y ).
+o = NEW lcl( a = 1 ).
+CALL FUNCTION 'X' EXPORTING a = 1.
+CALL FUNCTION 'X'
+  EXPORTING
+    a = 1
+  EXCEPTIONS
+    b = 2.
+me->one(
+  i_a = \`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\`
+).
+`,
+  },
+  {
+    title: "empty lines and pragmas",
+    input: `DATA: a TYPE i,
+
+  b TYPE i ##no_text.
+CLASS lcl IMPLEMENTATION.
+METHOD a.
+ENDMETHOD.
+METHOD b.
+ENDMETHOD. " x
+" comment
+METHOD c.
+ENDMETHOD. METHOD d.
+ENDMETHOD.   
+METHOD e.
+ENDMETHOD.
+
+
+METHOD f.
+ENDMETHOD.
+ENDCLASS.
+`,
+    output: `DATA:
+  a TYPE i,
+
+  b TYPE i ##NO_TEXT.
+CLASS lcl IMPLEMENTATION.
+  METHOD a.
+  ENDMETHOD.
+
+  METHOD b.
+  ENDMETHOD. " x
+
+  " comment
+  METHOD c.
+  ENDMETHOD.
+
+  METHOD d.
+  ENDMETHOD.
+
+  METHOD e.
+  ENDMETHOD.
+
+  METHOD f.
+  ENDMETHOD.
+ENDCLASS.
+`,
+  },
+  {
+    title: "components and rows of VALUE and NEW",
+    input: `x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( a = 1 ).
+x = VALUE #(
+  a = 1
+).
+x = VALUE #(
+  a = 1
+    + 2
+).
+x = VALUE #(
+).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+x = VALUE #( ( a = 1 ) ).
+x = VALUE #( ( a = 1 ) ( a = 2 ) ).
+x = VALUE #( ( 1 ) ( 2 ) ).
+x = VALUE #( (
+  1
+) ).
+x = VALUE #( ( sign = 'I' option = 'EQ' low = 1 ) ).
+x = VALUE #( BASE x ( 1 ) ).
+x = VALUE #( FOR y IN z ( y ) ).
+x = VALUE #( a = 1 ( b = 2 ) ( b = 3 ) ).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #(
+  t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ a = 1 b = 2 ] DEFAULT 1 ).
+x = VALUE #( ( LINES OF
+  a FROM 1 TO 2 ) ).
+x = NEW ty( a = 1 b = 2 ).
+x = NEW ty( ( 1 ) ( 2 ) ).
+x = NEW i(
+  1 ).
+x = VALUE ty( LET a = 1 IN b = a ).
+me->one( VALUE #( a = 1 b = 2 ) ).
+me->one( i_a = VALUE #( ( a = 1 ) ) ).
+x = VALUE #( a = VALUE #( b = 1 ) ).
+x = VALUE #( a = 1 ##NEEDED
+).
+`,
+    output: `x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( a = 1 ).
+x = VALUE #( a = 1 ).
+x = VALUE #( a = 1 + 2 ).
+x = VALUE #( ).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+x = VALUE #( ( a = 1 ) ).
+x = VALUE #( ( a = 1 ) ( a = 2 ) ).
+x = VALUE #( ( 1 ) ( 2 ) ).
+x = VALUE #( ( 1 ) ).
+x = VALUE #( ( sign = 'I' option = 'EQ' low = 1 ) ).
+x = VALUE #( BASE x ( 1 ) ).
+x = VALUE #( FOR y IN z ( y ) ).
+x = VALUE #( a = 1 ( b = 2 ) ( b = 3 ) ).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ a = 1 b = 2 ] DEFAULT 1 ).
+x = VALUE #( ( LINES OF a FROM 1 TO 2 ) ).
+x = NEW ty( a = 1 b = 2 ).
+x = NEW ty( ( 1 ) ( 2 ) ).
+x = NEW i( 1 ).
+x = VALUE ty( LET a = 1 IN b = a ).
+me->one( VALUE #( a = 1 b = 2 ) ).
+me->one( i_a = VALUE #( ( a = 1 ) ) ).
+x = VALUE #( a = VALUE #( b = 1 ) ).
+x = VALUE #(
+  a = 1 ##NEEDED
+).
+`,
+  },
+  {
+    title: "long lists have a line for each part",
+    input: `x = VALUE #( ( id = 1 name = 'first name' ) ( id = 2 name = 'second name' ) ( id = 3 name = 'third' ) ).
+x = VALUE #( ( id = 1 name = 'a long name here' description = 'an even longer description' ) ).
+x = COND #(
+  WHEN a = 1 THEN 2
+  ELSE 3 ).
+x = COND #( WHEN some_variable = 1 THEN another_variable WHEN b = 2 THEN c ELSE d ).
+x = SWITCH #( a WHEN 1 THEN 2 WHEN 3 THEN 4 ).
+x = REDUCE i( INIT s = 0 FOR w IN t NEXT s = s + w-id ).
+x = CORRESPONDING #( a MAPPING b = c d = e ).
+x = CORRESPONDING #( some_structure MAPPING first_component = second_component third = fourth ).
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w WITH KEY a = 1
+  b = 2.
+READ TABLE t INTO w WITH KEY some_long_component = some_long_value another_component = another_value.
+w = t[ some_long_component = some_long_value another_component = another_value ].
+w = t[ a = 1
+ b = 2 ].
+me->one( some_object->some_method( 'a long literal in here' )->another_method( ) ).
+me->one( |some text { a } and { b
+  } more| ).
+me->one( a = 1 b = me->two( EXPORTING c = 1 IMPORTING d = e ) ).
+me->one( xsdbool( a = 1
+  AND b = 2 ) ).
+IF a = 1 AND me->one( a = 1
+  b = 2 ) = 2
+  AND c = 3.
+ENDIF.
+`,
+    output: `x = VALUE #(
+  ( id = 1 name = 'first name' )
+  ( id = 2 name = 'second name' )
+  ( id = 3 name = 'third' )
+).
+x = VALUE #(
+  (
+    id          = 1
+    name        = 'a long name here'
+    description = 'an even longer description'
+  )
+).
+x = COND #( WHEN a = 1 THEN 2 ELSE 3 ).
+x = COND #(
+  WHEN some_variable = 1 THEN another_variable
+  WHEN b = 2 THEN c
+  ELSE d
+).
+x = SWITCH #( a WHEN 1 THEN 2 WHEN 3 THEN 4 ).
+x = REDUCE i( INIT s = 0 FOR w IN t NEXT s = s + w-id ).
+x = CORRESPONDING #( a MAPPING b = c d = e ).
+x = CORRESPONDING #(
+  some_structure
+  MAPPING
+    first_component = second_component
+    third           = fourth
+).
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w WITH KEY a = 1 b = 2.
+READ TABLE t INTO w
+  WITH KEY
+    some_long_component = some_long_value
+    another_component   = another_value.
+w = t[
+  some_long_component = some_long_value
+  another_component   = another_value
+].
+w = t[ a = 1 b = 2 ].
+me->one(
+  some_object->some_method( 'a long literal in here' )->another_method( )
+).
+me->one( |some text { a } and { b } more| ).
+me->one(
+  a = 1
+  b = me->two(
+    EXPORTING
+      c = 1
+    IMPORTING
+      d = e
+  )
+).
+me->one( xsdbool( a = 1 AND b = 2 ) ).
+IF a = 1 AND me->one( a = 1 b = 2 ) = 2 AND c = 3.
+ENDIF.
+`,
+  },
+  {
+    title: "line breaks in the source do not matter",
+    input: `x =
+  y.
+IF iv_selection_mode = if_salv_c_selection_mode=>multiple
+  AND a = b.
+ENDIF.
+IF iv_selection_mode = if_salv_c_selection_mode=>multiple AND ls_column-columnname = c_fieldname_selected OR abc = 2.
+ENDIF.
+IF a = 1 AND ( iv_selection_mode = if_salv_c_selection_mode=>multiple OR ls_column-columnname = c_fieldname_selected ) AND b = 2.
+ENDIF.
+SELECT a, b FROM t INTO TABLE @x WHERE a = 1.
+SELECT a, b
+  FROM t INTO TABLE @x.
+SELECT tcode FROM ('TSTC') INTO TABLE lt_tcodes WHERE pgmna = sy-cprog AND cinfo = lc_report_tcode_hex ORDER BY tcode.
+SELECT SINGLE some_long_field_name, another_long_field_name, a_third_long_field FROM some_table INTO @DATA(ls_result) WHERE a = 1.
+REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>cr_lf IN ms_tag-body WITH cl_abap_char_utilities=>newline IGNORING CASE.
+REPLACE ALL OCCURRENCES OF a
+  IN b
+  WITH c.
+FIND FIRST OCCURRENCE OF REGEX \`filter=(.*)\` IN <lv_postdata> SUBMATCHES ms_list_settings-filter ms_list_settings-order.
+CONCATENATE ls_comment-comment '' is_commit-body INTO ls_comment-comment SEPARATED BY cl_abap_char_utilities=>newline.
+CONCATENATE 'a long literal for this' 'another long literal for this' 'and yet another long literal for this one here' variable INTO x.
+CALL TRANSFORMATION id OPTIONS value_handling = 'accept_data_loss' initial_components = 'suppress' SOURCE XML lv_xml RESULT data = ls_data.
+WHEN 'favorite' OR 'name' OR 'package' OR 'offline' OR 'host' OR 'write_protected' OR 'objects' OR 'files' OR 'size' OR 'error'.
+lv_text = |some long text with { a_variable }, and more text| && |some long text with { a_variable }, and more text| && c.
+lv_sum = some_long_variable_name * another_long_variable_name + some_long_variable_name * another_long_variable_name - c.
+LOOP AT io_files->mt_entries ASSIGNING <ls_item_chk> WHERE k CP lv_pattern AND k <> <ls_item>-k AND
+v <> zif_abapgit_definitions=>c_method-rm.
+LOOP AT t
+  INTO w
+  WHERE a = 1.
+READ TABLE it_columns_to_display ASSIGNING <ls_column_to_display> WITH KEY name = ls_column-columnname BINARY SEARCH.
+CLASS zcl_foo DEFINITION
+  PUBLIC
+  FINAL
+  CREATE PUBLIC .
+CLASS zcl_abapgit_some_long_name DEFINITION PUBLIC INHERITING FROM zcl_abapgit_another_long_name FINAL CREATE PUBLIC.
+CATCH cx_sy_first_long_exception_name cx_sy_second_long_exception_name cx_sy_third_long_exception_name INTO lx_error.
+ls_some_long_structure-some_long_component = zcl_some_class=>get_instance( )->read( iv_name = lv_name iv_text = lv_text ).
+ls_a = zcl_some_class=>get( a_long_parameter = 'a long value here' )->read_it( iv_name = lv_name iv_text = lv_text ).
+CALL FUNCTION 'ABAP4_CALL_TRANSACTION' DESTINATION 'NONE' STARTING NEW TASK 'ABAPGIT' EXPORTING
+tcode = iv_tcode EXCEPTIONS communication_failure = 1 MESSAGE lv_msg OTHERS = 4.
+CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+  DESTINATION 'NONE'.
+UPDATE zsome_table SET first_field = lv_first_value second_field = lv_second_value WHERE key_field = lv_key_value AND b = 2.
+MESSAGE e001(zsome) WITH some_long_variable_name another_long_variable_name third_long_variable_name INTO lv_dummy.
+SORT lt_status BY path ASCENDING
+  filename ASCENDING.
+DATA: a TYPE i, b TYPE i.
+DATA: a TYPE i.
+CLEAR: a,
+  b.
+CLEAR: some_long_variable_name_1, some_long_variable_name_2, some_long_variable_name_3.
+IF a = 1 " comment
+  AND b = 2.
+ENDIF.
+x = a " comment
+  + b.
+me->foo( a = 1 " c
+  b = 2 ).
+ASSIGN COMPONENT some_long_component_name OF STRUCTURE some_long_structure_name-component TO <some_long_field_symbol>.
+AUTHORITY-CHECK OBJECT 'S_DEVELOP' ID 'DEVCLASS' FIELD lv_package ID 'OBJTYPE' DUMMY ID 'OBJNAME' DUMMY ID 'ACTVT' FIELD '02'.
+MOVE a TO b.
+SUBMIT zsome_report WITH p_first = lv_first WITH p_second = lv_second WITH p_third = lv_third_value
+VIA JOB lv_name NUMBER lv_count AND RETURN.
+DELETE ADJACENT DUPLICATES FROM tab COMPARING field+4(8).
+`,
+    output: `x = y.
+IF iv_selection_mode = if_salv_c_selection_mode=>multiple AND a = b.
+ENDIF.
+IF iv_selection_mode = if_salv_c_selection_mode=>multiple
+  AND ls_column-columnname = c_fieldname_selected
+  OR abc = 2.
+ENDIF.
+IF a = 1
+  AND (
+    iv_selection_mode = if_salv_c_selection_mode=>multiple
+    OR ls_column-columnname = c_fieldname_selected
+  )
+  AND b = 2.
+ENDIF.
+SELECT a, b FROM t INTO TABLE @x WHERE a = 1.
+SELECT a, b FROM t INTO TABLE @x.
+SELECT tcode
+  FROM ('TSTC')
+  INTO TABLE lt_tcodes
+  WHERE pgmna = sy-cprog AND cinfo = lc_report_tcode_hex
+  ORDER BY tcode.
+SELECT SINGLE
+    some_long_field_name,
+    another_long_field_name,
+    a_third_long_field
+  FROM some_table
+  INTO @DATA(ls_result)
+  WHERE a = 1.
+REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>cr_lf
+  IN ms_tag-body
+  WITH cl_abap_char_utilities=>newline
+  IGNORING CASE.
+REPLACE ALL OCCURRENCES OF a IN b WITH c.
+FIND FIRST OCCURRENCE OF REGEX \`filter=(.*)\`
+  IN <lv_postdata>
+  SUBMATCHES ms_list_settings-filter ms_list_settings-order.
+CONCATENATE ls_comment-comment '' is_commit-body
+  INTO ls_comment-comment
+  SEPARATED BY cl_abap_char_utilities=>newline.
+CONCATENATE
+    'a long literal for this'
+    'another long literal for this'
+    'and yet another long literal for this one here'
+    variable
+  INTO x.
+CALL TRANSFORMATION id
+  OPTIONS value_handling = 'accept_data_loss' initial_components = 'suppress'
+  SOURCE XML lv_xml
+  RESULT data = ls_data.
+WHEN 'favorite'
+  OR 'name'
+  OR 'package'
+  OR 'offline'
+  OR 'host'
+  OR 'write_protected'
+  OR 'objects'
+  OR 'files'
+  OR 'size'
+  OR 'error'.
+lv_text = |some long text with { a_variable }, and more text|
+  && |some long text with { a_variable }, and more text|
+  && c.
+lv_sum = some_long_variable_name * another_long_variable_name
+  + some_long_variable_name * another_long_variable_name
+  - c.
+LOOP AT io_files->mt_entries ASSIGNING <ls_item_chk>
+  WHERE k CP lv_pattern AND k <> <ls_item>-k AND v <> zif_abapgit_definitions=>c_method-rm.
+LOOP AT t INTO w WHERE a = 1.
+READ TABLE it_columns_to_display ASSIGNING <ls_column_to_display>
+  WITH KEY name = ls_column-columnname
+  BINARY SEARCH.
+CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.
+CLASS zcl_abapgit_some_long_name DEFINITION
+  PUBLIC
+  INHERITING FROM zcl_abapgit_another_long_name
+  FINAL
+  CREATE PUBLIC.
+CATCH
+    cx_sy_first_long_exception_name
+    cx_sy_second_long_exception_name
+    cx_sy_third_long_exception_name
+  INTO lx_error.
+ls_some_long_structure-some_long_component = zcl_some_class=>get_instance( )->read(
+  iv_name = lv_name
+  iv_text = lv_text
+).
+ls_a = zcl_some_class=>get(
+  a_long_parameter = 'a long value here'
+)->read_it( iv_name = lv_name iv_text = lv_text ).
+CALL FUNCTION 'ABAP4_CALL_TRANSACTION' DESTINATION 'NONE' STARTING NEW TASK 'ABAPGIT'
+  EXPORTING
+    tcode = iv_tcode
+  EXCEPTIONS
+    communication_failure = 1 MESSAGE lv_msg
+    OTHERS                = 4.
+CALL FUNCTION 'ABAP4_CALL_TRANSACTION' DESTINATION 'NONE'.
+UPDATE zsome_table
+  SET first_field = lv_first_value second_field = lv_second_value
+  WHERE key_field = lv_key_value AND b = 2.
+MESSAGE e001(zsome)
+  WITH some_long_variable_name another_long_variable_name third_long_variable_name
+  INTO lv_dummy.
+SORT lt_status BY path ASCENDING filename ASCENDING.
+DATA:
+  a TYPE i,
+  b TYPE i.
+DATA: a TYPE i.
+CLEAR: a, b.
+CLEAR:
+  some_long_variable_name_1,
+  some_long_variable_name_2,
+  some_long_variable_name_3.
+IF a = 1 " comment
+  AND b = 2.
+ENDIF.
+x = a " comment
+  + b.
+me->foo(
+  a = 1 " c
+  b = 2
+).
+ASSIGN COMPONENT some_long_component_name OF STRUCTURE some_long_structure_name-component
+  TO <some_long_field_symbol>.
+AUTHORITY-CHECK OBJECT 'S_DEVELOP'
+  ID 'DEVCLASS' FIELD lv_package
+  ID 'OBJTYPE' DUMMY
+  ID 'OBJNAME' DUMMY
+  ID 'ACTVT' FIELD '02'.
+MOVE a TO b.
+SUBMIT zsome_report
+  WITH p_first = lv_first
+  WITH p_second = lv_second
+  WITH p_third = lv_third_value
+  VIA JOB lv_name
+  NUMBER lv_count
+  AND RETURN.
+DELETE ADJACENT DUPLICATES FROM tab COMPARING field+4(8).
 `,
   },
   {
@@ -554,11 +988,27 @@ ENDCLASS.
   value TYPE i                                    VALUE 2,
   d     TYPE STANDARD TABLE OF i WITH DEFAULT KEY VALUE IS INITIAL,
   ee VALUE 1 TYPE i.
-CONSTANTS: BEGIN OF c, one TYPE string VALUE \`1\`, three TYPE i VALUE 3, BEGIN OF sub, x TYPE i VALUE 1, END OF sub, END OF c.
+CONSTANTS:
+  BEGIN OF c,
+    one   TYPE string VALUE \`1\`,
+    three TYPE i      VALUE 3,
+    BEGIN OF sub,
+      x TYPE i VALUE 1,
+    END OF sub,
+  END OF c.
 CONSTANTS lone TYPE i VALUE 1.
 CONSTANTS lonely TYPE string VALUE \`1\`.
-TYPES: BEGIN OF ENUM e, a VALUE IS INITIAL, bbb VALUE 1, c, END OF ENUM e.
-DATA: a TYPE i VALUE 1, bcd TYPE i, ef TYPE c VALUE 'a' LENGTH 1, g TYPE c LENGTH 2 VALUE 'ab'.
+TYPES:
+  BEGIN OF ENUM e,
+    a   VALUE IS INITIAL,
+    bbb VALUE 1,
+    c,
+  END OF ENUM e.
+DATA:
+  a   TYPE i VALUE 1,
+  bcd TYPE i,
+  ef  TYPE c          VALUE 'a' LENGTH 1,
+  g   TYPE c LENGTH 2 VALUE 'ab'.
 TYPES:
   BEGIN OF ENUM e,
     a   VALUE IS INITIAL,
@@ -627,16 +1077,12 @@ bbb = 2.
     output: `x = VALUE #(
   a      = 1 " one
   longer = 2 " two
-  sub = VALUE #(
-    z   = 1
-    zzz = 2
-  )
-  b   = 3
-  bbb = 4
+  sub    = VALUE #( z = 1 zzz = 2 )
+  b      = 3
+  bbb    = 4
   " comment
   ccccc = 5
-
-  d = 6
+  d     = 6
 ).
 foo(
   EXPORTING
@@ -656,21 +1102,9 @@ CALL FUNCTION 'X'
   EXCEPTIONS
     not_found = 1
     OTHERS    = 2.
-READ TABLE t INTO w
-  WITH KEY
-    a   = 1
-    bbb = 2.
-w = t[
-  a   = 1
-  bbb = 2
-].
-LOOP AT t INTO w
-  GROUP BY (
-    a    = w-a
-    size = GROUP SIZE
-    idx  = GROUP INDEX
-  )
-  INTO g.
+READ TABLE t INTO w WITH KEY a = 1 bbb = 2.
+w = t[ a = 1 bbb = 2 ].
+LOOP AT t INTO w GROUP BY ( a = w-a size = GROUP SIZE idx = GROUP INDEX ) INTO g.
 ENDLOOP.
 z = CORRESPONDING #(
   w
@@ -681,22 +1115,12 @@ z = CORRESPONDING #(
     f = g
   EXCEPT q
 ).
-r = REDUCE #(
-  INIT s = 0
-  FOR x IN y
-  NEXT s = s + 1 longer = 2
-).
-v = VALUE #(
-  ( a = 1 bb = 2 )
-  ( aaa = 1 b = 2 )
-).
+r = REDUCE #( INIT s = 0 FOR x IN y NEXT s = s + 1 longer = 2 ).
+v = VALUE #( ( a = 1 bb = 2 ) ( aaa = 1 b = 2 ) ).
 a = 1.
 bbbb = 2. " foo
 " foo
-CREATE OBJECT o
-  EXPORTING
-    a   = 1
-    bbb = 2.
+CREATE OBJECT o EXPORTING a = 1 bbb = 2.
 `,
   },
   {
@@ -874,9 +1298,9 @@ ENDFORM.
 ];
 
 const good = [
-  "DATA: a TYPE i, b TYPE i.\n",
-  "METHODS foo IMPORTING a TYPE i RETURNING VALUE(r) TYPE i RAISING cx_root.\n",
-  "CALL FUNCTION 'FOO' EXPORTING a = 1 bcd = 2.\n",
+  "CLEAR: a, b.\n",
+  "METHODS foo IMPORTING a TYPE i.\n",
+  "CALL FUNCTION 'FOO' EXPORTING a = 1.\n",
   "SELECT a b FROM tab INTO TABLE tab WHERE a = 1 AND b = 2.\n",
   "IF a = 1 AND ( b = 2 OR c = 3 ).\nENDIF.\n",
   "a = b+1(2).\n",
@@ -897,9 +1321,12 @@ const bad: {abap: string, row: number, col: number, message: string}[] = [
   {abap: "write a.\n", row: 1, col: 1, message: `Write "write" as "WRITE"`},
   {abap: "  a = 1.\n", row: 1, col: 3, message: `Indent "a" to column 1`},
   {abap: "a = 1. b = 2.\n", row: 1, col: 8, message: `Start a new line at "b"`},
-  {abap: "WHILE a = 1\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
+  {abap: "WHILE a = 1 \" c\n    AND b = 2.\nENDWHILE.\n", row: 2, col: 5, message: `Indent "AND" to column 3`},
   {abap: "a = 1.  \" foo\n", row: 1, col: 9, message: `Use one blank in front of the comment, or more to align it with the lines around it`},
-  {abap: "foo(\n  a = 1\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
+  {abap: "foo( EXPORTING a = 1 IMPORTING b = c ).\n", row: 1, col: 6, message: `Start a new line at "EXPORTING"`},
+  {abap: "foo(\n  a = 1\n).\n", row: 2, col: 3, message: `Use one blank in front of "a"`},
+  {abap: "METHOD a.\nENDMETHOD.\nMETHOD b.\nENDMETHOD.\n", row: 2, col: 11, message: `Use one empty line between methods`},
+  {abap: "foo(\n  a = 1 \" b\n  bc = 2\n).\n", row: 2, col: 5, message: `Align "=" with the lines around it`},
   {abap: "a = 1. \" foo   \n", row: 1, col: 13, message: `End the file with one line break`},
   {abap: "  \" foo\na = 1.\n", row: 1, col: 3, message: `Indent the comment to column 1`},
   {abap: "a = 1.  \nb = 1.\n", row: 1, col: 7, message: `Remove the blanks at the end of the line`},
@@ -934,6 +1361,21 @@ describe("Rule: block_indentation, full format", () => {
       expect(issues[0].getDefaultFix()).to.not.equal(undefined);
     });
   }
+
+  it("the same result if the source is on one line", () => {
+    const fix = (abap: string) => {
+      const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+      const rule = new BlockIndentation();
+      rule.setConfig(full);
+      for (const issue of [...rule.initialize(reg).run(reg.getFirstObject()!)].reverse()) {
+        applyEditSingle(reg, issue.getDefaultFix()!);
+      }
+      return reg.getFirstObject()!.getFiles()[0].getRaw();
+    };
+    for (const test of fixes.filter(f => /["*#]|\n\r?\n|DEFINE|EXEC SQL/.test(f.output) === false)) {
+      expect(fix(test.input.replace(/\s*\n\s*/g, " "))).to.equal(test.output);
+    }
+  });
 
   it("off by default", () => {
     for (const test of bad) {
