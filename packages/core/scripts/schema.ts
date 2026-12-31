@@ -58,6 +58,7 @@ import {ClearExportingParametersConf} from "../src/rules/clear_exporting_paramet
 import {CloudTypesConf} from "../src/rules/cloud_types";
 import {ColonMissingSpaceConf} from "../src/rules/colon_missing_space";
 import {CommentedCodeConf} from "../src/rules/commented_code";
+import {CompleteStructureConversionConf} from "../src/rules/complete_structure_conversion";
 import {ConstantClassesConf} from "../src/rules/constant_classes";
 import {ConstantConditionConf} from "../src/rules/constant_condition";
 import {ConstructorVisibilityPublicConf} from "../src/rules/constructor_visibility_public";
@@ -170,6 +171,7 @@ import {NoInheritanceConf} from "../src/rules/no_inheritance";
 import {NoInlineInOptionalBranchesConf} from "../src/rules/no_inline_in_optional_branches";
 import {NoMacrosConf} from "../src/rules/no_macros";
 import {NoMandtInDatabaseOperationsConf} from "../src/rules/no_mandt_in_database_operations";
+import {NoNestedConf} from "../src/rules/no_nested";
 import {NoPrefixesConf} from "../src/rules/no_prefixes";
 import {NoPublicAttributesConf} from "../src/rules/no_public_attributes";
 import {NoYodaConditionsConf} from "../src/rules/no_yoda_conditions";
@@ -356,6 +358,7 @@ export interface IConfig {
     "cloud_types"?: CloudTypesConf | boolean,
     "colon_missing_space"?: ColonMissingSpaceConf | boolean,
     "commented_code"?: CommentedCodeConf | boolean,
+    "complete_structure_conversion"?: CompleteStructureConversionConf | boolean,
     "constant_classes"?: ConstantClassesConf | boolean,
     "constant_condition"?: ConstantConditionConf | boolean,
     "constructor_visibility_public"?: ConstructorVisibilityPublicConf | boolean,
@@ -468,6 +471,7 @@ export interface IConfig {
     "no_inline_in_optional_branches"?: NoInlineInOptionalBranchesConf | boolean,
     "no_macros"?: NoMacrosConf | boolean,
     "no_mandt_in_database_operations"?: NoMandtInDatabaseOperationsConf | boolean,
+    "no_nested"?: NoNestedConf | boolean,
     "no_prefixes"?: NoPrefixesConf | boolean,
     "no_public_attributes"?: NoPublicAttributesConf | boolean,
     "no_yoda_conditions"?: NoYodaConditionsConf | boolean,
@@ -643,6 +647,7 @@ export interface IConfig {
     "cloud_types"?: CloudTypesConf | boolean,
     "colon_missing_space"?: ColonMissingSpaceConf | boolean,
     "commented_code"?: CommentedCodeConf | boolean,
+    "complete_structure_conversion"?: CompleteStructureConversionConf | boolean,
     "constant_classes"?: ConstantClassesConf | boolean,
     "constant_condition"?: ConstantConditionConf | boolean,
     "constructor_visibility_public"?: ConstructorVisibilityPublicConf | boolean,

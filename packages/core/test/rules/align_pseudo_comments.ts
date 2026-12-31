@@ -82,4 +82,22 @@ SELECT SINGLE time_zone FROM adrc INTO @DATA(lv_time_zone)
     expect(issues.length).to.equal(0);
   });
 
+  it("ok, pseudo comment after the code on a line inside a longer statement (#3383)", async () => {
+    const issues = await findIssues(`CLASS lcl_test DEFINITION.
+  METHODS foo
+      RETURNING VALUE(result) TYPE zsome_class_name=>constant_structure-constant_value "#EC NEEDED
+      RAISING zcx_some_exception.
+ENDCLASS.`);
+    expect(issues.length).to.equal(0);
+  });
+
+  it("err, pseudo comment inside a statement is still aligned when the code before it is short (#3383)", async () => {
+    const issues = await findIssues(`CLASS lcl_test DEFINITION.
+  METHODS foo
+      RETURNING VALUE(result) TYPE i "#EC NEEDED
+      RAISING zcx_some_exception.
+ENDCLASS.`);
+    expect(issues.length).to.equal(1);
+  });
+
 });

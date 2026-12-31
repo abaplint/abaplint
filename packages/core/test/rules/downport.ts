@@ -1605,8 +1605,8 @@ result = xsdbool( 'a' = cl_abap_typedescr=>typekind_int OR
     const expected = `
 DATA result TYPE abap_bool.
 result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR
-'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
-'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
+  'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
+  'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
 
     testFix(abap, expected);
   });
@@ -1628,8 +1628,8 @@ DATA lv_third_value_with_a_long_name TYPE string.
 DATA lv_flag TYPE abap_bool.
 DATA temp1 TYPE xsdboolean.
 temp1 = boolc( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
-AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
-AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
+  AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+  AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
 lv_flag = temp1.`;
 
     testFixAll(abap, expected);
@@ -1655,8 +1655,8 @@ DATA lv_text TYPE string.
 DATA temp1 TYPE string.
 IF lv_flag = abap_true.
   temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
-&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
-&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
 ELSE.
   CLEAR temp1.
 ENDIF.
@@ -1665,6 +1665,88 @@ lv_text = temp1.`;
     testFixAll(abap, expected);
     expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
   });
+
+  it("SWITCH, a multi-line && in the result keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_event
+                    WHEN \`A\`
+                    THEN lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name
+                    ELSE \`x\` ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_event.
+  WHEN \`A\`.
+    temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+  WHEN OTHERS.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("SWITCH, the operand and a WHEN value over several lines keep their line breaks", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_a
+                      && lv_b
+                    WHEN lv_a
+                      && \`1\` THEN \`x\` ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a
+                      && lv_b.
+  WHEN lv_a
+                      && \`1\`.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  for (const [name, expression, condition, end] of [
+    ["SWITCH", "SWITCH i( lv_a WHEN 1", "CASE lv_a.\n  WHEN 1.\n    ", "\nENDCASE."],
+    ["COND", "COND i( WHEN lv_a = 1", "IF lv_a = 1.\n  ", "\nELSE.\n  CLEAR temp1.\nENDIF."],
+  ]) {
+    it(name + ", a result line starting with * does not become a comment", async () => {
+      const abap = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+lv_b = ${expression} THEN lv_a
+  * 2 ).`;
+
+      const expected = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA temp1 TYPE i.
+${condition}temp1 = lv_a
+  * 2.${end}
+lv_b = temp1.`;
+
+      testFixAll(abap, expected);
+    });
+  }
 
   it("COND, a condition over several lines keeps its line breaks", async () => {
     const abap = `
@@ -1680,7 +1762,7 @@ DATA lv_b TYPE i.
 DATA lv_text TYPE string.
 DATA temp1 TYPE string.
 IF lv_a = 1
-AND lv_b = 2.
+                    AND lv_b = 2.
   temp1 = \`x\`.
 ELSE.
   CLEAR temp1.
@@ -3015,11 +3097,11 @@ TYPES ty_tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
 DATA temp1 TYPE ty_tab.
 CLEAR temp1.
 INSERT COND string( LET current_count = 2 IN
-WHEN current_count = 1 THEN |{ current_count }|
-ELSE |{ current_count }| ) INTO TABLE temp1.
+    WHEN current_count = 1 THEN |{ current_count }|
+    ELSE |{ current_count }| ) INTO TABLE temp1.
 INSERT COND string( LET current_count = 2 IN
-WHEN current_count = 2 THEN |{ current_count }|
-ELSE |{ current_count }| ) INTO TABLE temp1.
+    WHEN current_count = 2 THEN |{ current_count }|
+    ELSE |{ current_count }| ) INTO TABLE temp1.
 DATA(result) = temp1.`;
     testFix(abap, expected);
   });
@@ -3037,7 +3119,7 @@ DATA tab TYPE ty_tab.
 DATA temp1 TYPE ty_tab.
 CLEAR temp1.
 INSERT \`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\` &&
-\`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\` INTO TABLE temp1.
+                 \`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\` INTO TABLE temp1.
 tab = temp1.`;
     testFix(abap, expected);
   });
@@ -9288,7 +9370,7 @@ ENDCLASS.
 CLASS lcl IMPLEMENTATION.
   METHOD is_builtin.
     rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR
-iv_type = 'uint32' ) ).
+      iv_type = 'uint32' ) ).
   ENDMETHOD.
 ENDCLASS.`;
     testFix(abap, expected);
@@ -9596,7 +9678,7 @@ TYPES: BEGIN OF ty,
 DATA foo TYPE ty.
 CLEAR foo.
 foo-text = 'lorem' &&
-'ipsum'.`;
+  'ipsum'.`;
     testFix(abap, expected);
   });
 
@@ -9617,7 +9699,7 @@ DATA temp1 LIKE foo.
 CLEAR temp1.
 DATA temp2 LIKE LINE OF temp1.
 temp2-text = 'lorem' &&
-'ipsum'.
+  'ipsum'.
 INSERT temp2 INTO TABLE temp1.
 foo = temp1.`;
     testFix(abap, expected);

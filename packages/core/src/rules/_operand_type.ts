@@ -189,6 +189,23 @@ export class OperandTypes {
     return chainType(children, this.spaghetti.lookupPosition(start, this.file.getFilename()), true);
   }
 
+  /** the type of a Source, also of structures, tables and references. Undefined for calculations and string expressions,
+   * and if it is not known statically */
+  public typeOf(source: ExpressionNode): AbstractType | undefined {
+    const split = this.split(source);
+    if (split.operator !== undefined) {
+      return undefined;
+    }
+    const inner = this.parenthesized(split.head);
+    const first = split.head[0];
+    if (inner !== undefined) {
+      return this.typeOf(inner);
+    } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.Constant) {
+      return ConstantSyntax.runSyntax(first);
+    }
+    return this.headType(split.head);
+  }
+
 ////////////////////////////////////////
 
   /** the result of an operator, only used to follow the dates: the type is i, or undefined if it is not known */
