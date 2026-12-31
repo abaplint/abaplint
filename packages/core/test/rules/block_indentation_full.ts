@@ -571,8 +571,20 @@ me->one(
     i_b = 2
   )
 ).
-x = VALUE #( a = 1 b = 2 ).
-x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+x = VALUE #(
+  a = 1
+  b = 2
+).
+x = VALUE #(
+  (
+    a = 1
+    b = 2
+  )
+  (
+    a = 1
+    b = 2
+  )
+).
 o = NEW lcl(
   a = 1
   b = 2
@@ -766,6 +778,128 @@ ENDCLASS.
 `,
   },
   {
+    title: "components and rows of VALUE and NEW",
+    input: `x = VALUE #( a = 1 b = 2 ).
+x = VALUE #( a = 1 ).
+x = VALUE #(
+  a = 1
+).
+x = VALUE #(
+  a = 1
+    + 2
+).
+x = VALUE #(
+).
+x = VALUE #( ( a = 1 b = 2 ) ( a = 1 b = 2 ) ).
+x = VALUE #( ( a = 1 ) ).
+x = VALUE #( ( a = 1 ) ( a = 2 ) ).
+x = VALUE #( ( 1 ) ( 2 ) ).
+x = VALUE #( (
+  1
+) ).
+x = VALUE #( ( sign = 'I' option = 'EQ' low = 1 ) ).
+x = VALUE #( BASE x ( 1 ) ).
+x = VALUE #( FOR y IN z ( y ) ).
+x = VALUE #( a = 1 ( b = 2 ) ( b = 3 ) ).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #(
+  t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ a = 1 b = 2 ] DEFAULT 1 ).
+x = VALUE #( ( LINES OF
+  a FROM 1 TO 2 ) ).
+x = NEW ty( a = 1 b = 2 ).
+x = NEW ty( ( 1 ) ( 2 ) ).
+x = NEW i(
+  1 ).
+x = VALUE ty( LET a = 1 IN b = a ).
+me->one( VALUE #( a = 1 b = 2 ) ).
+me->one( i_a = VALUE #( ( a = 1 ) ) ).
+x = VALUE #( a = VALUE #( b = 1 ) ).
+x = VALUE #( a = 1 ##NEEDED
+).
+`,
+    output: `x = VALUE #(
+  a = 1
+  b = 2
+).
+x = VALUE #( a = 1 ).
+x = VALUE #( a = 1 ).
+x = VALUE #(
+  a = 1
+    + 2
+).
+x = VALUE #( ).
+x = VALUE #(
+  (
+    a = 1
+    b = 2
+  )
+  (
+    a = 1
+    b = 2
+  )
+).
+x = VALUE #( ( a = 1 ) ).
+x = VALUE #(
+  ( a = 1 )
+  ( a = 2 )
+).
+x = VALUE #(
+  ( 1 )
+  ( 2 )
+).
+x = VALUE #( ( 1 ) ).
+x = VALUE #(
+  (
+    sign   = 'I'
+    option = 'EQ'
+    low    = 1
+  )
+).
+x = VALUE #(
+  BASE x
+  ( 1 )
+).
+x = VALUE #(
+  FOR y IN z
+  ( y )
+).
+x = VALUE #(
+  a = 1
+  ( b = 2 )
+  ( b = 3 )
+).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ 1 ] OPTIONAL ).
+x = VALUE #( t[ a = 1 b = 2 ] DEFAULT 1 ).
+x = VALUE #( ( LINES OF a FROM 1 TO 2 ) ).
+x = NEW ty(
+  a = 1
+  b = 2
+).
+x = NEW ty(
+  ( 1 )
+  ( 2 )
+).
+x = NEW i( 1 ).
+x = VALUE ty(
+  LET a = 1 IN
+  b = a
+).
+me->one(
+  VALUE #(
+    a = 1
+    b = 2
+  )
+).
+me->one( i_a = VALUE #( ( a = 1 ) ) ).
+x = VALUE #( a = VALUE #( b = 1 ) ).
+x = VALUE #(
+  a = 1 ##NEEDED
+).
+`,
+  },
+  {
     title: "columns of values",
     input: `CONSTANTS: a TYPE i VALUE 1, longer TYPE string VALUE \`x\`, " c
 b VALUE 'X', cc TYPE c LENGTH 10 VALUE IS INITIAL,
@@ -934,8 +1068,14 @@ r = REDUCE #(
   NEXT s = s + 1 longer = 2
 ).
 v = VALUE #(
-  ( a = 1 bb = 2 )
-  ( aaa = 1 b = 2 )
+  (
+    a  = 1
+    bb = 2
+  )
+  (
+    aaa = 1
+    b   = 2
+  )
 ).
 a = 1.
 bbbb = 2. " foo

@@ -165,6 +165,8 @@ export class Layout {
       content: children.slice(open + 1, close),
       isCalculation: calculation > 0,
       isCall: node.get() instanceof Expressions.MethodCallParam
+        || node.get() instanceof Expressions.ValueBodyLine
+        || node.getFirstToken().getStr().toUpperCase() === "VALUE"
         || node.get() instanceof Expressions.NewObject
         || (calculation < 0 && children[open + 1]?.get() instanceof Expressions.ConvBody)
         || (calculation < 0 && node.get() instanceof Expressions.Source && children[open + 1]?.get() instanceof Expressions.Source),
@@ -176,7 +178,7 @@ export class Layout {
     const close = this.index.get(bracket.close);
     if (open === undefined || close === undefined) {
       return; // in front of the colon of a chained statement
-    } else if (this.rows[open] === this.rows[close] && (this.full === false || this.findParameters(bracket.content).length < 2)) {
+    } else if (this.rows[open] === this.rows[close] && (this.full === false || this.findArguments(bracket.content).length < 2)) {
       return;
     } else if (bracket.isCall && this.joinArgument(bracket, open, close)) {
       return;
@@ -202,12 +204,15 @@ export class Layout {
     if (this.full === false) {
       return false;
     }
-    const parameters = this.findParameters(bracket.content);
+    const parameters = this.findArguments(bracket.content);
     let value: Node | undefined = bracket.content[0];
-    if (parameters.length === 1) {
+    if (parameters.length === 1 && bracket.content.length === 1) {
       value = this.findParameterValue(parameters[0]);
     } else if (parameters.length > 1 || bracket.content.length > 1) {
       return false;
+    } else if (value?.get() instanceof Expressions.ValueBody || value?.get() instanceof Expressions.ValueBodyLines) {
+      // behind LINES OF, if it is there
+      value = (value.getChildren() as readonly Node[]).find(c => c.get() instanceof Expressions.Source);
     } else if (value?.get() instanceof Expressions.ConvBody) {
       if (value.getChildren().length > 1) {
         return false; // LET
@@ -219,6 +224,9 @@ export class Layout {
   }
 
   private findParameterValue(parameter: Node): Node {
+    if (parameter.get() instanceof Expressions.ValueBodyLine) {
+      return parameter;
+    }
     const children = parameter.getChildren() as readonly Node[];
     return children[children.findIndex(c => c.getFirstToken().getStr() === "=") + 1] ?? parameter;
   }
@@ -249,7 +257,18 @@ export class Layout {
     return true;
   }
 
-  /** the parameters of a call, not the ones of calls inside of it, and not the components of VALUE */
+  /** the parameters of a call, or the components, rows and so on of VALUE and NEW */
+  private findArguments(content: readonly Node[]): Node[] {
+    const nodes = content[0]?.get() instanceof Expressions.ValueBody ? content[0].getChildren() as readonly Node[] : content;
+    const parts = nodes.filter(n => n.get() instanceof Expressions.FieldAssignment
+      || n.get() instanceof Expressions.ValueBodyLine
+      || n.get() instanceof Expressions.ValueBase
+      || n.get() instanceof Expressions.For
+      || n.get() instanceof Expressions.Let);
+    return parts.length > 0 ? parts : this.findParameters(content);
+  }
+
+  /** the parameters of a call, not the ones of calls inside of it */
   private findParameters(nodes: readonly Node[]): Node[] {
     const ret: Node[] = [];
     for (const node of nodes) {

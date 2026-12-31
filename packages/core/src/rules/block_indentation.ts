@@ -121,7 +121,7 @@ each BEGIN OF around it
 - a call with more than one parameter is never on one line, and one with a single parameter is, unless the parameter has more lines,
 there is a comment in it, or the line would be longer than 120 characters without its indentation. This is also the case for the
 parameters of METHODS, EVENTS, FORM, PERFORM, CALL FUNCTION, CREATE OBJECT, RAISE and so on: words like EXPORTING are alone on their
-lines, with each parameter on a line of its own. It is not the case for the components of VALUE
+lines, with each parameter on a line of its own. And it is the case for the components and rows of VALUE and NEW
 - if a SELECT, or a LOOP, READ, MODIFY or DELETE of an internal table is not on one line, then each
 clause starts a line, and also each field or key component if these are not on one line
 - all other lines are indented by one step from the start of the statement or argument
