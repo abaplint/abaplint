@@ -1,5 +1,5 @@
 import {ExpressionNode} from "../../nodes";
-import {ObjectReferenceType, VoidType, DataReference, UnknownType, StructureType, TableType} from "../../types/basic";
+import {ObjectReferenceType, VoidType, DataReference, DataType, UnknownType, StructureType, TableType} from "../../types/basic";
 import {Let} from "./let";
 import {ValueBody} from "./value_body";
 import {parenthesized} from "../_parenthesized_operand";
@@ -61,6 +61,12 @@ export class NewObject {
           return VoidType.get(CheckSyntaxKey);
         }
       }
+    } else if (typeName === "#" && targetType instanceof DataReference && targetType.getType() instanceof DataType
+        && node.findDirectExpression(Expressions.ValueBase) === undefined) {
+      // the operand behind BASE gives a type, "dref = NEW #( BASE row comp = 1 )"
+      const message = "NewObject, REF TO data gives no type for #";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return VoidType.get(CheckSyntaxKey);
     } else if (typeName === "#" && targetType) {
       const tid = new TypedIdentifier(typeToken, input.filename, targetType);
       input.scope.addReference(typeToken, tid, ReferenceType.InferredType, input.filename);

@@ -225,16 +225,17 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           const s = Source.runSyntax(sources[0], input);
-          if (sources[1]) {
-            // DEFAULT value
-            Source.runSyntax(sources[1], input);
-          }
+          // neither the target nor the operand gives a complete type, "DATA(ref) = REF #( <generic>[ 1 ] DEFAULT foo )"
+          const open = named === false && s?.isGeneric() === true && (foundType === undefined || foundType.isGeneric())
+            ? new DataReference(s instanceof AnyType ? new DataType() : s) : undefined;
 
           if (named === true && foundType !== undefined) {
             if (foundType instanceof VoidType && foundType.getVoided() === CheckSyntaxKey) {
               // the type is already reported
+              Source.runSyntax(sources[1], input, foundType);
               return foundType;
             } else if (this.isGenericForRef(foundType)) {
+              Source.runSyntax(sources[1], input, VoidType.get(CheckSyntaxKey));
               const message = `A value of the generic type "${typeName.toUpperCase()}" cannot be constructed`;
               input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
               return VoidType.get(CheckSyntaxKey);
@@ -253,6 +254,9 @@ export class Source {
               foundType = new DataReference(s);
             }
           }
+
+          // the operand behind DEFAULT is a reference, # in it is the type of the result, "REF #( itab[ 1 ] DEFAULT NEW #( ) )"
+          Source.runSyntax(sources[1], input, open ?? this.referenceOrVoid(foundType));
 
           // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it,
           // as it must fit the type of "REF type( dobj )"
@@ -963,6 +967,11 @@ export class Source {
       && options.primaryKey?.type === TableAccessType.standard
       && options.primaryKey.keyFields.length === 0
       && (options.secondary === undefined || options.secondary.length === 0);
+  }
+
+  /** a type that a data reference can have, undefined if the target does not fit, "int = REF #( dobj )" */
+  private static referenceOrVoid(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof DataReference || type instanceof VoidType || type instanceof UnknownType ? type : undefined;
   }
 
   /** "REF type( dobj )" takes a complete type or "data". The definition of a dictionary table type might lack its key,
