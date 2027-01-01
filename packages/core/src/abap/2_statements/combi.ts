@@ -448,33 +448,26 @@ class Star implements IStatementRunnable {
 
   public run(r: Result[]): Result[] {
     let result = r;
+    let res = r;
 
-    try {
-      let res = r;
-      for (;;) {
-        res = this.sta.run(res);
+    for (;;) {
+      res = this.sta.run(res);
 
-        if (res.length === 0) {
-          break;
-        }
-
-        if (result === r) {
-          // copy on first match, the input array must not be mutated
-          result = r.concat(res);
-        } else if (res.length > 1000) {
-          // avoid stack overflow
-          result = result.concat(res);
-        } else if (res.length === 1) {
-          result.push(res[0]);
-        } else {
-          result.push(...res);
-        }
+      if (res.length === 0) {
+        break;
       }
-    } catch (err) {
-      if (err instanceof FailStarError) {
-        return result;
+
+      if (result === r) {
+        // copy on first match, the input array must not be mutated
+        result = r.concat(res);
+      } else if (res.length > 1000) {
+        // avoid stack overflow
+        result = result.concat(res);
+      } else if (res.length === 1) {
+        result.push(res[0]);
+      } else {
+        result.push(...res);
       }
-      throw err;
     }
     return result;
   }
@@ -885,10 +878,6 @@ class FailCombinatorError extends Error {
 
 }
 
-class FailStarError extends Error {
-
-}
-
 class FailCombinator implements IStatementRunnable {
 
   public listKeywords(): string[] {
@@ -905,34 +894,6 @@ class FailCombinator implements IStatementRunnable {
 
   public railroad() {
     return "Railroad.Terminal('!FailCombinator')";
-  }
-
-  public toStr() {
-    return "fail()";
-  }
-
-  public first() {
-    return [];
-  }
-}
-
-// Note that Plus is implemented with Star
-class FailStar implements IStatementRunnable {
-
-  public listKeywords(): string[] {
-    return [];
-  }
-
-  public getUsing() {
-    return [];
-  }
-
-  public run(_r: Result[]): Result[] {
-    throw new FailStarError();
-  }
-
-  public railroad() {
-    return "Railroad.Terminal('!FailStar')";
   }
 
   public toStr() {
@@ -1262,9 +1223,6 @@ export function verNotLang(langVersion: LanguageVersion, first: InputType): ISta
 export function failCombinator(): IStatementRunnable {
   return new FailCombinator();
 }
-export function failStar(): IStatementRunnable {
-  return new FailStar();
-}
 
 // Passes through results where the next two tokens do NOT match t1 followed by t2.
 class StopBefore2 implements IStatementRunnable {
@@ -1334,4 +1292,36 @@ class StopBefore1 implements IStatementRunnable {
 
 export function stopBefore1(...words: string[]): IStatementRunnable {
   return new StopBefore1(words);
+}
+
+// Ends a list of names in front of an addition, given as one word.
+// into-a, into->b, into+1(1), into(2) and into[] are names, not the addition INTO
+class StopBeforeAddition implements IStatementRunnable {
+  private readonly words: string[];
+  public constructor(words: string[]) { this.words = words.map(w => w.toUpperCase()); }
+  public listKeywords(): string[] { return []; }
+  public getUsing(): string[] { return []; }
+  public run(r: Result[]): Result[] {
+    return r.some(i => this.isAddition(i)) ? r.filter(i => this.isAddition(i) === false) : r;
+  }
+  private isAddition(input: Result): boolean {
+    const word = input.peek()?.getUpperStr();
+    if (word === undefined || this.words.includes(word) === false) {
+      return false;
+    }
+    // these tokens have no space in front
+    const next = input.peekAt(1);
+    return !(next instanceof Tokens.Dash
+      || next instanceof Tokens.InstanceArrow
+      || next instanceof Tokens.Plus
+      || next instanceof Tokens.ParenLeft
+      || next instanceof Tokens.BracketLeft);
+  }
+  public railroad() { return "Railroad.Terminal('stopBefore(" + this.words.join("|") + ")')"; }
+  public toStr() { return "stopBefore(" + this.words.join(",") + ")"; }
+  public first() { return [""]; }
+}
+
+export function stopBeforeAddition(...words: string[]): IStatementRunnable {
+  return new StopBeforeAddition(words);
 }
