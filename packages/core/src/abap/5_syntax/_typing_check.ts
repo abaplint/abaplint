@@ -5,6 +5,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {TypeUtils} from "./_type_utils";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {IdentifierMeta} from "../types/_typed_identifier";
+import {removeEscape} from "../4_file_information/_identifier";
 
 function describe(type: AbstractType): string {
   if (type instanceof StructureType) {
@@ -25,7 +26,7 @@ export function checkFieldSymbolTyping(fsTarget: ExpressionNode | undefined,
   if (target === undefined || sourceType === undefined || target.findDirectExpression(Expressions.TableBody)) {
     return false;
   }
-  const name = target.concatTokens();
+  const name = removeEscape(target.concatTokens());
   const fieldSymbol = input.scope.findVariable(name);
   const fieldSymbolType = fieldSymbol?.getType();
   if (sourceType instanceof StructureType

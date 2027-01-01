@@ -22,7 +22,7 @@ export class SQLHostVariables {
       } else if (checked !== undefined && type instanceof checked) {
         // skip
       } else if (type instanceof Expressions.Dynamic) {
-        Dynamic.runSyntax(child, input);
+        Dynamic.runSyntax(child, input, true);
       } else if (host && type instanceof Expressions.SimpleFieldChain2) {
         FieldChain.runSyntax(child, input, ReferenceType.DataReadReference);
       } else if (host) {

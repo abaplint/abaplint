@@ -29,7 +29,7 @@ export class SelectOption implements StatementSyntax {
     }
 
     for (const d of node.findDirectExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
+      Dynamic.runSyntax(d, input, true);
       input.scope.addIdentifier(
         new TypedIdentifier(nameToken, input.filename, VoidType.get("DYNAMIC_SELECT_OPTION")));
       return;
