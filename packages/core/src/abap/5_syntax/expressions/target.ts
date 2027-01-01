@@ -337,6 +337,11 @@ export class Target {
       return ret;
     } else if (node.get() instanceof Expressions.NewObject && node instanceof ExpressionNode) {
       // NEW lcl( )->attr = 1, the attribute of the new instance is written
+      if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#") {
+        const message = "NewObject, no type for # in front of ->";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
       return NewObject.runSyntax(node, input, undefined);
     }
 

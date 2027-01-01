@@ -15,7 +15,9 @@ export class ValueBody {
   public static runSyntax(
     node: ExpressionNode | undefined,
     input: SyntaxInput,
-    targetType: AbstractType | undefined): AbstractType | undefined {
+    targetType: AbstractType | undefined,
+    /** the operand behind BASE gave the type and is checked already */
+    baseChecked = false): AbstractType | undefined {
 
     if (node === undefined) {
       return targetType;
@@ -106,7 +108,9 @@ export class ValueBody {
       type = Source.runSyntax(s, input, type);
     }
     for (const s of node.findDirectExpression(Expressions.ValueBase)?.findDirectExpressions(Expressions.Source) || []) {
-      type = Source.runSyntax(s, input, type);
+      if (baseChecked === false) {
+        type = Source.runSyntax(s, input, type);
+      }
     }
 
     for (const foo of node.findDirectExpressions(Expressions.ValueBodyLine)) {
