@@ -10,7 +10,7 @@ import {applyEditSingle} from "../../../src/edit_helper";
 import {IReference, ReferenceType} from "../../../src/abap/5_syntax/_reference";
 import {tabl_t100xml} from "../../rules/sql_value_conversion";
 import {TypedIdentifier} from "../../../src/abap/types/_typed_identifier";
-import {CharacterType, DataReference, DecFloat34Type, StringType, StructureType, XStringType} from "../../../src/abap/types/basic";
+import {CharacterType, DataReference, HexType, IntegerType, StructureType} from "../../../src/abap/types/basic";
 import {run, runMulti, runClass, runInterface, runProgram} from "./_syntax_utils";
 
 ////////////////////////////////////////////////////////////
@@ -2287,11 +2287,11 @@ START-OF-SELECTION.
       expect(found.length).to.equals(1);
       return (found[0].resolved as TypedIdentifier).getType();
     };
-    expect(typeAtRow(27)).to.be.instanceof(StringType);
-    expect(typeAtRow(28)).to.be.instanceof(StringType);
-    expect(typeAtRow(29)).to.be.instanceof(XStringType);
-    expect(typeAtRow(30)).to.be.instanceof(DecFloat34Type);
-    // other generic types keep the type of the argument
+    // the arguments match the generic types, they keep their type
+    expect(typeAtRow(27)).to.be.instanceof(CharacterType);
+    expect(typeAtRow(28)).to.be.instanceof(CharacterType);
+    expect(typeAtRow(29)).to.be.instanceof(HexType);
+    expect(typeAtRow(30)).to.be.instanceof(IntegerType);
     expect(typeAtRow(31)).to.be.instanceof(CharacterType);
   });
 
