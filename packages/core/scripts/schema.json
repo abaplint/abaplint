@@ -998,6 +998,33 @@
       },
       "type": "object"
     },
+    "ChangingPassedTwiceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportPossible": {
+          "description": "Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime, eg. for field symbols and data references. This can report calls that are fine.",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportPossible"
+      ],
+      "type": "object"
+    },
     "ChangingSortedLineConf": {
       "additionalProperties": false,
       "properties": {
@@ -2144,6 +2171,11 @@
           "description": "Check for double space after start parenthesis",
           "type": "boolean",
           "default": true
+        },
+        "stringTemplates": {
+          "description": "Check for double space after string templates, requires keywords to be enabled",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -2237,6 +2269,25 @@
         "objectTypes",
         "classes"
       ],
+      "type": "object"
+    },
+    "DynamicCallParameterTypeConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
       "type": "object"
     },
     "DynamicNameExistsConf": {
@@ -3928,6 +3979,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -4357,6 +4419,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_call_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicCallParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
+            },
             "dynamic_name_exists": {
               "anyOf": [
                 {
@@ -4784,7 +4857,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -5302,6 +5375,17 @@
                 }
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
+            },
+            "no_events": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoEventsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the definition and raising of events, call a method of an interface instead\nTags: SingleFile\nhttps://rules.abaplint.org/no_events"
             },
             "no_exceptions": {
               "anyOf": [
@@ -6578,6 +6662,17 @@
                 }
               ],
               "description": "Checks for deprecated CREATE OBJECT statements.\nTags: Upport, Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/use_new"
+            },
+            "value_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ValueDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports rows of a VALUE expression with the same values for the unique primary key of the table\nhttps://rules.abaplint.org/value_duplicate_key"
             },
             "when_others_last": {
               "anyOf": [
@@ -7085,6 +7180,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -7514,6 +7620,17 @@
               ],
               "description": "Reports the objects that have no 7.02 form, so the downport cannot lower them\nTags: Downport\nhttps://rules.abaplint.org/downport_unavailable"
             },
+            "dynamic_call_parameter_type": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DynamicCallParameterTypeConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Checks the actual parameters of a dynamic method call whose class and method are named by literals\nTags: Syntax\nhttps://rules.abaplint.org/dynamic_call_parameter_type"
+            },
             "dynamic_name_exists": {
               "anyOf": [
                 {
@@ -7941,7 +8058,7 @@
                   "type": "boolean"
                 }
               ],
-              "description": "Checks for abstract methods and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
+              "description": "Checks for abstract methods, also from superclasses, and methods from interfaces which need implementing.\nTags: Syntax, Quickfix\nhttps://rules.abaplint.org/implement_methods"
             },
             "implicit_conversion": {
               "anyOf": [
@@ -8459,6 +8576,17 @@
                 }
               ],
               "description": "Detects dynamic calls and other dynamic language constructs\nTags: SingleFile, Security\nhttps://rules.abaplint.org/no_dynamic_stuff"
+            },
+            "no_events": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NoEventsConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports the definition and raising of events, call a method of an interface instead\nTags: SingleFile\nhttps://rules.abaplint.org/no_events"
             },
             "no_exceptions": {
               "anyOf": [
@@ -9736,6 +9864,17 @@
               ],
               "description": "Checks for deprecated CREATE OBJECT statements.\nTags: Upport, Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/use_new"
             },
+            "value_duplicate_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ValueDuplicateKeyConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports rows of a VALUE expression with the same values for the unique primary key of the table\nhttps://rules.abaplint.org/value_duplicate_key"
+            },
             "when_others_last": {
               "anyOf": [
                 {
@@ -9995,6 +10134,10 @@
     "IRenameSettings": {
       "additionalProperties": false,
       "properties": {
+        "dependencies": {
+          "description": "also rename the objects of the dependencies that match an entry in names or a pattern, so the references to them in the own files follow, the files of the dependencies are not written, disabled by default",
+          "type": "boolean"
+        },
         "literals": {
           "description": "also rename the old object names in string literals and string templates of the ABAP sources, a name is matched as a whole word and keeps its case, disabled by default",
           "type": "boolean"
@@ -11773,6 +11916,25 @@
       ],
       "type": "object"
     },
+    "NoEventsConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
     "NoExceptionsConf": {
       "additionalProperties": false,
       "properties": {
@@ -11954,6 +12116,11 @@
           "type": "boolean",
           "default": false
         },
+        "allowSimpleConstructors": {
+          "description": "Allow CONV, EXACT, CORRESPONDING, REF and CAST inside other expressions, and any constructor expression directly behind BASE",
+          "type": "boolean",
+          "default": false
+        },
         "declarations": {
           "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
           "type": "boolean",
@@ -11987,7 +12154,8 @@
         "enabled",
         "expressions",
         "declarations",
-        "allowSimpleCalls"
+        "allowSimpleCalls",
+        "allowSimpleConstructors"
       ],
       "type": "object"
     },
@@ -15115,6 +15283,25 @@
       "type": "object"
     },
     "UseNewConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "ValueDuplicateKeyConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
