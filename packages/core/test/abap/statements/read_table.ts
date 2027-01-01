@@ -74,9 +74,23 @@ const tests = [
   "READ TABLE itab INDEX 1 INTO wa TRANSPORTING into-a.",
   "READ TABLE itab INDEX 1 INTO wa TRANSPORTING n into-a into+1(1) into(2) n.",
   "READ TABLE itab INDEX 1 INTO wa TRANSPORTING transporting.",
+  "READ TABLE itab INDEX 1 COMPARING n INTO wa.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING !into !assigning index from using with binary reference.",
+  "READ TABLE itab INDEX 1 COMPARING into-a into+1(1) into(2) into->v into[] assigning-a INTO DATA(wa).",
 ];
 
 statementType(tests, "READ TABLE", Statements.ReadTable);
+
+describe("READ TABLE, COMPARING followed by the result", () => {
+  for (const target of ["INTO wa", "INTO DATA(wa)", "ASSIGNING <fs>", "ASSIGNING FIELD-SYMBOL(<fs>)", "REFERENCE INTO r"]) {
+    it(target, () => {
+      const file = new MemoryFile("zfoo.prog.abap", `READ TABLE itab INDEX 1 COMPARING n k ${target}.`);
+      const statement = (new Registry().addFile(file).parse().getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[0];
+      expect(statement.findDirectExpression(Expressions.ReadTableTarget)?.concatTokens()).to.equal(target);
+      expect(statement.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens())).to.deep.equal(["n", "k"]);
+    });
+  }
+});
 
 describe("READ TABLE, COMPARING followed by TRANSPORTING", () => {
   it("TRANSPORTING is not a COMPARING field", () => {
