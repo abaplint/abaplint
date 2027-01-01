@@ -517,7 +517,7 @@ export class CurrentScope {
   }
 
   public findFormDefinition(name: string): IFormDefinition | undefined {
-    return this.current?.findFormDefinition(name);
+    return this.current?.findFormDefinition(removeEscape(name));
   }
 
   public findType(name: string | undefined): TypedIdentifier | undefined {

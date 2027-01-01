@@ -68,7 +68,7 @@ export class ABAPFileInformationParser {
       const name = statement.findFirstExpression(Expressions.FormName)!.concatTokens();
       const nameToken = new Tokens.Identifier(pos, name);
       forms.push({
-        name: nameToken.getStr(),
+        name: removeEscape(nameToken.getStr()),
         identifier: new Identifier(nameToken, this.filename),
       });
     }
