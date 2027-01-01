@@ -2,7 +2,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, StatementNode} from "../../nodes";
 import {
   VoidType, TableType, IntegerType, DataReference, AnyType, UnknownType, StructureType,
-  ObjectReferenceType, StringType, TableAccessType, TableKeyType, CharacterType, HexType,
+  ObjectReferenceType, StringType, TableAccessType, TableKeyType, CharacterType, HexType, DataType,
 } from "../../types/basic";
 import {Source} from "../expressions/source";
 import {InlineData} from "../expressions/inline_data";
@@ -22,6 +22,7 @@ import {Release, releaseAtLeast} from "../../../version";
 import {FieldLength} from "../expressions/field_length";
 import {FieldOffset} from "../expressions/field_offset";
 import {ComponentCond} from "../expressions/component_cond";
+import {ComponentChain} from "../expressions/component_chain";
 import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
 
 export class ReadTable implements StatementSyntax {
@@ -73,6 +74,18 @@ export class ReadTable implements StatementSyntax {
         const tableKeyMessage = this.checkTableKeyComplete(node, components, sourceType, firstSource.concatTokens(), input);
         if (tableKeyMessage !== undefined) {
           input.issues.push(syntaxIssue(input, components.getFirstToken(), tableKeyMessage));
+          return;
+        }
+      }
+    }
+
+    // behind COMPARING, nothing is known about the components of a generic row type
+    if (!(rowType instanceof AnyType)) {
+      for (const attribute of node.findDirectExpressions(Expressions.ComponentAttribute)) {
+        const type = ComponentChain.runSyntax(rowType, attribute, input);
+        if (type instanceof DataType || type instanceof AnyType) {
+          const message = "A generic reference cannot be dereferenced";
+          input.issues.push(syntaxIssue(input, attribute.getFirstToken(), message));
           return;
         }
       }
@@ -239,7 +252,8 @@ export class ReadTable implements StatementSyntax {
     if (node.findDirectTokenByText("COMPARING") === undefined) {
       return true;
     }
-    const compared = node.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens().toUpperCase());
+    const compared = node.findDirectExpressionsMulti([Expressions.FieldSub, Expressions.ComponentAttribute])
+      .map(f => f.concatTokens().toUpperCase());
     return compared.join(" ") === "NO FIELDS";
   }
 
