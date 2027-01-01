@@ -40,6 +40,7 @@ import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {checkBuiltinNumericArgument} from "./_check_string_expression";
 import {checkRefOperandTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 /*
 * Type interference, valid scenarios:
@@ -646,7 +647,7 @@ export class Source {
     if (keyword === undefined || typeName === undefined) {
       return false;
     }
-    const name = `${keyword.concatTokens()} ${typeName.concatTokens()}( )`;
+    const name = `${keyword.concatTokens()} ${removeEscape(typeName.concatTokens())}( )`;
     return this.reportNonNumeric(type, name, keyword.getFirstToken(), input);
   }
 
@@ -1010,7 +1011,7 @@ export class Source {
     const basic = new BasicTypes(input);
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeToken = typeExpression?.getFirstToken();
-    const typeName = typeToken?.getStr();
+    const typeName = typeToken && removeEscape(typeToken.getStr());
 
     if (typeExpression === undefined) {
       throw new AssertError("determineType, child TypeNameOrInfer not found");

@@ -30,7 +30,7 @@ export class NewObject {
     if (typeToken === undefined) {
       throw new Error("NewObject, child TypeNameOrInfer not found");
     }
-    const typeName = typeExpr?.concatTokens();
+    const typeName = typeExpr && removeEscape(typeExpr.concatTokens());
 
     if (typeName === undefined) {
       throw new AssertError("NewObject, child TypeNameOrInfer not found");
