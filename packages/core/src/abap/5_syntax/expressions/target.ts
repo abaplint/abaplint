@@ -316,6 +316,7 @@ export class Target {
       }
       return found?.getType();
     } else if (node.get() instanceof Expressions.ClassName) {
+      name = removeEscape(name);
       const found = input.scope.findObjectDefinition(name);
       if (found) {
         input.scope.addReference(token, found, ReferenceType.ObjectOrientedReference, input.filename);

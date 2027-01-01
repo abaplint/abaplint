@@ -1,4 +1,4 @@
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {IEventDefinition} from "./_event_definition";
 import * as Expressions from "../2_statements/expressions";
 import {Visibility} from "../4_file_information/visibility";
@@ -49,12 +49,12 @@ export class EventDefinition extends Identifier implements IEventDefinition {
   private parse(node: StatementNode, input: SyntaxInput) {
     const defaultErrors = MethodParam.runDefaults(node, input);
     for (const e of node.findAllExpressions(MethodParamExpression)) {
-      const name = e.findDirectExpression(Expressions.MethodParamName)?.concatTokens() ?? "";
+      const name = removeEscape(e.findDirectExpression(Expressions.MethodParamName)?.concatTokens() ?? "");
       if (MethodParam.isPassByValue(e) === false) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event parameter " + name + " must be passed by VALUE"));
       }
       // instance events have an implicit output parameter SENDER
-      if (this.is_static === false && name.replace(/^!/, "").toUpperCase() === "SENDER") {
+      if (this.is_static === false && name.toUpperCase() === "SENDER") {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event parameter " + name + " is implicitly declared"));
       }
 

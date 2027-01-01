@@ -6,6 +6,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Source} from "./source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {TypeUtils} from "../_type_utils";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FieldAssignment {
 
@@ -32,7 +33,7 @@ export class FieldAssignment {
     if (targetType instanceof StructureType) {
       let context: AbstractType | undefined = targetType;
       for (const c of fieldSub.getChildren()) {
-        const text = c.concatTokens();
+        const text = removeEscape(c.concatTokens());
         if (text !== "-" && context instanceof StructureType) {
           context = context.getComponentByName(text);
           if (context === undefined) {
@@ -53,7 +54,7 @@ export class FieldAssignment {
         && !(type instanceof ObjectReferenceType && sourceType instanceof ObjectReferenceType)
         && new TypeUtils(input.scope).isAssignable(sourceType, type) === false) {
 // a reference component only takes a reference, values like '' or 1 are not converted
-      const message = `Type of source cannot be converted to the type of ${fieldSub.concatTokens()}`;
+      const message = `Type of source cannot be converted to the type of ${removeEscape(fieldSub.concatTokens())}`;
       input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
     }
   }
