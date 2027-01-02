@@ -7,6 +7,7 @@ import {TypedIdentifier} from "../types/_typed_identifier";
 import {CurrentScope} from "./_current_scope";
 import {ChainStart, chainNames, findChainStart, hasComponents} from "./_dashed_variable";
 import {ScopeType} from "./_scope_type";
+import {removeEscape} from "../4_file_information/_identifier";
 
 /** A structure between its BEGIN OF and END OF, a component can refer to the components above it */
 export type OpenStructure = {
@@ -27,7 +28,7 @@ export function findOpenStructure(scope: CurrentScope, kind: OpenStructure["kind
   const outermost = open[0];
   if (outermost === undefined
       || outermost.kind !== kind
-      || outermost.name.getStr().toUpperCase() !== name.toUpperCase()) {
+      || removeEscape(outermost.name.getStr()).toUpperCase() !== name.toUpperCase()) {
     return undefined;
   }
 
@@ -42,10 +43,11 @@ function openType(open: readonly OpenStructure[], path: readonly string[]): Abst
   }
 
   const [current, nested] = open;
-  const nestedNames = nested?.name.getStr().toUpperCase().split("-");
-  if (nestedNames && path.slice(0, nestedNames.length).join("-").toUpperCase() === nestedNames.join("-")) {
+  const nestedName = nested && removeEscape(nested.name.getStr());
+  const nestedNames = nestedName?.toUpperCase().split("-");
+  if (nestedName && nestedNames && path.slice(0, nestedNames.length).join("-").toUpperCase() === nestedNames.join("-")) {
     const type = openType(open.slice(1), path.slice(nestedNames.length));
-    return type ? new StructureType([{name: nested.name.getStr(), type}]) : undefined;
+    return type ? new StructureType([{name: nestedName, type}]) : undefined;
   }
 
   if (current.components.length > 0) {

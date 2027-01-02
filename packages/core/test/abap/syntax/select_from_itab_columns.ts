@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 // activation on a system 2026-11-25: "Unknown column name TAPOS"
 const header = `

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const run = (statement: string) => runProgram(`REPORT zfoobar.
 TYPES: BEGIN OF ENUM en, e1, e2, END OF ENUM en.

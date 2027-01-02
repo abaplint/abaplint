@@ -10,6 +10,7 @@ import * as Basic from "../../types/basic";
 import {ScopeType} from "../_scope_type";
 import {OpenStructure} from "../_open_structure";
 import {SyntaxInput} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Types {
   public runSyntax(node: StructureNode, input: SyntaxInput, qualifiedNamePrefix?: string): TypedIdentifier | undefined {
@@ -27,7 +28,7 @@ export class Types {
       const ctyp = c.get();
       if (c instanceof StatementNode) {
         if (ctyp instanceof Statements.Type) {
-          const found = new Type().runSyntax(c, input, qualifiedNamePrefix + name.getStr() + "-");
+          const found = new Type().runSyntax(c, input, qualifiedNamePrefix + removeEscape(name.getStr()) + "-");
           if (found) {
             components.push({name: found.getName(), type: found.getType()});
           }
@@ -40,7 +41,7 @@ export class Types {
           }
         }
       } else if (c instanceof StructureNode && ctyp instanceof Structures.Types) {
-        const found = new Types().runSyntax(c, input, qualifiedNamePrefix + name.getStr() + "-");
+        const found = new Types().runSyntax(c, input, qualifiedNamePrefix + removeEscape(name.getStr()) + "-");
         if (found) {
           components.push({name: found.getName(), type: found.getType()});
         }
@@ -53,7 +54,7 @@ export class Types {
       return undefined;
     }
 
-    let qualifiedName = qualifiedNamePrefix + name.getStr();
+    let qualifiedName = qualifiedNamePrefix + removeEscape(name.getStr());
     if (input.scope.getType() === ScopeType.ClassDefinition
         || input.scope.getType() === ScopeType.Interface) {
       qualifiedName = input.scope.getName() + "=>" + qualifiedName;

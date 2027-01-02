@@ -59,6 +59,10 @@ const tests = [
 
   `READ TABLE tab INDEX int COMPARING (var1) (var2) (var3).`,
   "READ TABLE itab INDEX 1 INTO wa COMPARING k+1(1).",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING o->v.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING n o->c+1(2) TRANSPORTING n.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING table_line->v o->lif~v s-o->struc-f o->tab[] d->* d->*-f.",
+  "READ TABLE itab COMPARING into->v index->v n WITH KEY n = 1 INTO wa.",
   "READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).",
   "READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.",
 ];
@@ -120,6 +124,11 @@ const fail = [
   "READ TABLE t INTO w FROM w WHERE n = 1.",
   "READ TABLE t INTO w WITH KEY n = 1 WHERE n = 1.",
   "READ TABLE t INTO w COMPARING k WHERE n = 1.",
+  "READ TABLE t INDEX 1 INTO w COMPARING o->.",
+  "READ TABLE t INDEX 1 INTO w COMPARING ->v.",
+  "READ TABLE t INDEX 1 INTO w COMPARING o -> v.",
+  "READ TABLE t INDEX 1 INTO w TRANSPORTING o->v.",
+  "READ TABLE t INDEX 1 INTO w COMPARING o->v TRANSPORTING o->v.",
   "READ TABLE t INTO w TRANSPORTING k WHERE n = 1.",
   "READ TABLE t INTO w TRANSPORTING ALL FIELDS WHERE n = 1.",
   "READ TABLE t INTO w TRANSPORTING NO FIELDS WHERE n = 1.",

@@ -15,6 +15,14 @@ const tests = [
   {abap: "IF 'sdf' CS '*' && 'sdf'. ENDIF.", cnt: 0},
   {abap: "IF 'sdf' CS method( ). ENDIF.", cnt: 0},
   {abap: "IF 1 = 2.", cnt: 0},
+  {abap: "IF abap_false = stru-is_valid. ENDIF.", cnt: 1},
+  {abap: "IF ABAP_TRUE = flag. ENDIF.", cnt: 1},
+  {abap: "IF abap_undefined <> flag. ENDIF.", cnt: 1},
+  {abap: "error_flag = xsdbool( abap_false = stru-is_valid ).", cnt: 1},
+  {abap: "IF stru-is_valid = abap_false. ENDIF.", cnt: 0},
+  {abap: "IF abap_true = abap_false. ENDIF.", cnt: 0},
+  {abap: "IF 'X' = abap_true. ENDIF.", cnt: 0},
+  {abap: "IF stru-abap_true = flag. ENDIF.", cnt: 0},
 ];
 
 testRule(tests, NoYodaConditions);
@@ -28,6 +36,9 @@ const tests2 = [
   {abap: "IF var = cl_test=>meth( ). ENDIF.", cnt: 0},
   {abap: "IF var = var2 + 1. ENDIF.", cnt: 0},
   {abap: "IF 1 = 2. ENDIF.", cnt: 0},
+  {abap: "IF abap_false = stru-is_valid. ENDIF.", cnt: 1},
+  {abap: "IF stru-is_valid = abap_false. ENDIF.", cnt: 0},
+  {abap: "IF abap_true = abap_false. ENDIF.", cnt: 0},
 ];
 
 testRule(tests2, NoYodaConditions, onlyConstants);

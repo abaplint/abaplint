@@ -5,6 +5,7 @@ import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {INode} from "../nodes/_inode";
 import {CurrentScope} from "./_current_scope";
 import {AbstractType} from "../types/basic/_abstract_type";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export const CheckSyntaxKey = "check_syntax";
 
@@ -22,6 +23,9 @@ export type SyntaxInput = {
   deferred: (() => void)[],
   /** the substring length of an operand which can be 0, see allowEmptySubstring */
   emptySubstring?: INode,
+  /** the source which is passed to a formal parameter of a method or an event, where "CONV #( ref )" is possible for
+   * a parameter which is a reference. An expression nested in it is not the actual parameter */
+  actualParameter?: INode,
   /** the statement is inside a LOOP structure */
   inLoop?: boolean,
   /** the statement is inside any loop structure, LOOP, DO, WHILE, SELECT etc. */
@@ -51,7 +55,7 @@ export function checkSuppliedOnce(input: SyntaxInput, token: AbstractToken | und
  * Call when no class or interface of the name was found: if a data object of the name is visible,
  * it is not an unknown global class, so report it. Returns true if an issue was added */
 export function dataObjectBeforeStaticArrow(input: SyntaxInput, token: AbstractToken): boolean {
-  const name = token.getStr();
+  const name = removeEscape(token.getStr());
   if (input.scope.findVariable(name) === undefined) {
     return false;
   }

@@ -9,6 +9,7 @@ import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {ReferenceType} from "../_reference";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class IncludeType {
   public runSyntax(node: StatementNode, input: SyntaxInput): IStructureComponent[] | VoidType | UnknownType {
@@ -19,7 +20,7 @@ export class IncludeType {
     if (iname === undefined) {
       throw new AssertError("IncludeType, unexpected node structure");
     }
-    const name = iname.concatTokens();
+    const name = removeEscape(iname.concatTokens());
     const isStructure = iname.get() instanceof Expressions.IncludeStructureName;
 
     let ityp = isStructure ? IncludeType.structureType(iname, input) : new BasicTypes(input).parseType(iname);
@@ -31,7 +32,8 @@ export class IncludeType {
     // the type of the include, without the name of the group and the suffix
     const included = ityp;
 
-    const as = node.findExpressionAfterToken("AS")?.concatTokens();
+    const group = node.findExpressionAfterToken("AS")?.concatTokens();
+    const as = group && removeEscape(group);
     if (as && ityp instanceof StructureType) {
       ityp = new StructureType(ityp.getComponents().concat([{
         name: as,
@@ -85,7 +87,7 @@ export class IncludeType {
     } else if (input.scope.getDDIC().inErrorNamespace(name) === false) {
       return VoidType.get(name);
     } else {
-      const message = "IncludeType, type not found \"" + iname.concatTokens() + "\"";
+      const message = "IncludeType, type not found \"" + name + "\"";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
     }

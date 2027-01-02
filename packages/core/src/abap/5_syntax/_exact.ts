@@ -260,6 +260,12 @@ function genericIfLengthUnknown(type: AbstractType, operand: ExpressionNode, inp
   return genericOfLength(type);
 }
 
+/** the type of an operand as far as it is known statically: c for a substring of a structure, a generic type if the length
+ * is only known at runtime */
+export function staticTypeOfOperand(operand: ExpressionNode, type: AbstractType, input: SyntaxInput): AbstractType {
+  return genericIfLengthUnknown(typeOfStructureSubstring(operand, type, input), operand, input);
+}
+
 /** the type of the part of the target that is written: the substring, or a generic type if its length is not known statically */
 function typeOfTarget(target: ExpressionNode, targetType: AbstractType, input: SyntaxInput): AbstractType {
   const type = typeOfStructureSubstring(target, Target.substringType(target) ?? targetType, input);
