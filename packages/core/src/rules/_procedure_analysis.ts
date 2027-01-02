@@ -206,7 +206,8 @@ export class ObjectAnalysis {
 }
 
 /** Statements whose data read references are known to only read the value */
-const READING: (new () => IStatement)[] = [Statements.Move, Statements.Call, Statements.If, Statements.ElseIf,
+const READING: (new () => IStatement)[] = [Statements.Move, Statements.MoveBoolean, Statements.Call,
+  Statements.If, Statements.ElseIf,
   Statements.Case, Statements.When, Statements.While, Statements.Check, Statements.Assert, Statements.Append,
   Statements.InsertInternal, Statements.ModifyInternal, Statements.DeleteInternal, Statements.ReadTable,
   Statements.Loop, Statements.CreateObject, Statements.Raise, Statements.Message, Statements.Concatenate,
