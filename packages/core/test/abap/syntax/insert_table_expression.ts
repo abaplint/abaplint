@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, INSERT INTO TABLE converts the result of a constructor expression or a calculation", () => {
   const program = (statement: string): string => `

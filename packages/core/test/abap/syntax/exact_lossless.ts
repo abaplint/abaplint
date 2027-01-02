@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 const dtel = (name: string, dataType: string, length: string) => `<?xml version="1.0" encoding="utf-8"?>
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">

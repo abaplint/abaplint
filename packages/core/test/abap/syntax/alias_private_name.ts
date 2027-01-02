@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, the name of a private alias of a superclass in a subclass", () => {
   const abap = (definition: string, method = "", options: {implementation?: string, superName?: string} = {}) => `

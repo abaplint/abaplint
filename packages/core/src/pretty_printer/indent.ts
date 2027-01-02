@@ -1,10 +1,11 @@
 import * as Statements from "../abap/2_statements/statements";
 import * as Expressions from "../abap/2_statements/expressions";
-import {MacroContent, Comment, Empty} from "../abap/2_statements/statements/_statement";
+import {MacroContent, Comment, Empty, NativeSQL} from "../abap/2_statements/statements/_statement";
 import {StatementNode} from "../abap/nodes/statement_node";
 import {IIndentationOptions} from "./indentation_options";
 import {VirtualPosition} from "../virtual_position";
 import {ABAPFile} from "../abap/abap_file";
+import {getCachedRawRows} from "../files/raw_rows_cache";
 import {DynproLogic} from "../abap/3_structures/structures";
 
 // todo, will break if there is multiple statements per line?
@@ -128,7 +129,7 @@ export class Indent {
         || (type instanceof Statements.IncludeType && this.options.strict !== true)
         || type instanceof Empty
         || type instanceof MacroContent) {
-        ret.push(-1);
+        ret.push(type instanceof Comment && this.options.indentComments === true ? indent : -1);
         previousStatement = statement;
         continue;
       }
@@ -207,7 +208,56 @@ export class Indent {
       }
       previousStatement = statement;
     }
+    if (this.options.indentComments === true && this.options.strict !== true) {
+      this.adjustComments(file, ret);
+    }
     return ret;
+  }
+
+  /** input is the indentation of the block for each comment, changed to -1 for the comments that are not to be moved */
+  private adjustComments(file: ABAPFile, indents: number[]): void {
+    const rows = getCachedRawRows(file);
+    const statements = file.getStatements().filter(s => !(s.getFirstToken().getStart() instanceof VirtualPosition));
+
+    // the code that follows each comment
+    const following: (number | undefined)[] = [];
+    let next: number | undefined = undefined;
+    for (let i = statements.length - 1; i >= 0; i--) {
+      following[i] = next;
+      if (!(statements[i].get() instanceof Comment)) {
+        next = i;
+      }
+    }
+
+    let previous: StatementNode | undefined = undefined;
+    for (let i = 0; i < statements.length; i++) {
+      const statement = statements[i];
+      if (!(statement.get() instanceof Comment)) {
+        previous = statement;
+        continue;
+      }
+      const start = statement.getFirstToken().getStart();
+      const row = rows[start.getRow() - 1];
+      const after = following[i] === undefined ? undefined : statements[following[i]!];
+      if (row.trimStart().startsWith("\"") === false
+          || after?.getFirstToken().getStart().isBefore(start) // inside a statement, it moves with the statement
+          || this.isOtherLanguage(previous)
+          || this.isOtherLanguage(after)) {
+        indents[i] = -1;
+        continue;
+      }
+      // in front of ELSE, ENDIF, FORM and so on, a comment can be about the block or about the statement that follows
+      const outer = following[i] === undefined ? -1 : indents[following[i]!];
+      if (outer > 0 && outer < indents[i] && row.search(/\S/) + 1 === outer) {
+        indents[i] = outer;
+      }
+    }
+  }
+
+  /** the indentation is not known, and a quotation mark is not always a comment */
+  private isOtherLanguage(statement: StatementNode | undefined): boolean {
+    const type = statement?.get();
+    return type instanceof NativeSQL || type instanceof MacroContent;
   }
 
   /** the blocks that the standard pretty printer does not indent */

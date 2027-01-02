@@ -3,7 +3,7 @@ import {expect} from "chai";
 import {Indentation, IndentationConf} from "../../src/rules/indentation";
 import {applyEditList} from "../../src/edit_helper";
 import {MemoryFile} from "../../src/files/memory_file";
-import {Registry} from "../../src";
+import {ABAPObject, Config, PrettyPrinter, Registry} from "../../src";
 
 async function run(file: MemoryFile){
   const reg = new Registry().addFile(file);
@@ -390,4 +390,129 @@ PROCESS AFTER INPUT.
     expect(result.issues.length).to.equal(0);
   });
 
+});
+
+describe("Rule: indentation, indentComments", () => {
+  const fixAll = async (abap: string, indentComments = true) => {
+    const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap));
+    await reg.parseAsync();
+    const rule = new Indentation();
+    const conf = new IndentationConf();
+    conf.indentComments = indentComments;
+    conf.maxIssuesPerFile = 100;
+    rule.setConfig(conf);
+    const edits = rule.initialize(reg).run(reg.getFirstObject()!).map(i => i.getDefaultFix()!);
+    applyEditList(reg, edits);
+    const fixed = reg.getFileByName("zfoo.prog.abap")!.getRaw();
+
+    const config = Config.getDefault();
+    const indentation = config.readByRule("indentation");
+    indentation.indentComments = indentComments;
+    const printed = new Registry().addFile(new MemoryFile("zfoo.prog.abap", abap)).parse();
+    const file = (printed.getFirstObject() as ABAPObject).getABAPFiles()[0];
+    return {fixed, pretty: new PrettyPrinter(file, config).run()};
+  };
+
+  const tests: {name: string, input: string, expected: string, pretty?: string}[] = [
+    {name: "block, trailing blanks",
+      input: `" top
+IF a = b.
+" first
+      " second  \n    WRITE a.
+* star
+ENDIF.
+  " after`,
+      expected: `" top
+IF a = b.
+  " first
+  " second  \n  WRITE a.
+* star
+ENDIF.
+" after`,
+      pretty: `" top
+IF a = b.
+  " first
+  " second
+  WRITE a.
+* star
+ENDIF.
+" after`},
+    {name: "in front of ELSE, both columns are possible",
+      input: `IF a = b.
+  WRITE a.
+" else
+ELSE.
+  WRITE b.
+  " block
+ENDIF.`,
+      expected: `IF a = b.
+  WRITE a.
+" else
+ELSE.
+  WRITE b.
+  " block
+ENDIF.`},
+    {name: "in front of FORM",
+      input: `START-OF-SELECTION.
+" run
+  PERFORM foo.
+
+" the form
+FORM foo.
+" body
+ENDFORM.`,
+      expected: `START-OF-SELECTION.
+  " run
+  PERFORM foo.
+
+" the form
+FORM foo.
+" body
+ENDFORM.`},
+    {name: "behind code, and inside a statement",
+      input: `IF a = b. " behind
+  WRITE: a, " behind
+      " inside
+    b.
+ENDIF.`,
+      expected: `IF a = b. " behind
+  WRITE: a, " behind
+      " inside
+    b.
+ENDIF.`},
+    {name: "macro and native SQL",
+      input: `DEFINE _foo.
+" macro
+write a.
+END-OF-DEFINITION.
+EXEC SQL.
+" native
+select
+ENDEXEC.`,
+      expected: `DEFINE _foo.
+" macro
+write a.
+END-OF-DEFINITION.
+EXEC SQL.
+" native
+select
+ENDEXEC.`},
+  ];
+
+  for (const test of tests) {
+    it(test.name, async () => {
+      const result = await fixAll(test.input);
+      expect(result.fixed).to.equal(test.expected);
+      if (test.name !== "macro and native SQL") {
+        expect(result.pretty).to.equal(test.pretty ?? test.expected);
+      }
+    });
+  }
+
+  it("default, comments are not moved", async () => {
+    const abap = "IF a = b.\n\" comment\n  WRITE a.\nENDIF.";
+    const result = await fixAll(abap, false);
+    expect(result.fixed).to.equal(abap);
+    expect(result.pretty).to.equal(abap);
+  });
 });

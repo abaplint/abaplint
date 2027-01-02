@@ -4,6 +4,7 @@ import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {findListedSuperclass} from "../_exception_order";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 // "special exceptions must be caught before general exceptions", a CATCH of a class that inherits
 // from a class named before it in the same TRY, in an earlier CATCH or earlier in the same CATCH, is never reached,
@@ -20,7 +21,7 @@ export class Try {
       // each class counts as caught right after it, also for the next classes of the same CATCH statement
       for (const c of statement.findDirectExpressions(Expressions.ClassName)) {
         const token = c.getFirstToken();
-        const className = token.getStr().toUpperCase();
+        const className = removeEscape(token.getStr()).toUpperCase();
         const superclass = findListedSuperclass(className, caught, input.scope);
         if (superclass !== undefined) {
           const message = `CATCH of ${className} after the CATCH of its superclass ${superclass}`;

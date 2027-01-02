@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import {Release} from "../../../src";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const program = (body: string): string => `
 DATA i TYPE i.

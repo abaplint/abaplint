@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {MemoryFile, Registry} from "../../../src";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Unknown} from "../../../src/abap/2_statements/statements/_statement";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 function program(filter: string): string {
   return `REPORT zfoo.

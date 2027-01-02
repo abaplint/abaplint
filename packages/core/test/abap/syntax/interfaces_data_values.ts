@@ -4,7 +4,7 @@ import {MemoryFile} from "../../../src/files/memory_file";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {ISpaghettiScopeNode} from "../../../src/abap/5_syntax/_spaghetti_scope";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const abap = (statement: string) => `REPORT zfoo.
 CONSTANTS gc TYPE i VALUE 3.

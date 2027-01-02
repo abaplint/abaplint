@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, string expressions with a first operand of more than one node", () => {
   const program = (type: string, statement: string): string => `

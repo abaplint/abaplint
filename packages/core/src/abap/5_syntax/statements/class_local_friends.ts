@@ -3,6 +3,7 @@ import {StatementNode} from "../../nodes";
 import {ReferenceType} from "../_reference";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ClassLocalFriends implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -12,7 +13,7 @@ export class ClassLocalFriends implements StatementSyntax {
     const found = classNames[0];
     if (found) {
       const token = found.getFirstToken();
-      const name = token.getStr();
+      const name = removeEscape(token.getStr());
 
       if (input.scope.getParentObj().getType() === "CLAS"
           && name.toUpperCase() !== input.scope.getParentObj().getName().toUpperCase()) {
@@ -33,7 +34,7 @@ export class ClassLocalFriends implements StatementSyntax {
     }
 
     for (let i = 1; i < classNames.length; i++) {
-      const className = classNames[i].concatTokens();
+      const className = removeEscape(classNames[i].concatTokens());
       // make sure to check also DEFINITION DEFERRED
       const found = input.scope.existsObject(className);
       if (found === undefined) {
@@ -41,10 +42,7 @@ export class ClassLocalFriends implements StatementSyntax {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       } else {
-        const befriendedName = classNames[0]?.getFirstToken().getStr();
-        if (befriendedName) {
-          input.scope.addLocalFriend(befriendedName, className);
-        }
+        input.scope.addLocalFriend(removeEscape(classNames[0].getFirstToken().getStr()), className);
       }
     }
 

@@ -7,6 +7,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {VoidType} from "../../types/basic";
 import {Let} from "./let";
+import {inferredType} from "./_substring";
 import {Throw} from "./throw";
 import {NewObject} from "./new_object";
 import {resultLets, runResult} from "../_result_let";
@@ -50,7 +51,7 @@ export class SwitchBody {
     }
     const then = thenSource;
     const type = runResult(then, lets, input, () => NewObject.reportWithoutTarget(then, targetType, input)
-      ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(then, input, targetType));
+      ? VoidType.get(CheckSyntaxKey) : inferredType(Source.runSyntax(then, input, targetType), then));
 
     const operand = node.findDirectExpression(Expressions.Source);
     for (const s of node.findDirectExpressions(Expressions.Source)) {
