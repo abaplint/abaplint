@@ -61,18 +61,6 @@ export class Source {
     this.logicalArguments.add(source);
   }
 
-  // actual parameters, where "CONV #( ref )" is possible for a formal parameter which is a reference
-  private static readonly actualParameters = new WeakSet<ExpressionNode>();
-
-  /** the source is passed to a formal parameter of a method or an event */
-  public static runActualParameter(source: ExpressionNode | undefined, input: SyntaxInput,
-                                   type: AbstractType | undefined): AbstractType | undefined {
-    if (source !== undefined) {
-      this.actualParameters.add(source);
-    }
-    return this.runSyntax(source, input, type);
-  }
-
   public static runSyntax(
     node: ExpressionNode | undefined,
     input: SyntaxInput,
@@ -208,7 +196,7 @@ export class Source {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = ConvBody.runSyntax(node.findDirectExpression(Expressions.ConvBody)!, input, foundType);
           const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
-          if (TypeUtils.isReference(foundType) && (inferred !== "#" || this.actualParameters.has(node) === false)) {
+          if (TypeUtils.isReference(foundType) && (inferred !== "#" || input.actualParameter !== node)) {
             const message = "CONV: The target type cannot be a reference";
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);

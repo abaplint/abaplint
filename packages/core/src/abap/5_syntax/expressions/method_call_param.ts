@@ -101,7 +101,7 @@ export class MethodCallParam {
     }
     let sourceType: AbstractType | undefined = undefined;
     if (child.get() instanceof Expressions.Source) {
-      sourceType = Source.runActualParameter(child, input, targetType);
+      sourceType = Source.runSyntax(child, {...input, actualParameter: child}, targetType);
       if (checkOffsetLength(child, sourceType, method, input)) {
         return;
       }

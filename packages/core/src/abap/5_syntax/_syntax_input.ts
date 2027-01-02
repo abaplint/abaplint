@@ -22,6 +22,9 @@ export type SyntaxInput = {
   deferred: (() => void)[],
   /** the substring length of an operand which can be 0, see allowEmptySubstring */
   emptySubstring?: INode,
+  /** the source which is passed to a formal parameter of a method or an event, where "CONV #( ref )" is possible for
+   * a parameter which is a reference. An expression nested in it is not the actual parameter */
+  actualParameter?: INode,
   /** the statement is inside a LOOP structure */
   inLoop?: boolean,
   /** the statement is inside any loop structure, LOOP, DO, WHILE, SELECT etc. */
