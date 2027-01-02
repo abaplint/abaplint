@@ -33,6 +33,8 @@ const EXPRESSION_SCOPES = new Set<string>([ScopeType.For, ScopeType.Let, ScopeTy
 
 export class CurrentScope {
   protected readonly reg: IRegistryLookup;
+  /** called before the definition of a global class or interface is read */
+  private readonly beforeGlobalRead: ((obj: Class | Interface) => void) | undefined;
   protected current: SpaghettiScopeNode | undefined;
   protected allowHeaderUse: string | undefined;
   /** allowHeaderUse in effect when a scope was pushed, restored when it is popped, eg. for nested FOR ALL ENTRIES */
@@ -50,8 +52,8 @@ export class CurrentScope {
   /** the structures around the current declaration that are not finished, outermost first */
   private readonly openStructures: OpenStructure[] = [];
 
-  public static buildDefault(reg: IRegistryLookup, obj: IObject): CurrentScope {
-    const s = new CurrentScope(reg, obj);
+  public static buildDefault(reg: IRegistryLookup, obj: IObject, beforeGlobalRead?: (obj: Class | Interface) => void): CurrentScope {
+    const s = new CurrentScope(reg, obj, beforeGlobalRead);
 
     s.push(ScopeType.BuiltIn, ScopeType.BuiltIn, new Position(1, 1), BuiltIn.filename);
     this.addBuiltIn(s, reg.getConfig().getSyntaxSetttings().globalConstants!);
@@ -75,7 +77,8 @@ export class CurrentScope {
     }
   }
 
-  private constructor(reg: IRegistryLookup, obj: IObject) {
+  private constructor(reg: IRegistryLookup, obj: IObject, beforeGlobalRead?: (obj: Class | Interface) => void) {
+    this.beforeGlobalRead = beforeGlobalRead;
     this.current = undefined;
     this.parentObj = obj;
     this.reg = reg;
@@ -430,6 +433,7 @@ export class CurrentScope {
 
     const cglobal = this.reg.getObject("CLAS", name) as Class | undefined;
     if (cglobal) {
+      this.beforeGlobalRead?.(cglobal);
       return cglobal.getDefinition();
     }
 
@@ -510,6 +514,7 @@ export class CurrentScope {
 
     const iglobal = this.reg.getObject("INTF", name) as Interface | undefined;
     if (iglobal) {
+      this.beforeGlobalRead?.(iglobal);
       return iglobal.getDefinition();
     }
 

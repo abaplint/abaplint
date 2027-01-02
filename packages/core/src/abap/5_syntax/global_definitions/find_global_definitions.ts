@@ -5,28 +5,30 @@ import {CurrentScope} from "../_current_scope";
 import * as Structures from "../../3_structures/structures";
 import {Interface} from "../../../objects/interface";
 import {Class} from "../../../objects/class";
-import * as BasicTypes from "../../types/basic";
-import {AbstractType} from "../../types/basic/_abstract_type";
 import {IProgress} from "../../../progress";
-import {TypedIdentifier} from "../../types/_typed_identifier";
 import {AuthorizationCheckField, DataElement, LockObject, Table, TableType, View} from "../../../objects";
 
-// todo: rewrite all of this to use a graph based deterministic approach instead
+const MAX_PASSES = 10;
+/** depth of definitions built while building another definition */
+const MAX_NESTING = 50;
 
-// this makes sure to cache global interface and class definitions in the corresponding object
+// this makes sure to cache global interface and class definitions in the corresponding object,
+// a definition is built before it is first read, so the definitions it reads are complete, except in a cycle
 export class FindGlobalDefinitions {
   private readonly reg: IRegistry;
+  /** not built yet in this run */
+  private readonly unbuilt = new Set<Class | Interface>();
+  /** being built, or built with a definition that was not complete */
+  private readonly incomplete = new Set<Class | Interface>();
+  private nesting = 0;
 
   public constructor(reg: IRegistry) {
     this.reg = reg;
   }
 
   public run(progress?: IProgress) {
-    const MAX_PASSES = 10;
-    let lastPass = Number.MAX_SAFE_INTEGER;
-
     // the setDirty method in the objects clears the definitions
-    let candidates: (Class | Interface)[] = [];
+    const candidates: (Class | Interface)[] = [];
     for (const o of this.reg.getObjects()) {
       if ((o instanceof Interface || o instanceof Class) && o.getDefinition() === undefined) {
         candidates.push(o);
@@ -42,124 +44,110 @@ export class FindGlobalDefinitions {
     // make sure the sequence is always the same, disregarding the sequence they were added to the registry
     // this will hopefully make it easier to debug
     candidates.sort((a, b) => {return a.getName().localeCompare(b.getName());});
+    candidates.forEach(o => this.unbuilt.add(o));
 
-    for (let i = 1; i <= MAX_PASSES; i++) {
-      progress?.set(candidates.length, "Global OO types, pass " + i);
-      let thisPass = 0;
-      const next: (Class | Interface)[] = [];
-      for (const o of candidates) {
-        progress?.tickSync("Global OO types(pass " + i + "), next pass: " + next.length);
-        this.update(o);
-        const untypedCount = this.countUntyped(o);
-        if (untypedCount > 0) {
-          next.push(o);
-        }
-        thisPass = thisPass + untypedCount;
+    progress?.set(candidates.length, "Global OO types");
+    for (const o of candidates) {
+      progress?.tickSync("Global OO types - " + o.getName());
+      if (this.unbuilt.has(o)) {
+        this.build(o);
       }
-
-      candidates = next;
-
-      if (lastPass === thisPass || thisPass === 0) {
-        break;
-      }
-      lastPass = thisPass;
     }
+    this.buildIncomplete(progress);
   }
 
 /////////////////////////////
 
-  public countUntyped(obj: Interface | Class): number {
+  private build(obj: Class | Interface) {
+    this.unbuilt.delete(obj);
+    this.incomplete.add(obj);
+    let complete = true as boolean;
+
+    this.nesting++;
+    this.update(obj, read => {
+      if (this.unbuilt.has(read) && this.nesting < MAX_NESTING) {
+        this.build(read);
+      }
+      if (this.unbuilt.has(read) || this.incomplete.has(read)) {
+        complete = false;
+      }
+    });
+    this.nesting--;
+
+    this.incomplete.delete(obj);
+    if (complete === false) {
+      // added last, so the definitions it reads are before it in the set
+      this.incomplete.add(obj);
+    }
+  }
+
+  /** the definitions in a cycle, and those reading them, are built again until their types do not change */
+  private buildIncomplete(progress?: IProgress) {
+    let previous: string | undefined = undefined;
+    for (let pass = 2; pass <= MAX_PASSES && this.incomplete.size > 0; pass++) {
+      progress?.set(this.incomplete.size, "Global OO types, pass " + pass);
+      const types: string[] = [];
+      for (const o of this.incomplete) {
+        progress?.tickSync("Global OO types(pass " + pass + ") - " + o.getName());
+        this.update(o);
+        types.push(this.typesToText(o));
+      }
+
+      const current = types.join("\n");
+      if (current === previous) {
+        break;
+      }
+      previous = current;
+    }
+  }
+
+  private typesToText(obj: Class | Interface): string {
     const def = obj.getDefinition();
     if (def === undefined) {
-      return 1;
+      return "";
     }
-
-    let count = 0;
-    for (const t of def.getTypeDefinitions().getAll()) {
-      count = count + this.count(t.type.getType());
-    }
-    for (const a of def.getAttributes().getAll()) {
-      count = count + this.count(a.getType());
-    }
-    for (const a of def.getAttributes().getConstants()) {
-      count = count + this.count(a.getType());
-    }
-
-    for (const m of def.getMethodDefinitions().getAll()) {
-      for (const p of m.getParameters().getAll()) {
-        count = count + this.count(p.getType());
-      }
-    }
-    for (const e of def.getEvents() || []) {
-      for (const p of e.getParameters()) {
-        count = count + this.count(p.getType());
-      }
-    }
-
-    return count;
+    const parameters = [
+      ...Array.from(def.getMethodDefinitions().getAll()).flatMap(m => m.getParameters().getAll()),
+      ...(def.getEvents() || []).flatMap(e => e.getParameters()),
+    ];
+    return [
+      ...def.getTypeDefinitions().getAll().map(t => t.type),
+      ...def.getAttributes().getAll(),
+      ...def.getAttributes().getConstants(),
+      ...parameters,
+    ].map(t => t.getType().toText(0)).join("\n");
   }
 
-  private count(type: TypedIdentifier | AbstractType): number {
-    if (type instanceof BasicTypes.UnknownType || type instanceof BasicTypes.VoidType) {
-      return 1;
-    } else if (type instanceof BasicTypes.TableType) {
-      return this.count(type.getRowType());
-    } else if (type instanceof BasicTypes.DataReference) {
-      return this.count(type.getType());
-    } else if (type instanceof BasicTypes.StructureType) {
-      let count = 0;
-      for (const c of type.getComponents()) {
-        count = count + this.count(c.type);
-      }
-      return count;
-    }
-    return 0;
-  }
-
-  private update(obj: Interface | Class) {
+  /** the definition is undefined if the file or the structure is missing, or the definition cannot be built */
+  private update(obj: Interface | Class, beforeGlobalRead?: (obj: Class | Interface) => void) {
     const file = obj.getMainABAPFile();
-    if (file === undefined) {
-      obj.setDefinition(undefined);
-      return;
-    }
-
     const struc = file?.getStructure();
-    if (struc === undefined) {
+    if (file === undefined || struc === undefined) {
       obj.setDefinition(undefined);
       return;
     }
 
     const input = {
       filename: file.getFilename(),
-      scope: CurrentScope.buildDefault(this.reg, obj),
+      scope: CurrentScope.buildDefault(this.reg, obj, beforeGlobalRead),
       issues: [],
       deferred: [],
     };
 
     if (obj instanceof Interface) {
       const found = struc.findFirstStructure(Structures.Interface);
-      if (found) {
-        try {
-          const def = new InterfaceDefinition(found, input);
-          obj.setDefinition(def);
-        } catch {
-          obj.setDefinition(undefined);
-        }
-      } else {
-        obj.setDefinition(undefined);
-      }
+      obj.setDefinition(this.undefinedIfThrown(() => found && new InterfaceDefinition(found, input)));
     } else {
       const found = struc.findFirstStructure(Structures.ClassDefinition);
-      if (found) {
-        try {
-          const def = new ClassDefinition(found, input);
-          obj.setDefinition(def);
-        } catch {
-          obj.setDefinition(undefined);
-        }
-      } else {
-        obj.setDefinition(undefined);
-      }
+      obj.setDefinition(this.undefinedIfThrown(() => found && new ClassDefinition(found, input)));
+    }
+  }
+
+  private undefinedIfThrown<T>(callback: () => T): T | undefined {
+    try {
+      return callback();
+    } catch {
+      return undefined;
     }
   }
 }
