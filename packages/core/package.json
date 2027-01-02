@@ -1,6 +1,6 @@
 {
     "name": "@abaplint/core",
-    "version": "2.120.156",
+    "version": "2.120.158",
     "description": "abaplint - Core API",
     "main": "build/src/index.js",
     "typings": "build/abaplint.d.ts",

@@ -13,6 +13,12 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {superClassChain} from "../_super_classes";
 
 export class Catch implements StatementSyntax {
+  /** REF TO CX_ROOT, void if the class is not known */
+  public static rootType(input: SyntaxInput): AbstractType {
+    const root = input.scope.findClassDefinition("CX_ROOT");
+    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+  }
+
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const target = node.findDirectExpression(Expressions.Target);
     const inline = target?.findDirectExpression(Expressions.InlineData);
@@ -114,8 +120,7 @@ export class Catch implements StatementSyntax {
     if (current !== undefined) {
       return new ObjectReferenceType(current);
     }
-    const root = input.scope.findClassDefinition("CX_ROOT");
-    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+    return Catch.rootType(input);
   }
 
   private isSuperClass(candidate: IClassDefinition, cls: IClassDefinition, input: SyntaxInput): boolean {

@@ -806,6 +806,12 @@ CLASS zcl_ro DEFINITION PUBLIC FINAL.
     ${statement} actual TYPE i READ-ONLY.
     ${statement} keyed TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line READ-ONLY.
     ${statement} empty TYPE STANDARD TABLE OF i WITH EMPTY KEY READ-ONLY.
+    ${statement} front TYPE STANDARD TABLE OF i READ-ONLY WITH EMPTY KEY.
+    ${statement} range TYPE RANGE OF i READ-ONLY.
+    ${statement} derived TYPE STRUCTURE FOR CREATE zentity READ-ONLY.
+    ${statement} table TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    ${statement} result TYPE TABLE FOR READ RESULT zentity.
+    ${statement} read TYPE SORTED TABLE OF ty WITH UNIQUE KEY read.
 ENDCLASS.
 CLASS zcl_ro IMPLEMENTATION.
 ENDCLASS.`)).parse();
@@ -819,6 +825,12 @@ ENDCLASS.`)).parse();
         {name: "actual", readOnly: true},
         {name: "keyed", readOnly: true},
         {name: "empty", readOnly: true},
+        {name: "front", readOnly: true},
+        {name: "range", readOnly: true},
+        {name: "derived", readOnly: true},
+        {name: "table", readOnly: false},
+        {name: "result", readOnly: false},
+        {name: "read", readOnly: false},
       ]);
       expect(attributes.every(a => a.level === level)).to.equal(true);
     });

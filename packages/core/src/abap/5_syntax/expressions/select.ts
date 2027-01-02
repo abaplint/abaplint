@@ -25,7 +25,7 @@ import {TypeUtils} from "../_type_utils";
 import {columns} from "../_character_start";
 import {FieldTypeLookup, SQLExpressionType, SQLNode} from "../_sql_expression_type";
 
-type FieldList = {code: string, as: string, expression: ExpressionNode}[];
+export type FieldList = {code: string, as: string, expression: ExpressionNode}[];
 /** the type of a field, undefined if it is not known */
 type ColumnTyping = {typeOf: (field: FieldList[number]) => AbstractType | undefined};
 type DatabaseSourceInfo = {source: DatabaseTableSource, name: string, alias: string};
@@ -716,7 +716,8 @@ export class Select {
     return undefined;
   }
 
-  private static findFields(node: ExpressionNode): FieldList {
+  /** the columns of the field list, empty if there is none */
+  public static findFields(node: ExpressionNode): FieldList {
     let expr = node.findFirstExpression(Expressions.SQLFieldList);
     // a single field can be wrapped in a nested SQLFieldList
     while (expr && expr.getChildren().length === 1 && expr.getFirstChild()?.get() instanceof Expressions.SQLFieldList) {
