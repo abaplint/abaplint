@@ -10,7 +10,6 @@ import {FieldChain} from "./field_chain";
 import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
-import {ComponentChain} from "./component_chain";
 import {StringTemplate} from "./string_template";
 import {ValueBody} from "./value_body";
 import {NewObject} from "./new_object";
@@ -32,7 +31,7 @@ import {prepareExact, recordOperandType} from "../_exact";
 import {inferGenericConv} from "../_generic_conv";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
-import {offsetLengthType} from "./_substring";
+import {inferredType, offsetLengthType} from "./_substring";
 import {dynamicComponentType} from "./_dynamic_component";
 import {Cast} from "./cast";
 import {TypedIdentifier} from "../../types/_typed_identifier";
@@ -336,7 +335,7 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           // without a target type, "EXACT #( foo )" takes the type of its argument
-          const exactType = foundType ? foundType : argumentType;
+          const exactType = foundType ? foundType : inferredType(argumentType, argument);
           this.addIfInferred(node, input, exactType);
           constructed = {type: exactType};
           break;
@@ -490,9 +489,7 @@ export class Source {
           }
           context = Dereference.runSyntax(first, context, input);
         } else if (get instanceof Expressions.ComponentChain) {
-          context = this.isBehindDereference(node, first)
-            ? AttributeChain.runComponents(context, first, input, type)
-            : ComponentChain.runSyntax(context, first, input);
+          context = AttributeChain.runComponents(context, first, input, type);
         } else if (get instanceof Expressions.TableBody) {
           context = AttributeChain.runTableBody(context, first, input);
         } else if (get instanceof Expressions.FieldOffset || get instanceof Expressions.FieldLength) {
@@ -1094,12 +1091,6 @@ export class Source {
       return undefined;
     }
     return next[1] instanceof ExpressionNode ? next[1] : undefined;
-  }
-
-  /** "->*-comp", the dash is in front of the chain */
-  private static isBehindDereference(node: ExpressionNode, chain: ExpressionNode): boolean {
-    const children = node.getChildren();
-    return children[children.indexOf(chain) - 2]?.get() instanceof Expressions.Dereference;
   }
 
   /** "CAST ty( ref )->comp" and "method( )->comp" are possible for a data reference, "NEW ty( )->comp" is not,

@@ -7,6 +7,7 @@ import {InlineFieldDefinition} from "./inline_field_definition";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {ReduceNext} from "./reduce_next";
 import {Let} from "./let";
+import {inferredType} from "./_substring";
 import {ScopeType} from "../_scope_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {removeEscape} from "../../4_file_information/_identifier";
@@ -38,7 +39,7 @@ export class ReduceBody {
       let foundType: AbstractType | undefined = undefined;
       const source = i.findDirectExpression(Expressions.Source);
       if (source) {
-        foundType = Source.runSyntax(source, input, targetType);
+        foundType = inferredType(Source.runSyntax(source, input, targetType), source);
       }
 
       const found = InlineFieldDefinition.runSyntax(i, input, foundType);
