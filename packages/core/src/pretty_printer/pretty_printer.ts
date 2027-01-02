@@ -28,6 +28,8 @@ export class PrettyPrinter {
   }
 
   public run(): string {
+    // one for the whole file, it splits the contents into lines
+    const fixCase = new FixCase(this.result, this.config);
     const statements = this.file.getStatements();
     for (const statement of statements) {
       if (statement.get() instanceof Unknown
@@ -39,9 +41,9 @@ export class PrettyPrinter {
       }
 
       // note that no positions are changed when case is changed
-      const fixCase = new FixCase(this.result, this.config);
-      this.result = fixCase.execute(statement);
+      fixCase.execute(statement);
     }
+    this.result = fixCase.getResult();
 
     const indentation = new Indent(this.options);
     this.result = indentation.execute(this.file, this.result);

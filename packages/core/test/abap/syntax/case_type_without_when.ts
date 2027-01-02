@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, WHEN must follow CASE TYPE OF directly in classes", () => {
   const method = (body: string): string => `

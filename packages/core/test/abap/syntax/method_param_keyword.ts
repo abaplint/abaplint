@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 function run(signature: string, call = "") {
   const code = `CLASS lcl DEFINITION.
