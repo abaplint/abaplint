@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, static offset and length outside a numeric text, date or time field", () => {
   const program = (code: string): string => `

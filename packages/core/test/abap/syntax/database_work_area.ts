@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 const tabl = `
 <?xml version="1.0" encoding="utf-8"?>

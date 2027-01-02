@@ -254,7 +254,7 @@ export class CurrentScope {
     if (token === undefined) {
       return;
     }
-    this.current!.setDeferred(token.getStr().toUpperCase(), {token, ooType: type, filename, isPublic});
+    this.current!.setDeferred(removeEscape(token.getStr()).toUpperCase(), {token, ooType: type, filename, isPublic});
   }
 
   /** the DEFINITION DEFERRED statements of the current scope and the scopes around it */
@@ -365,6 +365,7 @@ export class CurrentScope {
     if (name === undefined) {
       return undefined;
     }
+    name = removeEscape(name);
 
     let prefixRTTI = "";
     if (this.parentObj.getType() === "PROG") {
@@ -424,6 +425,7 @@ export class CurrentScope {
       return undefined;
     }
 
+    name = removeEscape(name);
     const clocal = this.current?.findClassDefinition(name);
     if (clocal) {
       return clocal;
@@ -504,6 +506,7 @@ export class CurrentScope {
       return undefined;
     }
 
+    name = removeEscape(name);
     const ilocal = this.current?.findInterfaceDefinition(name);
     if (ilocal) {
       return ilocal;
@@ -519,7 +522,7 @@ export class CurrentScope {
   }
 
   public findFormDefinition(name: string): IFormDefinition | undefined {
-    return this.current?.findFormDefinition(name);
+    return this.current?.findFormDefinition(removeEscape(name));
   }
 
   public findType(name: string | undefined): TypedIdentifier | undefined {

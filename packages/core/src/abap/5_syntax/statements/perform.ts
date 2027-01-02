@@ -13,6 +13,7 @@ import {IntegerType} from "../../types/basic";
 import {TypeUtils} from "../_type_utils";
 import {findSubstring, fitsParameter, fitsStructureTyping, hasGenericLength, Substring} from "../_substring_parameter";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 type Parameter = {
   node: ExpressionNode,
@@ -94,7 +95,7 @@ export class Perform implements StatementSyntax {
 
   private checkForm(node: StatementNode, expr: ExpressionNode,
                     actual: {tables: Parameter[], usingChanging: Parameter[]}, input: SyntaxInput): void {
-    const name = expr.concatTokens();
+    const name = removeEscape(expr.concatTokens());
 
     const found = input.scope.findFormDefinition(name);
     if (found === undefined) {

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";
 import {ABAPObject} from "../../../src/objects/_abap_object";

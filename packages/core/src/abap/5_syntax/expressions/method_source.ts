@@ -17,6 +17,7 @@ import {LanguageVersion} from "../../../version";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {ClassDefinition} from "../../types";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class MethodSource {
 
@@ -172,7 +173,7 @@ export class MethodSource {
     if (first.get() instanceof Expressions.ClassName) {
       // todo, refactor this part to new expression handler,
       const token = first.getFirstToken();
-      const className = token.getStr();
+      const className = removeEscape(token.getStr());
       const classDefinition = input.scope.findObjectDefinition(className);
       if (classDefinition === undefined && dataObjectBeforeStaticArrow(input, token)) {
         return VoidType.get(CheckSyntaxKey);

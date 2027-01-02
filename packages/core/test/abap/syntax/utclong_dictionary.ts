@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 import * as Basic from "../../../src/abap/types/basic";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";

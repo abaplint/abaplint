@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, inherited ALIASES in the definition of a subclass", () => {
   const abap = (definition: string, options: {program?: string, superName?: string, method?: string} = {}) => `
