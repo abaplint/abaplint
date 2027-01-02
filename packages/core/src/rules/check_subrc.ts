@@ -175,14 +175,14 @@ after the statement`,
   }
 
   private isSimpleAssign(statement: StatementNode): boolean {
-    if (statement.getChildren().length === 5) {
-      const source = statement.findDirectExpression(Expressions.AssignSource);
-      if (source?.getChildren().length === 1
-          && source.findDirectExpression(Expressions.Source) !== undefined) {
-        return true;
-      }
+    if (statement.findDirectTokenByText("INCREMENT") !== undefined
+        || statement.findDirectTokenByText("RANGE") !== undefined
+        || statement.findDirectExpression(Expressions.Dynamic) !== undefined) {
+      return false;
     }
-    return false;
+    const source = statement.findDirectExpression(Expressions.AssignSource);
+    return source?.getChildren().length === 1
+      && source.findDirectExpression(Expressions.Source) !== undefined;
   }
 
   /** true if the EXCEPTIONS addition maps an exception to a value other than 0, then the call sets sy-subrc */
