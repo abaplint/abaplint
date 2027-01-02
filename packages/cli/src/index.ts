@@ -11,6 +11,7 @@ import {ApackDependencyProvider} from "./apack_dependency_provider";
 import {ApplyFixes, parseFixRules} from "./fixes";
 import {buildGitCloneArguments} from "./git_clone";
 import {Rename} from "./rename";
+import {addRelativeExcludes} from "./relative_excludes";
 
 export const GENERIC_ERROR = "generic_error";
 
@@ -275,6 +276,8 @@ export async function run(arg: Arguments) {
 
       reg = new Registry(config);
       reg.addDependencies(deps);
+      // after adding the dependencies, these are only excluded by their absolute filename
+      reg.setConfig(addRelativeExcludes(config, FileOperations.absoluteFolder(base)));
       reg.addFiles(loaded); // if the object exists in repo, it should take precedence over deps
       await reg.parseAsync({progress, outputPerformance: arg.performanceInformation});
       if (runFix !== true) {
