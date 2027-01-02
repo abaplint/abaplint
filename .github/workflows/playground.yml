@@ -16,7 +16,14 @@ jobs:
     - uses: actions/setup-node@v6
     - run: npm run install
     - run: npm run link-local
+    # Main runs the full tests for PRs, here they only run before deploying
     - run: npm test
+      if: github.ref == 'refs/heads/main'
+    - name: compile
+      if: github.ref != 'refs/heads/main'
+      run: |
+        cd packages/core && npm run compile && npm run schema && npx api-extractor run
+        cd ../monaco && npm test
     - run: npm run web.playground
     - name: Dump GitHub context
       env:

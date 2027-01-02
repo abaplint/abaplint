@@ -20,6 +20,7 @@ export * from "./class_name";
 export * from "./color";
 export * from "./compare_operator";
 export * from "./compare";
+export * from "./component_attribute";
 export * from "./component_chain_simple";
 export * from "./component_chain";
 export * from "./component_compare_simple";

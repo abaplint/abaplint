@@ -31,10 +31,12 @@ jobs:
         fetch-depth: 0
     - uses: actions/setup-node@v6
 
+    # Only installs and builds core and the CLI, the tests run in Main
     - name: compile
       run: |
         cp .github/regression/run.js ../../run.js
-        npm run install && npm run link-local && npm test
+        (cd packages/core && npm install && npm run compile && npx api-extractor run)
+        (cd packages/cli && npm install --no-save ../core && npm run compile && npm run webpack)
         mkdir ../../abaplint_after
         cp packages/cli/build/cli.js ../../abaplint_after/
         rm -rf packages/cli/build/ && rm -rf packages/core/build/
@@ -43,7 +45,8 @@ jobs:
         git checkout -f FETCH_HEAD
         git reset --hard
         git status
-        npm run install && npm run link-local && npm test
+        (cd packages/core && npm install && npm run compile && npx api-extractor run)
+        (cd packages/cli && npm install --no-save ../core && npm run compile && npm run webpack)
         mkdir ../../abaplint_before
         cp packages/cli/build/cli.js ../../abaplint_before/
 
