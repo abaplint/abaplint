@@ -104,6 +104,28 @@ describe("syntax, short form of IN with a selection table", () => {
     });
   }
 
+  describe("newest release, a data object can stand alone", () => {
+    const types = `
+TYPES: BEGIN OF ty, flag TYPE c LENGTH 1, END OF ty.
+DATA ls_data TYPE ty.
+`;
+    const newest = (abap: string) => runProgram(definitions + types + abap, [], Release.Newest).map(i => i.getMessage());
+
+    for (const abap of ["IF gv_flag.\nENDIF.", "IF NOT gv_flag.\nENDIF.", "IF ls_data-flag.\nENDIF.", "CHECK gv_flag."]) {
+      it("ok, " + abap.replace(/\n/g, " "), () => {
+        expect(newest(abap)).to.deep.equal([]);
+      });
+    }
+
+    it("unknown component", () => {
+      expect(newest("IF ls_data-foo.\nENDIF.")).to.deep.equal([`Component "foo" not found in structure`]);
+    });
+
+    it("unknown variable", () => {
+      expect(newest("IF unknown.\nENDIF.")).to.deep.equal([`"unknown" not found, Compare`]);
+    });
+  });
+
   it("old release", () => {
     expect(runProgram(definitions + "IF NOT s_num.\nENDIF.", [], Release.v702)).to.deep.equal([]);
   });

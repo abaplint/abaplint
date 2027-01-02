@@ -150,6 +150,15 @@ export class Compare {
     }
     input.scope.addReference(token, found, ReferenceType.DataReadReference, input.filename);
 
+    // from the newest release any data object can stand alone, "IF flag."
+    if (releaseAtLeast(input.scope.getRelease(), Release.Newest)
+        && found.getMeta().includes(IdentifierMeta.SelectOption) === false) {
+      if (whole === undefined) {
+        this.checkComponents(field, found.getType(), input);
+      }
+      return;
+    }
+
     if (whole === undefined || whole.getMeta().includes(IdentifierMeta.SelectOption) === false) {
       const message = `"${name}" is not a condition, `
         + "only a selection table declared with SELECT-OPTIONS FOR a data object can stand alone";
@@ -157,6 +166,26 @@ export class Compare {
     } else if (followed === true) {
       const message = `Selection table "${name}" as a condition can only be followed by AND, OR or a closing parenthesis`;
       input.issues.push(syntaxIssue(input, token, message));
+    }
+  }
+
+  // the components in "ls_data-flag" must exist, generic, void and unknown types are not checked
+  private static checkComponents(field: ExpressionNode, type: AbstractType, input: SyntaxInput): void {
+    const tokens = field.getDirectTokens();
+    let current: AbstractType | undefined = type;
+    for (let i = 1; i + 1 < tokens.length && tokens[i].getStr() === "-"; i += 2) {
+      if (current instanceof TableType && current.isWithHeader()) {
+        current = current.getRowType();
+      }
+      if (current instanceof VoidType || current instanceof UnknownType) {
+        return;
+      }
+      const name = tokens[i + 1];
+      current = current instanceof StructureType ? current.getComponentByName(name.getStr()) : undefined;
+      if (current === undefined) {
+        input.issues.push(syntaxIssue(input, name, `Component "${name.getStr()}" not found in structure`));
+        return;
+      }
     }
   }
 

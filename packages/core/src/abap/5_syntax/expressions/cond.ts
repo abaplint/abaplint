@@ -2,6 +2,8 @@ import * as Expressions from "../../2_statements/expressions";
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {SyntaxInput} from "../_syntax_input";
 import {Compare} from "./compare";
+import {FieldChain} from "./field_chain";
+import {ReferenceType} from "../_reference";
 
 export class Cond {
   /** @param followed the condition is followed by something else than ")" or the end of the statement, like THEN */
@@ -21,6 +23,10 @@ export class Cond {
         const equiv = next instanceof TokenNode && next.getFirstToken().getStr().toUpperCase() === "EQUIV";
         Compare.runSyntax(child, input, next === undefined ? followed : equiv);
       }
+    }
+
+    for (const t of node.findDirectExpressions(Expressions.FieldChain)) {
+      FieldChain.runSyntax(t, input, ReferenceType.DataReadReference);
     }
   }
 }
