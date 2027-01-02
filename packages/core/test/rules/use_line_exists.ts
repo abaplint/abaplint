@@ -61,6 +61,13 @@ ENDLOOP.`, cnt: 0},
   READ TABLE my_table TRANSPORTING NO FIELDS WITH KEY key = 'A' BINARY SEARCH.
   IF sy-subrc = 0.
   ENDIF.`, cnt: 0},
+  {abap: `
+  READ TABLE itab WITH KEY table_line = 'b' TRANSPORTING NO FIELDS.
+  IF sy-subrc = 0.
+    WRITE / 'Bah!'.
+    RAISE EXCEPTION NEW lc_error( ).
+  ENDIF.
+  row = sy-tabix.`, cnt: 0},
 ];
 
 testRule(tests, UseLineExists);

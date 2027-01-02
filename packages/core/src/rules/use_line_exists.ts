@@ -97,14 +97,24 @@ ENDIF.`,
 
   // this is a heuristic, data flow analysis is required to get the correct result
   private usesTabix(index: number, statements: readonly StatementNode[]): boolean {
-    for (let i = index + 1; i < index + 5; i++) {
+    const maxLookahead = 10;
+    let checked = 0;
+    for (let i = index + 1; i < statements.length && checked < maxLookahead; i++) {
       const statement = statements[i];
-      if (statement === undefined) {
-        break;
-      } else if (statement.get() instanceof Comment) {
+      const stmt = statement.get();
+      if (stmt instanceof Comment) {
         continue;
-      } else if (statement.concatTokens().toUpperCase().includes(" SY-TABIX")) {
+      }
+      checked++;
+      if (statement.concatTokens().toUpperCase().includes("SY-TABIX")) {
         return true;
+      }
+      if (stmt instanceof Statements.ReadTable
+          || stmt instanceof Statements.Loop
+          || stmt instanceof Statements.EndMethod
+          || stmt instanceof Statements.EndForm
+          || stmt instanceof Statements.EndFunction) {
+        return false;
       }
     }
     return false;
