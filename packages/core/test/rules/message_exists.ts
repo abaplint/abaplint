@@ -3,6 +3,8 @@ import {MemoryFile} from "../../src/files/memory_file";
 import {MessageExistsRule} from "../../src/rules";
 import {expect} from "chai";
 import {Issue} from "../../src/issue";
+import {Config} from "../../src/config";
+import {ABAPObject} from "../../src/objects/_abap_object";
 
 async function run(abap: string): Promise<readonly Issue[]> {
   const xml =
@@ -178,6 +180,46 @@ describe("Rule message_exists", () => {
   it("repeated numbered placeholders use two parameters", async () => {
     expect((await run("MESSAGE e002(zag_unit_test) WITH 1 2.")).length).to.equal(0);
     expect((await run("MESSAGE e002(zag_unit_test) WITH 1.")).length).to.equal(1);
+  });
+
+  it("include, main program is a dependency", async () => {
+    const reg = new Registry();
+    reg.addFile(new MemoryFile("zinc.prog.abap", "MESSAGE e000(zmissing)."));
+    reg.addFile(new MemoryFile("zinc.prog.xml", "<SUBC>I</SUBC>"));
+    reg.addDependency(new MemoryFile("zdep.prog.abap", "INCLUDE zinc."));
+    await reg.parseAsync();
+    const issues = new MessageExistsRule().initialize(reg).run(reg.getObject("PROG", "ZINC")!);
+    expect(issues.length).to.equals(1);
+  });
+
+  it("class outside dependencies", async () => {
+    const abap = `
+CLASS zcl_foo DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    METHODS bar.
+ENDCLASS.
+CLASS zcl_foo IMPLEMENTATION.
+  METHOD bar.
+    MESSAGE e000(zmissing).
+  ENDMETHOD.
+ENDCLASS.`;
+    const reg = new Registry();
+    reg.addFile(new MemoryFile("zcl_foo.clas.abap", abap));
+    await reg.parseAsync();
+    const issues = new MessageExistsRule().initialize(reg).run(reg.getFirstObject()!);
+    expect(issues.length).to.equals(1);
+  });
+
+  it("class of a dependency, syntax is only run when its method bodies are parsed", async () => {
+    for (const skip of [true, false]) {
+      const conf = Config.getDefault().get();
+      conf.global.skipDependencyProcedures = skip;
+      const reg = new Registry(new Config(JSON.stringify(conf)));
+      reg.addDependency(new MemoryFile("zcl_dep.clas.abap", "CLASS zcl_dep DEFINITION PUBLIC.\nENDCLASS."));
+      await reg.parseAsync();
+      new MessageExistsRule().initialize(reg);
+      expect((reg.getFirstObject() as ABAPObject).syntaxResult === undefined).to.equal(skip);
+    }
   });
 
 });
