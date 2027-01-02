@@ -222,6 +222,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.updateFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     return this;
   }
 
@@ -229,6 +230,7 @@ export class Registry implements IRegistry {
     const obj = this.find(file.getObjectName(), file.getObjectType());
     obj.removeFile(file);
     this.dirty = true;
+    this.setUsersDirty(obj);
     this.unindexFile(file.getFilename(), obj);
     if (obj.getFiles().length === 0) {
       this.ddicReferences.clear(obj);
@@ -265,6 +267,7 @@ export class Registry implements IRegistry {
 
       found.addFile(f);
       this.dirty = true;
+      this.setUsersDirty(found);
       this.filenameIndex.set(filename.toUpperCase(), found);
     }
     return this;
@@ -323,6 +326,7 @@ export class Registry implements IRegistry {
   public removeDependency(obj: IObject) {
     delete this.dependencies[obj.getType()]?.[obj.getName()];
     this.removeObject(obj);
+    this.setUsersDirty(obj);
   }
 
   public isDependency(obj: IObject): boolean {
@@ -445,6 +449,27 @@ export class Registry implements IRegistry {
       }
     }
     return false;
+  }
+
+  /** sets dirty the objects whose types were built with obj or with a lookup of its name that found nothing,
+   * then the objects using those. ABAP objects are included, their syntax results depend on the types */
+  private setUsersDirty(obj: IObject): void {
+    const done = new Set<IObject>([obj]);
+    const todo: IObject[] = [];
+    const visit = (used: {type: string, name: string}) => {
+      const user = this.getObject(used.type, used.name);
+      if (user === undefined || done.has(user)) {
+        return;
+      }
+      done.add(user);
+      user.setDirty();
+      todo.push(user);
+    };
+    this.ddicReferences.takeUnresolvedUsers(obj.getName()).forEach(visit);
+    this.ddicReferences.listWhereUsed(obj).forEach(visit);
+    while (todo.length > 0) {
+      this.ddicReferences.listWhereUsed(todo.pop()!).forEach(visit);
+    }
   }
 
   private findOrCreate(name: string, type?: string): IObject {

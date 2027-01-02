@@ -669,6 +669,93 @@ ENDCLASS.`);
   });
 
 
+  describe("dependencies", () => {
+    const dep = `CLASS zcl_dep DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_dep IMPLEMENTATION.
+  METHOD run.
+  ENDMETHOD.
+ENDCLASS.`;
+    const own = `CLASS zcl_own DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    METHODS run.
+ENDCLASS.
+CLASS zcl_own IMPLEMENTATION.
+  METHOD run.
+    zcl_dep=>run( ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const other = `CLASS zcl_other_dep DEFINITION PUBLIC CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_other_dep IMPLEMENTATION.
+  METHOD run.
+    zcl_dep=>run( ).
+  ENDMETHOD.
+ENDCLASS.`;
+
+    const root = process.platform === "win32" ? "C:/abaplint_rename_dep_test" : "/abaplint_rename_dep_test";
+
+    function setup(dependencies: boolean | undefined, output?: string) {
+      const ownFile = new MemoryFile(root + "/src/zcl_own.clas.abap", own);
+      const depFile = new MemoryFile(root + "/deps/zcl_dep.clas.abap", dep);
+      const otherFile = new MemoryFile(root + "/deps/zcl_other_dep.clas.abap", other);
+      const reg = new Registry().addFile(ownFile).addDependencies([depFile, otherFile]).parse();
+      const jsonFiles: any = {};
+      for (const f of [ownFile, depFile, otherFile]) {
+        jsonFiles[f.getFilename()] = f.getRaw();
+      }
+      const mockFS = memfs.createFsFromVolume(memfs.Volume.fromJSON(jsonFiles));
+      const config = reg.getConfig().get();
+      config.rename = {
+        patterns: [{type: "CLAS", oldName: "^zcl_dep$", newName: "ycl_dep"}, {type: "CLAS", oldName: "^zcl_own$", newName: "ycl_own"}],
+        dependencies,
+        output,
+      };
+      new Rename(reg).run(config, root, mockFS, true);
+      return {reg, mockFS};
+    }
+
+    it("by default an object of a dependency is not renamed, nor the references to it", async () => {
+      const {mockFS} = setup(undefined);
+      const ownNew = mockFS.readFileSync(root + "/src/ycl_own.clas.abap").toString();
+      expect(ownNew).to.include("CLASS ycl_own DEFINITION");
+      expect(ownNew).to.include("zcl_dep=>run( ).");
+      expect(mockFS.readFileSync(root + "/deps/zcl_dep.clas.abap").toString()).to.equal(dep);
+    });
+
+    it("dependencies, the references in the own files follow, the files of the dependencies stay", async () => {
+      const {reg, mockFS} = setup(true);
+      const ownNew = mockFS.readFileSync(root + "/src/ycl_own.clas.abap").toString();
+      expect(ownNew).to.include("CLASS ycl_own DEFINITION");
+      expect(ownNew).to.include("ycl_dep=>run( ).");
+      expect(mockFS.existsSync(root + "/src/zcl_own.clas.abap")).to.equal(false);
+      expect(mockFS.readFileSync(root + "/deps/zcl_dep.clas.abap").toString()).to.equal(dep);
+      expect(mockFS.readFileSync(root + "/deps/zcl_other_dep.clas.abap").toString()).to.equal(other);
+      expect(mockFS.existsSync(root + "/deps/ycl_dep.clas.abap")).to.equal(false);
+      // in the registry the renamed object is still a dependency
+      const renamed = reg.getObject("CLAS", "YCL_DEP");
+      expect(renamed).to.not.equal(undefined);
+      expect(reg.isDependency(renamed!)).to.equal(true);
+    });
+
+    it("dependencies, an output folder holds the own files only", async () => {
+      const {mockFS} = setup(true, "out");
+      expect(mockFS.readFileSync(root + "/out/src/ycl_own.clas.abap").toString()).to.include("ycl_dep=>run( ).");
+      expect(mockFS.existsSync(root + "/out/deps")).to.equal(false);
+    });
+
+    it("dependencies, an object of a dependency that matches no pattern stays", async () => {
+      const {reg} = setup(true);
+      const kept = reg.getObject("CLAS", "ZCL_OTHER_DEP");
+      expect(kept).to.not.equal(undefined);
+      expect(reg.isDependency(kept!)).to.equal(true);
+    });
+  });
+
   it("SMIM, the patterns match the file name of a MIME object, the GUID stays", async () => {
     const guid = "027c66aaa6591edfa9bb6b42f39e45dd";
     const xml = `<?xml version="1.0" encoding="utf-8"?>

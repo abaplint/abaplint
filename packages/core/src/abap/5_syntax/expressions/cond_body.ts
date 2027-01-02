@@ -5,9 +5,11 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Let} from "./let";
 import {Throw} from "./throw";
 import {Cond} from "./cond";
+import {NewObject} from "./new_object";
+import {VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {RaiseMessage} from "../_raise_message";
-import {SyntaxInput} from "../_syntax_input";
+import {CheckSyntaxKey, SyntaxInput} from "../_syntax_input";
 import {resultLets, runResult} from "../_result_let";
 
 export class CondBody {
@@ -52,7 +54,8 @@ export class CondBody {
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       runResult(s, lets, input, () => {
         if (type === undefined) {
-          type = Source.runSyntax(s, input, targetType);
+          type = NewObject.reportWithoutTarget(s, targetType, input)
+            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(s, input, targetType);
         } else {
           Source.runSyntax(s, input, targetType ?? type);
         }
