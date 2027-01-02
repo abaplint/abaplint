@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, casts with ?= and MOVE ... ?TO", () => {
   const abap = (statement: string) => `

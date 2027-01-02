@@ -5,7 +5,7 @@ import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ReferenceType} from "../../../src/abap/5_syntax/_reference";
 import {ISpaghettiScopeNode} from "../../../src/abap/5_syntax/_spaghetti_scope";
 import {ABAPObject} from "../../../src/objects/_abap_object";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const HEAD = `
 CLASS lcl DEFINITION DEFERRED.
