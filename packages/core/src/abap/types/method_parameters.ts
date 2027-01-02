@@ -16,6 +16,7 @@ import {ScopeType} from "../5_syntax/_scope_type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {checkReservedName} from "../5_syntax/_reserved_names";
 import {Release, releaseAtLeast} from "../../version";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // the keywords that can follow a parameter in each section, a plain parameter name is read as them
 const KEYWORDS_AFTER: {[section: string]: string[]} = {
@@ -155,7 +156,7 @@ export class MethodParameters implements IMethodParameters {
     const handler = node.findFirstExpression(Expressions.EventHandler);
     if (handler) {
       const nameToken = node.findFirstExpression(Expressions.ClassName)?.getFirstToken();
-      const ooName = nameToken?.getStr();
+      const ooName = nameToken && removeEscape(nameToken.getStr());
       const def = input.scope.findObjectDefinition(ooName);
       const doVoid = def ? false : !input.scope.getDDIC().inErrorNamespace(ooName);
       if (def) {
@@ -166,7 +167,7 @@ export class MethodParameters implements IMethodParameters {
           this.filename, {ooName: ooName.toUpperCase()});
       }
 
-      const eventName = node.findFirstExpression(Expressions.EventName)?.getFirstToken().getStr();
+      const eventName = removeEscape(node.findFirstExpression(Expressions.EventName)?.getFirstToken().getStr() ?? "");
       const event = new ObjectOriented(input.scope).searchEvent(def, eventName);
       for (const p of handler.findAllExpressions(Expressions.MethodParamName)) {
         const token = p.getFirstToken();

@@ -21,6 +21,7 @@ import {checkLineIndexArgument} from "./_check_line_index_argument";
 import {builtinReleaseMessage} from "./_builtin_release";
 import {Source} from "./source";
 import {ClassDefinition} from "../../types";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -186,7 +187,7 @@ export class MethodCallChain {
   private static findTop(first: INode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType | undefined {
     if (first.get() instanceof Expressions.ClassName) {
       const token = first.getFirstToken();
-      const className = token.getStr();
+      const className = removeEscape(token.getStr());
       const classDefinition = input.scope.findObjectDefinition(className);
       if (classDefinition === undefined && dataObjectBeforeStaticArrow(input, token)) {
         return VoidType.get(CheckSyntaxKey);

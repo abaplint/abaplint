@@ -2,6 +2,7 @@ import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
 import {ReferenceType} from "./_reference";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {removeEscape} from "../4_file_information/_identifier";
 
 /** IS [NOT] INSTANCE OF <class> in a Compare or ComponentCompare: the class is referenced like the one of WHEN TYPE */
 export function addInstanceOfReference(node: ExpressionNode, input: SyntaxInput): void {
@@ -9,7 +10,7 @@ export function addInstanceOfReference(node: ExpressionNode, input: SyntaxInput)
   if (nameToken === undefined) {
     return;
   }
-  const className = nameToken.getStr().toUpperCase();
+  const className = removeEscape(nameToken.getStr()).toUpperCase();
   if (className === "OBJECT") {
     // the built-in root class, nothing to reference
     return;

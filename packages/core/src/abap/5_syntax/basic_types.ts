@@ -36,6 +36,7 @@ import {releaseAtLeast, releaseText} from "../../version";
 import {DDIC} from "../../ddic";
 import {cloneType} from "../types/basic/_clone_type";
 import {EnumType} from "../types/basic/enum_type";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export class BasicTypes {
   /** the constants found by resolveConstant for chains with "->" */
@@ -352,9 +353,9 @@ export class BasicTypes {
     let qualifiedName: string | undefined = undefined;
     if (node.get() instanceof Statements.Type) {
       if (this.input.scope.isTypePool() === true) {
-        qualifiedName = name.getStr();
+        qualifiedName = removeEscape(name.getStr());
       } else {
-        qualifiedName = (qualifiedNamePrefix || "") + name.getStr();
+        qualifiedName = (qualifiedNamePrefix || "") + removeEscape(name.getStr());
         if (this.input.scope.getType() === ScopeType.ClassDefinition
             || this.input.scope.getType() === ScopeType.Interface) {
           qualifiedName = this.input.scope.getName() + "=>" + qualifiedName;
@@ -646,7 +647,7 @@ export class BasicTypes {
       if (type.isGeneric() === true && !(type instanceof TableType)) {
         throw new Error("LIKE REF TO not possible, \"" + name + "\" is generic");
       }
-      return new Types.DataReference(type, name);
+      return new Types.DataReference(type, name && removeEscape(name));
     } else if (text === "TYPE STANDARD TABLE"
         || text === "TYPE SORTED TABLE"
         || text === "TYPE HASHED TABLE"
@@ -1040,7 +1041,7 @@ export class BasicTypes {
 
     const firstNode = expr.getFirstChild()!;
     const firstToken = firstNode.getFirstToken();
-    const firstName = firstToken.getStr();
+    const firstName = removeEscape(firstToken.getStr());
     if (firstNode.get() instanceof Expressions.SourceFieldSymbol) {
       return this.notConstant(expr, firstToken);
     } else if (firstNode.get() instanceof Expressions.SourceField) {
@@ -1329,7 +1330,7 @@ export class BasicTypes {
       found = BasicTypes.behindReference.get(chain);
       next = arrow + 2;
     } else if (isClass) {
-      const className = children[0].concatTokens();
+      const className = removeEscape(children[0].concatTokens());
       const attribute = children[2].concatTokens();
       const inside = isDefinitionOf(this.input.scope, className);
       found = inside
@@ -1518,7 +1519,7 @@ export class BasicTypes {
     const isClass = first.get() instanceof Expressions.ClassName;
     const constant = findConstant(chain, this.input);
     if (isClass) {
-      const className = first.concatTokens();
+      const className = removeEscape(first.concatTokens());
       const def = this.input.scope.findObjectDefinition(className);
       if (def === undefined) {
         if (this.input.scope.getDDIC().inErrorNamespace(className) === false) {
