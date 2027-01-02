@@ -28,6 +28,9 @@ export class IndentationConf extends BasicRuleConfig {
   public globalClassSkipFirst: boolean = false;
   public ignoreGlobalClassDefinition: boolean = false;
   public ignoreGlobalInterface: boolean = false;
+  /** Indent comments starting with a quotation mark, on a line of their own, with the block they are in.
+   * In front of eg. ELSE or ENDIF, the indentation of that statement is also accepted */
+  public indentComments: boolean = false;
   public maxIssuesPerFile: number | undefined = 10;
 }
 
@@ -95,6 +98,7 @@ ENDCLASS.`,
       selectionScreenBlockIndentation: this.conf?.selectionScreenBlockIndentation,
       alignTryCatch: this.conf?.alignTryCatch,
       globalClassSkipFirst: this.conf.globalClassSkipFirst,
+      indentComments: this.conf.indentComments,
     };
 
     const expected = new Indent(indentOpts).getExpectedIndents(file);
@@ -136,7 +140,16 @@ ENDCLASS.`,
         }
       }
 
-      if (statement.get() instanceof NativeSQL || statement.get() instanceof Comment) {
+      if (statement.get() instanceof NativeSQL) {
+        continue;
+      } else if (statement.get() instanceof Comment) {
+        const issue = this.checkComment(file, position.getRow(), indent);
+        if (issue) {
+          ret.push(issue);
+          if (ret.length >= max) {
+            break;
+          }
+        }
         continue;
       }
 
@@ -177,6 +190,20 @@ ENDCLASS.`,
     }
 
     return ret;
+  }
+
+  private checkComment(file: ABAPFile, row: number, indent: number | undefined): Issue | undefined {
+    if (indent === undefined || indent < 1) {
+      return undefined;
+    }
+    // the column of the token is not correct if there are blanks behind the comment
+    const start = new Position(row, getCachedRawRows(file)[row - 1].search(/\S/) + 1);
+    if (start.getCol() === indent) {
+      return undefined;
+    }
+    const fix = EditHelper.replaceRange(file, new Position(row, 1), start, " ".repeat(indent - 1));
+    const message = "Indentation problem, expected " + (indent - 1) + " spaces";
+    return Issue.atPosition(file, start, message, this.getMetadata().key, this.conf.severity, fix);
   }
 
   // The parser splits a chain at commas and lists comments separately.

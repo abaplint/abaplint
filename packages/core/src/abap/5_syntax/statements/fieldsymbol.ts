@@ -11,6 +11,7 @@ import {AnyType, CGenericType, CharacterType, DataReference, DataType, HexType, 
   PGenericType, VoidType, XGenericType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Identifier as TokenIdentifier} from "../../1_lexer/tokens";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FieldSymbol implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -20,7 +21,7 @@ export class FieldSymbol implements StatementSyntax {
       return;
     }
     // name with dash, eg. "<data-foo>", tokens expanded from a macro all have the same position
-    const name = fs.getChildren().map(c => c.getFirstToken().getStr()).join("");
+    const name = removeEscape(fs.getChildren().map(c => c.getFirstToken().getStr()).join(""));
     if (fs.getChildren().length > 1) {
       fsname = new TokenIdentifier(fsname.getStart(), name);
     }
@@ -43,7 +44,7 @@ export class FieldSymbol implements StatementSyntax {
     if (bfound) {
       // LIKE takes over a generic type, eg. "LIKE <tab>" with <tab> TYPE STANDARD TABLE, except any and data
       const like = node.findDirectExpression(Expressions.Type)?.getFirstToken().getStr().toUpperCase() === "LIKE";
-      const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + fs.concatTokens();
+      const message = "FIELD-SYMBOLS cannot be LIKE a generic type, " + removeEscape(fs.concatTokens());
       const generic = like && FieldSymbol.canTakeOver(bfound) === false
         ? voidIfGeneric(fsname, bfound, message, node, input) : undefined;
       const lengthOne = like ? FieldSymbol.lengthOne(bfound) : undefined;
