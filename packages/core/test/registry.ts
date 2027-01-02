@@ -1238,6 +1238,51 @@ ENDCLASS.`);
     expect(await countPasses(() => reg.parse())).to.equal(1);
   });
 
+  it("updateFile, syntax run before parse(), the syntax errors are those of the new file", () => {
+    const changed = (name: string) => new MemoryFile("zchanged.prog.abap", `REPORT zchanged.
+${name} = 2.`);
+    const reg = new Registry().addFile(changed("before"));
+    const errors = () => reg.findIssues().filter(i => i.getKey() === "check_syntax").map(i => i.getMessage());
+    expect(errors()).to.deep.equal([`"before" not found, Target`]);
+
+    reg.updateFile(changed("after"));
+    // the object is not parsed yet, so nothing is found
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZCHANGED") as ABAPObject).run().issues).to.deep.equal([]);
+    expect(errors()).to.deep.equal([`"after" not found, Target`]);
+  });
+
+  it("updateFile, references requested before parse(), no syntax errors in the unchanged users of a class", () => {
+    const clas = (text: string) => new MemoryFile("zcl_changed.clas.abap", `CLASS zcl_changed DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_changed IMPLEMENTATION.
+  METHOD run.
+    WRITE '${text}'.
+  ENDMETHOD.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([clas("before"), new MemoryFile("zuser.prog.abap", `REPORT zuser.
+zcl_changed=>run( ).`)]).parse();
+
+    reg.updateFile(clas("after"));
+    // runs the syntax of the program for the first time
+    new LanguageServer(reg).references({textDocument: {uri: "zcl_changed.clas.abap"}, position: {line: 2, character: 19}});
+    expect(reg.findIssues().filter(i => i.getKey() === "check_syntax").map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("updateFile, the syntax results of the other objects are kept", () => {
+    const reg = new Registry().addFiles([new MemoryFile("zchanged.prog.abap", "WRITE 'before'."),
+      new MemoryFile("zother.prog.abap", "WRITE 'other'.")]).parse();
+    const syntax = (name: string) => new SyntaxLogic(reg, reg.getObject("PROG", name) as ABAPObject).run();
+    const changed = syntax("ZCHANGED");
+    const other = syntax("ZOTHER");
+
+    reg.updateFile(new MemoryFile("zchanged.prog.abap", "WRITE 'after'."));
+    reg.parse();
+    expect(syntax("ZCHANGED")).to.not.equal(changed);
+    expect(syntax("ZOTHER")).to.equal(other);
+  });
+
   it("objects set dirty directly, findIssues() parses them again", () => {
     // like the CLI after applying quick fixes, it clears the syntax results this way
     const reg = new Registry().addFile(new MemoryFile("zfoo.prog.abap", "moo boo"));

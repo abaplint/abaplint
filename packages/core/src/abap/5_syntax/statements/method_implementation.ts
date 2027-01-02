@@ -7,6 +7,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Visibility} from "../../4_file_information/visibility";
 import {ClassDefinition} from "../../types/class_definition";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class MethodImplementation implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -14,7 +15,7 @@ export class MethodImplementation implements StatementSyntax {
 
     const className = input.scope.getName();
     const methodToken = node.findFirstExpression(Expressions.MethodName)!.getFirstToken();
-    const methodName = methodToken?.getStr();
+    const methodName = removeEscape(methodToken.getStr());
 
     const classDefinition = input.scope.findClassDefinition(className);
     if (classDefinition === undefined) {

@@ -8,6 +8,6 @@ export class FormParamName extends Expression {
 
     // dashes in form parameter names allowed, intention is not to support this
     // but avoid the structural errors
-    return seq(r, starPrio(seq(tok(Dash), r)));
+    return seq(reg(/^!?[\w$&\*%\/]+$/), starPrio(seq(tok(Dash), r)));
   }
 }

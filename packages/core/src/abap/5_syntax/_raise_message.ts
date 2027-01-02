@@ -5,6 +5,7 @@ import {IClassDefinition} from "../types/_class_definition";
 import {CurrentScope} from "./_current_scope";
 import {ObjectOriented} from "./_object_oriented";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
+import {removeEscape} from "../4_file_information/_identifier";
 
 const T100_INTERFACES = new Set(["IF_T100_MESSAGE", "IF_T100_DYN_MSG"]);
 // the root exception classes, they implement IF_MESSAGE and IF_SERIALIZABLE_OBJECT, but not the T100 interfaces
@@ -61,7 +62,7 @@ export class RaiseMessage {
   private static checkTextid(node: StatementNode | ExpressionNode, keyword: string, input: SyntaxInput): boolean {
     for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) ?? []) {
       const name = p.findDirectExpression(Expressions.ParameterName)?.getFirstToken();
-      if (name?.getStr().toUpperCase() === "TEXTID") {
+      if (name && removeEscape(name.getStr()).toUpperCase() === "TEXTID") {
         const message = keyword + " with MESSAGE, TEXTID cannot be passed";
         input.issues.push(syntaxIssue(input, name, message));
         return false;

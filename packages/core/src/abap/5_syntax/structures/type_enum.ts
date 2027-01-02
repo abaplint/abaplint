@@ -3,7 +3,7 @@ import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
 import {IntegerType, IStructureComponent, StructureType, UnknownType} from "../../types/basic";
-import {Identifier} from "../../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../../4_file_information/_identifier";
 import {BasicTypes} from "../basic_types";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {EnumConstant, EnumType} from "../../types/basic/enum_type";
@@ -28,7 +28,7 @@ export class TypeEnum {
     }
 
     const name = begin.findFirstExpression(Expressions.NamespaceSimpleName);
-    let qualifiedName = name?.concatTokens();
+    let qualifiedName = name && removeEscape(name.concatTokens());
     if (qualifiedName !== undefined
         && (input.scope.getType() === ScopeType.ClassDefinition
           || input.scope.getType() === ScopeType.Interface)) {

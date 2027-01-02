@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, operands of DELETE, GET and SET DATASET", () => {
   const expectError = (abap: string, message: string) => {

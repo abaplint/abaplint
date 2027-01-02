@@ -36,6 +36,7 @@ import {releaseAtLeast, releaseText} from "../../version";
 import {DDIC} from "../../ddic";
 import {cloneType} from "../types/basic/_clone_type";
 import {EnumType} from "../types/basic/enum_type";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export class BasicTypes {
   /** the constants found by resolveConstant for chains with "->" */
@@ -169,7 +170,7 @@ export class BasicTypes {
       throw new Error("resolveLikeName, chain undefined");
     }
 
-    const fullName = chain.concatTokens();
+    const fullName = removeEscape(chain.concatTokens());
     let children = [...chain.getChildren()];
 
     if (children.length === 0) {
@@ -182,7 +183,7 @@ export class BasicTypes {
         || this.isReferenceInComponent(chain)) {
       type = FieldChain.runSyntax(chain, this.input, ReferenceType.TypeReference, false, true);
     } else {
-      const name = children[0].getFirstToken().getStr();
+      const name = removeEscape(children[0].getFirstToken().getStr());
       // the name of the variable can contain dashes, eg. "sy-repid"
       const start = findLikeStart(children, this.input.scope);
       const found = start.variable;
@@ -283,7 +284,7 @@ export class BasicTypes {
       return cloneType(chain, qualifiedName);
     }
 
-    const chainText = typeName.concatTokens().toUpperCase();
+    const chainText = removeEscape(typeName.concatTokens()).toUpperCase();
     const f = this.input.scope.getDDIC().lookupBuiltinType(chainText, length, decimals, qualifiedName);
     // a built-in type newer than the configured release does not exist, a local type with the same name is used instead
     const required = f === undefined ? undefined : DDIC.builtinTypeRelease(chainText);
@@ -352,9 +353,9 @@ export class BasicTypes {
     let qualifiedName: string | undefined = undefined;
     if (node.get() instanceof Statements.Type) {
       if (this.input.scope.isTypePool() === true) {
-        qualifiedName = name.getStr();
+        qualifiedName = removeEscape(name.getStr());
       } else {
-        qualifiedName = (qualifiedNamePrefix || "") + name.getStr();
+        qualifiedName = (qualifiedNamePrefix || "") + removeEscape(name.getStr());
         if (this.input.scope.getType() === ScopeType.ClassDefinition
             || this.input.scope.getType() === ScopeType.Interface) {
           qualifiedName = this.input.scope.getName() + "=>" + qualifiedName;
@@ -540,7 +541,7 @@ export class BasicTypes {
       options.keyType = Types.TableKeyType.default;
       return new Types.TableType(structure, options);
     } else if (typename && this.isRAPTableFor(text)) {
-      return this.rapTableFor(typename.concatTokens());
+      return this.rapTableFor(removeEscape(typename.concatTokens()));
     }
 
     // fallback to old style syntax, OCCURS etc
@@ -616,7 +617,7 @@ export class BasicTypes {
       if (e === undefined) {
         // old style, eg "LIKE LINE OF tab OCCURS 0 WITH HEADER LINE", it is parsed as TypeName
         e = typeName;
-        name = typeName?.concatTokens();
+        name = typeName && removeEscape(typeName.concatTokens());
       }
 
       const type = this.resolveLikeName(e, false);
@@ -646,7 +647,7 @@ export class BasicTypes {
       if (type.isGeneric() === true && !(type instanceof TableType)) {
         throw new Error("LIKE REF TO not possible, \"" + name + "\" is generic");
       }
-      return new Types.DataReference(type, name);
+      return new Types.DataReference(type, name && removeEscape(name));
     } else if (text === "TYPE STANDARD TABLE"
         || text === "TYPE SORTED TABLE"
         || text === "TYPE HASHED TABLE"
@@ -847,7 +848,7 @@ export class BasicTypes {
   // todo, rewrite this method
   private resolveTypeChain(expr: ExpressionNode): AbstractType | undefined {
 
-    const chainText = expr.concatTokens().toUpperCase();
+    const chainText = removeEscape(expr.concatTokens()).toUpperCase();
     if (chainText.includes("-")) {
       // workaround for stuff like "sy-repid"
       const built = this.input.scope.findType(chainText);
@@ -1040,7 +1041,7 @@ export class BasicTypes {
 
     const firstNode = expr.getFirstChild()!;
     const firstToken = firstNode.getFirstToken();
-    const firstName = firstToken.getStr();
+    const firstName = removeEscape(firstToken.getStr());
     if (firstNode.get() instanceof Expressions.SourceFieldSymbol) {
       return this.notConstant(expr, firstToken);
     } else if (firstNode.get() instanceof Expressions.SourceField) {
@@ -1178,7 +1179,7 @@ export class BasicTypes {
       return undefined;
     }
 
-    const name = chain.getFirstToken().getStr();
+    const name = removeEscape(chain.getFirstToken().getStr());
     if (chain.getChildren().length === 1) {
       if (name.toUpperCase() === "OBJECT") {
         return new Types.GenericObjectReferenceType();
@@ -1203,7 +1204,7 @@ export class BasicTypes {
       throw new Error(`A generic type cannot be specified after "REF TO"`);
     } else if (found && !(found instanceof Types.UnknownType)) {
       return new Types.DataReference(found);
-    } else if (chain.concatTokens().toUpperCase() === "DATA") {
+    } else if (removeEscape(chain.concatTokens()).toUpperCase() === "DATA") {
       return new Types.DataReference(new Types.DataType());
     } else if (found instanceof Types.UnknownType && name.toUpperCase() === "ME") {
       // "REF TO me=>ty", me is not a class or interface whatever the error namespace
@@ -1329,7 +1330,7 @@ export class BasicTypes {
       found = BasicTypes.behindReference.get(chain);
       next = arrow + 2;
     } else if (isClass) {
-      const className = children[0].concatTokens();
+      const className = removeEscape(children[0].concatTokens());
       const attribute = children[2].concatTokens();
       const inside = isDefinitionOf(this.input.scope, className);
       found = inside
@@ -1368,7 +1369,7 @@ export class BasicTypes {
         return fieldLengthIssue;
       }
     }
-    const builtin = text.startsWith("TYPE") ? text.substring(4).trim() : "";
+    const builtin = text.startsWith("TYPE") ? removeEscape(text.substring(4).trim()) : "";
     if (length !== undefined && ["C", "N", "X", "P"].includes(builtin) === false) {
       return syntaxIssue(this.input, length.getFirstToken(), "\"LENGTH\" can only be specified for types C, N, X, or P");
     } else if (decimals !== undefined && builtin !== "P") {
@@ -1382,7 +1383,7 @@ export class BasicTypes {
   // which is an error in classes and interfaces. Any other type is an error
   private checkFieldLength(node: StatementNode | ExpressionNode, text: string) {
     const typeNameExpression = node.findFirstExpression(Expressions.TypeName);
-    const typeName = typeNameExpression?.concatTokens().toUpperCase() ?? "";
+    const typeName = removeEscape(typeNameExpression?.concatTokens() ?? "").toUpperCase();
     if (typeNameExpression === undefined
         || text.includes(" REF TO ")
         || ["C", "N", "X", "P"].includes(typeName)) {
@@ -1406,7 +1407,7 @@ export class BasicTypes {
 
   // the length has to be a number, and one the type can have
   private checkLengthValue(node: StatementNode | ExpressionNode, typeName: ExpressionNode | undefined, length: number | undefined) {
-    const type = typeName === undefined ? "C" : typeName.concatTokens().toUpperCase();
+    const type = typeName === undefined ? "C" : removeEscape(typeName.concatTokens()).toUpperCase();
     const maxLength: {[type: string]: number} = {"C": 262143, "N": 262143, "X": 524287, "P": 16, "I": 524287};
     const max = maxLength[type];
     const operand = this.findLengthOperand(node);
@@ -1518,7 +1519,7 @@ export class BasicTypes {
     const isClass = first.get() instanceof Expressions.ClassName;
     const constant = findConstant(chain, this.input);
     if (isClass) {
-      const className = first.concatTokens();
+      const className = removeEscape(first.concatTokens());
       const def = this.input.scope.findObjectDefinition(className);
       if (def === undefined) {
         if (this.input.scope.getDDIC().inErrorNamespace(className) === false) {
@@ -1556,6 +1557,7 @@ export class BasicTypes {
     const chain = dynamic.findDirectExpression(Expressions.FieldChain);
     const constant = dynamic.findDirectExpression(Expressions.Constant);
     const name = dynamic.getChildren().slice(1, -1).map(c => c.concatTokens()).join("");
+    Dynamic.checkNotEscaped(dynamic, this.input);
 
     if (/^text-\w{3}$/i.test(name)) {
       return; // a text symbol, also with a structure "text", it is parsed as a field chain
@@ -1563,7 +1565,7 @@ export class BasicTypes {
 
     let type: AbstractType | undefined = undefined; // a number with a sign, "(-1)"
     if (chain !== undefined) {
-      type = TypeUtils.withoutHeader(Dynamic.runSyntax(dynamic, this.input));
+      type = TypeUtils.withoutHeader(Dynamic.runSyntax(dynamic, this.input, true));
     } else if (constant !== undefined) {
       type = Constant.runSyntax(constant, this.input);
     }

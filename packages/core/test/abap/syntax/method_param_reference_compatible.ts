@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti, runProgram} from "./syntax";
+import {runMulti, runProgram} from "./_syntax_utils";
 
 // a data object passed to a by-reference IMPORTING parameter with a complete elementary type must be compatible
 const header = `

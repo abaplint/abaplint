@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 import {Release} from "../../../src/version";
 
 describe("syntax.ts, predicate function as the operand of a comparison", () => {

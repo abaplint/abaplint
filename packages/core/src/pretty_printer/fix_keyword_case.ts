@@ -6,18 +6,18 @@ import * as Tokens from "../abap/1_lexer/tokens";
 import {IConfiguration} from "../_config";
 
 export class FixCase {
-  private fileContents: string;
+  private readonly lines: string[];
   private readonly config: IConfiguration;
   private readonly keywordCase: KeywordCase;
 
   public constructor(fileContents: string, config: IConfiguration) {
     this.keywordCase = new KeywordCase();
     this.keywordCase.setConfig(config.readByRule(this.keywordCase.getMetadata().key));
-    this.fileContents = fileContents;
+    this.lines = fileContents.split("\n");
     this.config = config;
   }
 
-  public execute(statement: StatementNode | ExpressionNode): string {
+  public execute(statement: StatementNode | ExpressionNode): void {
     for (const child of statement.getChildren()) {
       if (child instanceof TokenNodeRegex) {
         const token = child.get();
@@ -38,8 +38,10 @@ export class FixCase {
         throw new Error("pretty printer, traverse, unexpected node type");
       }
     }
+  }
 
-    return this.fileContents;
+  public getResult(): string {
+    return this.lines.join("\n");
   }
 
   private formatNonKeyword(str: string): string {
@@ -54,12 +56,9 @@ export class FixCase {
   }
 
   private replaceString(pos: Position, str: string) {
-    const lines = this.fileContents.split("\n");
-    const line = lines[pos.getRow() - 1];
+    const line = this.lines[pos.getRow() - 1];
 
-    lines[pos.getRow() - 1] = line.substring(0, pos.getCol() - 1) + str + line.substring(pos.getCol() + str.length - 1);
-
-    this.fileContents = lines.join("\n");
+    this.lines[pos.getRow() - 1] = line.substring(0, pos.getCol() - 1) + str + line.substring(pos.getCol() + str.length - 1);
   }
 
 }

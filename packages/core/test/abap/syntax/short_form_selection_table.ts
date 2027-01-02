@@ -3,7 +3,7 @@ import {Release} from "../../../src/version";
 import {ManyParentheses, PreferIsNot} from "../../../src/rules";
 import {Registry} from "../../../src/registry";
 import {MemoryFile} from "../../../src/files/memory_file";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const definitions = `
 DATA gv_num TYPE i.

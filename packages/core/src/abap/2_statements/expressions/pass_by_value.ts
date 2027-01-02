@@ -1,13 +1,16 @@
-import {seq, tok, Expression} from "../combi";
+import {seq, tok, altPrio, failCombinator, regex as reg, Expression} from "../combi";
 import {ParenLeft, ParenRightW} from "../../1_lexer/tokens";
 import {FormParamName} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 
 export class PassByValue extends Expression {
   public getRunnable(): IStatementRunnable {
-    const value = seq("VALUE",
+    // the escape character can be in front of VALUE, but not inside the parentheses
+    const escaped = seq(reg(/^!/), failCombinator());
+
+    const value = seq(altPrio("VALUE", "!VALUE"),
                       tok(ParenLeft),
-                      FormParamName,
+                      altPrio(escaped, FormParamName),
                       tok(ParenRightW));
 
     return value;

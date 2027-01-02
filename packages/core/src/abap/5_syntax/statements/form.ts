@@ -4,16 +4,17 @@ import {ScopeType} from "../_scope_type";
 import {FormName} from "../../2_statements/expressions";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Form implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const nameExpression = node.findDirectExpression(FormName);
-    const name = nameExpression?.concatTokens();
-    if (nameExpression === undefined || name === undefined) {
+    if (nameExpression === undefined) {
       const message = "Form, could not find name";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
     }
+    const name = removeEscape(nameExpression.concatTokens());
     if (name.length > 30) {
       const message = "FORM name longer than 30 characters";
       input.issues.push(syntaxIssue(input, nameExpression.getFirstToken(), message));
