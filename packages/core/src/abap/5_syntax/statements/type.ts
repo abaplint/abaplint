@@ -7,6 +7,7 @@ import {TypeTable} from "../expressions/type_table";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {voidIfGeneric} from "../_generic_definition";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Type {
   public static checkName(name: AbstractToken, input: SyntaxInput, qualifiedNamePrefix?: string): void {
@@ -38,7 +39,7 @@ export class Type {
       }
 
       if (input.scope.isAnyOO() && found.getType() instanceof PackedType) {
-        const concat = node.concatTokens().toUpperCase();
+        const concat = node.concatTokens().toUpperCase().replace(" TYPE !", " TYPE ");
         if ((concat.includes(" TYPE P ") || concat.includes(" TYPE P."))
             && concat.includes(" DECIMALS ") === false) {
           const message = "Specify DECIMALS in OO context for packed";
@@ -88,7 +89,7 @@ export class Type {
         || !(children[1].get() instanceof Expressions.TypeName)) {
       return undefined;
     }
-    const name = children[1].concatTokens().toUpperCase();
+    const name = removeEscape(children[1].concatTokens()).toUpperCase();
     if (["C", "N", "X", "P"].includes(name)) {
       return children[1].getFirstToken();
     }

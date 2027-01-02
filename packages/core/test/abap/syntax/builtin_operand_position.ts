@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 import {Release} from "../../../src/version";
 
 const program = (body: string): string => `

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, boolc( ) and xsdbool( ) as the work area of APPEND and INSERT", () => {
   const program = (type: string, statement: string): string => `

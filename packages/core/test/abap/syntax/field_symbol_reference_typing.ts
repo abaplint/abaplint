@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 // a field symbol or a data reference with a complete type takes only data objects of a type that fits it
 const header = `

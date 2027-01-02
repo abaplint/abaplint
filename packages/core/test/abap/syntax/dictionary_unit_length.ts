@@ -7,7 +7,7 @@ import {DDIC} from "../../../src/ddic";
 import {CharacterType, StructureType, TableType} from "../../../src/abap/types/basic";
 import {AbstractType} from "../../../src/abap/types/basic/_abstract_type";
 import {DataElement, Domain, Table, TableType as TableTypeObject} from "../../../src/objects";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 // a dictionary type of the data type UNIT has 2 or 3 characters, the types next to it have a fixed length
 

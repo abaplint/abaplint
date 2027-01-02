@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti, runProgram} from "./syntax";
+import {runMulti, runProgram} from "./_syntax_utils";
 
 const message = (type: string) => `Field type "${type}" does not permit substrings to be accessed`;
 

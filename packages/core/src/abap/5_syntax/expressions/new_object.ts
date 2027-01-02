@@ -19,6 +19,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CreateObject} from "../statements/create_object";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class NewObject {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType {
@@ -29,7 +30,7 @@ export class NewObject {
     if (typeToken === undefined) {
       throw new Error("NewObject, child TypeNameOrInfer not found");
     }
-    const typeName = typeExpr?.concatTokens();
+    const typeName = typeExpr && removeEscape(typeExpr.concatTokens());
 
     if (typeName === undefined) {
       throw new AssertError("NewObject, child TypeNameOrInfer not found");
@@ -245,7 +246,7 @@ export class NewObject {
   private static duplicateComponent(node: ExpressionNode, input: SyntaxInput): boolean {
     const names = new Set<string>();
     for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findDirectExpressions(Expressions.ParameterS) || []) {
-      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
+      const name = removeEscape(p.findDirectExpression(Expressions.ParameterName)?.concatTokens() ?? "").toUpperCase();
       if (name && names.has(name)) {
         const message = "Duplicate field assignment";
         input.issues.push(syntaxIssue(input, p.getFirstToken(), message));
@@ -281,7 +282,7 @@ export class NewObject {
     }
 
     for (const p of parameters?.findDirectExpressions(Expressions.ParameterS) || []) {
-      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
+      const name = removeEscape(p.findDirectExpression(Expressions.ParameterName)?.concatTokens() ?? "");
       const component = type instanceof StructureType && name ? type.getComponentByName(name) : undefined;
       Source.runSyntax(p.findDirectExpression(Expressions.Source), input, component ?? type);
     }
@@ -306,7 +307,7 @@ export class NewObject {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      const sourceType = Source.runSyntax(source, input, type);
+      const sourceType = Source.runSyntax(source, {...input, actualParameter: source}, type);
       if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

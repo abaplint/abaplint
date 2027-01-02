@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const setup = `
 TYPES sorted_generic TYPE SORTED TABLE OF i.

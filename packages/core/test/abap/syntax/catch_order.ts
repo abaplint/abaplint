@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import {Issue} from "../../../src/issue";
-import {runMulti, runProgram} from "./syntax";
+import {runMulti, runProgram} from "./_syntax_utils";
 
 function runLocal(catches: string): Issue[] {
   return runProgram(`

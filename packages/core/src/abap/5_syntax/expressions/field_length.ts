@@ -5,6 +5,7 @@ import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {UTCLongType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {constantNumber} from "../_constant_operand";
+import {checkNotEscaped} from "../_escape_character";
 import {FieldChain} from "./field_chain";
 
 export class FieldLength {
@@ -38,6 +39,7 @@ export class FieldLength {
 
 // An offset or length is converted to i, which a time stamp of type utclong cannot be
 export function checkOffsetLengthType(type: AbstractType | undefined, field: ExpressionNode, input: SyntaxInput): void {
+  checkNotEscaped(field, input);
   if (type instanceof UTCLongType) {
     const message = `"${field.concatTokens()}" of type utclong cannot be used as an offset or length`;
     input.issues.push(syntaxIssue(input, field.getFirstToken(), message));

@@ -8,6 +8,7 @@ import {TypeUtils} from "../_type_utils";
 import {FieldChain} from "../expressions/field_chain";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkNotEscaped} from "../_escape_character";
 import {FieldName} from "../expressions/field_name";
 import {BuiltInCall} from "../_builtin_call";
 import {UTCLongType} from "../../types/basic";
@@ -53,6 +54,11 @@ export class Write implements StatementSyntax {
 
     for (const s of Dynamic.findOutsideTableExpressions(node)) {
       Dynamic.runSyntax(s, input);
+    }
+
+    const length = node.findDirectExpression(Expressions.WriteOffsetLength)?.findExpressionAfterToken("(");
+    if (length) {
+      checkNotEscaped(length, input);
     }
 
     // "COLOR = var"
