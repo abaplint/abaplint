@@ -12,6 +12,7 @@ import {TypedIdentifier} from "../types/_typed_identifier";
 import {Visibility} from "../4_file_information/visibility";
 import {IReferenceExtras} from "./_reference";
 import {ClassDefinition} from "../types";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // todo, think some of the public methods can be made private
 // todo: changet this class to static? for performance
@@ -149,7 +150,7 @@ export class ObjectOriented {
     if (className === undefined) {
       throw new Error("findClassName, unexpected node type");
     }
-    return className.getFirstToken().getStr();
+    return removeEscape(className.getFirstToken().getStr());
   }
 
   public findInterfaces(cd: IClassDefinition | IInterfaceDefinition): readonly {name: string, partial: boolean}[] {

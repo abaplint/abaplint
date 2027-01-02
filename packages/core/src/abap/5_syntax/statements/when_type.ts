@@ -7,6 +7,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {Target} from "../expressions/target";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class WhenType implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -16,7 +17,7 @@ export class WhenType implements StatementSyntax {
     }
 
     let type: AbstractType | undefined;
-    const className = nameToken.getStr().toUpperCase();
+    const className = removeEscape(nameToken.getStr()).toUpperCase();
     const found = input.scope.existsObject(className);
     if (found?.id) {
       type = new ObjectReferenceType(found.id);

@@ -10,6 +10,7 @@ import {definitionToken} from "../_dashed_variable";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {VoidType} from "../../types/basic";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Constant {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier {
@@ -39,8 +40,8 @@ export class Constant {
         const message = "not possible to have a name with only digits";
         input.issues.push(syntaxIssue(input, fallback.getFirstToken(), message));
       }
-      if (this.isNameTooLong(fallback.concatTokens())) {
-        const message = "CONSTANTS name too long, " + fallback.concatTokens();
+      if (this.isNameTooLong(removeEscape(fallback.concatTokens()))) {
+        const message = "CONSTANTS name too long, " + removeEscape(fallback.concatTokens());
         input.issues.push(syntaxIssue(input, fallback.getFirstToken(), message));
       }
       return new TypedIdentifier(definitionToken(fallback), input.filename, new UnknownType("constant, fallback"));

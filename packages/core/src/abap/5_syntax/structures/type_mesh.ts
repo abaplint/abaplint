@@ -8,6 +8,7 @@ import {BasicTypes} from "../basic_types";
 import {Type} from "../statements/type";
 import {ScopeType} from "../_scope_type";
 import {SyntaxInput} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class TypeMesh {
   public runSyntax(node: StructureNode, input: SyntaxInput): TypedIdentifier | undefined {
@@ -27,7 +28,7 @@ export class TypeMesh {
       }
       const ctyp = c.get();
       if (ctyp instanceof Statements.Type) {
-        const found = new Type().runSyntax(c, input, name.getStr() + "-");
+        const found = new Type().runSyntax(c, input, removeEscape(name.getStr()) + "-");
         if (found) {
           components.push({name: found.getName(), type: found.getType()});
         }
@@ -39,7 +40,7 @@ export class TypeMesh {
       }
     }
 
-    let qualifiedName = name.getStr();
+    let qualifiedName = removeEscape(name.getStr());
     if (input.scope.getType() === ScopeType.ClassDefinition
         || input.scope.getType() === ScopeType.Interface) {
       qualifiedName = input.scope.getName() + "=>" + qualifiedName;

@@ -7,6 +7,7 @@ import {Dynamic} from "../expressions/dynamic";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Identifier} from "../../1_lexer/tokens";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class SelectOption implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -22,8 +23,9 @@ export class SelectOption implements StatementSyntax {
       nameToken = new Identifier(nameToken.getStart(), fullName);
     }
 
-    if (nameToken && nameToken.getStr().length > 8) {
-      const message = "Select-option name too long, " + nameToken.getStr();
+    const name = removeEscape(nameToken.getStr());
+    if (name.length > 8) {
+      const message = "Select-option name too long, " + name;
       input.issues.push(syntaxIssue(input, nameToken, message));
       return;
     }
@@ -53,7 +55,7 @@ export class SelectOption implements StatementSyntax {
                             [IdentifierMeta.SelectOption]));
     }
 
-    const magicName = "%_" + nameToken.getStr() + "_%_app_%";
+    const magicName = "%_" + name + "_%_app_%";
     const magicToken = new Identifier(nameToken.getStart(), magicName);
     input.scope.addIdentifier(new TypedIdentifier(magicToken, input.filename, VoidType.get("SELECT-OPTION magic")));
   }

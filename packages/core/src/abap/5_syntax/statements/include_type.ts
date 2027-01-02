@@ -9,6 +9,7 @@ import {TypedIdentifier} from "../../types/_typed_identifier";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {ReferenceType} from "../_reference";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class IncludeType {
   public runSyntax(node: StatementNode, input: SyntaxInput): IStructureComponent[] | VoidType | UnknownType {
@@ -31,7 +32,8 @@ export class IncludeType {
     // the type of the include, without the name of the group and the suffix
     const included = ityp;
 
-    const as = node.findExpressionAfterToken("AS")?.concatTokens();
+    const group = node.findExpressionAfterToken("AS")?.concatTokens();
+    const as = group && removeEscape(group);
     if (as && ityp instanceof StructureType) {
       ityp = new StructureType(ityp.getComponents().concat([{
         name: as,
