@@ -12,6 +12,7 @@ import {MethodCallParam} from "./method_call_param";
 import {IReferenceExtras, ReferenceType} from "../_reference";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
+import {Dereference} from "./dereference";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {checkBinaryFloatingArgument} from "./_check_binary_floating_argument";
@@ -163,6 +164,13 @@ export class MethodCallChain {
         }
       } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.ComponentName) {
         context = ComponentName.runSyntax(context, current, input);
+      } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.Dereference) {
+        if (current === children[1] && first.get() instanceof Expressions.NewObject) {
+          const message = "NEW cannot be dereferenced directly";
+          input.issues.push(syntaxIssue(input, current.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+        context = Dereference.runSyntax(current, context, input);
       } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.AttributeName) {
         context = AttributeName.runSyntax(context, current, input, ReferenceType.DataReadReference);
       }
