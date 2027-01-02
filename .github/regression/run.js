@@ -181,7 +181,10 @@ async function setupMirrors() {
 }
 
 async function runAll() {
-  await setupMirrors();
+  // only on GitHub Actions, never change how git resolves URLs when running locally
+  if (process.env.GITHUB_ACTIONS === "true") {
+    await setupMirrors();
+  }
 
   const queue = [...repos];
   const worker = async () => {
