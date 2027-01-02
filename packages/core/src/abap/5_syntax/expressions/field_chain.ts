@@ -9,6 +9,8 @@ import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
+import {findLikeStart, findOpenAttribute} from "../_open_structure";
+import {findChainStart} from "../_dashed_variable";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -16,6 +18,7 @@ import {SourceField} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FieldChain {
   private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
@@ -26,27 +29,13 @@ export class FieldChain {
     return this.substrings.get(node);
   }
 
+  /** isDeclaration: the chain is part of a declaration, eg. behind LIKE, see findLikeStart */
   public static runSyntax(
     node: ExpressionNode,
     input: SyntaxInput,
     refType?: ReferenceType | ReferenceType[] | undefined,
-    allowGenericDeference = false): AbstractType | undefined {
-
-    if (node.getFirstChild()?.get() instanceof Expressions.SourceField
-        && node.findDirectExpression(Expressions.ComponentName)) {
-      // workaround for names with dashes, eg. "sy-repid"
-      const concat = node.concatTokens().replace(/ /g, "");
-      const offset = node.findDirectExpression(Expressions.FieldOffset)?.concatTokens().replace(/ /g, "") || "";
-      const length = node.findDirectExpression(Expressions.FieldLength)?.concatTokens().replace(/ /g, "") || "";
-      const found = input.scope.findVariable(concat.replace(offset, "").replace(length, ""));
-      if (found) {
-        if (refType) {
-          input.scope.addReference(node.getFirstToken(), found, refType, input.filename);
-        }
-        // this is not completely correct, but will work, dashes in names is a mess anyhow
-        return found.getType();
-      }
-    }
+    allowGenericDeference = false,
+    isDeclaration = false): AbstractType | undefined {
 
     const extractField = this.extractField(node, input);
     if (extractField !== undefined) {
@@ -55,16 +44,27 @@ export class FieldChain {
 
     let context: AbstractType | undefined;
     const children = node.getChildren();
-    context = this.findTop(children[0], input, refType);
+    // the name of the variable can contain dashes, eg. "sy-repid"
+    const findStart = isDeclaration ? findLikeStart : findChainStart;
+    const start = children[0].get() instanceof Expressions.SourceField ? findStart(children, input.scope) : undefined;
+    const first = start?.next ?? 1;
+    if (start?.variable && (first > 1 || start.notInScope === true)) {
+      context = start.variable.getType();
+      if (refType) {
+        input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);
+      }
+    } else {
+      context = this.findTop(children[0], input, refType);
+    }
 
     if (TableExpression.checkOffsetAfter(input, children)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let prev = children[0].concatTokens();
+    let prev = children.slice(0, first).map(c => c.concatTokens()).join("");
     let afterTableExpression = false;
     let whole: AbstractType | undefined = undefined;
-    for (let i = 1; i < children.length; i++) {
+    for (let i = first; i < children.length; i++) {
       const current = children[i];
       if (current === undefined) {
         break;
@@ -151,7 +151,13 @@ export class FieldChain {
       } else if (current.get() instanceof Expressions.TableBody && context instanceof TableType) {
         context = new TableType(context.getRowType(), {...context.getOptions(), withHeader: false});
       } else if (current.get() instanceof Expressions.AttributeName) {
-        context = AttributeName.runSyntax(context, current, input, refType);
+        const open = findOpenAttribute(context, children, i, input.scope);
+        if (open) {
+          input.scope.addReference(current.getFirstToken(), open, refType, input.filename);
+          context = open.getType();
+        } else {
+          context = AttributeName.runSyntax(context, current, input, refType);
+        }
       } else if ((current.get() instanceof Expressions.FieldOffset || current.get() instanceof Expressions.FieldLength)
           && current instanceof ExpressionNode) {
         whole = whole ?? context;
@@ -224,7 +230,7 @@ export class FieldChain {
       return SourceField.runSyntax(node, input, type);
     } else if (node.get() instanceof Expressions.ClassName) {
       const classTok = node.getFirstToken();
-      const classNam = classTok.getStr();
+      const classNam = removeEscape(classTok.getStr());
       if (classNam.toUpperCase() === "OBJECT") {
         return new GenericObjectReferenceType();
       }

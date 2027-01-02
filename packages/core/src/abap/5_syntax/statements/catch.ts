@@ -11,8 +11,15 @@ import {TypeUtils} from "../_type_utils";
 import {IClassDefinition} from "../../types/_class_definition";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {superClassChain} from "../_super_classes";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Catch implements StatementSyntax {
+  /** REF TO CX_ROOT, void if the class is not known */
+  public static rootType(input: SyntaxInput): AbstractType {
+    const root = input.scope.findClassDefinition("CX_ROOT");
+    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+  }
+
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const target = node.findDirectExpression(Expressions.Target);
     const inline = target?.findDirectExpression(Expressions.InlineData);
@@ -24,7 +31,7 @@ export class Catch implements StatementSyntax {
     const names = new Set<string>();
     for (const c of node.findDirectExpressions(Expressions.ClassName)) {
       const token = c.getFirstToken();
-      const className = token.getStr().toUpperCase();
+      const className = removeEscape(token.getStr()).toUpperCase();
       const found = input.scope.existsObject(className);
       if (found?.id) {
         input.scope.addReference(token, found.id, ReferenceType.ObjectOrientedReference, input.filename);
@@ -65,7 +72,7 @@ export class Catch implements StatementSyntax {
       if (targetType instanceof ObjectReferenceType) {
         for (const c of node.findDirectExpressions(Expressions.ClassName)) {
           const token = c.getFirstToken();
-          const className = token.getStr().toUpperCase();
+          const className = removeEscape(token.getStr()).toUpperCase();
           const found = input.scope.existsObject(className);
           if (found?.id) {
             const catchType = new ObjectReferenceType(found.id);
@@ -114,8 +121,7 @@ export class Catch implements StatementSyntax {
     if (current !== undefined) {
       return new ObjectReferenceType(current);
     }
-    const root = input.scope.findClassDefinition("CX_ROOT");
-    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+    return Catch.rootType(input);
   }
 
   private isSuperClass(candidate: IClassDefinition, cls: IClassDefinition, input: SyntaxInput): boolean {

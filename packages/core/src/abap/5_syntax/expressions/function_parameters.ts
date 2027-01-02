@@ -7,6 +7,7 @@ import {ReferenceType} from "../_reference";
 import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType} from "../../types/basic";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FunctionParameters {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -81,7 +82,8 @@ export class FunctionParameters {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
         const name = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName) : undefined;
-        checkSuppliedOnce(input, name?.getFirstToken(), name?.concatTokens().toUpperCase(), supplied, "Function module parameter");
+        const upper = name && removeEscape(name.concatTokens()).toUpperCase();
+        checkSuppliedOnce(input, name?.getFirstToken(), upper, supplied, "Function module parameter");
       }
     }
 
@@ -100,6 +102,6 @@ export class FunctionParameters {
       }
       name += c.concatTokens();
     }
-    return name.toUpperCase();
+    return removeEscape(name).toUpperCase();
   }
 }

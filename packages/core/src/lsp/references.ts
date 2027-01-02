@@ -16,7 +16,11 @@ export class References {
     this.reg = reg;
   }
 
-  public references(pos: ITextDocumentPositionParams): LServer.Location[] {
+  /** @param implicit include the positions that do not name the identifier, eg. the keyword RETURN */
+  public references(pos: ITextDocumentPositionParams, implicit = true): LServer.Location[] {
+    // the syntax of all objects is run below, the changed ones must be parsed first
+    this.reg.parse();
+
     const file = LSPUtils.getABAPFile(this.reg, pos.textDocument.uri);
     if (file === undefined) {
       return [];
@@ -36,20 +40,21 @@ export class References {
       return [];
     }
 
-    const locs = this.search(lookup.definitionId, lookup.scope);
+    const locs = this.search(lookup.definitionId, lookup.scope, implicit);
     return locs.map(LSPUtils.identiferToLocation);
   }
 
 ////////////////////////////////////////////
 
 // todo, cleanup this mehtod, some of the method parameters are not used anymore?
-  private search(identifier: Identifier, node: ISpaghettiScopeNode, exitAfterFound = false, removeDuplicates = true): Identifier[] {
+  private search(identifier: Identifier, node: ISpaghettiScopeNode, implicit: boolean,
+                 exitAfterFound = false, removeDuplicates = true): Identifier[] {
     let ret: Identifier[] = [];
 
     // todo, this first assumes that the identifier is a variable?
     const stype = node.getIdentifier().stype;
     if (stype === ScopeType.Method || stype === ScopeType.FunctionModule || stype === ScopeType.Form) {
-      ret = this.findReferences(node, identifier);
+      ret = this.findReferences(node, identifier, implicit);
     }
     if (ret.length > 1 && exitAfterFound === true) {
       return ret;
@@ -60,7 +65,7 @@ export class References {
         if (this.reg.isDependency(o)) {
           continue; // do not search in dependencies
         }
-        ret.push(...this.findReferences(new SyntaxLogic(this.reg, o).run().spaghetti.getTop(), identifier));
+        ret.push(...this.findReferences(new SyntaxLogic(this.reg, o).run().spaghetti.getTop(), identifier, implicit));
       }
     }
 
@@ -82,7 +87,7 @@ export class References {
     });
   }
 
-  private findReferences(node: ISpaghettiScopeNode, identifier: Identifier): Identifier[] {
+  private findReferences(node: ISpaghettiScopeNode, identifier: Identifier, implicit: boolean): Identifier[] {
     const ret: Identifier[] = [];
 
     if (node.getIdentifier().stype !== ScopeType.BuiltIn) {
@@ -103,14 +108,14 @@ export class References {
       }
 
       for (const r of node.getData().references) {
-        if (r.resolved?.equals(identifier)) {
+        if ((implicit || r.extra?.implicit !== true) && r.resolved?.equals(identifier)) {
           ret.push(r.position);
         }
       }
     }
 
     for (const c of node.getChildren()) {
-      ret.push(...this.findReferences(c, identifier));
+      ret.push(...this.findReferences(c, identifier, implicit));
     }
 
     return ret;

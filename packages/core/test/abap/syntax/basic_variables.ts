@@ -2065,11 +2065,11 @@ SELECT SINGLE @lv_int FROM t100 INTO @DATA(lv_result).`;
     expect((identifier!.getType() as Basic.VoidType).getVoided()).to.not.equal(CheckSyntaxKey);
   });
 
-  it("SELECT SINGLE host variable arithmetic into inline field, voided", () => {
+  it("SELECT SINGLE host variable arithmetic into inline field", () => {
     const abap = `
 DATA lv_int TYPE i.
 SELECT SINGLE @lv_int + 1 FROM zsel_cond INTO @DATA(lv_result).`;
-    expectVoid(runSelCond(abap, "lv_result"));
+    expect(runSelCond(abap, "lv_result")!.getType()).to.be.instanceof(Basic.IntegerType);
   });
 
   it("SELECT SINGLE column into inline field", () => {
@@ -3121,6 +3121,27 @@ DATA tab TYPE SORTED TABLE OF ty WITH UNIQUE KEY primary_key COMPONENTS a INITIA
     const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
     expect(tt.getOptions().initialSize).to.equal(5);
   });
+
+  const initialSizes: [string, number][] = [
+    ["'05'", 5],
+    ["`7`", 7],
+    ["''", 0],
+    ["'1' & '2'", 12],
+    ["k", 6],
+    ["cs-n", 8],
+    ["numc", 12],
+  ];
+  for (const [size, expected] of initialSizes) {
+    it(`table INITIAL SIZE ${size}`, () => {
+      const abap = `
+CONSTANTS k TYPE i VALUE 6.
+CONSTANTS numc TYPE n LENGTH 3 VALUE '012'.
+CONSTANTS: BEGIN OF cs, n TYPE i VALUE 8, END OF cs.
+DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY INITIAL SIZE ${size}.`;
+      const tt = resolveVariable(abap, "tab")?.getType() as Basic.TableType;
+      expect(tt.getOptions().initialSize).to.equal(expected);
+    });
+  }
 
   it("table without INITIAL SIZE", () => {
     const abap = `DATA tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.`;

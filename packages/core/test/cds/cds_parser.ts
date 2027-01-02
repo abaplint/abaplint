@@ -1402,21 +1402,21 @@ define view zhvamfoocust as select from zhvam_cust {
     expect(parsed).to.be.instanceof(ExpressionNode);
   });
 
-  it("SAP standard view with field annotations", () => {
-    const cds = `@EndUserText.label: 'Business Partner Default Address'
-@AbapCatalog.sqlViewName: 'IBPDEFADDR'
-define view I_BusinessPartnerDefaultAddr
-  as select from but020
-    inner join   but021_fs on  but020.partner       = but021_fs.partner
-                           and but020.addrnumber    = but021_fs.addrnumber
+  it("joined view with field annotations", () => {
+    const cds = `@EndUserText.label: 'Foo with bar'
+@AbapCatalog.sqlViewName: 'ZFOOBAR'
+define view ZI_FooBar
+  as select from zfoo
+    inner join   zbar on  zfoo.id   = zbar.id
+                      and zfoo.item = zbar.item
 {
-  key but020.partner as BusinessPartner,
+  key zfoo.id as FooId,
       @Semantics.businessDate.from:true
-      but020.addr_valid_from as ValidityStartDate,
+      zfoo.begin_date as FirstDay,
       @Semantics.businessDate.to:true
-      but020.addr_valid_to as ValidityEndDate
+      zfoo.end_date as LastDay
 }`;
-    const file = new MemoryFile("i_businesspartnerdefaultaddr.ddls.asddls", cds);
+    const file = new MemoryFile("zi_foobar.ddls.asddls", cds);
     const parsed = new CDSParser().parse(file);
     expect(parsed).to.be.instanceof(ExpressionNode);
   });
@@ -2664,13 +2664,13 @@ define custom entity TestCustom {
   });
 
   it("view without DEFINE keyword (deprecated form)", () => {
-    const cds = `@AbapCatalog.sqlViewName: 'CEFDITMAAAPPRVL'
-view C_EarmarkedFundsItemA_Apprvl
-  as select from C_EarmarkedFundsDocItemApprvl
+    const cds = `@AbapCatalog.sqlViewName: 'ZFOOITEM'
+view ZC_Foo_Item
+  as select from ZC_FooSource
 {
-  key EarmarkedFundsDocument,
-  key EarmarkedFundsDocumentItem,
-      CompanyCode
+  key FooId,
+  key FooItem,
+      Color
 }`;
     const file = new MemoryFile("test.ddls.asddls", cds);
     const parsed = new CDSParser().parse(file);
@@ -2678,21 +2678,21 @@ view C_EarmarkedFundsItemA_Apprvl
   });
 
   it("hierarchy with DEPTH clause", () => {
-    const cds = `define hierarchy I_FMEASuprordStrucHier
+    const cds = `define hierarchy ZI_FooTree
   with parameters
-    P_HeaderUUID : plmt_fmea_node_guid
+    P_Root : zfoo_id
   as parent child hierarchy (
-    source I_FMEASuprordStrucHierNode
+    source ZI_FooNode
     child to parent association _Parent
-    start where FMEANodeReferenceUUID = $parameters.P_HeaderUUID
-    siblings order by FMEANode
+    start where RootId = $parameters.P_Root
+    siblings order by NodeName
     depth 11
     multiple parents allowed
   )
 {
-  key FMEAHeaderUUID,
-  key FMEANodeUUID,
-  FMEANode
+  key TreeId,
+  key NodeId,
+  NodeName
 }`;
     const file = new MemoryFile("test.ddls.asddls", cds);
     const parsed = new CDSParser().parse(file);

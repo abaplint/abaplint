@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const message = "Old exceptions and class-based exceptions cannot be used at the same time";
 
@@ -57,6 +57,10 @@ describe("syntax, class based exceptions in a method with classic exceptions", (
       implementation: `METHOD run.
     DATA(lv) = SWITCH i( iv WHEN 1 THEN 2 ELSE THROW cx_sy_zerodivide( ) ).
   ENDMETHOD.`},
+    {definition: `METHODS run IMPORTING iv TYPE i EXCEPTIONS failed.`,
+      implementation: `METHOD run.
+    DATA(lv) = COND i( WHEN iv = 1 THEN THROW SHORTDUMP cx_sy_zerodivide( ) WHEN iv = 2 THEN 2 ELSE THROW cx_sy_zerodivide( ) ).
+  ENDMETHOD.`},
     {definition: `INTERFACES lif_classic.`,
       implementation: `METHOD lif_classic~run.
     RAISE EXCEPTION TYPE cx_sy_zerodivide.
@@ -92,6 +96,18 @@ describe("syntax, class based exceptions in a method with classic exceptions", (
     {definition: `METHODS run RAISING cx_sy_zerodivide.`,
       implementation: `METHOD run.
     RAISE EXCEPTION TYPE cx_sy_zerodivide.
+  ENDMETHOD.`},
+    {definition: `METHODS run EXCEPTIONS failed.`,
+      implementation: `METHOD run.
+    RAISE SHORTDUMP TYPE cx_sy_zerodivide.
+  ENDMETHOD.`},
+    {definition: `METHODS run IMPORTING iv TYPE i EXCEPTIONS failed.`,
+      implementation: `METHOD run.
+    DATA(lv) = COND i( WHEN iv = 1 THEN 2 ELSE THROW SHORTDUMP cx_sy_zerodivide( ) ).
+  ENDMETHOD.`},
+    {definition: `METHODS run IMPORTING iv TYPE i EXCEPTIONS failed.`,
+      implementation: `METHOD run.
+    DATA(lv) = SWITCH i( iv WHEN 1 THEN 2 ELSE THROW SHORTDUMP cx_sy_zerodivide( ) ).
   ENDMETHOD.`},
     {definition: `METHODS run IMPORTING iv TYPE i.`,
       implementation: `METHOD run.

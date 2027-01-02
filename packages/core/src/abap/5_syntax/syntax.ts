@@ -45,9 +45,11 @@ import {Call} from "./statements/call";
 import {ClassImplementation} from "./statements/class_implementation";
 import {MethodImplementation} from "./statements/method_implementation";
 import {Move} from "./statements/move";
+import {MoveBoolean} from "./statements/move_boolean";
 import {Compute} from "./statements/compute";
 import {MoveCorresponding} from "./statements/move_corresponding";
 import {Catch} from "./statements/catch";
+import {Cleanup as CleanupStatement} from "./statements/cleanup";
 import {Loop} from "./statements/loop";
 import {ReadTable} from "./statements/read_table";
 import {Select} from "./statements/select";
@@ -259,6 +261,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new ClassImplementation());
   addToMap(new MethodImplementation());
   addToMap(new Move());
+  addToMap(new MoveBoolean());
   addToMap(new Compute());
   addToMap(new GetBadi());
   addToMap(new CallBadi());
@@ -267,6 +270,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new TruncateDataset());
   addToMap(new Assert());
   addToMap(new Catch());
+  addToMap(new CleanupStatement());
   addToMap(new Loop());
   addToMap(new LoopAtScreen());
   addToMap(new SetPFStatus());

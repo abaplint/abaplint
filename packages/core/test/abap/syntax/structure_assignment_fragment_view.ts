@@ -242,6 +242,7 @@ ${fields.join("\n")}
     tabl("ZSTR", [field("A", "CHAR", "000001"), include(".INCLUDE", "ZINC")]),
     tabl("ZIC", [field("I", "INT4", "000010"), field("C", "CHAR", "000001")]),
     tabl("ZSUF", [include(".INCLU-_2", "ZIC"), field("D", "CHAR", "000001")]),
+    tabl("ZAPP", [field("A", "CHAR", "000001"), include(".INCLU--AP", "ZINC")]),
   ];
   const dictionary = `
 DATA: BEGIN OF nested, a TYPE c LENGTH 1, s TYPE zinc, END OF nested.
@@ -250,6 +251,7 @@ DATA included TYPE zstr.
 DATA: BEGIN OF suffix_nested, s TYPE zic, d TYPE c LENGTH 1, END OF suffix_nested.
 DATA: BEGIN OF suffix_flat, i TYPE i, c TYPE c LENGTH 1, d TYPE c LENGTH 1, END OF suffix_flat.
 DATA suffix TYPE zsuf.
+DATA appended TYPE zapp.
 START-OF-SELECTION.
 `;
 
@@ -263,5 +265,11 @@ START-OF-SELECTION.
     expect(run(dictionary + "flat = included.", ddic).length).to.equal(1);
     expect(run(dictionary + "included = flat.", ddic).length).to.equal(1);
     expect(run(dictionary + "suffix_flat = suffix.", ddic).length).to.equal(1);
+  });
+
+  it("an append has the alignment gap of a substructure too", () => {
+    expect(run(dictionary + "nested = appended.", ddic)).to.deep.equal([]);
+    expect(run(dictionary + "appended = included.", ddic)).to.deep.equal([]);
+    expect(run(dictionary + "flat = appended.", ddic).length).to.equal(1);
   });
 });

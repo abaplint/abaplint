@@ -1,17 +1,19 @@
 import * as Expressions from "../../2_statements/expressions";
-import {ExpressionNode, StatementNode} from "../../nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../../nodes";
 import {InlineFS} from "../expressions/inline_fs";
 import {Source} from "../expressions/source";
-import {checkParenthesizedOperand} from "../_parenthesized_operand";
+import {checkParenthesizedOperand, constructors, isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {BuiltInCall} from "../_builtin_call";
 import {Target} from "../expressions/target";
 import {FSTarget} from "../expressions/fstarget";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {AnyType, CharacterType, DataType, Integer8Type, IntegerType,
+import {AnyType, CGenericType, CharacterType, DataType, Integer8Type, IntegerType,
   StringType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {StatementSyntax} from "../_statement_syntax";
 import {checkDynamicKeyNames} from "../_using_key";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
+import {booleanFunction} from "../_boolean_function";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {checkFieldSymbolTyping} from "../_typing_check";
 
@@ -98,7 +100,7 @@ export class InsertInternal implements StatementSyntax {
     }
 
     if (initial === false) {
-      // INTO TABLE itab needs a compatible work area, INTO itab [INDEX idx] converts it to the row type
+      // INTO TABLE itab needs a compatible data object, INTO itab [INDEX idx] converts it to the row type
       const byKey = node.findDirectTokenByText("TABLE") !== undefined;
       let error = false;
       if (targetType instanceof TableType && targetType.isWithHeader() && sourceType instanceof TableType) {
@@ -132,7 +134,7 @@ export class InsertInternal implements StatementSyntax {
     }
 
     if (reference) {
-      referenceInto(reference, sourceType, input, tableRowType);
+      referenceInto(reference, tableRowType ?? sourceType, input);
     }
 
     for (const s of node.findDirectExpressions(Expressions.Source)) {
@@ -144,9 +146,40 @@ export class InsertInternal implements StatementSyntax {
 
   }
 
+  /** INSERT ... INTO TABLE converts the result of a constructor expression, also with a chain behind it like
+   * "CAST lcl( ref )->field", of a calculation and of a numeric built-in function to the row type, as INTO itab INDEX does.
+   * A data object, a method call, a table expression and a string expression have to be compatible */
+  private isConverted(source: ExpressionNode | undefined, input: SyntaxInput): boolean {
+    if (source === undefined || source.findDirectTokenByText("&&") !== undefined) {
+      return false;
+    } else if (isArithmetic(withoutParentheses(source), {bit: true})) {
+      return true;
+    }
+
+    let first = source.getFirstChild();
+    if (first instanceof TokenNode) {
+      return constructors.has(first.concatTokens().toUpperCase());
+    } else if (first?.get() instanceof Expressions.MethodCallChain) {
+      first = first.getFirstChild();
+    }
+    if (first?.get() instanceof Expressions.Cast || first?.get() instanceof Expressions.NewObject) {
+      return true;
+    }
+
+    const call = BuiltInCall.fromSource(source, input);
+    return call !== undefined && BuiltInCall.isNumeric(call);
+  }
+
   /** the types can be converted, but INSERT ... INTO TABLE does not convert the work area */
   private isIncompatible(source: ExpressionNode | undefined, sourceType: AbstractType | undefined,
                          targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    const bool = booleanFunction(source);
+    if (bool !== undefined && targetType !== undefined) {
+      return this.isBooleanIncompatible(bool, targetType);
+    } else if (this.isConverted(source, input)) {
+      return false;
+    }
+
     if (sourceType instanceof IntegerType && targetType instanceof Integer8Type) {
       return true;
     } else if (source?.getChildren().length === 1
@@ -168,5 +201,19 @@ export class InsertInternal implements StatementSyntax {
       && targetType instanceof CharacterType
       && sourceType.getAbstractTypeData()?.derivedFromConstant === true
       && sourceType.getLength() !== targetType.getLength();
+  }
+
+  /** the result of both functions fits a string row, that of xsdbool( ) also a row of type c LENGTH 1 */
+  private isBooleanIncompatible(name: "BOOLC" | "XSDBOOL", rowType: AbstractType): boolean {
+    if (rowType instanceof CharacterType) {
+      return name === "BOOLC" || rowType.getLength() !== 1;
+    } else if (rowType instanceof CGenericType) {
+      return name === "BOOLC";
+    }
+    return !(rowType instanceof StringType
+      || rowType instanceof AnyType
+      || rowType instanceof DataType
+      || rowType instanceof VoidType
+      || rowType instanceof UnknownType);
   }
 }

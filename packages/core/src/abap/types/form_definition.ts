@@ -70,7 +70,8 @@ export class FormDefinition extends Identifier implements IFormDefinition {
         }
 
         if (type instanceof TableType) {
-          type = new TableType(type.getRowType(), {withHeader: true, keyType: TableKeyType.default});
+          // the keys of the table type are kept
+          type = new TableType(type.getRowType(), {...type.getOptions(), withHeader: true});
         } else if (!(type instanceof UnknownType) && !(type instanceof VoidType)) {
           type = new UnknownType("FORM TABLES type must be table type");
         }

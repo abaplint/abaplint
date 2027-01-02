@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const DEFINITIONS = `
 TYPES ty_packed TYPE p LENGTH 8 DECIMALS 2.

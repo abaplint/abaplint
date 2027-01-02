@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {statementType, statementExpectFail, statementVersionFail} from "../_utils";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {LanguageVersion, Release} from "../../../src";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 statementType([
   "OPEN DATASET f FOR INPUT IN LEGACY BINARY MODE BIG ENDIAN.",

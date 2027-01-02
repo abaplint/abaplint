@@ -1,12 +1,14 @@
 import {ExpressionNode} from "../../nodes";
 import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
-import {AnyType, CGenericType, CharacterType, HexType, NGenericType, NumericType, PackedType, PGenericType, TableType, UnknownType, XGenericType} from "../../types/basic";
+import {AnyType, CGenericType, CharacterType, HexType, NGenericType, NumericType, PackedType, PGenericType, UnknownType, XGenericType} from "../../types/basic";
 import {ConstantFieldLength, FormParamName, Length, SimpleFieldChain, TypeName} from "../../2_statements/expressions";
 import {BasicTypes} from "../basic_types";
+import {findChainStart} from "../_dashed_variable";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {Identifier} from "../../1_lexer/tokens";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FormParam {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): TypedIdentifier {
@@ -21,17 +23,14 @@ export class FormParam {
 
     if (node.findDirectTokenByText("STRUCTURE") && nameToken) {
       // STRUCTURES typing
-      const typeName = node.findDirectExpression(SimpleFieldChain)?.getFirstToken().getStr();
+      const chain = node.findDirectExpression(SimpleFieldChain);
+      const typeName = chain && removeEscape(chain.getFirstToken().getStr());
       let type: AbstractType | TypedIdentifier | undefined;
-      if (typeName) {
+      if (chain && typeName) {
         type = input.scope.findType(typeName)?.getType();
-        if (type === undefined) {
-          // STRUCTURE can also refer to a program-local data object
-          type = input.scope.findVariable(typeName)?.getType();
-          if (type instanceof TableType && type.isWithHeader()) {
-            // a table with header line refers to its header line
-            type = type.getRowType();
-          }
+        if (type === undefined && findChainStart(chain.getChildren(), input.scope).variable) {
+          // STRUCTURE can also refer to a program-local data object, a table with header line refers to its header line
+          type = new BasicTypes(input).resolveLikeName(chain);
         }
         if (type === undefined) {
           type = input.scope.getDDIC().lookupTableOrView(typeName).type;
@@ -51,7 +50,7 @@ export class FormParam {
     }
 
     let bfound = new BasicTypes(input).parseType(node);
-    const typeName = node.findFirstExpression(TypeName)?.concatTokens().toUpperCase();
+    const typeName = removeEscape(node.findFirstExpression(TypeName)?.concatTokens() ?? "").toUpperCase();
     const hasExplicitLength = node.findFirstExpression(Length) !== undefined
       || node.findFirstExpression(ConstantFieldLength) !== undefined;
     // the length cannot be specified for FORM parameters, so these types are generic

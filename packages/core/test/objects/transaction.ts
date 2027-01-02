@@ -35,6 +35,7 @@ describe("Transaction, parse XML", () => {
     const tran = reg.getFirstObject()! as Transaction;
 
     expect(tran.getDescription()).to.equal("report transaction change");
+    expect(tran.getDescriptionLanguage()).to.equal("E");
     expect(tran.getProgramName()).to.equal("ZTRANSACTION_REPORT");
   });
 

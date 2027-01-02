@@ -5,6 +5,7 @@ import {BuiltIn} from "./_builtin";
 import {ObjectOriented} from "./_object_oriented";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {TypeUtils} from "./_type_utils";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export class BuiltInCall {
 
@@ -73,7 +74,8 @@ export class BuiltInCall {
     for (const p of list?.findDirectExpressions(Expressions.ParameterS) || []) {
       const source = p.findDirectExpression(Expressions.Source);
       if (source !== undefined) {
-        ret.push({name: p.findDirectExpression(Expressions.ParameterName)?.concatTokens(), source});
+        const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens();
+        ret.push({name: name && removeEscape(name), source});
       }
     }
     return ret;

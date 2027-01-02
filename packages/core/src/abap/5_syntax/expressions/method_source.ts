@@ -9,6 +9,7 @@ import {INode} from "../../nodes/_inode";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SourceFieldSymbol} from "./source_field_symbol";
 import {SourceField} from "./source_field";
+import {findChainStart} from "../_dashed_variable";
 import {Dash, InstanceArrow, StaticArrow} from "../../1_lexer/tokens";
 import {AttributeName} from "./attribute_name";
 import {ComponentName} from "./component_name";
@@ -16,6 +17,7 @@ import {LanguageVersion} from "../../../version";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {ClassDefinition} from "../../types";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class MethodSource {
 
@@ -171,7 +173,7 @@ export class MethodSource {
     if (first.get() instanceof Expressions.ClassName) {
       // todo, refactor this part to new expression handler,
       const token = first.getFirstToken();
-      const className = token.getStr();
+      const className = removeEscape(token.getStr());
       const classDefinition = input.scope.findObjectDefinition(className);
       if (classDefinition === undefined && dataObjectBeforeStaticArrow(input, token)) {
         return VoidType.get(CheckSyntaxKey);
@@ -187,6 +189,13 @@ export class MethodSource {
       input.scope.addReference(first.getFirstToken(), classDefinition, ReferenceType.ObjectOrientedReference, input.filename);
       return new ObjectReferenceType(classDefinition);
     } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.SourceField && children.length > 0) {
+      const {variable, next} = findChainStart([first, ...children], input.scope);
+      if (variable && next > 1) {
+        // the name of the variable contains dashes
+        children.splice(0, next - 1);
+        input.scope.addReference(first.getFirstToken(), variable, ReferenceType.DataReadReference, input.filename);
+        return variable.getType();
+      }
       return SourceField.runSyntax(first, input, ReferenceType.DataReadReference);
     } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.SourceFieldSymbol) {
       return SourceFieldSymbol.runSyntax(first, input);

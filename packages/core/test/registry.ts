@@ -806,6 +806,12 @@ CLASS zcl_ro DEFINITION PUBLIC FINAL.
     ${statement} actual TYPE i READ-ONLY.
     ${statement} keyed TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line READ-ONLY.
     ${statement} empty TYPE STANDARD TABLE OF i WITH EMPTY KEY READ-ONLY.
+    ${statement} front TYPE STANDARD TABLE OF i READ-ONLY WITH EMPTY KEY.
+    ${statement} range TYPE RANGE OF i READ-ONLY.
+    ${statement} derived TYPE STRUCTURE FOR CREATE zentity READ-ONLY.
+    ${statement} table TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    ${statement} result TYPE TABLE FOR READ RESULT zentity.
+    ${statement} read TYPE SORTED TABLE OF ty WITH UNIQUE KEY read.
 ENDCLASS.
 CLASS zcl_ro IMPLEMENTATION.
 ENDCLASS.`)).parse();
@@ -819,6 +825,12 @@ ENDCLASS.`)).parse();
         {name: "actual", readOnly: true},
         {name: "keyed", readOnly: true},
         {name: "empty", readOnly: true},
+        {name: "front", readOnly: true},
+        {name: "range", readOnly: true},
+        {name: "derived", readOnly: true},
+        {name: "table", readOnly: false},
+        {name: "result", readOnly: false},
+        {name: "read", readOnly: false},
       ]);
       expect(attributes.every(a => a.level === level)).to.equal(true);
     });
@@ -1224,6 +1236,51 @@ ENDCLASS.`);
     reg.removeFile(locals);
     LSPUtils.getABAPFile(reg, "zcl_bar.clas.abap");
     expect(await countPasses(() => reg.parse())).to.equal(1);
+  });
+
+  it("updateFile, syntax run before parse(), the syntax errors are those of the new file", () => {
+    const changed = (name: string) => new MemoryFile("zchanged.prog.abap", `REPORT zchanged.
+${name} = 2.`);
+    const reg = new Registry().addFile(changed("before"));
+    const errors = () => reg.findIssues().filter(i => i.getKey() === "check_syntax").map(i => i.getMessage());
+    expect(errors()).to.deep.equal([`"before" not found, Target`]);
+
+    reg.updateFile(changed("after"));
+    // the object is not parsed yet, so nothing is found
+    expect(new SyntaxLogic(reg, reg.getObject("PROG", "ZCHANGED") as ABAPObject).run().issues).to.deep.equal([]);
+    expect(errors()).to.deep.equal([`"after" not found, Target`]);
+  });
+
+  it("updateFile, references requested before parse(), no syntax errors in the unchanged users of a class", () => {
+    const clas = (text: string) => new MemoryFile("zcl_changed.clas.abap", `CLASS zcl_changed DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_changed IMPLEMENTATION.
+  METHOD run.
+    WRITE '${text}'.
+  ENDMETHOD.
+ENDCLASS.`);
+    const reg = new Registry().addFiles([clas("before"), new MemoryFile("zuser.prog.abap", `REPORT zuser.
+zcl_changed=>run( ).`)]).parse();
+
+    reg.updateFile(clas("after"));
+    // runs the syntax of the program for the first time
+    new LanguageServer(reg).references({textDocument: {uri: "zcl_changed.clas.abap"}, position: {line: 2, character: 19}});
+    expect(reg.findIssues().filter(i => i.getKey() === "check_syntax").map(i => i.getMessage())).to.deep.equal([]);
+  });
+
+  it("updateFile, the syntax results of the other objects are kept", () => {
+    const reg = new Registry().addFiles([new MemoryFile("zchanged.prog.abap", "WRITE 'before'."),
+      new MemoryFile("zother.prog.abap", "WRITE 'other'.")]).parse();
+    const syntax = (name: string) => new SyntaxLogic(reg, reg.getObject("PROG", name) as ABAPObject).run();
+    const changed = syntax("ZCHANGED");
+    const other = syntax("ZOTHER");
+
+    reg.updateFile(new MemoryFile("zchanged.prog.abap", "WRITE 'after'."));
+    reg.parse();
+    expect(syntax("ZCHANGED")).to.not.equal(changed);
+    expect(syntax("ZOTHER")).to.equal(other);
   });
 
   it("objects set dirty directly, findIssues() parses them again", () => {

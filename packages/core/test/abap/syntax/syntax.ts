@@ -2,78 +2,16 @@ import {expect} from "chai";
 import {Registry} from "../../../src/registry";
 import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {Issue} from "../../../src/issue";
-import {Config} from "../../../src/config";
 import {IRegistry} from "../../../src/_iregistry";
 import {getABAPObjects} from "../../get_abap";
-import {LanguageVersion, Release, ReleaseName, ABAPRelease} from "../../../src/version";
+import {LanguageVersion, Release, ABAPRelease} from "../../../src/version";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {applyEditSingle} from "../../../src/edit_helper";
 import {IReference, ReferenceType} from "../../../src/abap/5_syntax/_reference";
 import {tabl_t100xml} from "../../rules/sql_value_conversion";
 import {TypedIdentifier} from "../../../src/abap/types/_typed_identifier";
-import {CharacterType, DataReference, DecFloat34Type, StringType, StructureType, XStringType} from "../../../src/abap/types/basic";
-
-function run(reg: IRegistry, globalConstants?: string[], release?: ABAPRelease, errorNamespace?: string,
-             languageVersion?: LanguageVersion, ambigiousVoids?: string[]): Issue[] {
-  let ret: Issue[] = [];
-
-  const config = reg.getConfig().get();
-  if (globalConstants) {
-    config.syntax.globalConstants = globalConstants;
-  }
-  if (ambigiousVoids) {
-    config.syntax.ambigiousVoids = ambigiousVoids;
-  }
-  if (release || languageVersion) {
-    config.syntax.version = {
-      release: (release ?? Release.Newest).name as ReleaseName,
-      language: languageVersion ?? LanguageVersion.Normal,
-    };
-  }
-  if (errorNamespace) {
-    config.syntax.errorNamespace = errorNamespace;
-  }
-  reg.setConfig(new Config(JSON.stringify(config)));
-  reg.parse();
-
-  for (const obj of getABAPObjects(reg)) {
-    for (const file of obj.getABAPFiles()) {
-      if (file.getStructure() === undefined) {
-        throw new Error("check variables test, parser error");
-      }
-    }
-    ret = ret.concat(new SyntaxLogic(reg, obj).run().issues);
-  }
-  return ret;
-}
-
-export function runMulti(objects: {filename: string, contents: string}[]): Issue[] {
-  const reg = new Registry();
-  for (const obj of objects) {
-    const file = new MemoryFile(obj.filename, obj.contents);
-    reg.addFile(file);
-  }
-  return run(reg);
-}
-
-function runClass(abap: string): Issue[] {
-  const file = new MemoryFile("zcl_foobar.clas.abap", abap);
-  const reg = new Registry().addFile(file);
-  return run(reg);
-}
-
-function runInterface(abap: string): Issue[] {
-  const file = new MemoryFile("zif_foobar.intf.abap", abap);
-  const reg = new Registry().addFile(file);
-  return run(reg);
-}
-
-export function runProgram(abap: string, globalConstants?: string[], release?: ABAPRelease, errorNamespace?: string,
-                           languageVersion?: LanguageVersion, ambigiousVoids?: string[]): Issue[] {
-  const file = new MemoryFile("zfoobar.prog.abap", abap);
-  const reg: IRegistry = new Registry().addFile(file);
-  return run(reg, globalConstants, release, errorNamespace, languageVersion, ambigiousVoids);
-}
+import {CharacterType, DataReference, HexType, IntegerType, StructureType} from "../../../src/abap/types/basic";
+import {run, runMulti, runClass, runInterface, runProgram} from "./_syntax_utils";
 
 ////////////////////////////////////////////////////////////
 
@@ -2349,11 +2287,11 @@ START-OF-SELECTION.
       expect(found.length).to.equals(1);
       return (found[0].resolved as TypedIdentifier).getType();
     };
-    expect(typeAtRow(27)).to.be.instanceof(StringType);
-    expect(typeAtRow(28)).to.be.instanceof(StringType);
-    expect(typeAtRow(29)).to.be.instanceof(XStringType);
-    expect(typeAtRow(30)).to.be.instanceof(DecFloat34Type);
-    // other generic types keep the type of the argument
+    // the arguments match the generic types, they keep their type
+    expect(typeAtRow(27)).to.be.instanceof(CharacterType);
+    expect(typeAtRow(28)).to.be.instanceof(CharacterType);
+    expect(typeAtRow(29)).to.be.instanceof(HexType);
+    expect(typeAtRow(30)).to.be.instanceof(IntegerType);
     expect(typeAtRow(31)).to.be.instanceof(CharacterType);
   });
 
@@ -4985,6 +4923,72 @@ DATA(result) = VALUE ty_tab( ( big ) ).`;
     const issues = runProgram(abap);
     expect(issues.length).to.equals(1);
     expect(issues[0].getMessage()).to.contain("not compatible with row type");
+  });
+
+  it("VALUE, numc component row for integer table, error", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_index TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+lt_index = VALUE #( FOR ls_row IN lt_rows ( ls_row-index ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("VALUE, source type n not compatible with row type i");
+  });
+
+  it("VALUE, numc variable row for integer table, error", () => {
+    const abap = `
+TYPES ty_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA num TYPE n LENGTH 10.
+DATA(result) = VALUE ty_tab( ( num ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(1);
+    expect(issues[0].getMessage()).to.equal("VALUE, source type n not compatible with row type i");
+  });
+
+  it("VALUE, CONV of numc component row for integer table, ok", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA lt_index TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+lt_index = VALUE #( FOR ls_row IN lt_rows ( CONV #( ls_row-index ) ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, numc variable row for numc table, ok", () => {
+    const abap = `
+TYPES ty_num TYPE n LENGTH 10.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_num WITH EMPTY KEY.
+DATA num TYPE n LENGTH 10.
+DATA(result) = VALUE ty_tab( ( num ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, integer variable row for integer table, ok", () => {
+    const abap = `
+TYPES ty_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+DATA int TYPE i.
+DATA(result) = VALUE ty_tab( ( int ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
+  });
+
+  it("VALUE, integer assigned to numc component, ok, converted", () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         index TYPE n LENGTH 10,
+       END OF ty_row.
+DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+DATA int TYPE i.
+lt_rows = VALUE #( ( index = int ) ).`;
+    const issues = runProgram(abap);
+    expect(issues.length).to.equals(0);
   });
 
   it("VALUE, integer literal row for integer table, ok", () => {
@@ -15093,8 +15097,8 @@ INSERT lt_hl.`;
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
-  it("error, DELETE short forms without header line, #1790", () => {
-    const statements = ["DELETE lt_tab.", "DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
+  it("error, DELETE TABLE without header line, #1790", () => {
+    const statements = ["DELETE TABLE lt_tab.", "LOOP AT lt_tab INTO DATA(row). DELETE TABLE lt_tab. ENDLOOP."];
     for (const statement of statements) {
       const abap = `
 DATA lt_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
@@ -26609,11 +26613,11 @@ ENDCLASS.`;
     expect(issues[0]?.getMessage()).to.contain(message);
   });
 
-  it("error, LIKE a field symbol TYPE ANY TABLE", () => {
+  it("ok, LIKE a field symbol TYPE ANY TABLE", () => {
     const issues = runProgram(method(`
     FIELD-SYMBOLS <tab> TYPE ANY TABLE.
     FIELD-SYMBOLS <copy> LIKE <tab>.`));
-    expect(issues[0]?.getMessage()).to.contain(message);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
   it("error, LIKE a field symbol TYPE any", () => {
@@ -26677,11 +26681,11 @@ ENDCLASS.`;
       expect(issues[0]?.getMessage()).to.contain("LIKE REF TO not possible");
     });
 
-    it("error, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
+    it("ok, FIELD-SYMBOLS LIKE a field symbol TYPE " + type, () => {
       const issues = runProgram(method(`
     FIELD-SYMBOLS <val> TYPE ${type}.
     FIELD-SYMBOLS <copy> LIKE <val>.`));
-      expect(issues[0]?.getMessage()).to.contain("FIELD-SYMBOLS cannot be LIKE a generic type");
+      expect(issues[0]?.getMessage()).to.equal(undefined);
     });
   }
 

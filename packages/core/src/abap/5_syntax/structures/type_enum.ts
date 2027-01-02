@@ -2,8 +2,8 @@ import * as Expressions from "../../2_statements/expressions";
 import * as Statements from "../../2_statements/statements";
 import * as Structures from "../../3_structures/structures";
 import {StructureNode} from "../../nodes";
-import {IntegerType, IStructureComponent, StructureType} from "../../types/basic";
-import {Identifier} from "../../4_file_information/_identifier";
+import {IntegerType, IStructureComponent, StructureType, UnknownType} from "../../types/basic";
+import {Identifier, removeEscape} from "../../4_file_information/_identifier";
 import {BasicTypes} from "../basic_types";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {EnumConstant, EnumType} from "../../types/basic/enum_type";
@@ -28,21 +28,29 @@ export class TypeEnum {
     }
 
     const name = begin.findFirstExpression(Expressions.NamespaceSimpleName);
-    let qualifiedName = name?.concatTokens();
+    let qualifiedName = name && removeEscape(name.concatTokens());
     if (qualifiedName !== undefined
         && (input.scope.getType() === ScopeType.ClassDefinition
           || input.scope.getType() === ScopeType.Interface)) {
       qualifiedName = input.scope.getName() + "=>" + qualifiedName;
     }
     const baseName = begin.findExpressionAfterToken("TYPE");
-    const base = baseName ? new BasicTypes(input).resolveTypeName(baseName) : IntegerType.get();
+    let base = baseName ? new BasicTypes(input).resolveTypeName(baseName) : IntegerType.get();
+    if (base instanceof UnknownType) {
+      base = undefined;
+    }
 
     // without VALUE a constant is a normal TYPES statement
     const constants: EnumConstant[] = [];
     for (const statement of node.findDirectStatements(Statements.Type).concat(node.findDirectStatements(Statements.TypeEnum))) {
       const token = statement.findFirstExpression(Expressions.NamespaceSimpleName)?.getFirstToken();
       if (token !== undefined) {
-        const value = statement.findDirectExpression(Expressions.Value)?.concatTokens().replace(/^VALUE\s+/i, "");
+        const valueNode = statement.findDirectExpression(Expressions.Value);
+        if (valueNode) {
+          // the constant behind VALUE gets its reference
+          new BasicTypes(input).findValue(statement);
+        }
+        const value = valueNode?.concatTokens().replace(/^VALUE\s+/i, "");
         constants.push({identifier: new Identifier(token, input.filename), value});
       }
     }

@@ -1,6 +1,11 @@
 import {Position} from "../../position";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 
+/** the escape character "!" in front of a name is not a part of the name, "!foo" is "foo" */
+export function removeEscape(name: string): string {
+  return name.startsWith("!") ? name.substring(1) : name;
+}
+
 export class Identifier {
   private readonly token: AbstractToken;
   protected readonly filename: string;
@@ -11,14 +16,8 @@ export class Identifier {
   }
 
   public getName() {
-    let name = this.token.getStr();
-
     // todo, should this be handled in the parser instead?
-    if (name.startsWith("!")) {
-      name = name.substring(1);
-    }
-
-    return name;
+    return removeEscape(this.token.getStr());
   }
 
   public equals(id: Identifier): boolean {

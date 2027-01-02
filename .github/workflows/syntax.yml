@@ -17,7 +17,12 @@ jobs:
     - uses: actions/setup-node@v6
     - run: npm run install
     - run: npm run link-local
+    # Main runs the full tests for PRs, here they only run before deploying
     - run: npm test
+      if: github.ref == 'refs/heads/main'
+    - name: compile
+      if: github.ref != 'refs/heads/main'
+      run: cd packages/core && npm run compile
     - run: npm run web.syntax
     - name: deploy syntax.abaplint.org
       uses: peaceiris/actions-gh-pages@v3

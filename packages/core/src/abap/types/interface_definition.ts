@@ -1,4 +1,4 @@
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {StructureNode} from "../nodes";
 import * as Structures from "../3_structures/structures";
 import * as Statements from "../2_statements/statements";
@@ -124,14 +124,16 @@ export class InterfaceDefinition extends Identifier implements IInterfaceDefinit
     helper.fromInterfaces(this);
 
     // todo, proper sequencing, the statements should be processed line by line
-    this.attributes = new Attributes(node, input);
-    this.typeDefinitions = this.attributes.getTypes();
-
-    this.aliases = this.attributes.getAliases();
+    // all set before parsing, the attributes can refer to the interface itself, "LIKE lif=>attr"
+    const attributes = new Attributes(input.filename);
+    this.attributes = attributes;
+    this.typeDefinitions = attributes.getTypes();
+    this.aliases = attributes.getAliases();
+    attributes.parse(node, input);
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {
-      const eventName = e.findDirectExpression(Expressions.EventName)?.concatTokens().toUpperCase();
+      const eventName = removeEscape(e.findDirectExpression(Expressions.EventName)?.concatTokens() ?? "").toUpperCase();
       if (this.events.find(ev => ev.getName().toUpperCase() === eventName) !== undefined) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event " + eventName + " already defined"));
         continue;

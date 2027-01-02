@@ -3,7 +3,7 @@ import {MethodDef} from "../2_statements/statements";
 import * as Expressions from "../2_statements/expressions";
 import {MethodParameters} from "./method_parameters";
 import {Visibility} from "../4_file_information/visibility";
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {IMethodDefinition} from "./_method_definition";
 import {ReferenceType} from "../5_syntax/_reference";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
@@ -44,7 +44,7 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
     if (node.findDirectExpression(Expressions.Redefinition)) {
       this.redefinition = true;
 
-      const name = found.getFirstToken().getStr();
+      const name = removeEscape(found.getFirstToken().getStr());
       if (name.includes("~")) {
         const idef = input.scope.findInterfaceDefinition(name.split("~")[0]);
         if (idef) {
@@ -57,8 +57,10 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
     const handler = node.findDirectExpression(Expressions.EventHandler);
     if (handler) {
       this.eventHandler = true;
-      this.eventName = handler.findDirectExpression(Expressions.EventName)?.concatTokens().toUpperCase();
-      this.eventClass = handler.findDirectExpression(Expressions.ClassName)?.concatTokens().toUpperCase();
+      const eventName = handler.findDirectExpression(Expressions.EventName);
+      this.eventName = eventName && removeEscape(eventName.concatTokens()).toUpperCase();
+      const eventClass = handler.findDirectExpression(Expressions.ClassName);
+      this.eventClass = eventClass && removeEscape(eventClass.concatTokens()).toUpperCase();
     }
 
     this.abstract = false;
@@ -77,7 +79,7 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
     const listed = new Set<string>();
     for (const r of node.findDirectExpression(Expressions.MethodDefRaising)?.findAllExpressions(Expressions.ClassName) || []) {
       const token = r.getFirstToken();
-      const name = token.getStr();
+      const name = removeEscape(token.getStr());
       this.raising.push(name);
       // a subclass must be listed before its super classes, like the classes of the CATCH statements of a TRY
       const superclass = findListedSuperclass(name, listed, input.scope);
@@ -101,7 +103,7 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
     this.exceptions = [];
     for (const r of node.findDirectExpression(Expressions.MethodDefExceptions)?.findAllExpressions(Expressions.NamespaceSimpleName) || []) {
       const token = r.getFirstToken();
-      const name = token.getStr();
+      const name = removeEscape(token.getStr());
       this.exceptions.push(name);
     }
 
@@ -139,7 +141,7 @@ export class MethodDefinition extends Identifier implements IMethodDefinition {
         || input.scope.getOpenABAP()) {
       return;
     }
-    const name = token.getStr().toUpperCase();
+    const name = removeEscape(token.getStr()).toUpperCase();
     const cls = input.scope.findClassDefinition(name);
     const supers = cls ? superClassChain(cls, input.scope).supers.map(s => s.name) : [];
     const names = [name, ...supers];

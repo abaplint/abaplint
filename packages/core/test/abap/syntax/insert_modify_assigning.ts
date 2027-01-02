@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, ASSIGNING and REFERENCE INTO of INSERT and MODIFY itab", () => {
   const program = (statement: string): string => `

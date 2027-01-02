@@ -6,16 +6,20 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Let} from "./let";
 import {FieldAssignment} from "./field_assignment";
-import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
+import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NGenericType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {checkDynamicKeyNames} from "../_using_key";
+import {BuiltInCall} from "../_builtin_call";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ValueBody {
   public static runSyntax(
     node: ExpressionNode | undefined,
     input: SyntaxInput,
-    targetType: AbstractType | undefined): AbstractType | undefined {
+    targetType: AbstractType | undefined,
+    /** the operand behind BASE gave the type and is checked already */
+    baseChecked = false): AbstractType | undefined {
 
     if (node === undefined) {
       return targetType;
@@ -41,7 +45,7 @@ export class ValueBody {
       if (!(child instanceof ExpressionNode)) {
         continue;
       } else if (child.get() instanceof Expressions.FieldAssignment) {
-        const fieldname = child.findDirectExpression(Expressions.FieldSub)?.concatTokens().toUpperCase();
+        const fieldname = removeEscape(child.findDirectExpression(Expressions.FieldSub)?.concatTokens() ?? "").toUpperCase();
         if (fieldname && hasTableLines === false && fields.has(fieldname)) {
           const message = "Duplicate field assignment";
           input.issues.push(syntaxIssue(input, child.getFirstToken(), message));
@@ -53,7 +57,7 @@ export class ValueBody {
       } else if (child.get() instanceof Expressions.ValueBodyLine) {
         const rowFields = new Set(fields);
         for (const assignment of child.findDirectExpressions(Expressions.FieldAssignment)) {
-          const fieldname = assignment.findDirectExpression(Expressions.FieldSub)?.concatTokens().toUpperCase();
+          const fieldname = removeEscape(assignment.findDirectExpression(Expressions.FieldSub)?.concatTokens() ?? "").toUpperCase();
           if (fieldname && rowFields.has(fieldname)) {
             const message = "Duplicate field assignment";
             input.issues.push(syntaxIssue(input, assignment.getFirstToken(), message));
@@ -106,7 +110,9 @@ export class ValueBody {
       type = Source.runSyntax(s, input, type);
     }
     for (const s of node.findDirectExpression(Expressions.ValueBase)?.findDirectExpressions(Expressions.Source) || []) {
-      type = Source.runSyntax(s, input, type);
+      if (baseChecked === false) {
+        type = Source.runSyntax(s, input, type);
+      }
     }
 
     for (const foo of node.findDirectExpressions(Expressions.ValueBodyLine)) {
@@ -154,19 +160,29 @@ export class ValueBody {
     return targetType ? targetType : type;
   }
 
-  /** a source given as a row of a table, "VALUE ty_tab( ( val ) )" or "NEW ty_tab( ( val ) )", it must fit the row type */
+  /** a source given as a row of a table, "VALUE ty_tab( ( val ) )" or "NEW ty_tab( ( val ) )". Only a data object, a
+   * field or a literal, must be compatible with the row type. The result of an expression or a function is converted, for
+   * example of "xsdbool( a = b )", "lcl=>get( )" or "tab[ 1 ]" */
   public static checkRow(s: ExpressionNode, sourceType: AbstractType | undefined, rowType: AbstractType | undefined,
                          targetType: AbstractType | undefined, input: SyntaxInput): void {
+    if (BuiltInCall.isDataObject(s) === false) {
+      return;
+    }
+
     const sourceKind = new TypeUtils(input.scope).isPackedConstant(sourceType) ? "p" : this.numericKind(sourceType);
     if ((rowType instanceof StringType || rowType instanceof XStringType) && sourceType instanceof CharacterType) {
       const message = "VALUE, source type CharacterType not compatible with " + rowType.constructor.name;
       input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
-    } else if (this.isDataObject(s)
-        && this.numericKind(rowType) !== undefined
+    } else if (this.numericKind(rowType) !== undefined
         && sourceKind !== undefined
         && this.numericKind(rowType) !== sourceKind) {
-// a data object given as a row must be compatible with the row type, it is not converted
       const message = `VALUE, source type ${sourceKind} not compatible with row type ${this.numericKind(rowType)}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (rowType instanceof IntegerType
+        && sourceType instanceof NumericType
+        && !(sourceType instanceof NGenericType)) {
+// a numeric text is not converted to an integer either, the generic n is not checked
+      const message = "VALUE, source type n not compatible with row type i";
       input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
     } else if (rowType instanceof PackedType
         && rowType.getDecimals() > 0
@@ -212,14 +228,6 @@ export class ValueBody {
     }
     const accessType = targetType.getAccessType();
     return accessType === TableAccessType.sorted || accessType === TableAccessType.hashed;
-  }
-
-  /** true for a row given as a single data object, a literal or a variable, not an expression */
-  private static isDataObject(source: ExpressionNode): boolean {
-    const children = source.getChildren();
-    return children.length === 1
-      && children[0] instanceof ExpressionNode
-      && (children[0].get() instanceof Expressions.Constant || children[0].get() instanceof Expressions.FieldChain);
   }
 
   /** true for a row given as a single literal */
