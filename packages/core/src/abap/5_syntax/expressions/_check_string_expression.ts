@@ -8,6 +8,7 @@ import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {booleanFunction} from "../_boolean_function";
 import {Compare} from "./compare";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 // "s && t", a string template, or a single built-in function with a character-like result, like substring( ) or boolc( )
 function isStringExpression(source: ExpressionNode, sourceType: AbstractType | undefined): boolean {
@@ -32,8 +33,8 @@ function isStringExpression(source: ExpressionNode, sourceType: AbstractType | u
   if (calls.length !== 1 || !(calls[0] instanceof ExpressionNode) || !(calls[0].get() instanceof Expressions.MethodCall)) {
     return false;
   }
-  const name = calls[0].findDirectExpression(Expressions.MethodName)?.concatTokens().toUpperCase();
-  return name !== undefined && BuiltIn.searchBuiltin(name) !== undefined;
+  const name = calls[0].findDirectExpression(Expressions.MethodName)?.concatTokens();
+  return name !== undefined && BuiltIn.searchBuiltin(removeEscape(name).toUpperCase()) !== undefined;
 }
 
 /** A numeric argument of a built-in function, like off of substring( ) or the argument of abs( ). A character-like

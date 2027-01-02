@@ -25,6 +25,7 @@ import {Alias} from "./alias";
 import {checkDataValues} from "./_data_values";
 import {IInterfaceDefinition} from "./_interface_definition";
 import {ObjectOriented} from "../5_syntax/_object_oriented";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export class Attributes implements IAttributes {
   private readonly static: ClassAttribute[];
@@ -253,7 +254,7 @@ export class Attributes implements IAttributes {
   private parseAlias(node: StatementNode, visibility: Visibility, input: SyntaxInput) {
     const aliasName = node.findFirstExpression(Expressions.SimpleName)!.getFirstToken();
     const compToken = node.findFirstExpression(Expressions.Field)!.getFirstToken();
-    const compName = compToken.getStr();
+    const compName = removeEscape(compToken.getStr());
 
     this.aliases.push(new Alias(aliasName, visibility, compName, this.filename));
 

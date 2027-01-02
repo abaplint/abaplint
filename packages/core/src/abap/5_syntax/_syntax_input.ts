@@ -5,6 +5,7 @@ import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {INode} from "../nodes/_inode";
 import {CurrentScope} from "./_current_scope";
 import {AbstractType} from "../types/basic/_abstract_type";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export const CheckSyntaxKey = "check_syntax";
 
@@ -51,7 +52,7 @@ export function checkSuppliedOnce(input: SyntaxInput, token: AbstractToken | und
  * Call when no class or interface of the name was found: if a data object of the name is visible,
  * it is not an unknown global class, so report it. Returns true if an issue was added */
 export function dataObjectBeforeStaticArrow(input: SyntaxInput, token: AbstractToken): boolean {
-  const name = token.getStr();
+  const name = removeEscape(token.getStr());
   if (input.scope.findVariable(name) === undefined) {
     return false;
   }

@@ -5,7 +5,7 @@ import * as Statements from "../2_statements/statements";
 import * as Structures from "../3_structures/structures";
 import * as Expressions from "../2_statements/expressions";
 import {Attributes} from "./class_attributes";
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {IClassDefinition} from "./_class_definition";
 import {TypeDefinitions} from "./type_definitions";
 import {ScopeType} from "../5_syntax/_scope_type";
@@ -55,7 +55,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     this.globalValue = def!.findFirstExpression(Expressions.ClassGlobal) !== undefined;
     this.finalValue = def!.findFirstExpression(Expressions.ClassFinal) !== undefined;
 
-    input.scope.push(ScopeType.ClassDefinition, name.getStr(), name.getStart(), input.filename);
+    input.scope.push(ScopeType.ClassDefinition, this.getName(), name.getStart(), input.filename);
 
     this.superClass = this.findSuper(def, input);
     this.friends = this.findFriends(def, input);
@@ -73,7 +73,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {
-      const eventName = e.findDirectExpression(Expressions.EventName)?.concatTokens().toUpperCase();
+      const eventName = removeEscape(e.findDirectExpression(Expressions.EventName)?.concatTokens() ?? "").toUpperCase();
       if (this.events.find(ev => ev.getName().toUpperCase() === eventName) !== undefined) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event " + eventName + " already defined"));
         continue;
@@ -190,7 +190,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
         continue;
       }
       const name = m.findDirectExpression(Expressions.MethodName)?.getFirstToken();
-      const message = `Test method "${name?.getStr()}" can only be defined in a test class, FOR TESTING`;
+      const message = `Test method "${removeEscape(name?.getStr() ?? "")}" can only be defined in a test class, FOR TESTING`;
       input.issues.push(syntaxIssue(input, name ?? m.getFirstToken(), message));
     }
   }
@@ -261,7 +261,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
   private findSuper(def: StatementNode | undefined, input: SyntaxInput): string | undefined {
     const token = def?.findDirectExpression(SuperClassName)?.getFirstToken();
     this.addReference(token, input);
-    const name = token?.getStr();
+    const name = token && removeEscape(token.getStr());
     if (token === undefined || name === undefined) {
       return undefined;
     }
@@ -452,7 +452,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
     }
     for (const n of friends?.findDirectExpressions(Expressions.ClassName) || []) {
       const token = n.getFirstToken();
-      const name = token.getStr();
+      const name = removeEscape(token.getStr());
       const s = input.scope.findClassDefinition(name);
       if (s) {
         input.scope.addReference(token, s, ReferenceType.ObjectOrientedReference, input.filename, {ooName: name.toUpperCase(), ooType: "CLAS"});
@@ -469,7 +469,7 @@ export class ClassDefinition extends Identifier implements IClassDefinition {
   }
 
   private addReference(token: AbstractToken | undefined, input: SyntaxInput) {
-    const name = token?.getStr();
+    const name = token && removeEscape(token.getStr());
     if (name) {
       const s = input.scope.findClassDefinition(name);
       if (s) {
