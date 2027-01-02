@@ -21,7 +21,7 @@ export class MethodDefReturning {
     let found = new BasicTypes(input).parseType(type);
 
     const message = "RETURNING parameter must be fully specified";
-    const typeText = type.concatTokens().toUpperCase();
+    const typeText = type.concatTokens().toUpperCase().replace(/^TYPE !/, "TYPE ");
     if (found?.isGeneric() === true || typeText === "TYPE X" || typeText === "TYPE C") {
       input.issues.push(syntaxIssue(input, type.getFirstToken(), message));
       found = new UnknownType(message);
