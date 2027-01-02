@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const definitions = `
 TYPES ty_c2 TYPE c LENGTH 2.

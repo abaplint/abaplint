@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti, runProgram} from "./syntax";
+import {runMulti, runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, the names behind ABSTRACT METHODS and FINAL METHODS of INTERFACES", () => {
   const abap = (interfaces: string) => `

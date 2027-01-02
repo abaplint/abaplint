@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const types = ["c3", "c10", "n3", "n8", "x2", "d", "t", "string", "xstring", "i", "c", "n", "x", "clike", "csequence", "xsequence",
   "simple", "any", "data", "s3"];

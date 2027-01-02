@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# a new push to a pull request cancels its outdated run, other runs are never cancelled
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   main:
     if: "${{ (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/v')) && !startsWith(github.event.head_commit.message, 'chore(release): v') }}"
