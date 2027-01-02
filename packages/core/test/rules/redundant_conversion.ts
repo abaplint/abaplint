@@ -178,6 +178,8 @@ DATA iv_c TYPE c LENGTH 10.
 DATA lt_s TYPE string_table.
 DATA lv_p TYPE p LENGTH 8 DECIMALS 2.
 DATA(r) = CONV i( find( val = iv sub = \`a\` ) ).`, cnt: 1},
+  {abap: `DATA(t1) = CONV string( cmax( val1 = |a| val2 = |b| ) ).`, cnt: 1},
+  {abap: `DATA(t2) = CONV i( char_off( val = |abc| add = 1 ) ).`, cnt: 1},
   {abap: `DATA iv TYPE string.
 DATA iv_c TYPE c LENGTH 10.
 DATA lt_s TYPE string_table.

@@ -81,6 +81,13 @@ const versions = [
   {abap: "READ TABLE itab ASSIGNING <fs> ELSE UNASSIGN INDEX 1.", rel: Release.v757},
   {abap: "READ TABLE itab WITH KEY k = 1 ASSIGNING <fs> ELSE UNASSIGN.", rel: Release.v757},
   {abap: "READ TABLE itab ASSIGNING <fs> CASTING ELSE UNASSIGN INDEX 1.", rel: Release.v757},
+  {abap: "READ TABLE t INTO w WHERE n > 1.", rel: Release.v816},
+  {abap: "READ TABLE t INTO w USING KEY kn WHERE n = 2.", rel: Release.v816},
+  {abap: "READ TABLE t USING KEY kn INTO w WHERE n = 2.", rel: Release.v816},
+  {abap: "READ TABLE t ASSIGNING <w> WHERE k = 'b' AND n = 2.", rel: Release.v816},
+  {abap: "READ TABLE t REFERENCE INTO DATA(r) WHERE n = 1.", rel: Release.v816},
+  {abap: "READ TABLE t TRANSPORTING NO FIELDS WHERE k = 'a'.", rel: Release.v816},
+  {abap: "READ TABLE t INTO w WHERE (cond).", rel: Release.v816},
 ];
 
 statementVersion(versions, "READ TABLE", Statements.ReadTable);
@@ -102,12 +109,28 @@ const fail = [
   "READ TABLE lt_objects INTO ls_object USING KEY sha WITH KEY sha1 = ls_remote-remote_sha1.",
   "READ TABLE itab ASSIGNING <fs> INDEX 1 ELSE UNASSIGN.",
   "READ TABLE itab INTO wa ELSE UNASSIGN.",
+  // the result is expected in front of WHERE, and WHERE to end the statement
+  "READ TABLE t WHERE n = 1.",
+  "READ TABLE t WHERE n = 1 INTO w.",
+  "READ TABLE t INTO w WHERE.",
+  "READ TABLE t INTO w WHERE n = 1 USING KEY kn.",
+  "READ TABLE t USING KEY kn INTO w USING KEY kn WHERE n = 1.",
+  // not together with WHERE
+  "READ TABLE t INTO w INDEX 1 WHERE n = 1.",
+  "READ TABLE t INTO w FROM w WHERE n = 1.",
+  "READ TABLE t INTO w WITH KEY n = 1 WHERE n = 1.",
+  "READ TABLE t INTO w COMPARING k WHERE n = 1.",
+  "READ TABLE t INTO w TRANSPORTING k WHERE n = 1.",
+  "READ TABLE t INTO w TRANSPORTING ALL FIELDS WHERE n = 1.",
+  "READ TABLE t INTO w TRANSPORTING NO FIELDS WHERE n = 1.",
+  "READ TABLE t INTO w BINARY SEARCH WHERE n = 1.",
 ];
 
 statementExpectFail(fail, "READ TABLE");
 
 const keyUserFail = [
   {abap: `READ TABLE lt_tab USING KEY (lv_key) INTO lv.`, rel: Release.Newest, langVer: LanguageVersion.KeyUser},
+  {abap: `READ TABLE t INTO w WHERE (cond).`, rel: Release.Newest, langVer: LanguageVersion.KeyUser},
 ];
 
 statementVersionFail(keyUserFail, "READ TABLE-WHERE-DYN KeyUser restrictions");

@@ -25,6 +25,7 @@ import {IDDICReferences} from "../../_iddic_references";
 import {FunctionGroup} from "../../objects";
 import {IMSAGReferences} from "../../_imsag_references";
 import {AbstractType} from "../types/basic/_abstract_type";
+import {OpenStructure} from "./_open_structure";
 import {CharacterType, HexType, NumericType, PackedType, UnknownType, VoidType} from "../types/basic";
 
 /** scopes of constructor expressions, their names are local to the expression */
@@ -45,6 +46,9 @@ export class CurrentScope {
   /** row type of the members of a group, key is the identifier of the group variable,
    *  a LOOP AT ... GROUP BY binds the group until its ENDLOOP */
   private readonly groupMemberTypes: Map<string, AbstractType> = new Map();
+
+  /** the structures around the current declaration that are not finished, outermost first */
+  private readonly openStructures: OpenStructure[] = [];
 
   public static buildDefault(reg: IRegistryLookup, obj: IObject): CurrentScope {
     const s = new CurrentScope(reg, obj);
@@ -120,6 +124,20 @@ export class CurrentScope {
       throw new Error(`"${name}" already defined`);
     }
     this.current.setType(upper, type);
+  }
+
+  /** runs "declare", which adds the components to the open structure one by one */
+  public declareStructure<T>(open: OpenStructure, declare: (open: OpenStructure) => T): T {
+    this.openStructures.push(open);
+    try {
+      return declare(open);
+    } finally {
+      this.openStructures.pop();
+    }
+  }
+
+  public getOpenStructures(): readonly OpenStructure[] {
+    return this.openStructures;
   }
 
   public addExtraLikeType(type: TypedIdentifier | undefined) {
@@ -459,14 +477,14 @@ export class CurrentScope {
       return undefined;
     }
 
-    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
-      // this is tricky, it should not do recursion when parsing the type pool itself,
-      // think about DTEL ABAP_ENCOD vs TYPE ABAP
+    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
+    if (typePool === undefined) {
       return undefined;
     }
 
-    const typePool = this.reg.getObject("TYPE", typePoolName) as TypePool | undefined;
-    if (typePool === undefined) {
+    if (new DDIC(this.reg).lookupNoVoid(name) !== undefined) {
+      // this is tricky, it should not do recursion when parsing the type pool itself,
+      // think about DTEL ABAP_ENCOD vs TYPE ABAP
       return undefined;
     }
 
@@ -525,6 +543,21 @@ export class CurrentScope {
       return found;
     }
     return this.findTypePoolConstant(name);
+  }
+
+  /** true if the variable "name" is declared in a scope inside the one that declares "other" */
+  public isInnerVariable(name: string, other: string): boolean {
+    let search = this.current;
+    while (search !== undefined) {
+      const vars = search.getData().vars;
+      if (vars[other.toUpperCase()] !== undefined) {
+        return false;
+      } else if (vars[name.toUpperCase()] !== undefined) {
+        return true;
+      }
+      search = search.getParent();
+    }
+    return false;
   }
 
   public findReturningParameter(): TypedIdentifier | undefined {

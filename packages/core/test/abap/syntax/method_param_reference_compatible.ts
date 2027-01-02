@@ -335,7 +335,7 @@ lcl=>take_dec( inline ).`);
   });
 
   it("offset and length", () => {
-    expectNothing(`lcl=>take_num( num6+0(4) ).`);
+    expectNothing(`lcl=>take_num( num6+0(6) ).`);
   });
 
   it("void formal and void actual", () => {

@@ -1,6 +1,6 @@
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode} from "../nodes";
-import {DataReference, StructureType} from "../types/basic";
+import {CGenericType, CLikeType, CSequenceType, DataReference, NGenericType, NumericGenericType, PGenericType, SimpleType, StructureType, XGenericType, XSequenceType} from "../types/basic";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {TypeUtils} from "./_type_utils";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
@@ -28,6 +28,19 @@ export function checkFieldSymbolTyping(fsTarget: ExpressionNode | undefined,
   const name = target.concatTokens();
   const fieldSymbol = input.scope.findVariable(name);
   const fieldSymbolType = fieldSymbol?.getType();
+  if (sourceType instanceof StructureType
+      && (isElementaryGeneric(fieldSymbolType) || fieldSymbol?.getMeta().includes(IdentifierMeta.GenericLength))) {
+    const message = `A structure does not fit the generic elementary typing of field symbol "${name}"`;
+    input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
+    return true;
+  } else if (sourceType instanceof StructureType
+      && (fieldSymbolType instanceof CLikeType || fieldSymbolType instanceof SimpleType)
+      && new TypeUtils(input.scope).isFlatCharLike(sourceType) === false) {
+    // clike and simple take a structure only if it is flat with character-like components only
+    const message = `The structure does not fit the typing of field symbol "${name}", it is not flat character-like`;
+    input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
+    return true;
+  }
   if (fieldSymbolType === undefined
       || fieldSymbol?.getMeta().includes(IdentifierMeta.GenericLength)
       || new TypeUtils(input.scope).isFieldSymbolCompatible(sourceType, fieldSymbolType) === true) {
@@ -36,6 +49,19 @@ export function checkFieldSymbolTyping(fsTarget: ExpressionNode | undefined,
   const message = `The type "${describe(sourceType)}" does not fit the type "${describe(fieldSymbolType)}" of field symbol "${name}"`;
   input.issues.push(syntaxIssue(input, target.getFirstToken(), message));
   return true;
+}
+
+/** a generic type that takes elementary data objects only, also no flat character-like structure, unlike clike
+ * and simple: csequence, xsequence and numeric. c, n, x or p without a length are also elementary, a field symbol
+ * typed so is marked with IdentifierMeta.GenericLength */
+function isElementaryGeneric(type: AbstractType | undefined): boolean {
+  return type instanceof CSequenceType
+    || type instanceof XSequenceType
+    || type instanceof NumericGenericType
+    || type instanceof CGenericType
+    || type instanceof NGenericType
+    || type instanceof XGenericType
+    || type instanceof PGenericType;
 }
 
 /** the operand reads a field symbol typed c, n, x or p without a length, "FIELD-SYMBOLS <c> TYPE c.", it takes the
@@ -64,16 +90,17 @@ export function checkDataReferenceTyping(target: ExpressionNode,
 }
 
 /** "REF #( dobj )" has the type of its operand position, eg. "ref = REF #( c3 )." with ref TYPE REF TO i and a
- * c LENGTH 3 is an error. Returns true if an issue was reported */
+ * c LENGTH 3 is an error. "REF i( dobj )" has the named type. Returns true if an issue was reported */
 export function checkRefOperandTyping(operand: ExpressionNode,
                                       sourceType: DataReference,
                                       resultType: DataReference,
+                                      typeName: string,
                                       input: SyntaxInput): boolean {
   if (new TypeUtils(input.scope).isDataReferenceTypeCompatible(sourceType.getType(), resultType.getType()) === true) {
     return false;
   }
   const message = `The type "${describe(sourceType)}" of a reference to "${operand.concatTokens()}" does not fit the type "${
-    describe(resultType)}" of REF #( )`;
+    describe(resultType)}" of REF ${typeName}( )`;
   input.issues.push(syntaxIssue(input, operand.getFirstToken(), message));
   return true;
 }

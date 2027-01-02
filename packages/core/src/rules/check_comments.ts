@@ -4,15 +4,24 @@ import {BasicRuleConfig} from "./_basic_rule_config";
 import {ABAPRule} from "./_abap_rule";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
+import {EditHelper} from "../edit_helper";
 
 export class CheckCommentsConf extends BasicRuleConfig {
   /** Allows the use of end-of-line comments. */
   public allowEndOfLine: boolean = false;
   public maxIssuesPerFile: number | undefined = 10;
+  /** Regular expressions matching comment text that is not allowed, case insensitive.
+   * The quickfix removes the entire comment. */
+  public forbiddenPatterns: string[] = [];
+  /** Require a space after the opening quote in comments, e.g. " comment instead of "comment.
+   * ABAP Doc ("!), pseudo comments ("#EC) and pragmas ("##) are exempt. */
+  public requireSpaceAfterQuote: boolean = false;
 }
 
 enum IssueType {
   EndOfLine,
+  ForbiddenPattern,
+  MissingSpace,
 }
 export class CheckComments extends ABAPRule {
   private conf = new CheckCommentsConf();
@@ -36,6 +45,8 @@ https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#put-comment
   private getDescription(issueType: IssueType): string {
     switch (issueType) {
       case IssueType.EndOfLine: return `Do not use end of line comments - move comment to previous row instead`;
+      case IssueType.ForbiddenPattern: return `Comment matches a forbidden pattern - remove the comment`;
+      case IssueType.MissingSpace: return `Add a space after the comment quote`;
       default: return "";
     }
   }
@@ -51,9 +62,6 @@ https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#put-comment
   public runParsed(file: ABAPFile): Issue[] {
     const issues: Issue[] = [];
     const rows = file.getRawRows();
-    if (this.conf.allowEndOfLine === true) {
-      return [];
-    }
 
     let max = this.getConfig().maxIssuesPerFile;
     if (max === undefined || max < 1) {
@@ -68,6 +76,30 @@ https://github.com/SAP/styleguides/blob/main/clean-abap/CleanABAP.md#put-comment
       }
     }
     const statements = file.getStatements();
+    const forbidden = (this.conf.forbiddenPatterns ?? []).map(pattern => new RegExp(pattern, "i"));
+    for (const statement of statements) {
+      if (!(statement.get() instanceof Comment)) {
+        continue;
+      }
+      const text = statement.getFirstToken().getStr();
+      if (forbidden.some(regex => regex.test(text))) {
+        issues.push(Issue.atStatement(file, statement, this.getDescription(IssueType.ForbiddenPattern),
+                                      this.getMetadata().key, this.conf.severity,
+                                      EditHelper.deleteStatement(file, statement)));
+      } else if (this.conf.requireSpaceAfterQuote === true
+          && text.startsWith(`"`) && text.length > 1
+          && !text.startsWith(`"!`) && !text.startsWith(`"#EC`) && !text.startsWith(`"##`)
+          && !/^"\s/.test(text)) {
+        issues.push(Issue.atStatement(file, statement, this.getDescription(IssueType.MissingSpace),
+                                      this.getMetadata().key, this.conf.severity));
+      }
+      if (issues.length >= max) {
+        return issues;
+      }
+    }
+    if (this.conf.allowEndOfLine === true) {
+      return issues;
+    }
     for (let i = statements.length - 1; i >= 0; i--) {
       const statement = statements[i];
       if (statement.get() instanceof Comment && !commentRows.includes(statement.getStart().getRow() - 1)) {
