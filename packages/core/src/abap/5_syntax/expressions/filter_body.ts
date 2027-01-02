@@ -5,9 +5,10 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentCond} from "./component_cond";
 import {ComponentCompare} from "./component_compare";
-import {StructureType, TableType} from "../../types/basic";
+import {StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {ITableKey, TableAccessType, TableKeyType} from "../../types/basic/table_type";
 import {TypeUtils} from "../_type_utils";
+import {elementaryComponents} from "../_itab_where";
 
 // FILTER type( itab [EXCEPT] [USING KEY key] [IN ftab [USING KEY key]] WHERE c1 op f1 [AND c2 op f2 ...] )
 export class FilterBody {
@@ -25,12 +26,20 @@ export class FilterBody {
       types.push(Source.runSyntax(s, input));
     }
 
+    // one key is used, either of itab in front of IN or of ftab behind it
+    if (node.findDirectExpressions(Expressions.SimpleName).length > 1) {
+      const message = "FILTER, USING KEY can only be used once, for itab or for the filter table";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return types[0] ? types[0] : targetType;
+    }
+
     const inputRowType = types[0] instanceof TableType ? types[0].getRowType() : undefined;
     const filterRowType = types[1] instanceof TableType ? types[1].getRowType() : undefined;
     const cond = node.findDirectExpression(Expressions.ComponentCond)!;
 
     if (cond.findDirectExpression(Expressions.ComponentCondSub) !== undefined
-        || cond.findDirectTokenByText("OR") !== undefined) {
+        || cond.findDirectTokenByText("OR") !== undefined
+        || cond.findDirectTokenByText("EQUIV") !== undefined) {
       ComponentCond.runSyntax(cond, input, inputRowType, filterRowType);
       const message = "FILTER, only comparisons joined by AND are possible";
       input.issues.push(syntaxIssue(input, cond.getFirstToken(), message));
@@ -117,25 +126,36 @@ export class FilterBody {
       return;
     }
 
-    const keyFields = this.keyFields(key, table);
-    if (keyFields === undefined) {
-      return;
-    }
+    // a structured component, the group of an include and table_line stand for their elementary components,
+    // in key and condition alike
+    const rowType = table.getRowType();
+    const keyLeaves = key.keyFields.flatMap(f => elementaryComponents(f.toUpperCase(), rowType));
+    const covered: string[] = [];
     for (let i = 0; i < names.length; i++) {
-      if (keyFields.includes(names[i]) === false) {
+      const leaves = elementaryComponents(names[i], rowType);
+      const type = ftabKey ? operands[i].sourceType : operands[i].fieldType;
+      if ((type instanceof VoidType || type instanceof UnknownType) && leaves.includes(names[i]) === false) {
+        // a component of something not known
+        return;
+      } else if (withTable === false && names[i] === "TABLE_LINE" && rowType instanceof StructureType) {
+        const message = "FILTER, table_line of a structured line cannot be compared with an operand";
+        input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
+        return;
+      } else if (leaves.some(l => keyLeaves.includes(l) === false)) {
         const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
-      } else if (names.indexOf(names[i]) !== i) {
+      } else if (leaves.some(l => covered.includes(l))) {
         const message = `FILTER, key component "${names[i].toLowerCase()}" is specified twice`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
       }
+      covered.push(...leaves);
     }
 
     // a sorted key from its first component on, a hashed key in full and only with =
-    const needed = key.type === TableAccessType.hashed ? keyFields : keyFields.slice(0, names.length);
-    const missing = needed.find(f => names.includes(f) === false);
+    const needed = key.type === TableAccessType.hashed ? keyLeaves : keyLeaves.slice(0, covered.length);
+    const missing = needed.find(f => covered.includes(f) === false);
     if (missing !== undefined) {
       const message = `FILTER, component "${missing.toLowerCase()}" of key "${key.name}" of "${tableName}" is missing`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
@@ -143,20 +163,6 @@ export class FilterBody {
       const message = `FILTER, the hashed key "${key.name}" of "${tableName}" is only possible with =`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
-  }
-
-  // a table_line key of a structured line is made of its components, undefined if they are not flat
-  private static keyFields(key: ITableKey, table: TableType): string[] | undefined {
-    const keyFields = key.keyFields.map(f => f.toUpperCase());
-    const rowType = table.getRowType();
-    if (keyFields.length !== 1 || keyFields[0] !== "TABLE_LINE" || !(rowType instanceof StructureType)) {
-      return keyFields;
-    }
-    const components = rowType.getComponents();
-    if (components.some(c => c.type instanceof StructureType || c.type instanceof TableType)) {
-      return undefined;
-    }
-    return components.map(c => c.name.toUpperCase());
   }
 
   // the USING KEY in front of IN is for itab, the one behind IN for ftab

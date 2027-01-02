@@ -3,10 +3,13 @@ import * as Expressions from "../../2_statements/expressions";
 import {Source} from "./source";
 import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {Let} from "./let";
+import {Throw} from "./throw";
 import {Cond} from "./cond";
+import {NewObject} from "./new_object";
+import {VoidType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {RaiseMessage} from "../_raise_message";
-import {SyntaxInput} from "../_syntax_input";
+import {CheckSyntaxKey, SyntaxInput} from "../_syntax_input";
 import {resultLets, runResult} from "../_result_let";
 
 export class CondBody {
@@ -32,7 +35,7 @@ export class CondBody {
     const lets = resultLets(node);
 
     for (const s of node.findDirectExpressions(Expressions.Cond)) {
-      Cond.runSyntax(s, input);
+      Cond.runSyntax(s, input, true);
     }
 
     // the results after THEN and ELSE, possibly behind a LET expression
@@ -51,16 +54,17 @@ export class CondBody {
     for (const s of node.findDirectExpressions(Expressions.Source)) {
       runResult(s, lets, input, () => {
         if (type === undefined) {
-          type = Source.runSyntax(s, input, targetType);
+          type = NewObject.reportWithoutTarget(s, targetType, input)
+            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(s, input, targetType);
         } else {
           Source.runSyntax(s, input, targetType ?? type);
         }
       });
     }
 
-    // the helper fields in front of a THROW
+    // the helper fields in front of a THROW are visible in its parameters
     for (const t of node.findDirectExpressions(Expressions.Throw)) {
-      runResult(t, lets, input, () => undefined);
+      runResult(t, lets, input, () => Throw.runSyntax(t, input));
     }
 
     if (scoped === true) {

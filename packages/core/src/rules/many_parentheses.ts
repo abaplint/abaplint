@@ -63,6 +63,10 @@ ENDIF.`,
       if (cond.length !== 1) {
         continue;
       }
+      if (cond[0].findDirectExpression(Expressions.Compare)?.findDirectExpression(Expressions.SelectionTable) !== undefined) {
+        // "( s_num )", the short form of IN with a selection table, needs the parentheses in front of THEN and EQUIV
+        continue;
+      }
       if (cond[0].getChildren().length === 1) {
         const message = "Too many parentheses, simple";
         const children = sub.getChildren();

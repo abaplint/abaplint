@@ -230,6 +230,11 @@ export class DDIC {
     }
 
     const upper = name.toUpperCase();
+    if (upper.startsWith("\"") === false && /[^\w/$#:]/.test(upper)) {
+      // not possible in CDSName or an SQL view name, eg. "ZTABLE-FIELD" or "ZCL=>TYPE", so dont visit all the objects
+      return undefined;
+    }
+
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
       if (ddls.isExtension()) {
@@ -408,7 +413,7 @@ export class DDIC {
       case "CUKY":
         return new Types.CharacterType(5, extra);
       case "UNIT":  // 2 <= len <= 3
-        return new Types.CharacterType(3, extra);
+        return new Types.CharacterType(parseInt(input.length ?? "", 10) === 2 ? 2 : 3, extra);
       case "UTCL":
       case "UTCLONG":
         if (this.beforeRelease(Release.v754)) {

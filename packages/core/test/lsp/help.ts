@@ -67,4 +67,46 @@ define view ZAG_UNIT_TEST
     expect(obj.getParsedData()?.tree).to.not.equal(undefined);
   });
 
+  describe("source is escaped in the HTML", () => {
+    const evil = `<a href="command:foo">`;
+
+    function helpFor(filename: string, source: string): string {
+      const file = new MemoryFile(filename, source);
+      const reg = new Registry().addFile(file).parse();
+      return Help.find(reg, {uri: filename}, LServer.Position.create(0, 0));
+    }
+
+    it("ABAP string literal", () => {
+      const help = helpFor("zfoobar.prog.abap", "WRITE `" + evil + "`.");
+      expect(help).to.include("&lt;a href=&quot;command:foo&quot;&gt;");
+      expect(help).to.not.include("<a href=\"command:");
+    });
+
+    it("ABAP, filename", () => {
+      const help = helpFor("zfoo<img>.prog.abap", "WRITE 2.");
+      expect(help.toLowerCase()).to.include("zfoo&lt;img&gt;");
+      expect(help.toLowerCase()).to.not.include("<img");
+    });
+
+    it("ABAP, type text and info dump", () => {
+      const help = helpFor("zfoobar.prog.abap", `DATA foo TYPE <img>.
+FORM <img>.
+ENDFORM.`);
+      expect(help).to.include("&lt;img&gt;");
+      expect(help).to.not.include("<img");
+    });
+
+    it("CDS, description and tokens", () => {
+      const help = helpFor("zfoobar.ddls.asddls", `@EndUserText.label: '<img src=x>'
+define view zfoobar as select from tadir { tadir.pgmid }`);
+      expect(help).to.include("&lt;img src=x&gt;");
+      expect(help).to.not.include("<img");
+    });
+
+    it("CDS, parser error", () => {
+      const help = helpFor("zfoobar.ddls.asddls", `define view <img src=x> '<img src=x>'`);
+      expect(help).to.not.include("<img");
+    });
+  });
+
 });

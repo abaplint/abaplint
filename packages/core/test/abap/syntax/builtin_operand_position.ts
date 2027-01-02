@@ -83,7 +83,7 @@ describe("syntax.ts, predicate function outside a logical expression", () => {
   });
 
   it("error, the bit parameter of boolx( )", () => {
-    expect(errors(`DATA(b) = boolx( bool = abap_true bit = line_exists( itab[ 1 ] ) ).`)).to.equal(message("line_exists"));
+    expect(errors(`DATA(b) = boolx( bool = 1 = 1 bit = line_exists( itab[ 1 ] ) ).`)).to.equal(message("line_exists"));
   });
 
   it("error, the arguments are still checked", () => {

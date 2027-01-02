@@ -1,4 +1,4 @@
-import {seq, Expression, altPrio, alt, optPrio, ver, AlsoIn} from "../combi";
+import {seq, Expression, altPrio, alt, opt, per, ver, AlsoIn} from "../combi";
 import {EntityAssociation, EventName, NamespaceSimpleName, Source, TypeName} from ".";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release} from "../../../version";
@@ -47,7 +47,7 @@ export class TypeStructure extends Expression {
 
     const request = ver(Release.v778, seq("REQUEST FOR", alt("CHANGE", "DELETE"), NamespaceSimpleName), {also: AlsoIn.OpenABAP});
 
-    return seq("TYPE", altPrio(structure, response, request), optPrio("VALUE IS INITIAL"));
+    return seq("TYPE", altPrio(structure, response, request), opt(per("VALUE IS INITIAL", "READ-ONLY")));
   }
 
 }

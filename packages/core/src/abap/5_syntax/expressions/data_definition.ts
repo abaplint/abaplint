@@ -27,6 +27,9 @@ export class DataDefinition {
 
     const bfound = new BasicTypes(input).simpleType(node);
     if (bfound) {
+      if (valueNode) {
+        new BasicTypes(input).checkEnumValue(node, bfound.getType());
+      }
       if (value) {
         return new TypedIdentifier(bfound.getToken(), input.filename, bfound.getType(), bfound.getMeta(), value);
       } else {
