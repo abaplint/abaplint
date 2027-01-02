@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
 import {seq, opt, alt, per, optPrio, altPrio, verLang, verNotLang} from "../combi";
-import {Target, Source, ExceptionName, MessageSource, MessageSourceSource} from "../expressions";
+import {Target, Source, ExceptionName, MessageSource, MessageSourceSource, Dynamic} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 import {LanguageVersion} from "../../../version";
 
@@ -16,13 +16,16 @@ export class Message implements IStatement {
 
     const type = seq("TYPE", Source);
 
-    const sou = altPrio(options, MessageSourceSource);
-    const sourc = alt(sou,
-                      seq(MessageSourceSource, sou),
-                      seq(MessageSourceSource, MessageSourceSource, sou),
-                      seq(MessageSourceSource, MessageSourceSource, MessageSourceSource, options));
+    // an operand of WITH can also be in parentheses without blanks, "WITH (lv_name)"
+    const withSource = altPrio(MessageSourceSource, Dynamic);
 
-    const mwith = seq("WITH", MessageSourceSource, opt(sourc));
+    const sou = altPrio(options, withSource);
+    const sourc = alt(sou,
+                      seq(withSource, sou),
+                      seq(withSource, withSource, sou),
+                      seq(withSource, withSource, withSource, options));
+
+    const mwith = seq("WITH", withSource, opt(sourc));
 
     const foo = seq(MessageSource, opt(options), opt(mwith));
     const text = seq(MessageSourceSource, type, optPrio(like), optPrio(raising));

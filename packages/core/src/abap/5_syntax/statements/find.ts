@@ -1,7 +1,7 @@
 import * as Expressions from "../../2_statements/expressions";
 import {StatementNode, ExpressionNode} from "../../nodes";
 import {InlineData} from "../expressions/inline_data";
-import {StringType, StructureType, IntegerType, TableType, TableKeyType} from "../../types/basic";
+import {StringType, StructureType, IntegerType, TableType, TableKeyType, TableAccessType, ITableOptions} from "../../types/basic";
 import {Source} from "../expressions/source";
 import {Target} from "../expressions/target";
 import {AbstractType} from "../../types/basic/_abstract_type";
@@ -17,6 +17,12 @@ export class Find implements StatementSyntax {
 
     const rfound = node.findExpressionAfterToken("RESULTS");
     if (rfound && rfound.get() instanceof Expressions.Target) {
+      // the dictionary table types SUBMATCH_RESULT_TAB and MATCH_RESULT_TAB: standard tables with the default key
+      const options: ITableOptions = {
+        withHeader: false,
+        keyType: TableKeyType.default,
+        primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
+      };
       const sub = new StructureType([
         {name: "OFFSET", type: IntegerType.get()},
         {name: "LENGTH", type: IntegerType.get()}], "SUBMATCH_RESULT", "SUBMATCH_RESULT");
@@ -24,12 +30,13 @@ export class Find implements StatementSyntax {
         {name: "LINE", type: IntegerType.get()},
         {name: "OFFSET", type: IntegerType.get()},
         {name: "LENGTH", type: IntegerType.get()},
-        {name: "SUBMATCHES", type: new TableType(sub, {withHeader: false, keyType: TableKeyType.default})},
+        {name: "SUBMATCHES", type: new TableType(sub, options, "SUBMATCH_RESULT_TAB")},
       ], "MATCH_RESULT", "MATCH_RESULT");
-      if (node.concatTokens().toUpperCase().startsWith("FIND FIRST")) {
+      // a table with ALL OCCURRENCES, a structure with FIRST OCCURRENCE and without either addition
+      if (node.findDirectTokenByText("OCCURRENCES") === undefined) {
         this.inline(rfound, input, type);
       } else {
-        this.inline(rfound, input, new TableType(type, {withHeader: false, keyType: TableKeyType.default}, "MATCH_RESULT_TAB"));
+        this.inline(rfound, input, new TableType(type, options, "MATCH_RESULT_TAB"));
       }
     }
 

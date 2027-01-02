@@ -11,7 +11,7 @@ import {IMSAGReferences} from "../_imsag_references";
 import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {IObject} from "../objects/_iobject";
-import {MessageClass} from "../objects";
+import {Class, Interface, MessageClass} from "../objects";
 
 export class MessageExistsConf extends BasicRuleConfig {
   public checkPlaceholders = true;
@@ -44,9 +44,12 @@ export class MessageExistsRule implements IRule {
     this.msagReferences = reg.getMSAGReferences();
     this.reg = reg;
 
-    // the SyntaxLogic builds the references
+    // the SyntaxLogic builds the references, without method bodies the classes and interfaces of dependencies have none
+    const skip = reg.getConfig().getGlobal().skipDependencyProcedures !== false;
     for (const obj of reg.getObjects()) {
-      if (obj instanceof ABAPObject) {
+      if (skip && (obj instanceof Class || obj instanceof Interface) && reg.isDependency(obj)) {
+        continue;
+      } else if (obj instanceof ABAPObject) {
         new SyntaxLogic(reg, obj).run();
       }
     }

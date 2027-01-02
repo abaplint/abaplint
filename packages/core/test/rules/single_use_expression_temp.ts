@@ -1,7 +1,21 @@
 import {Version} from "../../src";
 import {SingleUseExpressionTemp} from "../../src/rules";
 import {testRule, testRuleFix} from "./_utils";
-import {IRedundantTest, inMethod, testSyntaxAfterFix, testVersions} from "./_redundant_code";
+import {IRedundantTest, ending, inMethod, testSyntaxAfterFix, testVersions} from "./_redundant_code";
+
+const dataReference = `CLASS lcl_dref DEFINITION.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_s,
+             name TYPE string,
+           END OF ty_s.
+    METHODS dref RETURNING VALUE(r) TYPE REF TO ty_s.
+    METHODS run RETURNING VALUE(result) TYPE string.
+ENDCLASS.
+CLASS lcl_dref IMPLEMENTATION.
+  METHOD dref.
+  ENDMETHOD.
+  METHOD run.
+`;
 
 const tests: IRedundantTest[] = [
   {abap: inMethod("DATA(a) = NEW lcl( ).\nref = a."), cnt: 1, fix: true},
@@ -102,6 +116,15 @@ const tests: IRedundantTest[] = [
   {abap: inMethod("DATA(a) = |{ text }!|.\ntext = a."), cnt: 1, fix: true},
   {abap: inMethod("DATA(a) = get( p = attr ).\nattr = a."), cnt: 1, fix: true},
   {abap: inMethod("ASSIGN attr TO FIELD-SYMBOL(<fs>).\nDATA(a) = get( ).\n<fs> = a."), cnt: 1, fix: true},
+  // the returning value would be converted into a generic target or one of another type in the callee
+  {abap: inMethod("FIELD-SYMBOLS <fs> TYPE any.\nASSIGN attr TO <fs>.\nDATA(a) = get( ).\n<fs> = a."), cnt: 0},
+  {abap: inMethod("FIELD-SYMBOLS <fs> TYPE simple.\nASSIGN text TO <fs>.\nDATA(a) = str( ).\n<fs> = a."), cnt: 0},
+  {abap: inMethod("DATA(a) = get( ).\ntext = a."), cnt: 0},
+  {abap: inMethod("DATA t1 TYPE i.\nt1 = get( ).\ntext = t1."), cnt: 0},
+  {abap: inMethod("DATA(a) = strlen( text ).\ntext = a."), cnt: 1, fix: true},
+  // a data reference returned by a method cannot be followed by ->
+  {abap: dataReference + "DATA(a) = dref( ).\nresult = a->name." + ending, cnt: 0},
+  {abap: dataReference + "DATA t1 TYPE REF TO ty_s.\nt1 = dref( ).\nresult = t1->name." + ending, cnt: 0},
   // constructor expressions that can build the result in the target
   {abap: inMethod("TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.\nDATA(a) = VALUE ty_tab( ( 1 ) ).\ntab = a."), cnt: 0},
   {abap: inMethod("TYPES ty_tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.\nDATA t TYPE ty_tab.\nDATA(a) = VALUE ty_tab( ( LINES OF t ) ( 1 ) ).\nt = a.\ntab = t."), cnt: 0},

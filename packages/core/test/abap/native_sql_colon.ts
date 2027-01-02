@@ -101,3 +101,42 @@ WRITE: 'a', 'b'.`;
     ]);
   });
 });
+
+// a closing brace or a pipe in a SQLScript body must not swallow the ENDMETHOD, abaplint/abaplint#4329
+describe("a brace or a pipe inside native SQL does not start a string template", () => {
+  const amdp = (body: string) => `CLASS zcl_r DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES if_amdp_marker_hdb.
+    CLASS-METHODS a.
+    CLASS-METHODS b.
+ENDCLASS.
+CLASS zcl_r IMPLEMENTATION.
+  METHOD a BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT.
+${body}
+  ENDMETHOD.
+  METHOD b BY DATABASE PROCEDURE FOR HDB LANGUAGE SQLSCRIPT.
+    declare y integer;
+  ENDMETHOD.
+ENDCLASS.`;
+
+  const names = (abap: string) => getStatements(abap).map(s => s.get().constructor.name);
+  const expected = ["ClassDefinition", "Public", "InterfaceDef", "MethodDef", "MethodDef", "EndClass",
+    "ClassImplementation", "MethodImplementation", "NativeSQL", "EndMethod",
+    "MethodImplementation", "NativeSQL", "EndMethod", "EndClass"];
+
+  it("a closing brace in a SQLScript comment", () => {
+    expect(names(amdp("    declare x integer;\n    x = 1; -- closing }"))).to.deep.equal(expected);
+  });
+
+  it("a pipe in a SQLScript comment", () => {
+    expect(names(amdp("    declare x integer;\n    x = 1; /* a | b */"))).to.deep.equal(expected);
+  });
+
+  it("EXEC SQL with a brace in the body", () => {
+    const abap = `EXEC SQL.
+  SELECT 1 FROM dummy; -- }
+ENDEXEC.
+WRITE 2.`;
+    expect(names(abap)).to.deep.equal(["ExecSQL", "NativeSQL", "EndExec", "Write"]);
+  });
+});

@@ -12,6 +12,7 @@ TYPES: BEGIN OF ty,
        END OF ty.
 TYPES tty TYPE STANDARD TABLE OF ty WITH DEFAULT KEY.
 TYPES ty_strings TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+TYPES ty_n TYPE STANDARD TABLE OF n WITH DEFAULT KEY.
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
     METHODS constructor IMPORTING p TYPE i.
@@ -41,6 +42,7 @@ DATA stab TYPE ty_strings.
 DATA iref TYPE REF TO i.
 DATA stref TYPE REF TO ty.
 DATA tref TYPE REF TO ty_strings.
+DATA nref TYPE REF TO ty_n.
 DATA ttref TYPE REF TO tty.
 DATA oref TYPE REF TO lcl.
 DATA optional TYPE REF TO lcl_optional.
@@ -85,6 +87,11 @@ describe("syntax.ts, NEW with LET, FOR, BASE, LINES OF and default components", 
     "stref = NEW ty( LET a = 1 IN BASE st f = a ).",
     "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
     "tref = NEW ty_strings( ).",
+    // a single row, its source must fit the row type
+    "tref = NEW ty_strings( ( `a` ) ).",
+    "tref = NEW ty_strings( ( |a| ) ).",
+    "tref = NEW ty_strings( ( 'a' && 'b' ) ).",
+    "tref = NEW #( ( `a` ) ).",
     "stref = NEW ty( ).",
     // nothing after LET, the constructor has no obligatory parameter
     "optional = NEW lcl_optional( LET a = 1 IN ).",
@@ -127,6 +134,10 @@ describe("syntax.ts, NEW with LET, FOR, BASE, LINES OF and default components", 
     ["more than one row for a class", "oref = NEW lcl( ( 1 ) ( 2 ) )."],
     ["rows for a structure", "stref = NEW ty( ( f = 1 ) )."],
     ["component given as default and in the row", "ttref = NEW tty( f = 1 ( f = 2 ) )."],
+    ["text literal as the single row of a string table", "tref = NEW ty_strings( ( 'a' ) )."],
+    ["text literal as the single row of a string table, inferred", "tref = NEW #( ( 'a' ) )."],
+    ["text literal as one of the rows of a string table", "tref = NEW ty_strings( ( `a` ) ( 'b' ) )."],
+    ["text literal as the single row of a numeric text table", "nref = NEW ty_n( ( '1' ) )."],
   ];
   for (const [title, code] of invalid) {
     it("error, " + title, () => {

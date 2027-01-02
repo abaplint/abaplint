@@ -1,28 +1,33 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
+import {TableExpression} from "./table_expression";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType} from "../../types/basic";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
 import {StringTemplate} from "./string_template";
 import {ValueBody} from "./value_body";
+import {NewObject} from "./new_object";
 import {Cond} from "./cond";
 import {ReduceBody} from "./reduce_body";
 import {ReferenceType} from "../_reference";
 import {SwitchBody} from "./switch_body";
 import {CondBody} from "./cond_body";
 import {ConvBody} from "./conv_body";
+import {Let} from "./let";
 import {FilterBody} from "./filter_body";
 import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
 import {checkBitArithmetic} from "../_bit_arithmetic";
+import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_character_function_operand";
+import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {Cast} from "./cast";
@@ -33,6 +38,7 @@ import {AssertError} from "../assert_error";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {checkBuiltinNumericArgument} from "./_check_string_expression";
+import {checkRefOperandTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
 
 /*
 * Type interference, valid scenarios:
@@ -89,6 +95,11 @@ export class Source {
         targetType = undefined;
         first = children[index];
         children.splice(0, index + 1);
+      } else if (this.isBooleanFunction(children[index])) {
+        // "- xsdbool( ... )", continue with the function to check its condition
+        signed = true;
+        first = children[index];
+        children.splice(0, index + 1);
       } else if (bitArithmetic === true && children[index] instanceof TokenNode) {
         // "- boolx( ... )" or "- BIT-NOT bit-set( 1 )", continue with the operand to check the arguments
         first = children[index];
@@ -96,11 +107,15 @@ export class Source {
       }
     }
 
-    const bitNots = this.bitNotsOfBuiltinCall(first, children);
+    const bitNots = this.bitNotsOfTokenOperand(first, children);
     if (bitNots > 0) {
       // "BIT-NOT bit-set( 1 )", BIT-NOT of the xstring the function returns is an xstring
       children.splice(0, bitNots * 3 - 1);
       first = children.shift();
+      if (this.isConstructor(first)) {
+        // "BIT-NOT CONV xstring( foo )", the type of # is not derived from the target
+        targetType = undefined;
+      }
     }
 
     if (first instanceof TokenNode) {
@@ -124,19 +139,14 @@ export class Source {
           first = children.shift();
           break;
         case "BOOLC":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return StringType.get();
-        }
+          called = this.runBuiltinCall(tok, token, children, input);
+          first = children.shift();
+          break;
         case "XSDBOOL":
-        {
-          const method = BuiltIn.searchBuiltin(tok);
-          input.scope.addReference(token, method, ReferenceType.BuiltinMethodReference, input.filename);
-          Cond.runSyntax(node.findDirectExpression(Expressions.Cond)!, input);
-          return new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
-        }
+          this.runBuiltinCall(tok, token, children, input);
+          called = new CharacterType(1, {qualifiedName: "ABAP_BOOL", ddicName: "ABAP_BOOL"});
+          first = children.shift();
+          break;
         case "REDUCE":
         {
           const foundType = this.determineType(node, input, targetType);
@@ -151,7 +161,11 @@ export class Source {
         }
         case "SWITCH":
         {
-          const foundType = this.determineType(node, input, targetType);
+          // an operand of a calculation, "SWITCH #( ... ) + 1", gives # no type
+          const foundType = this.determineType(node, input, this.isOperated(children) ? undefined : targetType);
+          if (this.reportCalculatedFirstResult(node, foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const bodyType = SwitchBody.runSyntax(node.findDirectExpression(Expressions.SwitchBody), input, foundType);
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
@@ -163,7 +177,11 @@ export class Source {
         }
         case "COND":
         {
-          const foundType = this.determineType(node, input, targetType);
+          // an operand of a calculation, "COND #( ... ) + 1", gives # no type
+          const foundType = this.determineType(node, input, this.isOperated(children) ? undefined : targetType);
+          if (this.reportCalculatedFirstResult(node, foundType, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           const bodyType = CondBody.runSyntax(node.findDirectExpression(Expressions.CondBody), input, foundType);
           if (foundType === undefined || foundType.isGeneric()) {
             this.addIfInferred(node, input, bodyType);
@@ -199,16 +217,36 @@ export class Source {
         }
         case "REF":
         {
+          const typeName = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() ?? "#";
+          const named = typeName !== "#";
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const sources = node.findDirectExpressions(Expressions.Source);
-          const s = Source.runSyntax(sources[0], input);
-          if (sources[1]) {
-            // DEFAULT value
-            Source.runSyntax(sources[1], input);
+          if (TableExpression.checkOffsetInChain(input, sources[0], "REF")) {
+            return VoidType.get(CheckSyntaxKey);
           }
+          if (NewObject.reportWithoutTarget(sources[0], undefined, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
+          const s = Source.runSyntax(sources[0], input);
+          // neither the target nor the operand gives a complete type, "DATA(ref) = REF #( <generic>[ 1 ] DEFAULT foo )"
+          const open = named === false && s?.isGeneric() === true && (foundType === undefined || foundType.isGeneric())
+            ? new DataReference(s instanceof AnyType ? new DataType() : s) : undefined;
 
-          if (foundType && foundType.isGeneric() && s) {
+          if (named === true && foundType !== undefined) {
+            if (foundType instanceof VoidType && foundType.getVoided() === CheckSyntaxKey) {
+              // the type is already reported
+              Source.runSyntax(sources[1], input, foundType);
+              return foundType;
+            } else if (this.isGenericForRef(foundType)) {
+              Source.runSyntax(sources[1], input, VoidType.get(CheckSyntaxKey));
+              const message = `A value of the generic type "${typeName.toUpperCase()}" cannot be constructed`;
+              input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+              return VoidType.get(CheckSyntaxKey);
+            }
+            // "REF type( dobj )" is a reference to the type, whatever the operand position expects
+            foundType = new DataReference(foundType);
+          } else if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
           } else if (foundType === undefined && s) {
             if (s instanceof AnyType) {
@@ -219,8 +257,19 @@ export class Source {
             } else {
               foundType = new DataReference(s);
             }
-          } else if (foundType && targetType === undefined) {
-            foundType = new DataReference(foundType);
+          }
+
+          // the operand behind DEFAULT is a reference, # in it is the type of the result, "REF #( itab[ 1 ] DEFAULT NEW #( ) )"
+          Source.runSyntax(sources[1], input, open ?? this.referenceOrVoid(foundType));
+
+          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it,
+          // as it must fit the type of "REF type( dobj )"
+          if (s !== undefined
+              && foundType instanceof DataReference
+              && sources[0] !== undefined
+              && hasGenericLengthFieldSymbol(sources[0], input) === false
+              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, typeName, input)) {
+            return VoidType.get(CheckSyntaxKey);
           }
 
           this.addIfInferred(node, input, foundType);
@@ -263,8 +312,19 @@ export class Source {
         case "EXACT":
         {
           const foundType = this.determineType(node, input, targetType);
-          checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
-          const argumentType = Source.runSyntax(node.findDirectExpression(Expressions.Source), input, foundType);
+          const letNode = node.findDirectExpression(Expressions.Let);
+          const scoped = letNode ? Let.runSyntax(letNode, input) : false;
+          const argument = node.findDirectExpression(Expressions.Source);
+          checkParenthesizedOperand(argument, input);
+          const checkExact = prepareExact(node, argument, input);
+          const argumentType = NewObject.reportWithoutTarget(argument, foundType, input)
+            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(argument, input, foundType);
+          if (scoped === true) {
+            input.scope.pop(node.getLastToken().getEnd());
+          }
+          if (checkExact(argumentType, foundType)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           // without a target type, "EXACT #( foo )" takes the type of its argument
           const exactType = foundType ? foundType : argumentType;
           this.addIfInferred(node, input, exactType);
@@ -299,6 +359,9 @@ export class Source {
     if (constructed !== undefined) {
       if (signed === true && this.reportNonNumericConstructor(constructed.type, node, first, input)) {
         return VoidType.get(CheckSyntaxKey);
+      } else if (bitNots > 0 && bitArithmetic === false
+          && (this.reportUnderivableBitNot(node, first, input) || this.reportNonByteLike(constructed.type, node, input))) {
+        return VoidType.get(CheckSyntaxKey);
       }
       const operator = children.findIndex(c => c.get() instanceof Expressions.ArithOperator
         || (c instanceof TokenNode && (c.getFirstToken().getStr() === "&&" || c.getFirstToken().getStr() === "&")));
@@ -321,6 +384,8 @@ export class Source {
       type.push(ReferenceType.DataWriteReference);
     }
 
+    // the first operand is behind BIT-NOT, and not checked yet
+    let negated = bitArithmetic === false && this.startsWithBitNot(node);
     let hexExpected = false;
     let hexNext = false;
     // an arithmetic operator has been seen, so the operands that follow
@@ -330,7 +395,23 @@ export class Source {
     let bit = false;
     // the expressions of the operand in front of the next arithmetic operator
     let operand: ExpressionNode[] = [];
+    // "&&" has been seen, its right operand is the following Source
+    let concatenated = false;
     while (children.length >= 0) {
+      if (first instanceof TokenNode && first.getFirstToken().getStr() === "&&") {
+        // the left operand is the start of the source, "a && b && c" is parsed as "a && ( b && c )"
+        if (this.reportNonCharacterConcatOperand(context, node.getFirstChild(), input)) {
+          return VoidType.get(CheckSyntaxKey);
+        }
+        concatenated = true;
+      }
+      if (negated === true && (concatenated === true || first?.get() instanceof Expressions.ArithOperator)) {
+        negated = false;
+        if (this.reportNonByteLike(context, node, input)) {
+          return VoidType.get(CheckSyntaxKey);
+        }
+      }
+
       if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
@@ -363,17 +444,23 @@ export class Source {
           const found = StringTemplate.runSyntax(first, input);
           context = arithmetic === true ? this.infer(context, found, bit === false) : found;
         } else if (get instanceof Expressions.Source) {
-          const found = Source.runSyntax(first, input);
+          // "( VALUE #( ) )", an operand in parentheses that is the whole source takes the target type
+          const found = Source.runSyntax(first, input, this.isParenthesizedOnly(node) ? targetType : undefined);
           if (arithmetic === true && this.reportNonNumericOperand(found, first, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          } else if (concatenated === true && this.reportNonCharacterConcatOperand(found, first, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
           context = this.infer(context, found, arithmetic && bit === false);
+          if (arithmetic === true && bit === false && bitArithmetic === false && checkNextCalculationOperand(first, input)) {
+            context = VoidType.get(CheckSyntaxKey);
+          }
         } else if (get instanceof Expressions.Constant) {
           const concatenated = first.findDirectExpression(Expressions.ConcatenatedConstant);
           if (concatenated) {
             Constant.checkConcatenatedLength(concatenated, input);
           }
-          const found = Constant.runSyntax(first);
+          const found = Constant.runSyntax(first, input);
           context = this.infer(context, found, arithmetic && bit === false);
         } else if (get instanceof Expressions.Dereference) {
           if (this.isNewObjectDereference(node, first)) {
@@ -389,6 +476,13 @@ export class Source {
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
+          if (!operator.startsWith("BIT-") && bitArithmetic === false && checkFirstCalculationOperand(node, input)) {
+            // the operands that follow are still checked, for their own errors and references
+            context = VoidType.get(CheckSyntaxKey);
+          }
+          if (arithmetic === false) {
+            recordOperandType(node, context);
+          }
           operand = [];
           arithmetic = true;
           if (operator.startsWith("BIT-")) {
@@ -403,6 +497,9 @@ export class Source {
             hexNext = true;
           }
         } else if (get instanceof Expressions.AttributeChain) {
+          if (this.reportAttributeArrow(context, node, first, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           context = AttributeChain.runSyntax(context, first, input, type);
         }
       }
@@ -430,7 +527,15 @@ export class Source {
       }
     }
 
+    if (arithmetic === false) {
+      recordOperandType(node, context);
+    }
+
     if (bitArithmetic === true) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    if (negated === true && this.reportNonByteLike(context, node, input)) {
       return VoidType.get(CheckSyntaxKey);
     }
 
@@ -444,7 +549,7 @@ export class Source {
     }
 
     if (signed === true && arithmetic === false) {
-      if (this.reportNonNumericOperand(context, operand, input)) {
+      if (this.reportNonNumericOperand(context, operand, input) || checkFirstCalculationOperand(node, input)) {
         return VoidType.get(CheckSyntaxKey);
       }
       return this.signedType(context);
@@ -453,8 +558,61 @@ export class Source {
     return context;
   }
 
+  /** the constructor expression is followed by an operator, "COND #( ... ) + 1" */
+  private static isOperated(children: (ExpressionNode | TokenNode)[]): boolean {
+    return children.some(c => c.get() instanceof Expressions.ArithOperator
+      || (c instanceof TokenNode && ["&&", "&"].includes(c.getFirstToken().getStr())));
+  }
+
+  // without a type from the context, COND # and SWITCH # take the type of their first result, which an arithmetic
+  // expression, "x + 1", "- x" or "( x )", and a numeric built-in function, "strlen( s )", do not give,
+  // a bit expression, "x BIT-OR y", does
+  private static reportCalculatedFirstResult(node: ExpressionNode, foundType: AbstractType | undefined, input: SyntaxInput): boolean {
+    if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#"
+        || (foundType !== undefined && foundType.isGeneric() === false)) {
+      return false;
+    }
+    const body = node.findDirectExpression(Expressions.CondBody) ?? node.findDirectExpression(Expressions.SwitchBody);
+    let result = body?.findExpressionAfterToken("THEN");
+    if (result?.get() instanceof Expressions.Let) {
+      const children = body!.getChildren();
+      result = children[children.indexOf(result) + 1] as ExpressionNode | undefined;
+    }
+    if (!(result instanceof ExpressionNode) || !(result.get() instanceof Expressions.Source)) {
+      return false;
+    }
+    const first = result.getFirstChild();
+    const call = BuiltInCall.fromSource(result, input);
+    const calculated = result.findDirectExpressions(Expressions.ArithOperator)
+      .some(o => o.concatTokens().toUpperCase().startsWith("BIT-") === false)
+      || this.isSign(first)
+      || (first instanceof TokenNode && first.getFirstToken().getStr() === "(")
+      || (call !== undefined && BuiltInCall.isNumeric(call));
+    if (calculated === false) {
+      return false;
+    }
+    const keyword = node.getFirstToken().getStr().toUpperCase();
+    const message = `No type can be derived for "${keyword} #", its first result is calculated`;
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  /** "( foo )", the source is a single operand in parentheses, without sign or operator */
+  private static isParenthesizedOnly(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children.length === 3
+      && children[0] instanceof TokenNode && children[0].getFirstToken().getStr() === "("
+      && children[1].get() instanceof Expressions.Source
+      && children[2] instanceof TokenNode && children[2].getFirstToken().getStr() === ")";
+  }
+
   private static isSign(node: ExpressionNode | TokenNode | undefined): boolean {
     return node instanceof TokenNode && ["-", "+"].includes(node.getFirstToken().getStr());
+  }
+
+  // boolc( ) and xsdbool( ) are parsed as part of the source
+  private static isBooleanFunction(node: ExpressionNode | TokenNode | undefined): boolean {
+    return node instanceof TokenNode && ["BOOLC", "XSDBOOL"].includes(node.getFirstToken().getStr().toUpperCase());
   }
 
   // the keyword of a constructor expression that is parsed as part of the source
@@ -485,6 +643,30 @@ export class Source {
     return this.reportNonNumeric(type, name, keyword.getFirstToken(), input);
   }
 
+  /** an operand of "&&" is converted to a character-like value, which is not possible for a structure, also not
+   * for a flat one with only character-like components, "chars && c", for an internal table, or for a data or object
+   * reference; a dereferenced "ref->* && c" is fine. Returns true if reported */
+  private static reportNonCharacterConcatOperand(type: AbstractType | undefined,
+                                                 operand: ExpressionNode | TokenNode | undefined,
+                                                 input: SyntaxInput): boolean {
+    if (operand === undefined) {
+      return false;
+    }
+    let kind: string;
+    if (type instanceof StructureType) {
+      kind = "A structure";
+    } else if (type instanceof TableType && type.isWithHeader() === false) {
+      kind = "An internal table";
+    } else if (TypeUtils.isReference(type)) {
+      kind = "A reference";
+    } else {
+      return false;
+    }
+    const message = kind + " cannot be an operand of \"&&\"";
+    input.issues.push(syntaxIssue(input, operand.getFirstToken(), message));
+    return true;
+  }
+
   /** an operand of an arithmetic calculation is converted into a number, which is not possible for a
    * data or object reference, "foo - 1", or for a time stamp of type utclong; a dereferenced "foo->* - 1"
    * is fine. Returns true if reported */
@@ -510,10 +692,43 @@ export class Source {
     return true;
   }
 
-  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of
-  // BIT-NOT in front of a bit-set( ) or boolx( ) call, 0 if there is none or no such call follows
-  private static bitNotsOfBuiltinCall(first: ExpressionNode | TokenNode | undefined,
-                                      children: (ExpressionNode | TokenNode)[]): number {
+  private static startsWithBitNot(node: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children[0] instanceof TokenNode
+      && children[0].concatTokens().toUpperCase() === "BIT"
+      && children[2]?.concatTokens().toUpperCase() === "NOT";
+  }
+
+  // the operand of BIT-NOT is not converted, it is of type x or xstring. Returns true if reported
+  private static reportNonByteLike(type: AbstractType | undefined, node: ExpressionNode, input: SyntaxInput): boolean {
+    if (new TypeUtils(input.scope).isByteLikeOperand(type)) {
+      return false;
+    }
+    const message = "BIT-NOT only valid for XSTRING or HEX";
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  // "BIT-NOT CONV #( foo )", the operand of BIT-NOT gives # no type, while COND, SWITCH, REDUCE and EXACT take the
+  // type of their own operands. Returns true if reported
+  private static reportUnderivableBitNot(node: ExpressionNode, keyword: ExpressionNode | TokenNode | undefined,
+                                         input: SyntaxInput): boolean {
+    const name = keyword?.concatTokens().toUpperCase();
+    if (name === undefined
+        || ["CONV", "VALUE", "CORRESPONDING"].includes(name) === false
+        || node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() !== "#") {
+      return false;
+    }
+    const message = `No type can be derived for "${name} #" as the operand of BIT-NOT`;
+    input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+    return true;
+  }
+
+  // "BIT-NOT" is lexed as the three tokens "BIT", "-" and "NOT", it can be repeated. Returns the number of BIT-NOT
+  // in front of a bit-set( ), boolx( ), boolc( ) or xsdbool( ) call or a constructor expression, 0 if there is none or
+  // none of these follows
+  private static bitNotsOfTokenOperand(first: ExpressionNode | TokenNode | undefined,
+                                       children: (ExpressionNode | TokenNode)[]): number {
     if (!(first instanceof TokenNode)) {
       return 0;
     }
@@ -524,7 +739,8 @@ export class Source {
       count++;
     }
     const call = count * 3;
-    if (count > 0 && (text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
+    if (count > 0 && (this.isConstructor(nodes[call]) || this.isBooleanFunction(nodes[call])
+        || text(call) === "BOOLX" || (text(call) === "BIT" && text(call + 2) === "SET"))) {
       return count;
     }
     return 0;
@@ -541,7 +757,7 @@ export class Source {
     while (children.length > 0) {
       const child = children.shift()!;
       if (child instanceof ExpressionNode && child.get() instanceof Expressions.Cond) {
-        Cond.runSyntax(child, input);
+        Cond.runSyntax(child, input, children[0]?.concatTokens() !== ")");
       } else if (child instanceof ExpressionNode && child.get() instanceof Expressions.Source) {
         Source.runSyntax(child, input, IntegerType.get());
         if (method instanceof BuiltInMethod) {
@@ -758,6 +974,27 @@ export class Source {
       && (options.secondary === undefined || options.secondary.length === 0);
   }
 
+  /** a type that a data reference can have, undefined if the target does not fit, "int = REF #( dobj )" */
+  private static referenceOrVoid(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof DataReference || type instanceof VoidType || type instanceof UnknownType ? type : undefined;
+  }
+
+  /** "REF type( dobj )" takes a complete type or "data". The definition of a dictionary table type might lack its key,
+   * so such a type is not looked at */
+  private static isGenericForRef(type: AbstractType): boolean {
+    if (type instanceof DataType) {
+      return false;
+    } else if (type instanceof TableType) {
+      const access = type.getAccessType();
+      const keyLess = type.getOptions().keyType === TableKeyType.user && type.getOptions().primaryKey?.keyFields.length === 0;
+      return type.getDDICName() === undefined
+        && (access === TableAccessType.any || access === TableAccessType.index
+          || (access !== undefined && access !== TableAccessType.standard && keyLess)
+          || this.isTableTypeWithoutKey(type));
+    }
+    return type.isGeneric();
+  }
+
   private static determineType(
     node: ExpressionNode,
     input: SyntaxInput,
@@ -832,6 +1069,26 @@ export class Source {
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  /** "CAST ty( ref )->comp" and "method( )->comp" are possible for a data reference, "NEW ty( )->comp" is not,
+   * and "=>" is not possible behind any of them. Returns true if reported */
+  private static reportAttributeArrow(context: AbstractType | undefined, node: ExpressionNode,
+                                      chain: ExpressionNode, input: SyntaxInput): boolean {
+    const children = node.getChildren();
+    const arrow = children[children.indexOf(chain) - 1];
+    let message: string;
+    if (context instanceof VoidType) {
+      return false;
+    } else if (arrow.concatTokens() === "=>") {
+      message = "\"=>\" is only possible behind the name of a class or interface";
+    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow as ExpressionNode)) {
+      message = "NEW cannot be dereferenced directly";
+    } else {
+      return false;
+    }
+    input.issues.push(syntaxIssue(input, arrow.getFirstToken(), message));
+    return true;
   }
 
 }

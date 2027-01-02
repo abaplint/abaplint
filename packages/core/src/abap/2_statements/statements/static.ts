@@ -1,5 +1,5 @@
 import {IStatement} from "./_statement";
-import {seq, opt, per, alt, optPrio, altPrio, verNotLang} from "../combi";
+import {seq, opt, per, alt, optPrio, verNotLang} from "../combi";
 import * as Expressions from "../expressions";
 import {LanguageVersion} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
@@ -15,10 +15,7 @@ export class Static implements IStatement {
                      optPrio(Expressions.ConstantFieldLength),
                      alt(type, Expressions.TypeTable));
 
-    return altPrio(
-      seq("STATIC", body),
-      verNotLang(LanguageVersion.KeyUser, seq("STATICS", body)),
-    );
+    return verNotLang(LanguageVersion.KeyUser, seq("STATICS", body));
   }
 
 }

@@ -238,6 +238,30 @@ ints = VALUE #( FOR GROUPS OF <wa> IN tab GROUP BY ( k1 = <wa>-k1 ) FOR m IN GRO
     expect(issues[0]?.getMessage()).to.equal(undefined);
   });
 
+  it("FOR GROUPS IN GROUP, groups the members of a group again", () => {
+    const issues = runProgram(header + `
+DATA tab2 LIKE tab.
+tab2 = VALUE #( FOR GROUPS g OF a IN tab GROUP BY a-k1
+                FOR GROUPS h OF b IN GROUP g GROUP BY b-k2
+                ( k1 = g k2 = h v = b-v ) ).
+tab2 = VALUE #( FOR GROUPS g OF a IN tab GROUP BY a-k1
+                FOR GROUPS h OF b IN GROUP g WHERE ( v > 1 ) GROUP BY b-k2
+                FOR c IN GROUP h
+                ( c ) ).
+tab2 = VALUE #( FOR GROUPS g OF a IN tab GROUP BY a-k1
+                FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-k2
+                ( k1 = g k2 = b-k2 v = b-v + i ) ).`);
+    expect(issues[0]?.getMessage()).to.equal(undefined);
+  });
+
+  it("FOR GROUPS IN GROUP, the work area has the row type of the grouped table", () => {
+    const issues = runProgram(header + `
+DATA(result) = VALUE string_table( FOR GROUPS g OF a IN tab GROUP BY a-k1
+                                   FOR GROUPS h OF b IN GROUP g GROUP BY b-k2
+                                   ( |{ b-unknown }| ) ).`);
+    expect(issues[0]?.getMessage()).to.contain("unknown");
+  });
+
   it("FOR GROUPS, no group name, error, unknown component", () => {
     const issues = runProgram(header + `
 DATA(result) = VALUE string_table( FOR GROUPS OF wa IN tab GROUP BY wa-k1 ( |{ wa-unknown }| ) ).`);

@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import {Identifier, AssociationName, StringTemplate, StringTemplateBegin, StringTemplateEnd, StringTemplateMiddle, StringToken, WInstanceArrow} from "../../../src/abap/1_lexer/tokens";
-import {getTokens} from "../_utils";
+import {getStatements, getTokens} from "../_utils";
 
 describe("lexer", () => {
 
@@ -191,6 +191,17 @@ describe("lexer", () => {
     const tokens = getTokens("|\\\\\\\\|.");
     expect(tokens.length).to.equal(2);
     expect(tokens[0].getStr()).to.equal("|\\\\\\\\|");
+  });
+
+  // a string template cannot span lines, this is a syntax error in ABAP
+  it("string template, wrapped, ends at the line end", () => {
+    const tokens = getTokens("x = |foo\nbar|.\nWRITE 2.");
+    expect(tokens.map(t => t.getStr())).to.deep.equal(["x", "=", "|foo", "bar", "|.", "WRITE", "2", "."]);
+  });
+
+  it("string template, wrapped, does not swallow the next statement", () => {
+    const statements = getStatements("x = |foo\nbar|.\nWRITE 2.");
+    expect(statements.map(s => s.get().constructor.name)).to.deep.equal(["Unknown", "Write"]);
   });
 
 });

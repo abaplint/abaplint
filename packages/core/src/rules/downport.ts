@@ -602,11 +602,12 @@ Make sure to test the downported code, it might not always be completely correct
 
     // the statement might still parse in the low version, eg. DATA(name) as offset/length access
     for (const i of high.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
       const found = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename())?.findVariable(name);
       if (found?.getType() instanceof VoidType && this.namedVoid(found.getType(), i) === undefined) {
         return Issue.atToken(lowFile, i.getFirstToken(), `Cannot downport, type of ${name} is void`,
@@ -966,6 +967,9 @@ Make sure to test the downported code, it might not always be completely correct
   private downportSQLMoveInto(low: StatementNode, high: StatementNode, lowFile: ABAPFile, _highSyntax: ISyntaxResult): Issue | undefined {
     if (!(high.get() instanceof Statements.Select)
         && !(high.get() instanceof Statements.SelectLoop)) {
+      return undefined;
+    } else if (this.lowReg.getConfig().isOpenABAP() && !(low.get() instanceof Unknown)) {
+      // open-abap supports strict SQL syntax, with INTO as the last clause
       return undefined;
     }
 
@@ -1540,7 +1544,7 @@ ${indentation}`);
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const firstToken = high.getFirstToken();
       const fix1 = EditHelper.insertAt(lowFile, firstToken.getStart(), `DATA ${uniqueName} LIKE LINE OF ${target?.concatTokens()}.
-${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks()}.\n${indentation}`);
+${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks(true)}.\n${indentation}`);
       const fix2 = EditHelper.replaceRange(lowFile, source.getFirstToken().getStart(), source.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
 
@@ -1606,7 +1610,7 @@ ${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLineb
       const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
       const firstToken = high.getFirstToken();
       const fix1 = EditHelper.insertAt(lowFile, firstToken.getStart(), `DATA ${uniqueName} LIKE LINE OF ${target?.concatTokens()}.
-${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks()}.\n${indentation}`);
+${indentation}${uniqueName} = ${(source as ExpressionNode).concatTokensWithLinebreaks(true)}.\n${indentation}`);
       const fix2 = EditHelper.replaceRange(lowFile, source.getFirstToken().getStart(), source.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
 
@@ -2830,7 +2834,7 @@ LOOP AT ${groupTargetName}tab ${groupTarget}.`;
     const indentation = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
     let code = `CLEAR ${target.concatTokens()}.\n`;
     for (const fieldAssignment of fieldAssignments) {
-      code += indentation + target.concatTokens() + "-" + fieldAssignment.concatTokensWithLinebreaks() + `.\n`;
+      code += indentation + target.concatTokens() + "-" + fieldAssignment.concatTokensWithLinebreaks(true) + `.\n`;
     }
     code = code.trimEnd();
 
@@ -3213,11 +3217,11 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     const loop = forLoop.findDirectExpression(Expressions.InlineLoopDefinition);
-    // FOR GROUPS has the additions directly in the FOR
-    const indexInto = (loop ?? forLoop).findExpressionAfterToken("INTO")?.concatTokens();
+    // FOR GROUPS has the additions directly in the FOR, FOR ... IN has them there when they are behind FROM, TO or STEP
+    const indexInto = (loop?.findExpressionAfterToken("INTO") ?? forLoop.findExpressionAfterToken("INTO"))?.concatTokens();
 
     let additions = "";
-    const usingKey = (loop ?? forLoop).findExpressionAfterToken("KEY")?.concatTokens();
+    const usingKey = (loop?.findExpressionAfterToken("KEY") ?? forLoop.findExpressionAfterToken("KEY"))?.concatTokens();
     if (usingKey) {
       additions += " USING KEY " + usingKey;
     }
@@ -3400,17 +3404,18 @@ ${indentation}    output = ${uniqueName}.\n`;
         continue;
       }
 
-      for (const l of switchBody?.findDirectExpression(Expressions.Let)?.findDirectExpressions(Expressions.InlineFieldDefinition) || []) {
-        const name = l.getFirstToken().getStr();
-        body += indentation + `DATA(${name}) = ${switchBody.findFirstExpression(Expressions.Source)?.concatTokens()}.\n`;
-      }
-
       body += `DATA ${uniqueName} ${type}.\n`;
       let firstSource = false;
       let inWhen = false;
+      // operand, values and results keep their line breaks, joined onto one line a long one goes past
+      // the 255 characters a line can have
       for (const c of switchBody.getChildren()) {
-        if (c.get() instanceof Expressions.Source && firstSource === false) {
-          body += indentation + `CASE ${c.concatTokens()}.`;
+        const code = c instanceof ExpressionNode ? c.concatTokensWithLinebreaks(true) : c.concatTokens();
+        if (c instanceof ExpressionNode && c.get() instanceof Expressions.Let) {
+          // in front of the operand, or in front of a result
+          body += this.outlineLet(c, inWhen ? indentation + "    " : indentation, highSyntax, lowFile);
+        } else if (c.get() instanceof Expressions.Source && firstSource === false) {
+          body += indentation + `CASE ${code}.`;
           firstSource = true;
         } else if (c instanceof TokenNode && c.concatTokens().toUpperCase() === "THEN") {
           inWhen = true;
@@ -3424,9 +3429,11 @@ ${indentation}    output = ${uniqueName}.\n`;
           inWhen = true;
           body += `\n${indentation}  WHEN OTHERS.\n`;
         } else if (inWhen === false) {
-          body += c.concatTokens();
+          body += code;
+        } else if (c instanceof ExpressionNode && c.get() instanceof Expressions.Throw) {
+          body += indentation + "    " + this.outlineThrow(c) + ".";
         } else {
-          body += indentation + "    " + uniqueName + " = " + c.concatTokens() + ".";
+          body += indentation + "    " + uniqueName + " = " + code + ".";
         }
       }
       body += "\n" + indentation + "ENDCASE.\n" + indentation;
@@ -3439,6 +3446,10 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     return undefined;
+  }
+
+  private outlineThrow(node: ExpressionNode): string {
+    return node.concatTokensWithLinebreaks(true).replace(/^THROW\s+/i, "RAISE EXCEPTION NEW ");
   }
 
   private outlineReduce(low: StatementNode, high: StatementNode, lowFile: ABAPFile, highSyntax: ISyntaxResult): Issue | undefined {
@@ -3699,7 +3710,7 @@ ${indentation}    output = ${uniqueName}.\n`;
                 body += data;
                 added = true;
               }
-              body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks() + ".\n";
+              body += indentation + structureName + "-" + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ".\n";
             } else if (b instanceof ExpressionNode && b.get() instanceof Expressions.Source && this.isTextLiteral(b)) {
               // INSERT INTO TABLE does not convert its operand like VALUE does: a text literal is only compatible with
               // a row of type c of the same length, so it is assigned to the work area, which converts it
@@ -3712,10 +3723,10 @@ ${indentation}    output = ${uniqueName}.\n`;
               skip = true;
             } else if (b.get() instanceof Expressions.Source) {
 // note: it wont work with APPEND for Hashed/Sorted Tables, so use INSERT,
-              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
+              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ` INTO TABLE ${uniqueName}.\n`;
               skip = true;
             } else if (b.get() instanceof Expressions.ValueBodyLines) {
-              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks() + ` INTO TABLE ${uniqueName}.\n`;
+              body += indentation + "INSERT " + (b as ExpressionNode).concatTokensWithLinebreaks(true) + ` INTO TABLE ${uniqueName}.\n`;
               skip = true;
             } else if (b.concatTokens() === ")") {
               if (added === false && previous?.concatTokens() === "(") {
@@ -4034,8 +4045,9 @@ ${indentation}    output = ${uniqueName}.\n`;
         }
       }
     }
-    const nameToken = inline?.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (table === undefined || inline === undefined || nameToken === undefined) {
+    const nameExpression = inline?.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (table === undefined || inline === undefined || nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
 
@@ -4045,7 +4057,7 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
     const indentation = " ".repeat(node.getFirstToken().getStart().getCol() - 1);
     const fix1 = EditHelper.insertAt(lowFile, node.getFirstToken().getStart(), `DATA ${name} TYPE REF TO data.\n${indentation}`);
     const fix2 = EditHelper.replaceRange(lowFile, inline.getFirstToken().getStart(), inline.getLastToken().getEnd(), name);
@@ -4071,11 +4083,12 @@ ${indentation}    output = ${uniqueName}.\n`;
       return undefined;
     }
 
-    const nameToken = inline.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-    if (nameToken === undefined) {
+    const nameExpression = inline.findDirectExpression(Expressions.TargetField);
+    const nameToken = nameExpression?.getFirstToken();
+    if (nameExpression === undefined || nameToken === undefined) {
       return undefined;
     }
-    const name = nameToken.getStr();
+    const name = nameExpression.concatTokens();
 
     const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
     const found = spag?.findVariable(name);
@@ -4114,11 +4127,12 @@ ${indentation}    output = ${uniqueName}.\n`;
     }
 
     for (const i of node.findAllExpressionsRecursive(Expressions.InlineData)) {
-      const nameToken = i.findDirectExpression(Expressions.TargetField)?.getFirstToken();
-      if (nameToken === undefined) {
+      const nameExpression = i.findDirectExpression(Expressions.TargetField);
+      const nameToken = nameExpression?.getFirstToken();
+      if (nameExpression === undefined || nameToken === undefined) {
         continue;
       }
-      const name = nameToken.getStr();
+      const name = nameExpression.concatTokens();
 
       const spag = highSyntax.spaghetti.lookupPosition(nameToken.getStart(), lowFile.getFilename());
       if (spag === undefined) {
@@ -4261,13 +4275,13 @@ ${indentation}    output = ${uniqueName}.\n`;
       } else if (c.get() instanceof Expressions.Cond) {
         // the condition and the results keep their line breaks, joined onto one line a long one goes past
         // the 255 characters a line can have
-        code += c.concatTokensWithLinebreaks();
+        code += c.concatTokensWithLinebreaks(true);
       } else if (c.get() instanceof Expressions.Let) {
         code += this.outlineLet(c, indent, highSyntax, lowFile);
       } else if (c.get() instanceof Expressions.Source) {
-        code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks() + ".\n";
+        code += indent + "  " + uniqueName + " = " + c.concatTokensWithLinebreaks(true) + ".\n";
       } else if (c.get() instanceof Expressions.Throw) {
-        code += indent + "  " + c.concatTokens().replace(/THROW /i, "RAISE EXCEPTION NEW ") + ".\n";
+        code += indent + "  " + this.outlineThrow(c) + ".\n";
       } else {
         throw "buildCondBody, unexpected expression, " + c.get().constructor.name;
       }
@@ -4300,7 +4314,8 @@ ${indentation}    output = ${uniqueName}.\n`;
       }
 
       // with its line breaks, joined onto one line a long body goes past the 255 characters a line can have
-      const body = i.findDirectExpression(Expressions.ConvBody)?.concatTokensWithLinebreaks();
+      const convBody = i.findDirectExpression(Expressions.ConvBody);
+      const body = convBody?.findDirectExpression(Expressions.Source)?.concatTokensWithLinebreaks(true);
       if (body === undefined) {
         continue;
       }
@@ -4318,7 +4333,11 @@ ${indentation}    output = ${uniqueName}.\n`;
         ? `DATA ${uniqueName} TYPE ${type}.`
         : `DATA ${uniqueName} LIKE LINE OF ${rowOf}.`;
 
+      const letNode = convBody?.findDirectExpression(Expressions.Let);
+      const letCode = letNode ? this.outlineLet(letNode, indent, highSyntax, lowFile) : "";
+
       const abap = declaration + "\n" +
+        letCode +
         indent + `${uniqueName} = ${body}.\n` +
         indent;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), abap);
@@ -4425,10 +4444,14 @@ ${indentation}    output = ${uniqueName}.\n`;
       const type = this.findType(i, lowFile, highSyntax, true);
       const body = i.findDirectExpression(Expressions.Source)?.concatTokens();
 
+      const indent = " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+      const letNode = i.findDirectExpression(Expressions.Let);
+      const letCode = letNode ? this.outlineLet(letNode, indent, highSyntax, lowFile) : "";
+
       const abap = `DATA ${uniqueName} TYPE ${type}.\n` +
-        " ".repeat(high.getFirstToken().getStart().getCol() - 1) +
-        `${uniqueName} ?= ${body}.\n` +
-        " ".repeat(high.getFirstToken().getStart().getCol() - 1);
+        letCode +
+        indent + `${uniqueName} ?= ${body}.\n` +
+        indent;
       const fix1 = EditHelper.insertAt(lowFile, high.getFirstToken().getStart(), abap);
       const fix2 = EditHelper.replaceRange(lowFile, i.getFirstToken().getStart(), i.getLastToken().getEnd(), uniqueName);
       const fix = EditHelper.merge(fix2, fix1);
@@ -4550,7 +4573,7 @@ ${indentation}    output = ${uniqueName}.\n`;
         // make sure to convert to the correct type, RTTI might be used on the result of XSDBOOL
         // only the call itself is replaced, the rest of the expression stays as it is; the condition keeps
         // its line breaks, joined onto one line a long one goes past the 255 characters a line can have
-        const code = "CONV xsdboolean( boolc( " + (children[2] as ExpressionNode).concatTokensWithLinebreaks() + " ) )";
+        const code = "CONV xsdboolean( boolc( " + (children[2] as ExpressionNode).concatTokensWithLinebreaks(true) + " ) )";
         const fix = EditHelper.replaceRange(lowFile, children[0].getFirstToken().getStart(), children[3].getLastToken().getEnd(), code);
         return Issue.atToken(lowFile, token, "Use BOOLC", this.getMetadata().key, this.conf.severity, fix);
       }

@@ -25,14 +25,15 @@ export class FunctionParameters {
     }
 
     // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
-    // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
+    // only CHANGING is checked for all read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
     const changingList = node.findExpressionAfterToken("CHANGING");
     const tablesList = node.findExpressionAfterToken("TABLES");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
+      const allowReadOnly = paramList === changingList ? "none" : paramList === tablesList ? "all" : "variables";
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const t = param.findDirectExpression(Expressions.Target);
         if (t) {
-          const type = Target.runSyntax(t, input, paramList !== changingList);
+          const type = Target.runSyntax(t, input, allowReadOnly);
           if (paramList === tablesList) {
             this.checkStandardTable(t, type, input);
           }
@@ -79,8 +80,8 @@ export class FunctionParameters {
     for (const section of sections) {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
-        const token = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName)?.getFirstToken() : undefined;
-        checkSuppliedOnce(input, token, token?.getStr().toUpperCase(), supplied, "Function module parameter");
+        const name = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName) : undefined;
+        checkSuppliedOnce(input, name?.getFirstToken(), name?.concatTokens().toUpperCase(), supplied, "Function module parameter");
       }
     }
 

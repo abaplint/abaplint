@@ -1,20 +1,22 @@
 import {ExpressionNode} from "../../nodes";
 import * as Expressions from "../../2_statements/expressions";
-import {NumericGenericType, SimpleType, StringType, VoidType} from "../../types/basic";
+import {DecFloatType, NumericGenericType, PGenericType, SimpleType, StringType, VoidType, XSequenceType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {IMethodDefinition} from "../../types/_method_definition";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
+import {booleanFunction} from "../_boolean_function";
 import {Compare} from "./compare";
 
-// "s && t", a string template, or a single built-in string function like substring( )
+// "s && t", a string template, or a single built-in function with a character-like result, like substring( ) or boolc( )
 function isStringExpression(source: ExpressionNode, sourceType: AbstractType | undefined): boolean {
   if (!(source.get() instanceof Expressions.Source)) {
     return false;
   }
   const children = source.getChildren();
-  if (children.length >= 3 && children[1].concatTokens() === "&&") {
+  // the operand in front of "&&" can be more than one node, "boolc( a = b ) && t" or "ref->* && t"
+  if (booleanFunction(source) !== undefined || source.findDirectTokenByText("&&") !== undefined) {
     return true;
   }
   if (children.length !== 1 || !(children[0] instanceof ExpressionNode)) {
@@ -45,10 +47,22 @@ export function checkBuiltinNumericArgument(
   method: BuiltInMethod,
   input: SyntaxInput): boolean {
 
+  if (parameterName === undefined || !(source.get() instanceof Expressions.Source)) {
+    return false;
+  }
+
+  // the argument of xstrlen( ) is byte-like, but the function is numeric, so a bit expression, "x BIT-AND x" or
+  // "bit-set( 1 )", would mix bit operations with a calculation
+  if (parameterType instanceof XSequenceType
+      && BuiltIn.numericKind(method.getName(), input.scope.getRelease()) !== undefined
+      && Compare.isBitExpression(source)) {
+    const message = `A bit expression cannot be the argument of the numeric function "${method.getName().toLowerCase()}"`;
+    input.issues.push(syntaxIssue(input, source.getFirstToken(), message));
+    return true;
+  }
+
   // the parameters of type simple are numbers, like occ of repeat( ) or format of escape( )
-  if (parameterName === undefined
-      || !(source.get() instanceof Expressions.Source)
-      || !(TypeUtils.isNumeric(parameterType)
+  if (!(TypeUtils.isNumeric(parameterType)
         || parameterType instanceof NumericGenericType
         || parameterType instanceof SimpleType)) {
     return false;
@@ -69,8 +83,8 @@ export function checkBuiltinNumericArgument(
   return true;
 }
 
-// The result of a string expression or a built-in string function is a string, the system refuses to
-// pass it to a numeric formal parameter of a method. Returns true if an issue was reported.
+// The result of a string expression or a built-in string function is character-like, it cannot be passed to a
+// numeric formal parameter of a method. Returns true if an issue was reported.
 export function checkStringExpression(
   source: ExpressionNode,
   sourceType: AbstractType | undefined,
@@ -85,7 +99,10 @@ export function checkStringExpression(
 
   if (method instanceof VoidType
       || parameterName === undefined
-      || !(TypeUtils.isNumeric(parameterType) || parameterType instanceof NumericGenericType)
+      || !(TypeUtils.isNumeric(parameterType)
+        || parameterType instanceof NumericGenericType
+        || parameterType instanceof PGenericType
+        || parameterType instanceof DecFloatType)
       || isStringExpression(source, sourceType) === false) {
     return false;
   }
