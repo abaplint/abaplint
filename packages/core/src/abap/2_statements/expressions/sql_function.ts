@@ -1,5 +1,5 @@
 import {ABAPRelease, Release} from "../../../version";
-import {ParenLeftW, WAt, WParenRightW} from "../../1_lexer/tokens";
+import {At, ParenLeftW, WAt, WParenRight, WParenRightW} from "../../1_lexer/tokens";
 import {Expression, ver, seq, tok, altPrio, optPrio, starPrio, regex as reg, AlsoIn} from "../combi";
 import {IStatementRunnable} from "../statement_runnable";
 import {Integer} from "./integer";
@@ -355,17 +355,18 @@ export class SQLFunction extends Expression {
   public getRunnable(): IStatementRunnable {
 
     // length and decimals, a numeric literal or a host constant
-    const castLength = altPrio(Integer, seq(tok(WAt), SimpleSource3));
+    const lengthParen = seq(tok(ParenLeftW), SimpleSource3, altPrio(tok(WParenRightW), tok(WParenRight)));
+    const castLength = altPrio(Integer, seq(altPrio(tok(WAt), tok(At)), altPrio(SimpleSource3, lengthParen)));
+    const optLength = optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)));
     const castTypes = altPrio(
-      seq("CHAR", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
-      seq("DEC", tok(ParenLeftW), castLength, ",", castLength, tok(WParenRightW)),
-      seq("NUMC", optPrio(seq(tok(ParenLeftW), castLength, tok(WParenRightW)))),
-      "DATS",
-      "FLTP",
-      "INT1",
-      "INT2",
-      "INT4",
-      "INT8");
+      seq(altPrio("CHAR", "NUMC", "SSTRING", "UNIT"), optLength),
+      seq(altPrio("DEC", "CURR", "QUAN"),
+          optPrio(seq(tok(ParenLeftW), castLength, optPrio(seq(",", castLength)), tok(WParenRightW)))),
+      // the types without a length, DATN, TIMN, RAW, STRING and UTCL are for operands that have the type already, or DATS and TIMS
+      altPrio("CLNT", "CUKY", "LANG"),
+      altPrio("DATS", "TIMS", "DATN", "TIMN", "UTCL"),
+      altPrio("D16N", "D34N", "FLTP", "INT1", "INT2", "INT4", "INT8"),
+      altPrio("RAW", "STRING"));
 
     const commaParam = seq(",", SQLFunctionInput);
 

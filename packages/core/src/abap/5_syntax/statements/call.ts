@@ -1,5 +1,6 @@
 import {ExpressionNode, StatementNode} from "../../nodes";
 import {MethodCallChain} from "../expressions/method_call_chain";
+import {NewObject} from "../expressions/new_object";
 import {MethodSource} from "../expressions/method_source";
 import {MethodCallBody} from "../expressions/method_call_body";
 import {VoidType} from "../../types/basic/void_type";
@@ -12,7 +13,9 @@ export class Call implements StatementSyntax {
 
     if (children.length === 2) {
       const first = children[0] as ExpressionNode;
-      MethodCallChain.runSyntax(first, input);
+      if (NewObject.reportWithoutTarget(first, undefined, input) === false) {
+        MethodCallChain.runSyntax(first, input);
+      }
       return;
     }
 

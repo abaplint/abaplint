@@ -12,7 +12,19 @@ export interface IRunInput {
   outputPerformance?: boolean;
 }
 
-export interface IRegistry {
+/** what syntax and DDIC type resolution use from the registry: object lookup, including scans by type for names that
+ * are not object names, configuration, and the reference indexes they fill */
+export interface IRegistryLookup {
+  getConfig(): IConfiguration;
+  inErrorNamespace(name: string): boolean;
+  getDDICReferences(): IDDICReferences;
+  getMSAGReferences(): IMSAGReferences;
+  /** Get objects by type, including dependencies */
+  getObjectsByType(type: string): Generator<IObject, void, undefined>;
+  getObject(type: string | undefined, name: string | undefined): IObject | undefined;
+}
+
+export interface IRegistry extends IRegistryLookup {
   parse(): IRegistry;
   parseAsync(input?: IRunInput): Promise<IRegistry>;
 
@@ -29,24 +41,17 @@ export interface IRegistry {
   findIssuesObject(iobj: IObject): readonly Issue[];
 
   // miscellaneous
-  inErrorNamespace(name: string): boolean;
-  getDDICReferences(): IDDICReferences;
-  getMSAGReferences(): IMSAGReferences;
   getMacroReferences(): IMacroReferences;
 
   // config operations
-  getConfig(): IConfiguration;
   setConfig(conf: IConfiguration): IRegistry;
 
   // object operations
   /** Get all objects, including dependencies */
   getObjects(): Generator<IObject, void, undefined>;
-  /** Get objects by type, including dependencies */
-  getObjectsByType(type: string): Generator<IObject, void, undefined>;
   /** Get number of objects in the registry */
   getObjectCount(): {total: number, normal: number, dependencies: number};
   getFirstObject(): IObject | undefined;
-  getObject(type: string | undefined, name: string | undefined): IObject | undefined;
 
   // file operations
   findObjectForFile(file: IFile): IObject | undefined;

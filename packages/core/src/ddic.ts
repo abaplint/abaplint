@@ -1,5 +1,5 @@
 /* eslint-disable default-case */
-import {IRegistry} from "./_iregistry";
+import {IRegistryLookup} from "./_iregistry";
 import {AbstractType} from "./abap/types/basic/_abstract_type";
 import {Domain} from "./objects/domain";
 import {DataElement} from "./objects/data_element";
@@ -20,9 +20,9 @@ export interface ILookupResult {
 }
 
 export class DDIC {
-  private readonly reg: IRegistry;
+  private readonly reg: IRegistryLookup;
 
-  public constructor(reg: IRegistry) {
+  public constructor(reg: IRegistryLookup) {
     this.reg = reg;
   }
 
@@ -109,9 +109,9 @@ export class DDIC {
       case "UTCLONG": // release checked by check_syntax, see DDIC.builtinTypeRelease
         return new Types.UTCLongType({qualifiedName: qualifiedName});
       case "DECFLOAT16":
-        return new Types.DecFloat16Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat16Type({qualifiedName: qualifiedName || name});
       case "DECFLOAT34":
-        return new Types.DecFloat34Type({qualifiedName: qualifiedName});
+        return new Types.DecFloat34Type({qualifiedName: qualifiedName || name});
       case "CSEQUENCE":
         return new Types.CSequenceType({qualifiedName: qualifiedName});
       case "I":
@@ -230,6 +230,11 @@ export class DDIC {
     }
 
     const upper = name.toUpperCase();
+    if (upper.startsWith("\"") === false && /[^\w/$#:]/.test(upper)) {
+      // not possible in CDSName or an SQL view name, eg. "ZTABLE-FIELD" or "ZCL=>TYPE", so dont visit all the objects
+      return undefined;
+    }
+
     for (const obj of this.reg.getObjectsByType("DDLS")) {
       const ddls = obj as DataDefinition;
       if (ddls.isExtension()) {
@@ -254,7 +259,8 @@ export class DDIC {
     if (this.reg.inErrorNamespace(name)) {
       return {type: new Types.UnknownType(name + " not found, lookup")};
     } else {
-      return {type: Types.VoidType.get(name)};
+      // the name of a DDIC type is still known when the object is not, like the qualified name of a found one
+      return {type: Types.VoidType.get(name, name)};
     }
   }
 
@@ -407,7 +413,7 @@ export class DDIC {
       case "CUKY":
         return new Types.CharacterType(5, extra);
       case "UNIT":  // 2 <= len <= 3
-        return new Types.CharacterType(3, extra);
+        return new Types.CharacterType(parseInt(input.length ?? "", 10) === 2 ? 2 : 3, extra);
       case "UTCL":
       case "UTCLONG":
         if (this.beforeRelease(Release.v754)) {

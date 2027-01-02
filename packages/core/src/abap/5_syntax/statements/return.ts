@@ -17,9 +17,10 @@ export class Return implements StatementSyntax {
         return;
       }
 
-      input.scope.addReference(source.getFirstToken(), ret, ReferenceType.DataReadReference, input.filename);
-
       Source.runSyntax(source, input, ret.getType());
+
+      // the parameter is not named in the statement, so the write is at the keyword
+      input.scope.addReference(node.getFirstToken(), ret, ReferenceType.DataWriteReference, input.filename, {implicit: true});
     }
 
   }

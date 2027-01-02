@@ -2177,3 +2177,125 @@ describe("rule, xml_consistency, duplicate descriptions", () => {
     expect(issues[0].getMessage()).to.contain("RUN (language E)");
   });
 });
+
+describe("rule, xml_consistency, shorttext synchronized and DESCRIPT", () => {
+  function clas(descript: string, langu = "E"): string {
+    return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_CLAS" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <VSEOCLASS>
+    <CLSNAME>ZCL_LARS</CLSNAME>
+    <LANGU>${langu}</LANGU>
+    <DESCRIPT>${descript}</DESCRIPT>
+    <STATE>1</STATE>
+    <CLSCCINCL>X</CLSCCINCL>
+    <FIXPT>X</FIXPT>
+    <UNICODE>X</UNICODE>
+   </VSEOCLASS>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  }
+
+  function intf(descript: string): string {
+    return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_INTF" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <VSEOINTERF>
+    <CLSNAME>ZIF_LARS</CLSNAME>
+    <LANGU>E</LANGU>
+    <DESCRIPT>${descript}</DESCRIPT>
+    <EXPOSURE>2</EXPOSURE>
+    <STATE>1</STATE>
+    <UNICODE>X</UNICODE>
+   </VSEOINTERF>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  }
+
+  async function runClas(doc: string, descript: string, langu = "E") {
+    const abap = `${doc}
+CLASS zcl_lars DEFINITION PUBLIC CREATE PUBLIC.
+ENDCLASS.
+CLASS zcl_lars IMPLEMENTATION.
+ENDCLASS.`;
+    const reg = new Registry()
+      .addFile(new MemoryFile("zcl_lars.clas.xml", clas(descript, langu)))
+      .addFile(new MemoryFile("zcl_lars.clas.abap", abap));
+    return run(reg);
+  }
+
+  it("CLAS, shorttext differs from DESCRIPT", async () => {
+    const issues = await runClas(`"! <p class="shorttext synchronized" lang="en">Old text</p>`, "New text");
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getFilename()).to.equal("zcl_lars.clas.abap");
+    expect(issues[0].getStart().getRow()).to.equal(1);
+    expect(issues[0].getMessage()).to.contain(`"Old text"`);
+    expect(issues[0].getMessage()).to.contain(`"New text"`);
+  });
+
+  it("CLAS, shorttext in the second line of the ABAP Doc block", async () => {
+    const issues = await runClas(`"! Some documentation
+"! <p class="shorttext synchronized">Old text</p>`, "New text");
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getStart().getRow()).to.equal(2);
+  });
+
+  it("CLAS, shorttext equals DESCRIPT", async () => {
+    const issues = await runClas(`"! <p class="shorttext synchronized" lang="en">Same text</p>`, "Same text");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, entities, equal after decoding", async () => {
+    const issues = await runClas(`"! <p class="shorttext synchronized" lang="en">Read &amp; write &lt;xml&gt;</p>`,
+                                 "Read &amp; write &lt;xml&gt;");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, plain shorttext, not synchronized", async () => {
+    const issues = await runClas(`"! <p class="shorttext">Old text</p>`, "New text");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, no ABAP Doc", async () => {
+    const issues = await runClas(``, "New text");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, ABAP Doc not directly in front of the definition", async () => {
+    const issues = await runClas(`"! <p class="shorttext synchronized">Old text</p>
+`, "New text");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("CLAS, shorttext in another language than the XML", async () => {
+    const issues = await runClas(`"! <p class="shorttext synchronized" lang="de">Alter Text</p>`, "New text");
+    expect(issues.length).to.equal(0);
+  });
+
+  it("INTF, shorttext differs from DESCRIPT", async () => {
+    const abap = `"! <p class="shorttext synchronized" lang="en">Old text</p>
+INTERFACE zif_lars PUBLIC.
+ENDINTERFACE.`;
+    const reg = new Registry()
+      .addFile(new MemoryFile("zif_lars.intf.xml", intf("New text")))
+      .addFile(new MemoryFile("zif_lars.intf.abap", abap));
+    const issues = await run(reg);
+    expect(issues.length).to.equal(1);
+    expect(issues[0].getFilename()).to.equal("zif_lars.intf.abap");
+  });
+
+  it("INTF, shorttext equals DESCRIPT", async () => {
+    const abap = `"! <p class="shorttext synchronized" lang="en">Same text</p>
+INTERFACE zif_lars PUBLIC.
+ENDINTERFACE.`;
+    const reg = new Registry()
+      .addFile(new MemoryFile("zif_lars.intf.xml", intf("Same text")))
+      .addFile(new MemoryFile("zif_lars.intf.abap", abap));
+    const issues = await run(reg);
+    expect(issues.length).to.equal(0);
+  });
+});

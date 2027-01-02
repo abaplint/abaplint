@@ -124,10 +124,12 @@ export class InterfaceDefinition extends Identifier implements IInterfaceDefinit
     helper.fromInterfaces(this);
 
     // todo, proper sequencing, the statements should be processed line by line
-    this.attributes = new Attributes(node, input);
-    this.typeDefinitions = this.attributes.getTypes();
-
-    this.aliases = this.attributes.getAliases();
+    // all set before parsing, the attributes can refer to the interface itself, "LIKE lif=>attr"
+    const attributes = new Attributes(input.filename);
+    this.attributes = attributes;
+    this.typeDefinitions = attributes.getTypes();
+    this.aliases = attributes.getAliases();
+    attributes.parse(node, input);
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {

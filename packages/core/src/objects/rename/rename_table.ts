@@ -27,6 +27,7 @@ export class RenameTable implements ObjectRenamer {
     // FORTABLE in other tables is the table with the foreign key, ie. that other table, not this one
     changes = changes.concat(helper.renameDDICTABLReferences(obj, oldName, newName, ["ROLLNAME", "PRECFIELD", "CHECKTABLE"]));
     changes = changes.concat(helper.renameDDICTTYPReferences(obj, oldName, newName));
+    changes = changes.concat(helper.renameDDICFUGRReferences(oldName, newName));
 
     return {
       documentChanges: changes,

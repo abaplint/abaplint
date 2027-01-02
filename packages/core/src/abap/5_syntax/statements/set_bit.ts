@@ -14,7 +14,7 @@ export class SetBit implements StatementSyntax {
 
     for (const t of node.findDirectExpressions(Expressions.Target)) {
       const typ = Target.runSyntax(t, input);
-      if (typ && new TypeUtils(input.scope).isHexLike(typ) === false) {
+      if (typ && new TypeUtils(input.scope).isCharOrByteLike(typ, true) === false) {
         const message = "Input must be byte-like";
         input.issues.push(syntaxIssue(input, t.getFirstToken(), message));
         return;

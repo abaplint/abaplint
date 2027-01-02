@@ -7,12 +7,13 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {StatementSyntax} from "../_statement_syntax";
 import {TypeUtils} from "../_type_utils";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkDataReferenceTyping} from "../_typing_check";
 import {Dereference} from "../expressions/dereference";
-import {AnyType, DataType, PackedType, TableType} from "../../types/basic";
+import {AnyType, DataType, ObjectReferenceType, TableType} from "../../types/basic";
 import {ExpressionNode, TokenNode} from "../../nodes";
-import {BuiltIn} from "../_builtin";
-import {BuiltInCall} from "../_builtin_call";
-import {isArithmetic, withoutParentheses} from "../_parenthesized_operand";
+import {declaredType} from "../_calculation_result";
+import {checkBitCalculationAssignment} from "../_bit_arithmetic";
+import {prepareExactStatement, setTargetOfExact} from "../_exact";
 import {inlineAsSubstring} from "../_inline_substring";
 
 export class Move implements StatementSyntax {
@@ -26,22 +27,28 @@ export class Move implements StatementSyntax {
       inline = undefined;
     }
 
+    // "a = b = source" assigns the source to "b", and then "b" to "a"
+    const lastTarget = targets[targets.length - 1];
     let targetType: AbstractType | undefined = undefined;
+    let targetTypes: (AbstractType | undefined)[] = [];
     if (inline === undefined) {
-      targetType = firstTarget ? Target.runSyntax(firstTarget, input) : undefined;
-      for (const t of targets) {
-        if (t === firstTarget) {
-          continue;
-        }
-        Target.runSyntax(t, input);
-      }
+      targetTypes = targets.map(t => Target.runSyntax(t, input));
+      targetType = targetTypes[targetTypes.length - 1];
     }
 
     const source = node.findDirectExpression(Expressions.Source);
+    if (inline === undefined) {
+      setTargetOfExact(source, lastTarget, targetType, input);
+    }
+    const checkExact = prepareExactStatement(node, input);
     let sourceType = source ? Source.runSyntax(source, input, targetType) : undefined;
     if (sourceType === undefined) {
       const message = "No source type determined";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
+    if (checkExact?.(sourceType, targetType)) {
       return;
     }
 
@@ -53,9 +60,10 @@ export class Move implements StatementSyntax {
       return;
     }
 
-    if (firstTarget && Move.isCalculationAssignment(node)
-        && (Source.reportNonNumericOperand(targetType, firstTarget, input)
-          || Source.reportNonNumericOperand(sourceType, source!, input))) {
+    if (lastTarget && Move.isCalculationAssignment(node)
+        && (Source.reportNonNumericOperand(targetType, lastTarget, input)
+          || Source.reportNonNumericOperand(sourceType, source!, input)
+          || checkBitCalculationAssignment(source!, input))) {
       return;
     }
 
@@ -71,9 +79,8 @@ export class Move implements StatementSyntax {
         input.issues.push(syntaxIssue(input, source!.getFirstToken(), message));
         return;
       }
-      if (sourceType instanceof PackedType && source !== undefined
-          && (isArithmetic(withoutParentheses(source), {bit: true}) || Move.isCalculatingFunction(source, input))) {
-        sourceType = new PackedType(8, 0);
+      if (source !== undefined) {
+        sourceType = declaredType(sourceType, source, input);
       }
       InlineData.runSyntax(inline, input, sourceType);
       targetType = sourceType;
@@ -82,11 +89,11 @@ export class Move implements StatementSyntax {
     // a deep line converts only into a line with the same fragment view, a flat source line into a deep target
     // line keeps the general message below
     if (inline === undefined
-        && firstTarget !== undefined
+        && lastTarget !== undefined
         && sourceType instanceof TableType
         && TypeUtils.isDeep(sourceType.getRowType())
         && TypeUtils.isDeepLineMismatch(sourceType, targetType)) {
-      const target = firstTarget.concatTokens().toUpperCase();
+      const target = lastTarget.concatTokens().toUpperCase();
       const message = Move.isFunctionalCall(source)
         ? "The result type of the functional method cannot be converted into the type of " + target
         : "\"" + source!.concatTokens().toUpperCase() + "\" and \"" + target + "\" are not mutually convertible";
@@ -94,14 +101,35 @@ export class Move implements StatementSyntax {
       return;
     }
 
-    // a down cast, "?=", is checked at runtime
-    if (node.findDirectTokenByText("?=") === undefined
+    if (Move.isObjectCast(node, sourceType, targetType) === false
         && new TypeUtils(input.scope).isAssignableNew(sourceType, targetType, source) === false) {
       const message = "Incompatible types";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return;
     }
 
+    // a data reference takes only a reference to its static type, without a down cast
+    if (inline === undefined
+        && targets.length === 1
+        && node.findDirectTokenByText("=") !== undefined
+        && checkDataReferenceTyping(lastTarget, sourceType, targetType, input)) {
+      return;
+    }
+
+    for (let i = targetTypes.length - 1; i > 0; i--) {
+      if (new TypeUtils(input.scope).isAssignableNew(targetTypes[i], targetTypes[i - 1], undefined) === false) {
+        const message = "Incompatible types";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      }
+    }
+  }
+
+  /** "target ?= source" and "MOVE source ?TO target" with object references, whether the object fits is checked at runtime */
+  private static isObjectCast(node: StatementNode, source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return (node.findDirectTokenByText("?=") !== undefined || node.findDirectTokenByText("?TO") !== undefined)
+      && TypeUtils.withoutHeader(source) instanceof ObjectReferenceType
+      && TypeUtils.withoutHeader(target) instanceof ObjectReferenceType;
   }
 
   /** the source is a single method call, "foo( )" or "lo->foo( )" */
@@ -113,12 +141,6 @@ export class Move implements StatementSyntax {
     }
     const last = chain.getLastChild();
     return last instanceof ExpressionNode && last.get() instanceof Expressions.MethodCall;
-  }
-
-  /** the source is a call of a built-in function which calculates in the calculation type, "abs( foo )" */
-  private static isCalculatingFunction(source: ExpressionNode, input: SyntaxInput): boolean {
-    const call = BuiltInCall.fromSource(source, input);
-    return call !== undefined && BuiltIn.getCalculationArguments(BuiltInCall.callName(call)) !== undefined;
   }
 
   /** "+=", "-=", "*=" and "/=" calculate with the target and the source */

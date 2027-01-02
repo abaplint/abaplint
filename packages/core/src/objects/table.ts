@@ -1,7 +1,7 @@
 import * as Types from "../abap/types/basic";
 import {AbstractObject} from "./_abstract_object";
 import {xmlToArray} from "../xml_utils";
-import {IRegistry} from "../_iregistry";
+import {IRegistryLookup} from "../_iregistry";
 import {DDIC} from "../ddic";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
@@ -58,6 +58,7 @@ export class Table extends AbstractObject {
     dataClass?: string,
     deliveryClass?: string,
     sizeCategory?: string,
+    changeLogging?: boolean,
     enhancementCategory?: EnhancementCategory,
     description?: string,
     secondaryIndexes?: SecondaryIndex[],
@@ -112,7 +113,7 @@ export class Table extends AbstractObject {
     super.setDirty();
   }
 
-  public listKeys(reg: IRegistry): string[] {
+  public listKeys(reg: IRegistryLookup): string[] {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -143,7 +144,7 @@ export class Table extends AbstractObject {
   }
 
   /** returns the name of the client field, if the first key field is a client field */
-  public getClientField(reg: IRegistry): string | undefined {
+  public getClientField(reg: IRegistryLookup): string | undefined {
     const first = this.listKeys(reg)[0];
     if (first === undefined) {
       return undefined;
@@ -159,7 +160,7 @@ export class Table extends AbstractObject {
 
   /** true if client dependent: CLIDEP set or the first key field has type CLNT, false if the type of the first key
    * field is known and not CLNT, undefined if not known */
-  public isClientDependent(reg: IRegistry): boolean | undefined {
+  public isClientDependent(reg: IRegistryLookup): boolean | undefined {
     if (this.parsedData === undefined) {
       this.parseXML();
     }
@@ -179,7 +180,7 @@ export class Table extends AbstractObject {
     return undefined;
   }
 
-  public parseType(reg: IRegistry): AbstractType {
+  public parseType(reg: IRegistryLookup): AbstractType {
     if (this.parsedData === undefined) {
       this.parseXML();
       if (this.parsedData === undefined) {
@@ -216,7 +217,7 @@ export class Table extends AbstractObject {
     return type;
   }
 
-  private buildType(reg: IRegistry, fields: TableField[], references: IObjectAndToken[]): AbstractType {
+  private buildType(reg: IRegistryLookup, fields: TableField[], references: IObjectAndToken[]): AbstractType {
     const components: Types.IStructureComponent[] = [];
     const ddic = new DDIC(reg);
     // an .INCLUDE that cannot be resolved makes the full structure unknown or void,
@@ -245,20 +246,25 @@ export class Table extends AbstractObject {
           found = found.getType();
         }
         if (found instanceof Types.StructureType) {
+          // Note: "--AP" are .APPENDS and get no suffix
+          const append = field.FIELDNAME === ".INCLU--AP";
+          // the components of an .INCLUDE or append are aligned like a substructure, one object per
+          // .INCLUDE keeps two includes of the same structure apart
+          const include: Types.IStructureInclude = append
+            ? {name: field.PRECFIELD, type: found, append: true}
+            : {name: field.PRECFIELD, type: found};
+          const postfix = append === false && field.FIELDNAME.startsWith(".INCLU-")
+            ? field.FIELDNAME.substring(".INCLU-".length) : "";
           if (field.GROUPNAME !== undefined) {
-            components.push({name: field.GROUPNAME, type: found, asInclude: true});
+            // the type has the names without the suffix, as for INCLUDE TYPE ... RENAMING WITH SUFFIX
+            const group: Types.IStructureComponent = {name: field.GROUPNAME, type: found, asInclude: true, includes: [include]};
+            components.push(postfix === "" ? group : {...group, suffix: postfix});
           }
 
-          // Note: "--AP" are .APPENDS
-          if (field.FIELDNAME.startsWith(".INCLU-") === false || field.FIELDNAME === ".INCLU--AP") {
-            for (const c of found.getComponents()) {
-              components.push({name: c.name, type: c.type});
-            }
-          } else if (field.FIELDNAME.startsWith(".INCLU-")) {
-            const postfix = field.FIELDNAME.substring(".INCLU-".length);
-            for (const c of found.getComponents()) {
-              components.push({name: c.name + postfix, type: c.type});
-            }
+          // copy all of the component, a group of the included structure stays a group, and its suffixes add up
+          for (const c of found.getComponents()) {
+            const copy: Types.IStructureComponent = {...c, name: c.name + postfix, includes: [include, ...c.includes ?? []]};
+            components.push(c.asInclude === true && postfix !== "" ? {...copy, suffix: (c.suffix ?? "") + postfix} : copy);
           }
         } else if ((field.PRECFIELD?.startsWith("CI_") || field.PRECFIELD?.startsWith("SI_"))
             && found instanceof Types.UnknownType) {
@@ -278,9 +284,10 @@ export class Table extends AbstractObject {
         }
       } else if (comptype === "R") {
         if (field.ROLLNAME === undefined) {
-          throw new Error("Expected ROLLNAME");
-        }
-        if (field.ROLLNAME === "DATA") {
+          components.push({
+            name: field.FIELDNAME,
+            type: new Types.UnknownType("Table " + this.getName() + ", ROLLNAME undefined, " + field.FIELDNAME)});
+        } else if (field.ROLLNAME === "DATA") {
           components.push({
             name: field.FIELDNAME,
             type: new DataReference(AnyType.get())});
@@ -328,19 +335,18 @@ export class Table extends AbstractObject {
           }
         }
         const datatype = field.DATATYPE;
-        if (datatype === undefined) {
-          throw new Error("Expected DATATYPE, while parsing TABL " + this.getName());
-        }
         const length = field.LENG ? field.LENG : field.INTLEN;
         components.push({
           name: field.FIELDNAME,
-          type: ddic.textToType({
-            text: datatype,
-            length: length,
-            decimals: field.DECIMALS,
-            infoText: this.getName() + "-" + field.FIELDNAME,
-            description: field.DDTEXT,
-          })});
+          type: datatype === undefined
+            ? new Types.UnknownType("Table " + this.getName() + ", DATATYPE undefined, " + field.FIELDNAME)
+            : ddic.textToType({
+              text: datatype,
+              length: length,
+              decimals: field.DECIMALS,
+              infoText: this.getName() + "-" + field.FIELDNAME,
+              description: field.DDTEXT,
+            })});
       } else {
         components.push({
           name: field.FIELDNAME,
@@ -386,6 +392,15 @@ export class Table extends AbstractObject {
     }
 
     return this.parsedData?.sizeCategory;
+  }
+
+  /** "log data changes" in technical settings, DD09L-PROTOKOLL */
+  public isChangeLoggingEnabled(): boolean {
+    if (this.parsedData === undefined) {
+      this.parseXML();
+    }
+
+    return this.parsedData?.changeLogging ?? false;
   }
 
   public getEnhancementCategory(): EnhancementCategory {
@@ -440,6 +455,7 @@ export class Table extends AbstractObject {
     this.parsedData.dataClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABART;
     this.parsedData.deliveryClass = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD02V?.CONTFLAG;
     this.parsedData.sizeCategory = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.TABKAT;
+    this.parsedData.changeLogging = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD09L?.PROTOKOLL === "X";
 
 // fields
     const fields = parsed?.abapGit?.["asx:abap"]?.["asx:values"]?.DD03P_TABLE;

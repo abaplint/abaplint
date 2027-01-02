@@ -23,4 +23,10 @@ describe("Types, Message", () => {
     expect(msg.getPlaceholderCount()).to.equal(0);
   });
 
+  it("counts repeated, mixed, and escaped placeholders", () => {
+    for (const [value, count] of [["&1 &2 &1 &1", 2], ["&4 &4", 4], ["& & &1 && &9", 3], ["&&&1", 1]] as const) {
+      expect(new Message("001", value, "ZFOOBAR").getPlaceholderCount()).to.equal(count);
+    }
+  });
+
 });

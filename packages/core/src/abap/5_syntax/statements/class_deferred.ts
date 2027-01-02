@@ -6,6 +6,7 @@ import {SyntaxInput} from "../_syntax_input";
 export class ClassDeferred implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const name = node.findFirstExpression(Expressions.ClassName)?.getFirstToken();
-    input.scope.addDeferred(name, "CLAS");
+    const isPublic = node.findDirectTokenByText("PUBLIC") !== undefined;
+    input.scope.addDeferred(name, "CLAS", input.filename, isPublic);
   }
 }

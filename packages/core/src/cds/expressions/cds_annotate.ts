@@ -1,5 +1,5 @@
 import {CDSAnnotation, CDSElement, CDSName} from ".";
-import {Expression, seq, star, plus, opt, str, alt} from "../../abap/2_statements/combi";
+import {Expression, seq, star, opt, str, alt} from "../../abap/2_statements/combi";
 import {IStatementRunnable} from "../../abap/2_statements/statement_runnable";
 
 export class CDSAnnotate extends Expression {
@@ -10,7 +10,7 @@ export class CDSAnnotate extends Expression {
                CDSName,
                "WITH",
                str("{"),
-               plus(seq(CDSElement, ";")),
+               star(seq(CDSElement, ";")),
                str("}"),
                opt(";"));
   }

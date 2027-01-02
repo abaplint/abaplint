@@ -1,6 +1,6 @@
 import {IStatement} from "./_statement";
-import {seq, alt, opt, altPrio, optPrio, plus, per, ver, AlsoIn, verNotLang} from "../combi";
-import {Field, Source, Dynamic, FieldSub, ComponentCompareSimple, ReadTableTarget, SimpleSource2} from "../expressions";
+import {seq, alt, opt, altPrio, optPrio, plus, per, ver, AlsoIn, verNotLang, failStar} from "../combi";
+import {Field, Source, Dynamic, FieldSub, ComponentCompareSimple, ReadTableTarget, ComponentCond, SimpleSource2, FieldOffset, FieldLength} from "../expressions";
 import {IStatementRunnable} from "../statement_runnable";
 import {Release, LanguageVersion} from "../../../version";
 import {TransportingFields} from "../expressions/transporting_fields";
@@ -8,7 +8,9 @@ import {TransportingFields} from "../expressions/transporting_fields";
 export class ReadTable implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const comparing = seq("COMPARING", alt(plus(FieldSub), plus(Dynamic)));
+    // a component can have an offset and length, TRANSPORTING ends the list
+    const field = seq(FieldSub, opt(FieldOffset), opt(FieldLength));
+    const comparing = seq("COMPARING", alt(plus(alt(seq("TRANSPORTING", failStar()), field)), plus(Dynamic)));
 
     const index = seq("INDEX", Source);
 
@@ -27,9 +29,15 @@ export class ReadTable implements IStatement {
     const transporting = seq("TRANSPORTING", altPrio("ALL FIELDS", "NO FIELDS", TransportingFields));
     const common = [ReadTableTarget, comparing, "CASTING", transporting, "BINARY SEARCH"] as const;
 
+    // https://help.sap.com/doc/abapdocu_816_index_htm/8.16/en-US/ABAPREAD_TABLE_WHERE.html
+    // the result is expected in front of WHERE, which ends the statement, dynamic WHERE blocked in KeyUser
+    const where = ver(Release.v913, seq(alt(seq(using, ReadTableTarget), seq(ReadTableTarget, opt(using))),
+                                        "WHERE", alt(ComponentCond, verNotLang(LanguageVersion.KeyUser, Dynamic))));
+
     const perm = alt(per(alt(index, from), using, ...common),
                      per(key, ...common),
-                     per(...common));
+                     per(...common),
+                     where);
 
     return seq("READ TABLE",
                alt(SimpleSource2, ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP})),

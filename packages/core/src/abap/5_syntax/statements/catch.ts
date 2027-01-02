@@ -5,6 +5,7 @@ import {ObjectReferenceType, VoidType} from "../../types/basic";
 import {Target} from "../expressions/target";
 import {IReferenceExtras, ReferenceType} from "../_reference";
 import {StatementSyntax} from "../_statement_syntax";
+import {InlineData} from "../expressions/inline_data";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {IClassDefinition} from "../../types/_class_definition";
@@ -12,10 +13,16 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {superClassChain} from "../_super_classes";
 
 export class Catch implements StatementSyntax {
+  /** REF TO CX_ROOT, void if the class is not known */
+  public static rootType(input: SyntaxInput): AbstractType {
+    const root = input.scope.findClassDefinition("CX_ROOT");
+    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+  }
+
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
     const target = node.findDirectExpression(Expressions.Target);
-    const inlineTarget = target?.findDirectExpression(Expressions.InlineData)
-      ?.findFirstExpression(Expressions.TargetField)?.getFirstToken();
+    const inline = target?.findDirectExpression(Expressions.InlineData);
+    const inlineTarget = inline ? InlineData.nameToken(inline) : undefined;
     if (inlineTarget && inlineTarget.getStr().length > 30) {
       input.issues.push(syntaxIssue(input, inlineTarget, "Inline exception name longer than 30 characters"));
     }
@@ -47,8 +54,8 @@ export class Catch implements StatementSyntax {
       names.add(className);
     }
 
-    if (target?.findDirectExpression(Expressions.InlineData)) {
-      const token = target.findFirstExpression(Expressions.TargetField)?.getFirstToken();
+    if (inline) {
+      const token = inlineTarget;
       if (token) {
         const classNames = Array.from(names);
         const unknownClass = classNames.find(name => input.scope.findClassDefinition(name) === undefined);
@@ -113,8 +120,7 @@ export class Catch implements StatementSyntax {
     if (current !== undefined) {
       return new ObjectReferenceType(current);
     }
-    const root = input.scope.findClassDefinition("CX_ROOT");
-    return root ? new ObjectReferenceType(root) : VoidType.get("CX_ROOT");
+    return Catch.rootType(input);
   }
 
   private isSuperClass(candidate: IClassDefinition, cls: IClassDefinition, input: SyntaxInput): boolean {
