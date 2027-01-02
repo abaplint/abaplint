@@ -1,4 +1,4 @@
-import {seq, Expression, plus, ver, optPrio, opt, alt, starPrio, tok, AlsoIn} from "../combi";
+import {seq, Expression, plus, ver, optPrio, opt, alt, altPrio, starPrio, tok, AlsoIn} from "../combi";
 import {Dash} from "../../1_lexer/tokens";
 import {Source, Field, CorrespondingBodyBase, CorrespondingBodyMapping, SimpleName, ComponentName, ComponentChain} from ".";
 import {Release} from "../../../version";
@@ -19,16 +19,31 @@ export class CorrespondingBody extends Expression {
                        optPrio(seq("KEY", SimpleName)),
                        plus(seq(keyComponent, "=", ComponentChain)));
 
+    // the counterpart of "MAPPING FROM ENTITY", no other additions are expected to be possible behind the source,
+    // while "MAPPING to = a" is a mapping of a component called "to"
+    const toEntity = seq("MAPPING TO ENTITY", optPrio("CHANGING CONTROL"));
+
+    const fromEntity = seq("MAPPING FROM ENTITY", optPrio("USING CONTROL")); // todo, version something?
+
+    const explicit = seq(
+      optPrio(CorrespondingBodyMapping),
+      optPrio(seq("EXCEPT", alt(plus(Field), "*"))),
+    );
+
+    // the "%control" of a derived type, expected to be in front of the lookup table, the mapping and EXCEPT
+    const control = altPrio("USING CONTROL", "CHANGING CONTROL");
+
+    const additions = seq(
+      optPrio(discarding),
+      altPrio(seq(control, optPrio(lookup), explicit),
+              seq(optPrio(lookup), altPrio(fromEntity, explicit))),
+    );
+
     return seq(
       opt(exactDeep),
       optPrio(CorrespondingBodyBase),
       Source,
-      optPrio(discarding),
-      optPrio(lookup),
-      optPrio(CorrespondingBodyMapping),
-      optPrio("CHANGING CONTROL"),
-      optPrio(seq("MAPPING FROM ENTITY", optPrio("USING CONTROL"))), // todo, version something?
-      optPrio(seq("EXCEPT", alt(plus(Field), "*"))),
+      altPrio(toEntity, additions),
     );
   }
 }

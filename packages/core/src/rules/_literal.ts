@@ -3,10 +3,11 @@ import * as Expressions from "../abap/2_statements/expressions";
 import {ABAPFile} from "../abap/abap_file";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../abap/5_syntax/_reference";
-import {ExpressionNode, StatementNode} from "../abap/nodes";
+import {ExpressionNode, StatementNode, TokenNode} from "../abap/nodes";
 import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
+import {IdentifierMeta} from "../abap/types/_typed_identifier";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
-import {nodeChainType, typedIdentifierAt} from "./_type_lookup";
+import {findTypedIdentifier, nodeChainType, typedIdentifierAt} from "./_type_lookup";
 
 /** the content of a literal, and whether it was written as a number */
 export interface ILiteral {
@@ -62,7 +63,12 @@ export function literalValue(node: ExpressionNode): ILiteral | undefined {
     return undefined;
   }
   const constant = node.findDirectExpression(Expressions.Constant);
-  if (constant === undefined || constant.getChildren().length !== 1) {
+  return constant ? constantValue(constant) : undefined;
+}
+
+/** the content of a Constant that is a character or integer literal, undefined for anything else */
+export function constantValue(constant: ExpressionNode): ILiteral | undefined {
+  if (constant.getChildren().length !== 1) {
     return undefined;
   }
   const integer = constant.findDirectExpression(Expressions.Integer);
@@ -79,6 +85,28 @@ export function literalValue(node: ExpressionNode): ILiteral | undefined {
     return undefined;
   }
   return {value: str.slice(1, -1).split(quote + quote).join(quote), integer: false};
+}
+
+/** the name in "('NAME')", "(`NAME`)", "(constant)" or "(class=>constant)" in upper case, undefined for anything else */
+export function dynamicName(dynamic: ExpressionNode | TokenNode, spaghetti: ISpaghettiScope, file: ABAPFile): string | undefined {
+  if (!(dynamic instanceof ExpressionNode) || !(dynamic.get() instanceof Expressions.Dynamic)) {
+    return undefined;
+  }
+  const literal = dynamic.findDirectExpression(Expressions.Constant);
+  const chain = dynamic.findDirectExpression(Expressions.FieldChain)?.getChildren() ?? [];
+  let name: string | undefined = undefined;
+  if (literal !== undefined) {
+    name = constantValue(literal)?.value;
+  } else if (chain.length === 1 || (chain.length === 3 && chain[0].get() instanceof Expressions.ClassName)) {
+    const identifier = findTypedIdentifier(chain[chain.length - 1].getFirstToken().getStart(), spaghetti, file);
+    const value = identifier?.getValue();
+    if (typeof value === "string" && identifier?.getMeta().includes(IdentifierMeta.ReadOnly) === true) {
+      name = /^(['`])(.*)\1$/.exec(value)?.[2];
+    }
+  }
+  name = name?.trim().toUpperCase();
+  // names only, an absolute type name or a name with blanks is left alone
+  return name !== undefined && /^[A-Z0-9_/~]+$/.test(name) ? name : undefined;
 }
 
 /** the token to report a literal at, the literal itself also behind the VALUE keyword */

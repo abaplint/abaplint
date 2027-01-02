@@ -22,17 +22,15 @@ export function referenceIntoTarget(node: StatementNode): ExpressionNode | undef
 }
 
 /** REFERENCE INTO target: an inline declaration, "REFERENCE INTO DATA(ref)", is a reference to the row type,
- * any other target is resolved as a target, its static type must fit a reference to the row of the table,
- * tableRowType, which defaults to rowType */
-export function referenceInto(target: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput,
-                              tableRowType = rowType): void {
+ * any other target is resolved as a target, its static type must fit a reference to the row of the table */
+export function referenceInto(target: ExpressionNode, rowType: AbstractType | undefined, input: SyntaxInput): void {
   const inline = target.findDirectExpression(Expressions.InlineData);
   if (inline) {
     InlineData.runSyntax(inline, input, rowType ? new DataReference(rowType) : undefined);
   } else {
     const targetType = Target.runSyntax(target, input);
-    if (tableRowType !== undefined) {
-      checkDataReferenceTyping(target, new DataReference(tableRowType), targetType, input);
+    if (rowType !== undefined) {
+      checkDataReferenceTyping(target, new DataReference(rowType), targetType, input);
     }
   }
 }

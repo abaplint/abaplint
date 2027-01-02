@@ -10,6 +10,7 @@ import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {TableExpression} from "./table_expression";
 import {findLikeStart, findOpenAttribute} from "../_open_structure";
+import {findChainStart} from "../_dashed_variable";
 import {Dereference as DereferenceExpression} from "../../2_statements/expressions";
 import {Dereference} from "./dereference";
 import {SourceFieldSymbol} from "./source_field_symbol";
@@ -27,11 +28,13 @@ export class FieldChain {
     return this.substrings.get(node);
   }
 
+  /** isDeclaration: the chain is part of a declaration, eg. behind LIKE, see findLikeStart */
   public static runSyntax(
     node: ExpressionNode,
     input: SyntaxInput,
     refType?: ReferenceType | ReferenceType[] | undefined,
-    allowGenericDeference = false): AbstractType | undefined {
+    allowGenericDeference = false,
+    isDeclaration = false): AbstractType | undefined {
 
     const extractField = this.extractField(node, input);
     if (extractField !== undefined) {
@@ -41,9 +44,10 @@ export class FieldChain {
     let context: AbstractType | undefined;
     const children = node.getChildren();
     // the name of the variable can contain dashes, eg. "sy-repid"
-    const start = children[0].get() instanceof Expressions.SourceField ? findLikeStart(children, input.scope) : undefined;
+    const findStart = isDeclaration ? findLikeStart : findChainStart;
+    const start = children[0].get() instanceof Expressions.SourceField ? findStart(children, input.scope) : undefined;
     const first = start?.next ?? 1;
-    if (start?.variable && (first > 1 || start.isOpen === true)) {
+    if (start?.variable && (first > 1 || start.notInScope === true)) {
       context = start.variable.getType();
       if (refType) {
         input.scope.addReference(node.getFirstToken(), start.variable, refType, input.filename);

@@ -235,8 +235,20 @@ export class KeywordCase extends ABAPRule {
       fix);
   }
 
+  /** returns the tokens of the statement with the wrong case, and the text for them, without exceptions for some of the names */
+  public findFixes(statement: StatementNode): Map<AbstractToken, string> {
+    const ret = new Map<AbstractToken, string>();
+    if (new Skip(this.conf).skipStatement(statement) === false) {
+      for (const {token, keyword} of this.traverse(statement, statement.get(), true)) {
+        const upper = keyword && this.conf.style === KeywordCaseStyle.Upper;
+        ret.set(token, upper ? token.getStr().toUpperCase() : token.getStr().toLowerCase());
+      }
+    }
+    return ret;
+  }
+
   /** returns a list of tokens which violates the keyword_case rule */
-  private traverse(s: StatementNode | ExpressionNode, parent: IStatement): TokenAndKeyword[] {
+  private traverse(s: StatementNode | ExpressionNode, parent: IStatement, strict = false): TokenAndKeyword[] {
     let ret: TokenAndKeyword[] = [];
 
     const children = s.getChildren();
@@ -246,12 +258,18 @@ export class KeywordCase extends ABAPRule {
       if (child instanceof TokenNodeRegex) {
         const next = children[i + 1];
 
-        if (this.conf.ignoreLowerClassImplmentationStatement
+        if (strict === false && this.conf.ignoreLowerClassImplmentationStatement
           && parent instanceof Statements.ClassImplementation) {
           continue;
         }
         const str = child.get().getStr();
         const upper = str.toUpperCase();
+        if (strict && this.isUnrecognizedKeyword(upper, next, parent)) {
+          if (str !== upper) {
+            ret.push({token: child.get(), keyword: true});
+          }
+          continue;
+        }
         // todo, this is a hack, the parser should recongize OTHERS/TEXT as a keyword
         if (upper === "OTHERS" || (upper === "TEXT" && next?.concatTokens() === "-")) {
           continue;
@@ -276,13 +294,22 @@ export class KeywordCase extends ABAPRule {
           ret.push({token: child.get(), keyword: true});
         }
       } else if (child instanceof ExpressionNode) {
-        ret = ret.concat(this.traverse(child, parent));
+        ret = ret.concat(this.traverse(child, parent, strict));
       } else {
         throw new Error("keyword_case, traverseStatement, unexpected node type");
       }
     }
 
     return ret;
+  }
+
+  /** keywords that are names for the parser */
+  private isUnrecognizedKeyword(upper: string, next: StatementNode | ExpressionNode | TokenNode | undefined, parent: IStatement): boolean {
+    return upper === "OTHERS"
+      || (upper === "TEXT" && next?.concatTokens() === "-")
+      || (upper === "SCREEN" && (parent instanceof Statements.ModifyDatabase
+        || parent instanceof Statements.ModifyInternal
+        || parent instanceof Statements.Loop));
   }
 
   public violatesRule(keyword: string): boolean {
