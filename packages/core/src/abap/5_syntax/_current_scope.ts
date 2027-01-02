@@ -815,7 +815,6 @@ export class CurrentScope {
           || stype === ScopeType.ClassImplementation
           || stype === ScopeType.Interface
           || stype === ScopeType.MethodDefinition
-          || stype === ScopeType.EventDefinition
           || stype === ScopeType.Dummy) {
         return false;
       } else if (stype === ScopeType.Program

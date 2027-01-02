@@ -1,4 +1,4 @@
-import {ExpressionNode} from "../../nodes";
+import {ExpressionNode, StatementNode} from "../../nodes";
 import {TypedIdentifier, IdentifierMeta} from "../../types/_typed_identifier";
 import {NGenericType, PGenericType, UnknownType, VoidType, XGenericType} from "../../types/basic";
 import {BasicTypes} from "../basic_types";
@@ -7,6 +7,9 @@ import {Default} from "./default";
 import {CGenericType} from "../../types/basic/cgeneric_type";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AssertError} from "../assert_error";
+
+/** the errors of the DEFAULT additions, by parameter */
+export type DefaultErrors = ReadonlyMap<ExpressionNode, string>;
 
 export class MethodParam {
   /** "VALUE( name )", the name of a parameter can also be "value" */
@@ -17,26 +20,25 @@ export class MethodParam {
       && param.getChildren()[1]?.getFirstToken().getStr() === "(";
   }
 
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[]): TypedIdentifier {
-    return this.runType(node, input, meta, this.runDefault(node, input));
-  }
-
-  /** the DEFAULT of the parameter, returns the type for the parameter if it cannot be resolved */
-  public static runDefault(node: ExpressionNode, input: SyntaxInput): UnknownType | undefined {
-    const def = node.findDirectExpression(Expressions.TypeParam)?.findDirectExpression(Expressions.Default);
-    if (def) {
+  /** DEFAULT does not see the parameters of the same method or event, unlike LIKE,
+   * so call this before any of them is added to the scope. Returns the errors, for runSyntax( ) */
+  public static runDefaults(node: StatementNode, input: SyntaxInput): DefaultErrors {
+    const errors = new Map<ExpressionNode, string>();
+    for (const param of node.findAllExpressions(Expressions.MethodParam)) {
+      const def = param.findDirectExpression(Expressions.TypeParam)?.findDirectExpression(Expressions.Default);
+      if (def === undefined) {
+        continue;
+      }
       try {
         Default.runSyntax(def, input);
       } catch (e) {
-        return new UnknownType(e.toString());
+        errors.set(param, e.toString());
       }
     }
-    return undefined;
+    return errors;
   }
 
-  /** everything but the DEFAULT, "defaultError" is what runDefault( ) returned */
-  public static runType(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[],
-                        defaultError: UnknownType | undefined): TypedIdentifier {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[], defaultErrors: DefaultErrors): TypedIdentifier {
     const name = node.findDirectExpression(Expressions.MethodParamName);
     if (name === undefined) {
       throw new AssertError("MethodParam, todo, handle pass by value and reference");
@@ -47,8 +49,9 @@ export class MethodParam {
       throw new AssertError("MethodParam, unexpected structure");
     }
 
-    if (defaultError) {
-      return new TypedIdentifier(name.getFirstToken(), input.filename, defaultError, meta);
+    const defaultError = defaultErrors.get(node);
+    if (defaultError !== undefined) {
+      return new TypedIdentifier(name.getFirstToken(), input.filename, new UnknownType(defaultError), meta);
     }
 
     const concat = type.concatTokens().toUpperCase();

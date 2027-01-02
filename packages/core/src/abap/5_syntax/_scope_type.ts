@@ -16,8 +16,6 @@ export enum ScopeType {
   Method = "method",
   MethodInstance = "method_instance",
   MethodDefinition = "method_definition",
-  /** the parameters of EVENTS and CLASS-EVENTS, the name of the scope is the name of the event */
-  EventDefinition = "event_definition",
   For = "for",
   Let = "let",
   OpenSQL = "open_sql",

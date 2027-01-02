@@ -27,8 +27,8 @@ export class EventDefinition extends Identifier implements IEventDefinition {
     this.parameters = [];
     this.is_static = node.getFirstToken().getStr().toUpperCase() === "CLASS";
 
-    // a scope per event, a parameter can be typed LIKE an earlier one of the same event
-    input.scope.push(ScopeType.EventDefinition, this.getName(), node.getStart(), input.filename);
+    // need the scope for LIKE typing, as for the parameters of methods
+    input.scope.push(ScopeType.MethodDefinition, "event definition", node.getStart(), input.filename);
     try {
       this.parse(node, input);
     } finally {
@@ -47,10 +47,8 @@ export class EventDefinition extends Identifier implements IEventDefinition {
 ///////////////
 
   private parse(node: StatementNode, input: SyntaxInput) {
-    const params = node.findAllExpressions(MethodParamExpression);
-    // DEFAULT does not see the parameters of the event, so these are resolved before any of them is in the scope
-    const defaultErrors = params.map(p => MethodParam.runDefault(p, input));
-    for (const [index, e] of params.entries()) {
+    const defaultErrors = MethodParam.runDefaults(node, input);
+    for (const e of node.findAllExpressions(MethodParamExpression)) {
       const name = e.findDirectExpression(Expressions.MethodParamName)?.concatTokens() ?? "";
       if (MethodParam.isPassByValue(e) === false) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event parameter " + name + " must be passed by VALUE"));
@@ -60,7 +58,7 @@ export class EventDefinition extends Identifier implements IEventDefinition {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event parameter " + name + " is implicitly declared"));
       }
 
-      const id = MethodParam.runType(e, input, [IdentifierMeta.EventParameter, IdentifierMeta.PassByValue], defaultErrors[index]);
+      const id = MethodParam.runSyntax(e, input, [IdentifierMeta.EventParameter, IdentifierMeta.PassByValue], defaultErrors);
       const upper = id.getName().toUpperCase();
       if (this.parameters.some(p => p.getName().toUpperCase() === upper)) {
         input.issues.push(syntaxIssue(input, id.getToken(), `Event parameter "${upper}" already defined`));

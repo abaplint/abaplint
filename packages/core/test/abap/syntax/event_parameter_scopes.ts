@@ -6,6 +6,7 @@ import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ISpaghettiScopeNode} from "../../../src/abap/5_syntax/_spaghetti_scope";
 import {ScopeType} from "../../../src/abap/5_syntax/_scope_type";
 import {IdentifierMeta} from "../../../src/abap/types/_typed_identifier";
+import {IntegerType, StringType} from "../../../src/abap/types/basic";
 import {Issue} from "../../../src/issue";
 import {Position} from "../../../src/position";
 import {UnknownTypes, UnusedVariables} from "../../../src/rules";
@@ -16,14 +17,14 @@ function parse(abap: string) {
   return {reg, obj, ...new SyntaxLogic(reg, obj).run()};
 }
 
-/** the scopes of the events with the parameters and their types, "parent name: event: parameter type, ..." */
+/** the scopes of the events with the parameters and their types, "parent name: parameter type, ..." */
 function events(node: ISpaghettiScopeNode): string[] {
   const ret: string[] = [];
   const {stype, sname} = node.getIdentifier();
-  if (stype === ScopeType.EventDefinition) {
+  if (stype === ScopeType.MethodDefinition && sname === "event definition") {
     const vars = node.getData().vars;
     const list = Object.keys(vars).map(name => name.toLowerCase() + " " + vars[name].getType().constructor.name);
-    ret.push(`${node.getParent()?.getIdentifier().sname}: ${sname}: ${list.join(", ")}`);
+    ret.push(`${node.getParent()?.getIdentifier().sname}: ${list.join(", ")}`);
   }
   for (const c of node.getChildren()) {
     ret.push(...events(c));
@@ -76,10 +77,10 @@ ENDCLASS.`);
     };
     search(spaghetti.getTop());
     expect(found).to.deep.equal([
-      "iv_new event_definition",
+      "iv_new method_definition",
       "iv_value method_definition",
-      "iv_reason event_definition",
-      "iv_mode event_definition",
+      "iv_reason method_definition",
+      "iv_mode method_definition",
       "iv_input method_definition",
     ]);
   });
@@ -91,10 +92,10 @@ ENDCLASS.`);
       three.
     CLASS-EVENTS four EXPORTING !VALUE(a) TYPE i VALUE(sender) TYPE i.`))).to.deep.equal({
         scopes: [
-          "lcl: one: a IntegerType, b StringType",
-          "lcl: two: a StringType",
-          "lcl: three: ",
-          "lcl: four: a IntegerType, sender IntegerType",
+          "lcl: a IntegerType, b StringType",
+          "lcl: a StringType",
+          "lcl: ",
+          "lcl: a IntegerType, sender IntegerType",
         ],
         issues: [],
       });
@@ -105,7 +106,7 @@ ENDCLASS.`);
     TYPES b TYPE i.
     METHODS c ABSTRACT.
     EVENTS d EXPORTING VALUE(a) TYPE b VALUE(b) TYPE b VALUE(c) TYPE b VALUE(d) TYPE b.`.replace(kind === "class" ? "" : " ABSTRACT", "")))).to.deep.equal({
-        scopes: ["lcl: d: a IntegerType, b IntegerType, c IntegerType, d IntegerType"],
+        scopes: ["lcl: a IntegerType, b IntegerType, c IntegerType, d IntegerType"],
         issues: [],
       });
     });
@@ -116,9 +117,9 @@ ENDCLASS.`);
     EVENTS two EXPORTING VALUE(b) TYPE string VALUE(c) LIKE b.
     EVENTS three EXPORTING VALUE(c) LIKE b VALUE(b) TYPE string.`))).to.deep.equal({
         scopes: [
-          "lcl: one: a StringType, c StringType",
-          "lcl: two: b StringType, c StringType",
-          "lcl: three: c IntegerType, b StringType",
+          "lcl: a StringType, c StringType",
+          "lcl: b StringType, c StringType",
+          "lcl: c IntegerType, b StringType",
         ],
         issues: [],
       });
@@ -128,9 +129,9 @@ ENDCLASS.`);
       expect(check(wrap(`EVENTS one EXPORTING VALUE(c) LIKE a VALUE(a) TYPE string.
     EVENTS two EXPORTING VALUE(b) LIKE b.
     EVENTS three EXPORTING VALUE(c) LIKE a.`)).scopes).to.deep.equal([
-        "lcl: one: c UnknownType, a StringType",
-        "lcl: two: b UnknownType",
-        "lcl: three: c UnknownType",
+        "lcl: c UnknownType, a StringType",
+        "lcl: b UnknownType",
+        "lcl: c UnknownType",
       ]);
     });
 
@@ -138,7 +139,7 @@ ENDCLASS.`);
       const abap = wrap(`EVENTS one EXPORTING VALUE(a) TYPE string VALUE(b) TYPE i DEFAULT a.`);
       expect(check(abap).issues).to.deep.equal([`"a" not found, findTop`]);
       expect(check("CONSTANTS a TYPE i VALUE 2.\n" + abap)).to.deep.equal({
-        scopes: ["lcl: one: a StringType, b IntegerType"],
+        scopes: ["lcl: a StringType, b IntegerType"],
         issues: [],
       });
       expect(check(wrap(`EVENTS one EXPORTING VALUE(sy) TYPE i VALUE(b) TYPE d DEFAULT sy-datum.`)).issues).to.deep.equal([]);
@@ -146,7 +147,7 @@ ENDCLASS.`);
 
     it(kind + ", error, the same parameter twice", () => {
       expect(check(wrap(`EVENTS one EXPORTING VALUE(a) TYPE i VALUE(A) TYPE string.`))).to.deep.equal({
-        scopes: ["lcl: one: a IntegerType"],
+        scopes: ["lcl: a IntegerType"],
         issues: [`Event parameter "A" already defined`],
       });
     });
@@ -159,8 +160,8 @@ ENDCLASS.`);
   DATA b TYPE i.
 ENDINTERFACE.`);
     const at = (row: number, col: number) => spaghetti.lookupPosition(new Position(row, col), "zfoobar.prog.abap");
-    expect(at(2, 32)?.getIdentifier().sname).to.equal("one");
-    expect(at(3, 26)?.getIdentifier().sname).to.equal("two");
+    expect(at(2, 32)?.findVariable("a")?.getType()).to.be.instanceof(IntegerType);
+    expect(at(3, 26)?.findVariable("a")?.getType()).to.be.instanceof(StringType);
     expect(at(4, 8)?.getIdentifier().sname).to.equal("lif");
     expect(at(2, 32)?.findVariable("a")?.getMeta()).to.deep.equal([IdentifierMeta.EventParameter, IdentifierMeta.PassByValue]);
     expect(at(4, 8)?.findVariable("a")).to.equal(undefined);
@@ -184,11 +185,11 @@ CLASS lcl IMPLEMENTATION.
     sender->raise( ).
   ENDMETHOD.
 ENDCLASS.`);
-    expect(scopes).to.deep.equal(["lcl: one: a IntegerType"]);
+    expect(scopes).to.deep.equal(["lcl: a IntegerType"]);
     expect(issues).to.deep.equal([]);
   });
 
-  it("the parameters are not reported as unused, and unknown types once per class as before", () => {
+  it("the parameters are not reported as unused, and every unknown type is, as for methods", () => {
     const run = (rule: UnknownTypes | UnusedVariables, abap: string): string[] => {
       const {reg, obj} = parse(abap);
       return rule.initialize(reg).run(obj).map((i: Issue) => i.getMessage());
@@ -206,8 +207,26 @@ ENDINTERFACE.`;
     expect(run(new UnknownTypes(), abap)).to.deep.equal([]);
 
     const unknown = run(new UnknownTypes(), abap.replace("TYPE i VALUE(b) TYPE i DEFAULT 2", "TYPE zone VALUE(b) TYPE ztwo"));
-    expect(unknown.length).to.equal(1);
+    expect(unknown.length).to.equal(2);
     expect(unknown[0]).to.match(/^Contains unknown, .*ZONE/i);
+    expect(unknown[1]).to.match(/^Variable "B" contains unknown: .*ZTWO/i);
+  });
+
+  it("METHODS, DEFAULT does not see the parameters either", () => {
+    const messages = (abap: string) => parse(abap).issues.map(i => i.getMessage());
+    for (const wrap of [inClass, inInterface]) {
+      for (const [parameters, name] of [
+        ["IMPORTING a TYPE i b TYPE i DEFAULT a", "a"],
+        ["IMPORTING a TYPE i CHANGING b TYPE i DEFAULT a", "a"],
+        ["IMPORTING b TYPE i DEFAULT b", "b"],
+      ]) {
+        const abap = wrap(`METHODS m ${parameters}.`);
+        expect(messages(abap)).to.deep.equal([`"${name}" not found, findTop`]);
+        expect(messages(`CONSTANTS ${name} TYPE i VALUE 2.\n` + abap)).to.deep.equal([]);
+      }
+      expect(messages(wrap("METHODS m IMPORTING sy TYPE i b TYPE d DEFAULT sy-datum."))).to.deep.equal([]);
+      expect(messages(wrap("METHODS m IMPORTING a TYPE string b LIKE a."))).to.deep.equal([]);
+    }
   });
 
 });
