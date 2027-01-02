@@ -840,6 +840,34 @@ statementExpectFail([
   `ref = NEW tt( FOR a IN tab ).`,
 ], "MOVE NEW");
 
+const booleanValues = [
+  `flag = a > b.`,
+  `flag = a <> b.`,
+  `flag = a EQ b.`,
+  `flag = ( a = b ).`,
+  `flag = NOT a = b.`,
+  `flag = NOT ( a = b ).`,
+  `flag = 5 BETWEEN a AND b.`,
+  `flag = a IN range.`,
+  `flag = a IS NOT INITIAL.`,
+  `flag = <fs> IS ASSIGNED.`,
+  `flag = a > b AND line_exists( tab[ 1 ] ).`,
+  `flag = foo( ) IS INITIAL OR ( a > b AND a < c ).`,
+  `row-flag = a > b.`,
+];
+
+statementVersionOk(booleanValues.map(abap => ({abap, rel: Release.Newest})), "MOVE Boolean value expression", Statements.MoveBoolean);
+statementVersionFail(booleanValues.map(abap => ({abap, rel: Release.v816})), "MOVE Boolean value expression");
+
+statementExpectFail([
+  `flag ?= a > b.`,
+  `flag += a > b.`,
+  `MOVE a > b TO flag.`,
+  `flag = a > b > c.`,
+  `flag = a > b AND.`,
+  `flag = a b.`,
+], "MOVE Boolean value expression");
+
 // THROW, the message and the parameters behind it
 statementType([
   `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' ) ).`,
