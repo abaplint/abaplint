@@ -62,7 +62,7 @@ export class AttributeChain {
     return this.runRest(context.getType(), node, input, type);
   }
 
-  /** the components behind "->*", "CAST ty( ref )->*-comp", "node" is a ComponentChain and
+  /** the components behind a dash, "method( )-comp" or "CAST ty( ref )->*-comp", "node" is a ComponentChain and
    * "structure" the type in front of the dash */
   public static runComponents(
     structure: AbstractType | undefined,

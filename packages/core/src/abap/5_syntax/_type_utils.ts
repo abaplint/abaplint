@@ -689,6 +689,9 @@ export class TypeUtils {
       return kind === "x" || kind === "xstring";
     } else if (target instanceof CLikeType) {
       return kind !== "number" && kind !== "x" && kind !== "xstring" && kind !== "utclong";
+    } else if (target instanceof StructureType) {
+      // also not a flat character-like one
+      return target.containsVoid() || target.containsUnknown();
     }
     return true;
   }
