@@ -3,7 +3,7 @@ import {Registry} from "../../../src/registry";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Table} from "../../../src/objects";
 import {StructureType} from "../../../src/abap/types/basic";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 type File = {filename: string, contents: string};
 

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const declarations = `
 TYPES ty_hex TYPE x LENGTH 4.

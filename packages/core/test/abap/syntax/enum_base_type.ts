@@ -6,7 +6,7 @@ import {SyntaxLogic} from "../../../src/abap/5_syntax/syntax";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Position} from "../../../src/position";
 import {MemoryFile} from "../../../src/files/memory_file";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 function findEnum(abap: string, name: string): EnumType {
   const filename = "zfoobar.prog.abap";

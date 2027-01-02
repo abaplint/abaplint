@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const message = "Old exceptions and class-based exceptions cannot be used at the same time";
 
