@@ -8,7 +8,7 @@ import {IStatementRunnable} from "../statement_runnable";
 export class InsertDatabase implements IStatement {
 
   public getMatcher(): IStatementRunnable {
-    const sub = seq(tok(WParenLeftW), Select, tok(WParenRightW));
+    const sub = seq(tok(WParenLeftW), new Select(true), tok(WParenRightW));
 
     const fromItabOrWa = seq("FROM",
                              opt("TABLE"),

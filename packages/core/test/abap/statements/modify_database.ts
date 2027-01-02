@@ -35,6 +35,8 @@ statementVersionOk([
 
 statementType([
   "MODIFY zalpha FROM ( SELECT * FROM zbeta ).",
+  "MODIFY zalpha FROM ( SELECT c1 FROM zbeta ORDER BY c1 UP TO 10 ROWS ).",
+  "MODIFY zalpha FROM ( SELECT c1 FROM zbeta ORDER BY c1 UP TO 10 ROWS OFFSET 5 ).",
   "MODIFY zalpha FROM ( SELECT FROM zbeta FIELDS zcol1, zcol2 ).",
   "MODIFY zalpha FROM ( SELECT * FROM zbeta WHERE zcol1 = @lv ).",
   "MODIFY zalpha FROM ( SELECT * FROM zbeta WITH PRIVILEGED ACCESS ).",
