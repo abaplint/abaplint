@@ -60,7 +60,7 @@ export class TypeMesh {
     const typeName = node.findFirstExpression(Expressions.TypeName);
     let type = new BasicTypes(input).resolveTypeName(typeName);
     if (type === undefined) {
-      type = new Basic.UnknownType("Mesh node, unknown type " + typeName?.concatTokens());
+      type = new Basic.UnknownType("Mesh node, unknown type " + removeEscape(typeName?.concatTokens() ?? ""));
     } else if (node.concatTokens().toUpperCase().includes(" TYPE REF TO ")) {
       type = new Basic.DataReference(type);
     }

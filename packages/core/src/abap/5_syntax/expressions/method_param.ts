@@ -54,7 +54,7 @@ export class MethodParam {
       return new TypedIdentifier(name.getFirstToken(), input.filename, new UnknownType(defaultError), meta);
     }
 
-    const concat = type.concatTokens().toUpperCase();
+    const concat = type.concatTokens().toUpperCase().replace(/^TYPE !/, "TYPE ");
     if (concat === "TYPE C" || concat.startsWith("TYPE C ")) {
       return new TypedIdentifier(name.getFirstToken(), input.filename, CGenericType.get(), meta);
     } else if (concat === "TYPE X" || concat.startsWith("TYPE X ")) {
