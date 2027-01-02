@@ -111,7 +111,7 @@ export class Help {
                                    position: LServer.Position,
                                    file: ABAPFile): string {
     let ret: string;
-    const found = LSPUtils.findCursor(reg, {textDocument, position});
+    const found = LSPUtils.findCursor(file, position);
 
     if (found !== undefined) {
       ret = "Statement: " + this.linkToStatement(found.snode.get()) + "<br>\n" +

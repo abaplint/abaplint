@@ -12,7 +12,6 @@ import {Visibility} from "../src/abap/4_file_information/visibility";
 import {SyntaxLogic} from "../src/abap/5_syntax/syntax";
 import {Write} from "../src/abap/2_statements/statements";
 import {LanguageServer} from "../src/lsp/language_server";
-import {LSPUtils} from "../src/lsp/_lsp_utils";
 import {IRegistry} from "../src/_iregistry";
 import {FindGlobalDefinitions} from "../src/abap/5_syntax/global_definitions/find_global_definitions";
 
@@ -1124,7 +1123,7 @@ describe("Registry, parse runs only after changes", () => {
         ticks++;
         if (ticks === 2) {
           reg.updateFile(prog("WRITE 'c'."));
-          LSPUtils.getABAPFile(reg, "zfoo.prog.abap");
+          reg.getObject("PROG", "ZFOO")!.parse();
         }
         await new Promise(resolve => setTimeout(resolve, 0));
       },
@@ -1216,8 +1215,8 @@ ENDCLASS.`;
     expect(clas.getDefinition()).to.not.equal(undefined);
 
     reg.updateFile(new MemoryFile("zcl_foo.clas.abap", abap.replace("bar", "baz")));
-    // the language server reads a file this way, it parses the object alone, without the registry pass
-    LSPUtils.getABAPFile(reg, "zcl_foo.clas.abap");
+    // parses the object alone, without the registry pass
+    reg.getObject("CLAS", "ZCL_FOO")!.parse();
     reg.parse();
     expect(clas.getDefinition()?.getMethodDefinitions().getByName("BAZ")).to.not.equal(undefined);
   });
@@ -1234,7 +1233,7 @@ ENDCLASS.`);
     const reg = new Registry().addFiles([main, locals]);
     reg.parse();
     reg.removeFile(locals);
-    LSPUtils.getABAPFile(reg, "zcl_bar.clas.abap");
+    reg.getObject("CLAS", "ZCL_BAR")!.parse();
     expect(await countPasses(() => reg.parse())).to.equal(1);
   });
 

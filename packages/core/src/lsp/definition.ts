@@ -24,7 +24,7 @@ export class Definition {
       return undefined;
     }
 
-    const found = LSPUtils.findCursor(this.reg, {textDocument, position});
+    const found = LSPUtils.findCursor(file, position);
     if (found === undefined) {
       return undefined;
     }

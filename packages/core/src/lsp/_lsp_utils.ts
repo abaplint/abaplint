@@ -3,7 +3,6 @@ import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
 import {StatementNode, TokenNode} from "../abap/nodes";
 import {Identifier} from "../abap/4_file_information/_identifier";
 import {ABAPObject} from "../objects/_abap_object";
-import {ITextDocumentPositionParams} from "./_interfaces";
 import {INode} from "../abap/nodes/_inode";
 import {Position} from "../position";
 import * as LServer from "vscode-languageserver-types";
@@ -24,9 +23,10 @@ export class LSPUtils {
     if (file === undefined) {
       return undefined;
     }
-    const obj = reg.findObjectForFile(file);
-    obj?.parse();
+    // all changed objects, not only the one of the file, the syntax run by the requests uses the other objects too
+    reg.parse();
 
+    const obj = reg.findObjectForFile(file);
     if (obj instanceof ABAPObject) {
       for (const abapfile of obj.getABAPFiles()) {
         if (abapfile.getFilename().toUpperCase() === filename.toUpperCase()) {
@@ -57,13 +57,8 @@ export class LSPUtils {
     };
   }
 
-  public static findCursor(reg: IRegistry, pos: ITextDocumentPositionParams): ICursorData | undefined {
-    const file = LSPUtils.getABAPFile(reg, pos.textDocument.uri);
-    if (file === undefined) {
-      return undefined;
-    }
-
-    const search = new Position(pos.position.line + 1, pos.position.character + 1);
+  public static findCursor(file: ABAPFile, position: LServer.Position): ICursorData | undefined {
+    const search = new Position(position.line + 1, position.character + 1);
 
     for (const statement of file.getStatements()) {
       const res = this.buildStack(statement, search, [statement]);
