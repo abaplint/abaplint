@@ -1,11 +1,12 @@
 import {Issue} from "../issue";
+import * as Expressions from "../abap/2_statements/expressions";
 import * as Statements from "../abap/2_statements/statements";
 import {ABAPRule} from "./_abap_rule";
 import {StatementNode} from "../abap/nodes";
 import {BasicRuleConfig} from "./_basic_rule_config";
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
-import {EditHelper} from "../edit_helper";
+import {EditHelper, IEdit} from "../edit_helper";
 import {endsLoop, startsLoop} from "./_statement_blocks";
 
 export class ExitOrCheckConf extends BasicRuleConfig {
@@ -57,11 +58,7 @@ do_something( ).`,
         stack.pop();
       } else if (this.conf.allowCheck === false && get instanceof Statements.Check && stack.length === 0) {
         const message = "CHECK is not allowed outside of loops";
-        let tokensString = statement.concatTokens();
-        tokensString = tokensString.replace(/^check /i, "CHECK ");
-        tokensString = tokensString.split("CHECK")[1].trim();
-        const replacement = "IF NOT " + tokensString + "\n  RETURN.\nENDIF.";
-        const fix = EditHelper.replaceRange(file, statement.getFirstToken().getStart(), statement.getLastToken().getEnd(), replacement);
+        const fix = this.buildCheckFix(file, statement);
         const issue = Issue.atStatement(file, statement, message, this.getMetadata().key, this.conf.severity, fix);
         issues.push(issue);
       } else if (this.conf.allowExit === false && get instanceof Statements.Exit && stack.length === 0) {
@@ -73,6 +70,26 @@ do_something( ).`,
     }
 
     return issues;
+  }
+
+  private buildCheckFix(file: ABAPFile, statement: StatementNode): IEdit | undefined {
+    const cond = statement.findDirectExpression(Expressions.Cond);
+    if (cond === undefined || statement.getColon() !== undefined) {
+      return undefined;
+    }
+
+    // last position first, so the edits do not move each other
+    const edits = [EditHelper.replaceToken(file, statement.getLastToken(), ".\n  RETURN.\nENDIF.")];
+    let replacement = "IF NOT";
+    if (cond.getChildren().length > 1) {
+      // NOT binds stronger than AND, OR and EQUIV
+      const last = cond.getLastToken();
+      edits.push(EditHelper.replaceToken(file, last, last.getStr() + " )"));
+      replacement = "IF NOT (";
+    }
+    edits.push(EditHelper.replaceToken(file, statement.getFirstToken(), replacement));
+
+    return EditHelper.mergeList(edits);
   }
 
 }

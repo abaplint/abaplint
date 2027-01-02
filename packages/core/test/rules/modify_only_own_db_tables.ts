@@ -67,6 +67,49 @@ ENDFORM.`;
 const dontReportDynamic = new ModifyOnlyOwnDBTablesConf();
 dontReportDynamic.reportDynamic = false;
 
+// the value of the dynamic name is known, the result does not depend on reportDynamic
+const known = [
+  {abap: "DELETE FROM ('T000') WHERE mandt = '000'.", cnt: 1},
+  {abap: "DELETE FROM (`T000`) WHERE mandt = '000'.", cnt: 1},
+  {abap: "DELETE FROM ('t000') WHERE mandt = '000'.", cnt: 1},
+  {abap: "UPDATE ('T000') SET mtext = 'foo'.", cnt: 1},
+  {abap: "INSERT ('T000') FROM @ls_data.", cnt: 1},
+  {abap: "MODIFY ('T000') FROM @ls_data.", cnt: 1},
+  {abap: "DELETE FROM ('ZTAB') WHERE field = 'A'.", cnt: 0},
+  {abap: "DELETE FROM (`ztab`) WHERE field = 'A'.", cnt: 0},
+  {abap: "MODIFY ('ZTAB') FROM @ls_data.", cnt: 0},
+  {abap: `CONSTANTS lc_foreign TYPE string VALUE 'T000'.
+DELETE FROM (lc_foreign) WHERE mandt = '000'.`, cnt: 1},
+  {abap: `CONSTANTS lc_own TYPE string VALUE 'ZTAB'.
+DELETE FROM (lc_own) WHERE field = 'A'.`, cnt: 0},
+  {abap: `INTERFACE lif_names.
+  CONSTANTS foreign TYPE string VALUE 'T000'.
+  CONSTANTS own TYPE string VALUE 'ZTAB'.
+ENDINTERFACE.
+DELETE FROM (lif_names=>foreign) WHERE mandt = '000'.
+DELETE FROM (lif_names=>own) WHERE field = 'A'.`, cnt: 1},
+];
+
+// the value is not known, reported with reportDynamic only
+const unknown = [
+  "INSERT (lv_tab) FROM @lv_data.",
+  `DATA lv_tab TYPE string VALUE 'ZTAB'.
+DELETE FROM (lv_tab) WHERE field = 'A'.`,
+  `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-DATA own TYPE string VALUE 'ZTAB' READ-ONLY.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+DELETE FROM (lcl=>own) WHERE field = 'A'.`,
+  `FORM foo USING VALUE(iv_tab) TYPE string.
+  DELETE FROM (iv_tab) WHERE field = 'A'.
+ENDFORM.`,
+  "DELETE FROM ('ZTAB AS foo') WHERE field = 'A'.",
+];
+
+testRule([...known, ...unknown.map(abap => ({abap, cnt: 1}))], ModifyOnlyOwnDBTables);
+
 const tests2 = [
   {abap: `FORM foo.
   DATA bar TYPE i.
@@ -75,4 +118,4 @@ ENDFORM.`, cnt: 1},
   {abap: "INSERT (lv_tab) FROM @lv_data.", cnt: 0},
 ];
 
-testRule(tests2, ModifyOnlyOwnDBTables, dontReportDynamic);
+testRule([...tests2, ...known, ...unknown.map(abap => ({abap, cnt: 0}))], ModifyOnlyOwnDBTables, dontReportDynamic);
