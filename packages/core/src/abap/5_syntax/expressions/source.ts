@@ -200,8 +200,12 @@ export class Source {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = ConvBody.runSyntax(node.findDirectExpression(Expressions.ConvBody)!, input, foundType);
           const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
-          if (new TypeUtils(input.scope).isConvable(foundType, bodyType) === false) {
-            const message = `CONV: Types not compatible, ${foundType?.constructor.name}, ${bodyType?.constructor.name}`;
+          if (TypeUtils.isReference(foundType) && (inferred !== "#" || input.actualParameter !== node)) {
+            const message = "CONV: The target type cannot be a reference";
+            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+            return VoidType.get(CheckSyntaxKey);
+          } else if (new TypeUtils(input.scope).isConvable(bodyType, foundType) === false) {
+            const message = `CONV: Types not compatible, ${bodyType?.constructor.name}, ${foundType?.constructor.name}`;
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
           } else if (foundType?.isGeneric() && inferred !== "#") {
