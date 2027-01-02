@@ -21,6 +21,9 @@ export type Substring = {field: AbstractType, length: number | undefined};
  * any other source by its type. Call after the syntax of the source has run, which gives the sourceType */
 export function isSourceCompatible(source: ExpressionNode, sourceType: AbstractType | undefined,
                                    parameter: AbstractType | undefined, input: SyntaxInput): boolean {
+  if (hasVariableLengthBehindCast(source, input) && lengthOf(sourceType) !== undefined) {
+    return fitsParameter({field: sourceType!, length: undefined}, parameter);
+  }
   const chain = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.FieldChain) : undefined;
   const substring = chain === undefined ? undefined : isSubstringCompatible(parameter, chain, input);
   return substring ?? new TypeUtils(input.scope).isAssignableStrict(sourceType, parameter, source);
@@ -90,6 +93,19 @@ export function fitsStructureTyping({field, length}: Substring, parameter: Abstr
   }
   const needed = characterLikeLength(parameter);
   return !(field instanceof HexType) && needed !== undefined && length >= needed;
+}
+
+/** "CAST ty( ref )->*-comp+1(len)", the length is only known at runtime */
+function hasVariableLengthBehindCast(source: ExpressionNode, input: SyntaxInput): boolean {
+  if (!(source.getFirstChild()?.get() instanceof Expressions.Cast) || source.findDirectTokenByText("&&") !== undefined) {
+    return false;
+  }
+  const length = source.findDirectExpression(Expressions.FieldLength)
+    ?? source.findDirectExpression(Expressions.ComponentChain)?.findDirectExpression(Expressions.FieldLength)
+    ?? source.findDirectExpression(Expressions.AttributeChain)?.findDirectExpression(Expressions.FieldLength);
+  return length !== undefined
+    && length.findDirectExpression(Expressions.SimpleFieldChain2) !== undefined
+    && FieldLength.value(length, input) === undefined;
 }
 
 function isGenericLength(field: AbstractType): boolean {

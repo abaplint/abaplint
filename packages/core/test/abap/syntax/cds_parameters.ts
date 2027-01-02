@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 import {dtelFieldNoComptype, tablXML} from "../../objects/rename/_ddic_xml";
 
 const withParameters = `@AbapCatalog.sqlViewName: 'ZVPARAMS'

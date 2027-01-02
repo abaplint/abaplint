@@ -6,7 +6,7 @@ import {ISpaghettiScopeNode} from "../../../src/abap/5_syntax/_spaghetti_scope";
 import {IReference, ReferenceType} from "../../../src/abap/5_syntax/_reference";
 import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Unknown} from "../../../src/abap/2_statements/statements/_statement";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const HEAD = `
 TYPES: BEGIN OF ty_s,

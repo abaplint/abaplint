@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, the type of xsdbool( ) as an actual parameter", () => {
   const program = (type: string, statement: string): string => `

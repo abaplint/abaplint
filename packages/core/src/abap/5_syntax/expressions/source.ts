@@ -30,6 +30,7 @@ import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_cha
 import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
+import {offsetLengthType} from "./_substring";
 import {Cast} from "./cast";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {TypeUtils} from "../_type_utils";
@@ -474,7 +475,13 @@ export class Source {
           }
           context = Dereference.runSyntax(first, context, input);
         } else if (get instanceof Expressions.ComponentChain) {
-          context = ComponentChain.runSyntax(context, first, input);
+          context = this.isBehindDereference(node, first)
+            ? AttributeChain.runComponents(context, first, input, type)
+            : ComponentChain.runSyntax(context, first, input);
+        } else if (get instanceof Expressions.TableBody) {
+          context = AttributeChain.runTableBody(context, first, input);
+        } else if (get instanceof Expressions.FieldOffset || get instanceof Expressions.FieldLength) {
+          context = offsetLengthType(context, first, node.getChildren(), input);
         } else if (get instanceof Expressions.ArithOperator) {
           const operator = first.concatTokens().toUpperCase();
           if (!operator.startsWith("BIT-") && this.reportNonNumericOperand(context, operand, input)) {
@@ -1073,6 +1080,12 @@ export class Source {
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  /** "->*-comp", the dash is in front of the chain */
+  private static isBehindDereference(node: ExpressionNode, chain: ExpressionNode): boolean {
+    const children = node.getChildren();
+    return children[children.indexOf(chain) - 2]?.get() instanceof Expressions.Dereference;
   }
 
   /** "CAST ty( ref )->comp" and "method( )->comp" are possible for a data reference, "NEW ty( )->comp" is not,
