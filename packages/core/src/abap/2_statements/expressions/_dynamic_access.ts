@@ -1,11 +1,12 @@
-import {seq, tok, altPrio, ver} from "../combi";
+import {seq, tok, altPrio, ver, stopBefore} from "../combi";
 import {Dash, InstanceArrow, ParenLeft, ParenRight, ParenRightW} from "../../1_lexer/tokens";
 import {Constant} from "./constant";
 import {FieldChain} from "./field_chain";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 
-const dynIdent = tok(ParenLeft);
+// a text symbol, "row-(text-001)", cannot have the escape character here
+const dynIdent = seq(tok(ParenLeft), stopBefore("!TEXT", "-"));
 const dynClose = altPrio(tok(ParenRight), tok(ParenRightW));
 const dynInside = altPrio(new FieldChain(), Constant);
 
