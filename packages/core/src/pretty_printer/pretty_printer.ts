@@ -23,6 +23,7 @@ export class PrettyPrinter {
     this.options = {
       alignTryCatch: indentationConf?.alignTryCatch,
       globalClassSkipFirst: indentationConf?.globalClassSkipFirst,
+      indentComments: indentationConf?.indentComments,
     };
   }
 

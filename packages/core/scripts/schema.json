@@ -10593,6 +10593,11 @@
           "type": "boolean",
           "default": false
         },
+        "indentComments": {
+          "description": "Indent comments starting with a quotation mark, on a line of their own, with the block they are in. In front of eg. ELSE or ENDIF, the indentation of that statement is also accepted",
+          "type": "boolean",
+          "default": false
+        },
         "maxIssuesPerFile": {
           "type": "number",
           "default": 10
@@ -10614,7 +10619,8 @@
         "selectionScreenBlockIndentation",
         "globalClassSkipFirst",
         "ignoreGlobalClassDefinition",
-        "ignoreGlobalInterface"
+        "ignoreGlobalInterface",
+        "indentComments"
       ],
       "type": "object"
     },

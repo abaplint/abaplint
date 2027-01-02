@@ -35,6 +35,8 @@ describe("Transaction, parse XML", () => {
     const tran = reg.getFirstObject()! as Transaction;
 
     expect(tran.getDescription()).to.equal("report transaction change");
+    expect(tran.getDescriptionLanguage()).to.equal("E");
+    expect(tran.parseRaw2().abapGit["asx:abap"]["asx:values"].TSTC.DYPNO).to.equal("1000");
     expect(tran.getProgramName()).to.equal("ZTRANSACTION_REPORT");
   });
 

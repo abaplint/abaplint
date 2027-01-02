@@ -138,7 +138,9 @@ export abstract class AbstractObject implements IObject {
     throw new Error("updateFile: file not found");
   }
 
-  protected parseRaw2(): any | undefined {
+  /** the parsed XML file of the object, undefined if there is no XML file or it cannot be parsed.
+   * All values are strings, attributes are left out, and an element is only an array if it is repeated */
+  public parseRaw2(): any | undefined {
     const xml = this.getXML();
     if (xml === undefined) {
       return undefined;
