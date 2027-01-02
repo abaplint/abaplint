@@ -13,11 +13,17 @@ import {FieldLength} from "./field_length";
 
 const UTCLONG_BYTE_LENGTH = 8;
 
+// the type in front of an offset, or of a length without an offset
+const wholeFields = new WeakMap<INode, AbstractType | undefined>();
+
 // Runs the syntax of an offset, "+2", or a length, "(3)", of the chain, and gives the type of the substring.
 // Directly after a field symbol the type is kept, see isFieldSymbolItself, except for the length 0
 export function offsetLengthType(context: AbstractType | undefined, node: ExpressionNode, chain: readonly INode[],
                                  input: SyntaxInput): AbstractType | undefined {
   const index = chain.indexOf(node);
+  if (!(chain[index - 1]?.get() instanceof Expressions.FieldOffset)) {
+    wholeFields.set(node, context);
+  }
   if (node.get() instanceof Expressions.FieldOffset) {
     const offset = FieldOffset.runSyntax(node, input);
     return isFieldSymbolItself(context, chain, index)
@@ -28,6 +34,33 @@ export function offsetLengthType(context: AbstractType | undefined, node: Expres
   return length !== 0 && isFieldSymbolItself(context, chain, index)
     ? context
     : substringType(context, undefined, length, node, chain, input);
+}
+
+// The type a data object gets which is declared from the source, "DATA(x) = source", or the # of a constructor expression.
+// A substring behind a method call or a CAST, "method( )-comp+1(2)", gives the type of the whole field, not of the
+// substring, unlike a substring of a data object, "ref->comp+1(2)". "type" is the type of the source, whose syntax has run
+export function inferredType<T extends AbstractType | undefined>(type: T, source: ExpressionNode | undefined): T | AbstractType {
+  const first = source?.getFirstChild()?.get();
+  if (source === undefined || type instanceof VoidType
+      || !(first instanceof Expressions.MethodCallChain || first instanceof Expressions.Cast)
+      || source.findDirectExpression(Expressions.Source) !== undefined) {
+    return type;
+  }
+  const {offset, length} = substringBehindCall(source);
+  return wholeFields.get((offset ?? length)!) ?? type;
+}
+
+// the offset and the length in a source that starts with a method call or a CAST
+export function substringBehindCall(source: ExpressionNode): {offset?: ExpressionNode, length?: ExpressionNode} {
+  const chain = source.findDirectExpression(Expressions.ComponentChain) ?? source.findDirectExpression(Expressions.AttributeChain);
+  for (const node of [source, chain]) {
+    const offset = node?.findDirectExpression(Expressions.FieldOffset);
+    const length = node?.findDirectExpression(Expressions.FieldLength);
+    if (offset !== undefined || length !== undefined) {
+      return {offset, length};
+    }
+  }
+  return {};
 }
 
 // The type of a substring with a static offset or length, used for reading and writing positions.
