@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import {Release} from "../../../src/version";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const declarations = `
 TYPES: BEGIN OF ty_row,

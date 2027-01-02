@@ -6,7 +6,7 @@ import {ABAPObject} from "../../../src/objects/_abap_object";
 import {ISpaghettiScopeNode} from "../../../src/abap/5_syntax/_spaghetti_scope";
 import {ReferenceType} from "../../../src/abap/5_syntax/_reference";
 import {ImplementMethods} from "../../../src/rules/implement_methods";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const abap = (additions: string) => `REPORT zfoo.
 INTERFACE lif.

@@ -2,7 +2,7 @@ import {expect} from "chai";
 import {Config} from "../../../src/config";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const declarations = `
 DATA i TYPE i.
