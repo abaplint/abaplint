@@ -416,3 +416,18 @@ testRule([
   {abap: `MODIFY ztab FROM TABLE @lt_rows.`, cnt: 1},
   {abap: `DELETE ztab FROM TABLE @lt_rows.`, cnt: 1},
 ], CheckSubrc, undefined, "check_subrc, INSERT FROM TABLE raises on a duplicate key");
+
+testRule([
+  {abap: `WHILE sy-subrc = 0.
+  counter += 1.
+  table_key = counter.
+  READ TABLE lcl_table TRANSPORTING NO FIELDS WITH KEY key = table_key.
+ENDWHILE.`, cnt: 0},
+  {abap: `WHILE sy-subrc = 0.
+  READ TABLE lcl_table TRANSPORTING NO FIELDS WITH KEY key = table_key.
+  counter += 1.
+ENDWHILE.`, cnt: 1},
+  {abap: `WHILE counter < 10.
+  READ TABLE lcl_table TRANSPORTING NO FIELDS WITH KEY key = counter.
+ENDWHILE.`, cnt: 1},
+], CheckSubrc, undefined, "check_subrc, WHILE sy-subrc condition");
