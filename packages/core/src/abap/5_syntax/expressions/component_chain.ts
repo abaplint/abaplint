@@ -3,6 +3,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {VoidType} from "../../types/basic/void_type";
 import {StructureType} from "../../types/basic/structure_type";
 import {ExpressionNode} from "../../nodes";
+import {Dash, InstanceArrow} from "../../1_lexer/tokens";
 import {DataReference, ObjectReferenceType, UnknownType} from "../../types/basic";
 import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
@@ -34,7 +35,9 @@ export class ComponentChain {
         }
         context = context.getType();
         continue;
-      } else if (child.get() instanceof Expressions.ArrowOrDash) {
+      } else if (child.get() instanceof Expressions.ArrowOrDash
+          || child.get() instanceof InstanceArrow
+          || child.get() instanceof Dash) {
         const concat = child.concatTokens();
         if (concat === "-") {
           if (!(context instanceof StructureType)) {
