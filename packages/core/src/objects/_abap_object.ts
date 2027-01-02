@@ -58,6 +58,8 @@ export abstract class ABAPObject extends AbstractObject {
     }
 
     this.parsed = result.output;
+    // the syntax might have been run before the object was parsed, SyntaxLogic is exported
+    this.syntaxResult = undefined;
     this.old = result.issues;
     this.dirty = false;
 
