@@ -5,8 +5,10 @@ import * as Expressions from "../../2_statements/expressions";
 import {TableAccessType, TableType, UnknownType} from "../../types/basic";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {ScopeType} from "../_scope_type";
+import {definitionToken} from "../_dashed_variable";
 import {TypeTableKey} from "./type_table_key";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class TypeTable {
   public static runSyntax(node: ExpressionNode | StatementNode, input: SyntaxInput,
@@ -19,11 +21,11 @@ export class TypeTable {
     if (nameExpr === undefined) {
       return undefined;
     }
-    const name = nameExpr.getFirstToken();
+    const name = definitionToken(nameExpr);
 
     let qualifiedName = qualifiedNamePrefix || "";
     if (node.getFirstToken().getStr().toUpperCase() === "TYPES") {
-      qualifiedName = qualifiedName + name.getStr();
+      qualifiedName = qualifiedName + removeEscape(name.getStr());
       if (input.scope.getType() === ScopeType.ClassDefinition
           || input.scope.getType() === ScopeType.Interface) {
         qualifiedName = input.scope.getName() + "=>" + qualifiedName;
@@ -46,6 +48,26 @@ export class TypeTable {
     }
 
     return new TypedIdentifier(name, input.filename, type);
+  }
+
+  /** "VALUE IS INITIAL" is part of the type in DATA, STATICS and CONSTANTS, but a type and a field symbol have no value */
+  public static checkNoValue(node: StatementNode, statement: string, input: SyntaxInput): void {
+    this.checkNoAddition(node, "VALUE", "VALUE", statement, input);
+  }
+
+  /** "READ-ONLY" is part of the type in DATA and CLASS-DATA, it is only for attributes */
+  public static checkNoReadOnly(node: StatementNode, statement: string, input: SyntaxInput): void {
+    // three tokens, and READ is also in "TABLE FOR READ RESULT"
+    this.checkNoAddition(node, "ONLY", "READ-ONLY", statement, input);
+  }
+
+  private static checkNoAddition(node: StatementNode, keyword: string, addition: string, statement: string, input: SyntaxInput): void {
+    const type = node.findDirectExpression(Expressions.TypeTable) ?? node.findDirectExpression(Expressions.TypeStructure);
+    const token = type?.findDirectTokenByText(keyword);
+    if (token) {
+      const message = addition + " is not possible in " + statement;
+      input.issues.push(syntaxIssue(input, token, message));
+    }
   }
 
   private static checkUniqueness(keys: readonly ExpressionNode[], type: AbstractType): void {

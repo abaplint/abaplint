@@ -7,8 +7,10 @@ import {InlineFieldDefinition} from "./inline_field_definition";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {ReduceNext} from "./reduce_next";
 import {Let} from "./let";
+import {inferredType} from "./_substring";
 import {ScopeType} from "../_scope_type";
-import {SyntaxInput} from "../_syntax_input";
+import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ReduceBody {
   public static runSyntax(
@@ -33,10 +35,11 @@ export class ReduceBody {
         scoped = true;
       }
 
-      let foundType = targetType;
+      // with "TYPE", the variable has the declared type and not the type of the REDUCE
+      let foundType: AbstractType | undefined = undefined;
       const source = i.findDirectExpression(Expressions.Source);
       if (source) {
-        foundType = Source.runSyntax(source, input, targetType);
+        foundType = inferredType(Source.runSyntax(source, input, targetType), source);
       }
 
       const found = InlineFieldDefinition.runSyntax(i, input, foundType);
@@ -61,6 +64,8 @@ export class ReduceBody {
       ReduceNext.runSyntax(s, input);
     }
 
+    this.checkInitAssigned(node, input);
+
     if (scoped === true) {
       input.scope.pop(node.getLastToken().getEnd());
     }
@@ -73,6 +78,25 @@ export class ReduceBody {
       return first;
     } else {
       return new UnknownType("todo, ReduceBody");
+    }
+  }
+
+  // every variable and field symbol declared behind INIT must be assigned behind NEXT
+  private static checkInitAssigned(node: ExpressionNode, input: SyntaxInput): void {
+    const assigned = new Set<string>();
+    for (const next of node.findDirectExpressions(Expressions.ReduceNext)) {
+      for (const target of next.findDirectExpressions(Expressions.SimpleTarget)) {
+        assigned.add(removeEscape(target.getFirstToken().getStr()).toUpperCase());
+      }
+    }
+
+    for (const init of node.findDirectExpressions(Expressions.ReduceInitDefinition)) {
+      const token = init.getFirstToken();
+      const name = removeEscape(token.getStr());
+      if (assigned.has(name.toUpperCase()) === false) {
+        input.issues.push(syntaxIssue(input, token, "INIT variable " + name + " must be assigned behind NEXT"));
+        return;
+      }
     }
   }
 }

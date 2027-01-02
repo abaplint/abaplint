@@ -6,7 +6,7 @@ import {ExpressionNode} from "../nodes";
 import {TypedIdentifier, IdentifierMeta} from "./_typed_identifier";
 import {ObjectReferenceType, UnknownType, VoidType} from "./basic";
 import {MethodDefReturning} from "../5_syntax/expressions/method_def_returning";
-import {MethodParam} from "../5_syntax/expressions/method_param";
+import {DefaultErrors, MethodParam} from "../5_syntax/expressions/method_param";
 import {BasicTypes} from "../5_syntax/basic_types";
 import {IMethodParameters} from "./_method_parameters";
 import {ObjectOriented} from "../5_syntax/_object_oriented";
@@ -16,6 +16,7 @@ import {ScopeType} from "../5_syntax/_scope_type";
 import {SyntaxInput, syntaxIssue} from "../5_syntax/_syntax_input";
 import {checkReservedName} from "../5_syntax/_reserved_names";
 import {Release, releaseAtLeast} from "../../version";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // the keywords that can follow a parameter in each section, a plain parameter name is read as them
 const KEYWORDS_AFTER: {[section: string]: string[]} = {
@@ -155,7 +156,7 @@ export class MethodParameters implements IMethodParameters {
     const handler = node.findFirstExpression(Expressions.EventHandler);
     if (handler) {
       const nameToken = node.findFirstExpression(Expressions.ClassName)?.getFirstToken();
-      const ooName = nameToken?.getStr();
+      const ooName = nameToken && removeEscape(nameToken.getStr());
       const def = input.scope.findObjectDefinition(ooName);
       const doVoid = def ? false : !input.scope.getDDIC().inErrorNamespace(ooName);
       if (def) {
@@ -166,7 +167,7 @@ export class MethodParameters implements IMethodParameters {
           this.filename, {ooName: ooName.toUpperCase()});
       }
 
-      const eventName = node.findFirstExpression(Expressions.EventName)?.getFirstToken().getStr();
+      const eventName = removeEscape(node.findFirstExpression(Expressions.EventName)?.getFirstToken().getStr() ?? "");
       const event = new ObjectOriented(input.scope).searchEvent(def, eventName);
       for (const p of handler.findAllExpressions(Expressions.MethodParamName)) {
         const token = p.getFirstToken();
@@ -201,9 +202,11 @@ export class MethodParameters implements IMethodParameters {
       return;
     }
 
+    const defaultErrors = MethodParam.runDefaults(node, input);
+
     const importing = node.findFirstExpression(Expressions.MethodDefImporting);
     if (importing) {
-      this.add(this.importing, importing, input, [IdentifierMeta.MethodImporting], abstractMethod);
+      this.add(this.importing, importing, input, [IdentifierMeta.MethodImporting], abstractMethod, defaultErrors);
       if (importing.findDirectTokenByText("PREFERRED")) {
         this.preferred = importing.getLastToken().getStr().toUpperCase();
         if (this.preferred.startsWith("!")) {
@@ -214,12 +217,12 @@ export class MethodParameters implements IMethodParameters {
 
     const exporting = node.findFirstExpression(Expressions.MethodDefExporting);
     if (exporting) {
-      this.add(this.exporting, exporting, input, [IdentifierMeta.MethodExporting], abstractMethod);
+      this.add(this.exporting, exporting, input, [IdentifierMeta.MethodExporting], abstractMethod, defaultErrors);
     }
 
     const changing = node.findFirstExpression(Expressions.MethodDefChanging);
     if (changing) {
-      this.add(this.changing, changing, input, [IdentifierMeta.MethodChanging], abstractMethod);
+      this.add(this.changing, changing, input, [IdentifierMeta.MethodChanging], abstractMethod, defaultErrors);
     }
 
     const returning = node.findFirstExpression(Expressions.MethodDefReturning);
@@ -330,7 +333,8 @@ export class MethodParameters implements IMethodParameters {
     }
   }
 
-  private add(target: TypedIdentifier[], source: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[], abstractMethod: boolean): void {
+  private add(target: TypedIdentifier[], source: ExpressionNode, input: SyntaxInput, meta: IdentifierMeta[],
+              abstractMethod: boolean, defaultErrors: DefaultErrors): void {
     this.checkKeywordNames(source, input);
     const optionals = source.findAllExpressions(Expressions.MethodParamOptional);
     for (const opt of optionals) {
@@ -347,7 +351,7 @@ export class MethodParameters implements IMethodParameters {
       if (abstractMethod === true) {
         extraMeta.push(IdentifierMeta.Abstract);
       }
-      const id = MethodParam.runSyntax(p, input, [...meta, ...extraMeta]);
+      const id = MethodParam.runSyntax(p, input, [...meta, ...extraMeta], defaultErrors);
       if (this.isDuplicateName(id, input)) {
         continue;
       }
@@ -378,7 +382,7 @@ export class MethodParameters implements IMethodParameters {
     const params = source.findAllExpressions(Expressions.MethodParam);
     for (const param of params) {
       const extraMeta = MethodParam.isPassByValue(param) ? [IdentifierMeta.PassByValue] : [];
-      const id = MethodParam.runSyntax(param, input, [...meta, ...extraMeta]);
+      const id = MethodParam.runSyntax(param, input, [...meta, ...extraMeta], defaultErrors);
       if (this.isDuplicateName(id, input) === false) {
         target.push(id);
       }

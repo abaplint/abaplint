@@ -6,7 +6,7 @@ import {Identifier as IdentifierToken} from "../1_lexer/tokens/identifier";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
 import {StatementNode, StructureNode} from "../nodes";
 import {VirtualPosition} from "../../virtual_position";
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {IClassDefinition} from "../types/_class_definition";
 import {IInterfaceDefinition} from "../types/_interface_definition";
 import {ISpaghettiScopeNode} from "./_spaghetti_scope";
@@ -20,7 +20,7 @@ export class SuperConstructorCall {
   public static check(method: StructureNode, scopeNode: ISpaghettiScopeNode | undefined, input: SyntaxInput): void {
     const methodStatement = method.findDirectStatement(Statements.MethodImplementation);
     const methodName = methodStatement?.findDirectExpression(Expressions.MethodName)?.concatTokens();
-    if (methodStatement === undefined || methodName?.toUpperCase() !== "CONSTRUCTOR") {
+    if (methodStatement === undefined || methodName === undefined || removeEscape(methodName).toUpperCase() !== "CONSTRUCTOR") {
       return;
     }
 
@@ -76,7 +76,7 @@ export class SuperConstructorCall {
       || type instanceof Statements.FieldSymbol;
   }
 
-  private static isSuperConstructorCall(statement: StatementNode): boolean {
+  public static isSuperConstructorCall(statement: StatementNode): boolean {
     const tokens = statement.getTokens();
     for (let i = 0; i < tokens.length - 2; i++) {
       if (tokens[i].getStr().toUpperCase() === "SUPER"

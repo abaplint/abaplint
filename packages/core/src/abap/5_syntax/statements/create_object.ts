@@ -10,8 +10,10 @@ import {StatementSyntax} from "../_statement_syntax";
 import {IClassDefinition} from "../../types/_class_definition";
 import {ObjectOriented} from "../_object_oriented";
 import {TypeUtils} from "../_type_utils";
-import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {isSourceCompatible} from "../_substring_parameter";
+import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {Visibility} from "../../4_file_information/visibility";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class CreateObject implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -22,7 +24,7 @@ export class CreateObject implements StatementSyntax {
     const type = node.findExpressionAfterToken("TYPE");
     if (type && type.get() instanceof Expressions.ClassName) {
       const token = type.getFirstToken();
-      const name = token.getStr();
+      const name = removeEscape(token.getStr());
       cdef = input.scope.findClassDefinition(name);
       if (cdef) {
         input.scope.addReference(token, cdef, ReferenceType.ObjectOrientedReference, input.filename);
@@ -173,21 +175,24 @@ export class CreateObject implements StatementSyntax {
     const allImporting = methodParameters?.getImporting() || [];
     const requiredImporting = new Set(methodParameters?.getRequiredParameters().map(i => i.getName().toUpperCase()));
 
+    const supplied = new Set<string>();
     for (const p of node.findDirectExpression(Expressions.ParameterListS)?.findAllExpressions(Expressions.ParameterS) || []) {
-      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().toUpperCase();
-      if (name === undefined) {
+      const parameterName = p.findDirectExpression(Expressions.ParameterName);
+      if (parameterName === undefined) {
         continue;
       }
+      const name = removeEscape(parameterName.concatTokens()).toUpperCase();
+      checkSuppliedOnce(input, parameterName.getFirstToken(), name, supplied, "Method parameter");
 
       const found = allImporting?.find(p => p.getName().toUpperCase() === name);
       const source = p.findDirectExpression(Expressions.Source);
-      const sourceType = Source.runSyntax(source, input, found?.getType());
+      const sourceType = Source.runSyntax(source, {...input, actualParameter: source}, found?.getType());
 
       if (found === undefined) {
         const message = `constructor parameter "${name}" does not exist`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (new TypeUtils(input.scope).isAssignableStrict(sourceType, found.getType(), source) === false) {
+      } else if (source && isSourceCompatible(source, sourceType, found.getType(), input) === false) {
         const message = `constructor parameter "${name}" type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

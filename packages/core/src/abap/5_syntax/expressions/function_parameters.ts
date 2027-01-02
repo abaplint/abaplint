@@ -7,6 +7,7 @@ import {ReferenceType} from "../_reference";
 import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TableAccessType, TableType} from "../../types/basic";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FunctionParameters {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): void {
@@ -25,14 +26,15 @@ export class FunctionParameters {
     }
 
     // IMPORTING / CHANGING / TABLES: process targets in each ParameterT,
-    // only CHANGING is checked for read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
+    // only CHANGING is checked for all read-only actual parameters, eg. an importing parameter passed to TABLES is allowed
     const changingList = node.findExpressionAfterToken("CHANGING");
     const tablesList = node.findExpressionAfterToken("TABLES");
     for (const paramList of node.findDirectExpressions(Expressions.ParameterListT)) {
+      const allowReadOnly = paramList === changingList ? "none" : paramList === tablesList ? "all" : "variables";
       for (const param of paramList.findDirectExpressions(Expressions.ParameterT)) {
         const t = param.findDirectExpression(Expressions.Target);
         if (t) {
-          const type = Target.runSyntax(t, input, paramList !== changingList);
+          const type = Target.runSyntax(t, input, allowReadOnly);
           if (paramList === tablesList) {
             this.checkStandardTable(t, type, input);
           }
@@ -79,8 +81,9 @@ export class FunctionParameters {
     for (const section of sections) {
       const supplied = new Set<string>();
       for (const p of section.getChildren()) {
-        const token = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName)?.getFirstToken() : undefined;
-        checkSuppliedOnce(input, token, token?.getStr().toUpperCase(), supplied, "Function module parameter");
+        const name = p instanceof ExpressionNode ? p.findDirectExpression(Expressions.ParameterName) : undefined;
+        const upper = name && removeEscape(name.concatTokens()).toUpperCase();
+        checkSuppliedOnce(input, name?.getFirstToken(), upper, supplied, "Function module parameter");
       }
     }
 
@@ -99,6 +102,6 @@ export class FunctionParameters {
       }
       name += c.concatTokens();
     }
-    return name.toUpperCase();
+    return removeEscape(name).toUpperCase();
   }
 }

@@ -1,12 +1,13 @@
 import {ClassDefinition, InterfaceDefinition} from "../types";
 import {AnyType, CharacterType, CLikeType, CSequenceType, DataReference, DataType, DateType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatingPointType, FloatType, GenericObjectReferenceType, HexType, Integer8Type, IntegerType, NumericGenericType, NumericType, ObjectReferenceType, PackedType, PGenericType, SimpleType, StringType, StructureType, TableType, TimeType, UnknownType, UTCLongType, VoidType, XGenericType, XSequenceType, XStringType} from "../types/basic";
-import {TableAccessType, TableKeyType} from "../types/basic/table_type";
+import {ITableKey, TableAccessType, TableKeyType} from "../types/basic/table_type";
 import {EnumType} from "../types/basic/enum_type";
 import {AbstractType} from "../types/basic/_abstract_type";
 import {CGenericType} from "../types/basic/cgeneric_type";
 import {CurrentScope} from "./_current_scope";
 import * as Expressions from "../2_statements/expressions";
 import {ExpressionNode, TokenNode, TokenNodeRegex} from "../nodes";
+import {StringToken} from "../1_lexer/tokens";
 import {NGenericType} from "../types/basic/ngeneric_type";
 import {BuiltIn, BuiltInMethod} from "./_builtin";
 import {characterLikeLength, characterStartLength, columns} from "./_character_start";
@@ -15,6 +16,9 @@ import {IMethodDefinition} from "../types/_method_definition";
 import {IdentifierMeta, TypedIdentifier} from "../types/_typed_identifier";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {superClassChain} from "./_super_classes";
+import {parenthesized, withoutParentheses} from "./_parenthesized_operand";
+import {booleanFunction} from "./_boolean_function";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -247,7 +251,7 @@ export class TypeUtils {
 
   // a structure is character-like only when all its components are, down to the last substructure, a string
   // component makes it deep
-  private isFlatCharLike(type: AbstractType): boolean {
+  public isFlatCharLike(type: AbstractType): boolean {
     if (type instanceof StructureType) {
       return type.getComponents().every(c => this.isFlatCharLike(c.type));
     }
@@ -269,6 +273,28 @@ export class TypeUtils {
       || type instanceof DataType
       || type instanceof VoidType
       || type instanceof UnknownType;
+  }
+
+  /** can the type be the operand of BIT-NOT or the argument of xstrlen( ), the actual type behind "any", "data" and
+   * "simple" is only known at runtime */
+  public isByteLikeOperand(type: AbstractType | undefined): boolean {
+    const field = TypeUtils.withoutHeader(type);
+    return field instanceof SimpleType || this.isByteLikeForCompare(field);
+  }
+
+  /** the type of the header line for a table with one, otherwise the type itself */
+  public static withoutHeader(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof TableType && type.isWithHeader() ? type.getRowType() : type;
+  }
+
+  /** an elementary operand of a comparison, also a header line or a flat character-like structure, but no other
+   * structure, no internal table and no reference */
+  public isElementaryForCompare(type: AbstractType | undefined): boolean {
+    const field = TypeUtils.withoutHeader(type);
+    if (field instanceof StructureType) {
+      return this.isFlatCharLike(field);
+    }
+    return !(field instanceof TableType) && TypeUtils.isReference(field) === false;
   }
 
   public isCharLike(type: AbstractType | undefined): boolean {
@@ -434,12 +460,70 @@ export class TypeUtils {
 
   public isConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
 
+    // CONV gives the value of an enumerated constant in the base type, which can be any flat elementary type, eg. utclong
+    if ((source instanceof EnumType && source.getBaseType() instanceof UTCLongType && target instanceof UTCLongType)
+        || (target instanceof EnumType && target.getBaseType() instanceof UTCLongType && source instanceof UTCLongType)) {
+      return true;
+    }
+
+    if (this.isReferenceConvable(source, target) === false) {
+      return false;
+    }
+
     if (source instanceof TableType && target instanceof TableType) {
+      const sourceRow = source.getRowType();
+      const targetRow = target.getRowType();
 // table key conversion, eg DEFAULT to EMPTY
-      return this.isAssignable(source.getRowType(), target.getRowType());
+      return (TypeUtils.isReference(sourceRow) && TypeUtils.isReference(targetRow))
+        || this.isAssignable(sourceRow, targetRow);
+    } else if (TypeUtils.isConstructedType(source) && TypeUtils.isConstructedType(target) === false) {
+      // isAssignable checks the other type only for a structure, table or reference as the target, and the result is the
+      // same in both directions
+      return this.isAssignable(target, source);
+    } else if (source instanceof TableType && source.isWithHeader() && target instanceof SimpleType) {
+      // the header line is the operand
+      return this.isAssignable(source.getRowType(), target);
     }
 
     return this.isAssignable(source, target);
+  }
+
+  /** a structure, a reference, or an internal table without a header line */
+  private static isConstructedType(type: AbstractType | undefined): boolean {
+    return type instanceof StructureType
+      || (type instanceof TableType && type.isWithHeader() === false)
+      || TypeUtils.isReference(type);
+  }
+
+  /** references are converted as in an assignment, only an up cast is possible, also where they are the rows of internal
+   * tables or components of structures. Returns false only for a known mismatch, true if there are no references */
+  private isReferenceConvable(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    if (source instanceof StructureType && target instanceof StructureType) {
+      const sourceColumns = columns(source);
+      const targetColumns = columns(target);
+      return sourceColumns.length !== targetColumns.length
+        || sourceColumns.every((c, i) => this.isReferenceConvable(c.type, targetColumns[i].type));
+    } else if ((source instanceof TableType && source.isWithHeader())
+        || (target instanceof TableType && target.isWithHeader())) {
+      return true;
+    } else if (source instanceof TableType && target instanceof TableType) {
+      return this.isReferenceConvable(source.getRowType(), target.getRowType());
+    }
+
+    if (TypeUtils.isReference(source) === false && TypeUtils.isReference(target) === false) {
+      return true;
+    } else if (TypeUtils.isReference(source) === false || TypeUtils.isReference(target) === false) {
+      const other = TypeUtils.isReference(source) ? target : source;
+      return !(TypeUtils.isConstructedType(other) || TypeUtils.isElementaryField(other));
+    } else if (source instanceof DataReference || target instanceof DataReference) {
+      return source instanceof DataReference
+        && target instanceof DataReference
+        && this.isDataReferenceCompatible(source, target);
+    } else if (source instanceof ObjectReferenceType && target instanceof ObjectReferenceType) {
+      return this.isOOAssignable(source, target);
+    }
+    // REF TO object takes every object reference, but does not fit a more specific one
+    return target instanceof GenericObjectReferenceType;
   }
 
   public isCompareable(source1: AbstractType | undefined, source2: AbstractType | undefined,
@@ -478,6 +562,11 @@ export class TypeUtils {
     return false;
   }
 
+  /** "s && t", the first operand can be more than one node, "xsdbool( a = b ) && t" or "ref->* && t" */
+  private isConcatenation(node: ExpressionNode): boolean {
+    return node.findDirectTokenByText("&&") !== undefined;
+  }
+
   private isCalculated(node: ExpressionNode): boolean {
 
     if (node.getChildren().length === 4
@@ -486,17 +575,26 @@ export class TypeUtils {
       return true;
     }
 
-    if (node.getChildren().length >= 3) {
-      const second = node.getChildren()[1];
-      if (second.getFirstToken().getStr() === "&&") {
-        return true;
-      }
+    if (this.isConcatenation(node)) {
+      return true;
     }
 
     const calculated = node.findFirstExpression(Expressions.MethodCallChain) !== undefined
       || node.findFirstExpression(Expressions.StringTemplate) !== undefined
       || node.findFirstExpression(Expressions.ArithOperator) !== undefined;
     return calculated;
+  }
+
+  /** "( foo )", which is a calculation when it is passed to a numeric parameter, so foo only has to be convertible to a
+   * number. A string or bit expression cannot be calculated with, "( a && b )", "( boolc( a = b ) )" or "( bit-set( 1 ) )" */
+  private isParenthesizedOperand(node: ExpressionNode | undefined): boolean {
+    if (node === undefined || parenthesized(node) === undefined) {
+      return false;
+    }
+    const operand = withoutParentheses(node);
+    const first = operand.getFirstChild();
+    return operand.findDirectTokenByText("&&") === undefined
+      && !(first instanceof TokenNode && ["BOOLC", "XSDBOOL", "BOOLX", "BIT"].includes(first.concatTokens().toUpperCase()));
   }
 
   private isSigned(node: ExpressionNode | undefined): boolean {
@@ -529,8 +627,8 @@ export class TypeUtils {
       return false;
     }
     if (children.length === 1) {
-      const name = last.findDirectExpression(Expressions.MethodName)?.concatTokens().toUpperCase();
-      if (name === undefined || BuiltIn.searchBuiltin(name) !== undefined) {
+      const name = last.findDirectExpression(Expressions.MethodName)?.concatTokens();
+      if (name === undefined || BuiltIn.searchBuiltin(removeEscape(name).toUpperCase()) !== undefined) {
         return false;
       }
     }
@@ -594,6 +692,9 @@ export class TypeUtils {
       return kind === "x" || kind === "xstring";
     } else if (target instanceof CLikeType) {
       return kind !== "number" && kind !== "x" && kind !== "xstring" && kind !== "utclong";
+    } else if (target instanceof StructureType) {
+      // also not a flat character-like one
+      return target.containsVoid() || target.containsUnknown();
     }
     return true;
   }
@@ -614,6 +715,33 @@ export class TypeUtils {
     return true;
   }
 
+  /** a literal passed to the generic type p is converted: a number literal always fits, a text or string literal
+   * has to hold a number: blank, or up to 31 digits with an optional decimal point and a leading or trailing sign */
+  private isPackedLiteral(source: AbstractType | undefined, node: ExpressionNode | undefined): boolean {
+    if (source?.getAbstractTypeData()?.derivedFromConstant !== true) {
+      return false;
+    } else if (source instanceof IntegerType) {
+      return true;
+    } else if (!(source instanceof CharacterType || source instanceof StringType)) {
+      return false;
+    } else if (node === undefined || node.concatTokens().toUpperCase() === "SPACE") {
+      return true;
+    }
+
+    let value = "";
+    for (const token of node.getAllTokens()) {
+      const str = token.getStr();
+      if (token instanceof StringToken) {
+        value += str.substring(1, str.length - 1);
+      } else if (str !== "&") {
+        // not a plain literal, for example a text symbol, "'1'(001)"
+        return false;
+      }
+    }
+    const number = value.replace(/^ *[+-]|[+-] *$/, "").trim();
+    return value.trim() === "" || /^(\d{1,31}(\.\d*)?|\.\d+)$/.test(number);
+  }
+
   public isAssignableNew(source: AbstractType | undefined,
                          target: AbstractType | undefined,
                          node: ExpressionNode | undefined): boolean {
@@ -630,6 +758,22 @@ export class TypeUtils {
                             target: AbstractType | undefined,
                             node?: ExpressionNode,
                             builtin = false): boolean {
+    if (builtin === false && this.isParenthesizedOperand(node)
+        && (TypeUtils.isNumeric(target) || target instanceof NumericGenericType
+          || target instanceof PGenericType || target instanceof DecFloatType)) {
+      return !(source instanceof EnumType) && this.isConvertibleToNumber(source);
+    }
+
+    // the result of xsdbool( ) has the type c LENGTH 1, but unlike a field of that type it is converted to a string or a
+    // character parameter of another length. The generic type n does not give a type it can be converted to
+    if (builtin === false && booleanFunction(node) === "XSDBOOL") {
+      if (target instanceof StringType || target instanceof CharacterType) {
+        return true;
+      } else if (target instanceof NGenericType) {
+        return false;
+      }
+    }
+
     const calculated = node ? this.isCalculated(node) : false;
     if (calculated && source instanceof StringType
         && (target instanceof XStringType || target instanceof XSequenceType)) {
@@ -637,6 +781,12 @@ export class TypeUtils {
     }
 
     if (calculated && source instanceof IntegerType && target instanceof DateType) {
+      return false;
+    }
+
+    // the string is converted to an elementary type only, not to a structure, also not to a flat character-like one
+    if (node !== undefined && this.isConcatenation(node)
+        && target instanceof StructureType && target.containsVoid() === false) {
       return false;
     }
 
@@ -708,7 +858,8 @@ export class TypeUtils {
         || source instanceof VoidType
         || source instanceof AnyType
         || source instanceof DataType
-        || source instanceof UnknownType;
+        || source instanceof UnknownType
+        || this.isPackedLiteral(source, node);
     }
 
     if (source instanceof CGenericType && target instanceof StringType) {
@@ -871,8 +1022,15 @@ export class TypeUtils {
         // then its a generic table, todo: add top level generic table type?
         return true;
       } else if (target instanceof TableType) {
+        if (this.isGenericInPrimaryKey(target)) {
+          return this.isSecondaryKeysCompatible(source, target)
+            && this.isAssignableStrict(source.getRowType(), target.getRowType());
+        }
         const sourceKeyType = source.getOptions().keyType;
         const targetKeyType = target.getOptions().keyType;
+        if (this.isPossiblyEmptyKey(source) && this.isPossiblyEmptyKey(target)) {
+          return this.isAssignableStrict(source.getRowType(), target.getRowType());
+        }
         if (sourceKeyType !== targetKeyType
             && sourceKeyType !== TableKeyType.user
             && targetKeyType !== TableKeyType.user) {
@@ -880,6 +1038,9 @@ export class TypeUtils {
         }
         if (sourceKeyType === TableKeyType.empty && targetKeyType !== TableKeyType.empty
             && !(target.getRowType() instanceof AnyType)) {
+          return false;
+        }
+        if (this.isPrimaryKeyFieldsCompatible(source, target) === false) {
           return false;
         }
         return this.isAssignableStrict(source.getRowType(), target.getRowType());
@@ -899,17 +1060,148 @@ export class TypeUtils {
     const targetAccess = target.getAccessType();
     if (sourceAccess === undefined
         || targetAccess === undefined
-        || sourceAccess === TableAccessType.index
         || sourceAccess === TableAccessType.any
         || source.isWithHeader()
         || target.isWithHeader()) {
       return true;
     } else if (targetAccess === TableAccessType.any) {
       return true;
+    } else if (sourceAccess === TableAccessType.index) {
+      // a standard or a sorted table at runtime
+      return targetAccess !== TableAccessType.hashed;
     } else if (targetAccess === TableAccessType.index) {
       return sourceAccess !== TableAccessType.hashed;
     }
     return sourceAccess === targetAccess;
+  }
+
+  // a standard, index or any table type without a primary key is generic in that key: it takes the default key,
+  // the empty key and any key components
+  private isGenericInPrimaryKey(type: TableType): boolean {
+    const access = type.getAccessType();
+    return this.isWithoutPrimaryKey(type)
+      && (access === TableAccessType.standard || access === TableAccessType.index || access === TableAccessType.any);
+  }
+
+  private isWithoutPrimaryKey(type: TableType): boolean {
+    const options = type.getOptions();
+    return options.keyType === TableKeyType.user && options.primaryKey?.keyFields.length === 0;
+  }
+
+  // the primary keys must have the same components, it does not matter if they are listed or given by the default key;
+  // returns true whenever this cannot be decided, the sequence and uniqueness are not checked
+  private isPrimaryKeyFieldsCompatible(source: TableType, target: TableType): boolean {
+    if (source.isWithHeader() || target.isWithHeader()) {
+      return true;
+    }
+    const sourceFields = this.primaryKeyFields(source);
+    const targetFields = this.primaryKeyFields(target);
+    if (sourceFields === undefined || targetFields === undefined) {
+      return true;
+    }
+    return sourceFields.size === targetFields.size
+      && [...sourceFields].every(f => targetFields.has(f));
+  }
+
+  // names of the primary key components in upper case, undefined if not known
+  private primaryKeyFields(type: TableType): Set<string> | undefined {
+    const options = type.getOptions();
+    const row = type.getRowType();
+    if (options.keyType === TableKeyType.empty) {
+      return new Set();
+    } else if (options.keyType === TableKeyType.default) {
+      if (row instanceof StructureType) {
+        const fields = new Set<string>();
+        for (const c of row.getComponents()) {
+          const inKey = c.type instanceof StructureType ? undefined : this.hasDefaultKeyComponent(c.type);
+          if (inKey === undefined) {
+            return undefined;
+          } else if (inKey) {
+            fields.add(c.name.toUpperCase());
+          }
+        }
+        return fields;
+      } else if (this.isUndecidedTyping(row) || row instanceof TableType) {
+        return undefined;
+      }
+      return new Set(["TABLE_LINE"]);
+    }
+
+    const fields = (options.primaryKey?.keyFields || []).map(f => f.toUpperCase());
+    if (fields.length === 0) {
+      return undefined;
+    }
+    if (row instanceof StructureType) {
+      for (const f of fields) {
+        // TABLE_LINE, a component of a substructure, or a whole substructure
+        const component = row.getComponentByName(f);
+        if (component === undefined || component instanceof StructureType) {
+          return undefined;
+        }
+      }
+    } else if (this.isUndecidedTyping(row)) {
+      return undefined;
+    }
+    return new Set(fields);
+  }
+
+  // the empty key, or a default key without components; also true if the type of a component is not known
+  private isPossiblyEmptyKey(type: TableType): boolean {
+    const keyType = type.getOptions().keyType;
+    if (keyType === TableKeyType.default) {
+      const row = type.getRowType();
+      // the default key of an elementary or reference row is the whole row, for a row which is a table it is empty
+      return (row instanceof StructureType || row instanceof TableType)
+        && this.hasDefaultKeyComponent(row) !== true;
+    }
+    return keyType === TableKeyType.empty;
+  }
+
+  // the default key has the character-like and byte-like components, those of substructures included;
+  // undefined if it is not known
+  private hasDefaultKeyComponent(type: AbstractType | undefined): boolean | undefined {
+    if (type instanceof StructureType) {
+      const found = type.getComponents().map(c => this.hasDefaultKeyComponent(c.type));
+      if (found.includes(true)) {
+        return true;
+      }
+      return found.includes(undefined) ? undefined : false;
+    } else if (type instanceof EnumType) {
+      return this.hasDefaultKeyComponent(type.getBaseType());
+    } else if (type === undefined || type instanceof VoidType || type instanceof UnknownType) {
+      return undefined;
+    }
+    return type instanceof CharacterType
+      || type instanceof NumericType
+      || type instanceof DateType
+      || type instanceof TimeType
+      || type instanceof StringType
+      || type instanceof HexType
+      || type instanceof XStringType;
+  }
+
+  // the source needs all secondary keys of the generic target type, it can have more of them
+  private isSecondaryKeysCompatible(source: TableType, target: TableType): boolean {
+    for (const targetKey of target.getOptions().secondary || []) {
+      const sourceKey = source.getOptions().secondary?.find(k => k.name.toUpperCase() === targetKey.name.toUpperCase());
+      if (sourceKey === undefined) {
+        if (this.isWithoutPrimaryKey(source) || source.isGeneric()) {
+          // the table behind a generic type can have further secondary keys
+          continue;
+        }
+        return false;
+      } else if (this.isSameKey(sourceKey, targetKey) === false) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private isSameKey(key1: ITableKey, key2: ITableKey): boolean {
+    return key1.type === key2.type
+      && key1.isUnique === key2.isUnique
+      && key1.alias?.toUpperCase() === key2.alias?.toUpperCase()
+      && key1.keyFields.join(",").toUpperCase() === key2.keyFields.join(",").toUpperCase();
   }
 
   // a data reference fits REF TO data, or a reference to the same type, no down cast
@@ -987,6 +1279,117 @@ export class TypeUtils {
     return false;
   }
 
+  /** an operand that is used as it is, without conversion, eg. compared with a key component in FILTER, must be
+   * compatible with the target: a data object as in isReferenceCompatibleElementary, a literal by its own type,
+   * c of its length, string or i. Returns false only for a known mismatch, true for other operands */
+  public isCompatibleOperand(source: ExpressionNode, sourceType: AbstractType | undefined,
+                             targetType: AbstractType | undefined, input: SyntaxInput): boolean {
+    const constant = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.Constant) : undefined;
+    if (constant !== undefined) {
+      if (constant.findFirstExpression(Expressions.TextElementString) !== undefined) {
+        return true;
+      }
+      const sourceKind = this.elementaryKind(sourceType, true);
+      const targetKind = this.elementaryKind(targetType);
+      return sourceKind === undefined || targetKind === undefined || sourceKind === targetKind;
+    } else if (this.isDataObject(source, input)) {
+      return this.isReferenceCompatibleElementary(sourceType, targetType);
+    }
+    return true;
+  }
+
+  /** a data object assigned to a field symbol with a complete type, by ASSIGN without CASTING or by ASSIGNING of a
+   * table row, must fit its typing: elementary types as in isReferenceCompatibleElementary, a structure only fits a
+   * structure with the same elementary component types, the component names do not matter. Returns false only for a
+   * known mismatch, true whenever this cannot be decided */
+  public isFieldSymbolCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, false);
+  }
+
+  /** the type a data reference points to must fit the static type of the target data reference: elementary types as
+   * in isReferenceCompatibleElementary, structures also with the same component names. A structure of another named
+   * type with the same components does not fit either, but that is not checked here, as the name of an alias,
+   * "TYPES t2 TYPE t1", is not told apart from the name of a new type. Returns false only for a known mismatch */
+  public isDataReferenceTypeCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    return this.isTypingCompatible(source, target, true);
+  }
+
+  /** two components that are compared without conversion, eg. in USING of CORRESPONDING, must be compatible:
+   * the same built-in type, length and decimals, structures of the same elementary component types whatever their
+   * names, references of the same static type, no up or down cast. Returns false only for a known mismatch */
+  public isComponentCompatible(source: AbstractType | undefined, target: AbstractType | undefined): boolean {
+    const sourceCategory = this.typeCategory(source);
+    const targetCategory = this.typeCategory(target);
+    if (sourceCategory === undefined || targetCategory === undefined) {
+      return true;
+    } else if (sourceCategory !== targetCategory) {
+      return false;
+    } else if (source instanceof DataReference && target instanceof DataReference) {
+      const isGeneric = (t: DataReference) => t.getType() instanceof DataType || t.getType() instanceof AnyType;
+      const isOpen = (t: DataReference) => t.getType() instanceof VoidType || t.getType() instanceof UnknownType;
+      if (isOpen(source) || isOpen(target)) {
+        return true;
+      } else if (isGeneric(source) || isGeneric(target)) {
+        return isGeneric(source) === isGeneric(target);
+      }
+      return this.isDataReferenceTypeCompatible(source.getType(), target.getType());
+    } else if (sourceCategory === "object reference") {
+      const name = (t: AbstractType | undefined) =>
+        t instanceof ObjectReferenceType ? t.getIdentifierName().toUpperCase() : "OBJECT";
+      return name(source) === name(target);
+    } else if (source instanceof IntegerType && target instanceof IntegerType) {
+      return source.getBytes() === target.getBytes();
+    }
+    return this.isTypingCompatible(source, target, false);
+  }
+
+  private typeCategory(type: AbstractType | undefined): string | undefined {
+    if (type instanceof DataReference) {
+      return "data reference";
+    } else if (type instanceof ObjectReferenceType || type instanceof GenericObjectReferenceType) {
+      return "object reference";
+    } else if (type instanceof StructureType) {
+      return "structure";
+    } else if (type instanceof TableType) {
+      return "table";
+    }
+    return this.elementaryKind(type) === undefined ? undefined : "elementary";
+  }
+
+  private isTypingCompatible(source: AbstractType | undefined, target: AbstractType | undefined, names: boolean): boolean {
+    if (source === undefined || target === undefined || this.isUndecidedTyping(source) || this.isUndecidedTyping(target)) {
+      return true;
+    } else if (source instanceof StructureType && target instanceof StructureType) {
+      // an include counts as its components, also with a group name. A nested structure is one component
+      const sourceComponents = columns(source);
+      const targetComponents = columns(target);
+      if (sourceComponents.length !== targetComponents.length) {
+        return false;
+      }
+      for (let i = 0; i < sourceComponents.length; i++) {
+        if ((names && sourceComponents[i].name.toUpperCase() !== targetComponents[i].name.toUpperCase())
+            || this.isTypingCompatible(sourceComponents[i].type, targetComponents[i].type, names) === false) {
+          return false;
+        }
+      }
+      return true;
+    } else if (source instanceof StructureType) {
+      return this.elementaryKind(target) === undefined;
+    } else if (target instanceof StructureType) {
+      return this.elementaryKind(source) === undefined;
+    }
+    return this.isReferenceCompatibleElementary(source, target);
+  }
+
+  private isUndecidedTyping(type: AbstractType): boolean {
+    return type.isGeneric()
+      || type instanceof VoidType
+      || type instanceof UnknownType
+      || type instanceof AnyType
+      || type instanceof DataType
+      || type.containsVoid();
+  }
+
   private isFromDDIC(type: AbstractType): boolean {
     return type.getDDICName() !== undefined
       || type.getDescription() !== undefined
@@ -994,10 +1397,10 @@ export class TypeUtils {
   }
 
   /** the built-in type with its length and decimals, undefined if not a complete elementary type checked here */
-  private elementaryKind(type: AbstractType | undefined): string | undefined {
+  private elementaryKind(type: AbstractType | undefined, literal = false): string | undefined {
     if (type === undefined
         || type.isGeneric() === true
-        || type.getAbstractTypeData()?.derivedFromConstant === true) {
+        || (literal === false && type.getAbstractTypeData()?.derivedFromConstant === true)) {
       return undefined;
     } else if (type instanceof CharacterType) {
       return "c" + type.getLength();
@@ -1033,11 +1436,16 @@ export class TypeUtils {
   }
 
   // character-like arguments of built-in functions must be elementary, flat character-like structures are not allowed,
-  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure
+  // except for the length functions which take a character-like expression position, see acceptsCharacterLikeStructure.
+  // An enumerated value is converted to its name, see convertsEnumerated
   public isAssignableBuiltin(source: AbstractType | undefined,
                              target: AbstractType | undefined,
                              node?: ExpressionNode,
-                             characterLikeStructure = false): boolean {
+                             characterLikeStructure = false,
+                             convertsEnumerated = false): boolean {
+    if (target instanceof CLikeType && source instanceof EnumType) {
+      return convertsEnumerated;
+    }
     const structure = source instanceof TableType && source.isWithHeader() ? source.getRowType() : source;
     if (target instanceof CLikeType && structure instanceof StructureType) {
       return characterLikeStructure && (characterLikeLength(structure) !== undefined
@@ -1047,6 +1455,10 @@ export class TypeUtils {
     // and minutes of utclong_add( ) is converted to int8
     if (target instanceof IntegerType || target instanceof Integer8Type) {
       return this.isConvertibleToNumber(source);
+    }
+    // the argument of xstrlen( ) is not converted, also not a literal with hexadecimal content
+    if (target instanceof XSequenceType) {
+      return this.isByteLikeOperand(source);
     }
     return this.isAssignableStrict(source, target, node, true);
   }
@@ -1095,11 +1507,18 @@ export class TypeUtils {
       return true;
     } else if (source instanceof TableType && target instanceof TableType) {
       return this.isAssignableStructureTyping(source.getRowType(), target.getRowType());
-    } else if (source instanceof CharacterType && target instanceof StructureType) {
+    } else if (source?.isGeneric() && target instanceof StructureType) {
+      // the actual type is only known at runtime, it is checked there
+      return true;
+    } else if (target instanceof StructureType && (source instanceof CharacterType || source instanceof NumericType
+        || source instanceof DateType || source instanceof TimeType)) {
       // an elementary actual must be character-like, the formal structure purely character-like
+      if (target.containsVoid()) {
+        return this.possiblyCharacterLikeStructure(target);
+      }
       const length = characterLikeLength(target);
-      return target.containsVoid() ? this.possiblyCharacterLikeStructure(target)
-        : length !== undefined && source.getLength() >= length;
+      const actual = source instanceof DateType ? 8 : source instanceof TimeType ? 6 : source.getLength();
+      return length !== undefined && actual >= length;
     } else if (source instanceof IntegerType && target instanceof StructureType) {
       // typing is not a conversion, an integer is never character-like
       return false;

@@ -10,6 +10,7 @@ export class Normal implements IStructure {
   public getMatcher(): IStructureRunnable {
 // note that the sequence of alternatives here influences performance
     return alt(sta(Statements.Move),
+               sta(Statements.MoveBoolean),
                sta(Statements.Call),
                sta(Statements.Data),
                sub(Structures.If),
@@ -203,6 +204,7 @@ export class Normal implements IStructure {
                sta(Statements.Tables),
                sta(Statements.Transfer),
                sta(Statements.Translate),
+               sta(Statements.TruncateDataset),
                sta(Statements.Type),
                sta(Statements.TypePools),
                sta(Statements.Uline),

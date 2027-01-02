@@ -3,20 +3,22 @@ import {ExpressionNode, StatementNode} from "../../nodes";
 import {Source} from "../expressions/source";
 import {ReferenceType} from "../_reference";
 import {StatementSyntax} from "../_statement_syntax";
-import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {SyntaxInput, checkSuppliedOnce, syntaxIssue} from "../_syntax_input";
 import {ObjectOriented} from "../_object_oriented";
 import {IEventDefinition} from "../../types/_event_definition";
-import {TypeUtils} from "../_type_utils";
+import {isSourceCompatible} from "../_substring_parameter";
 import {IClassDefinition} from "../../types/_class_definition";
 import {superClassChain} from "../_super_classes";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class RaiseEvent implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
 // todo: only possible in classes
 
     const f = node.findDirectExpression(Expressions.EventName);
-    if (f?.concatTokens().includes("~")) {
-      const name = f.concatTokens().split("~")[0];
+    const eventName = f && removeEscape(f.concatTokens());
+    if (f && eventName?.includes("~")) {
+      const name = eventName.split("~")[0];
       const idef = input.scope.findInterfaceDefinition(name);
       if (idef) {
         input.scope.addReference(f.getFirstToken(), idef, ReferenceType.ObjectOrientedReference, input.filename);
@@ -24,7 +26,6 @@ export class RaiseEvent implements StatementSyntax {
     }
 
     const classDefinition = input.scope.findClassDefinition(input.scope.getEnclosingClassName());
-    const eventName = f?.concatTokens();
     const event = new ObjectOriented(input.scope).searchEvent(classDefinition, eventName);
 
     if (event === undefined && classDefinition !== undefined && eventName !== undefined
@@ -62,22 +63,24 @@ export class RaiseEvent implements StatementSyntax {
 
   // the EXPORTING parameters are passed by value, the actual parameter must be compatible with the typing
   private checkParameters(parameterList: ExpressionNode, event: IEventDefinition, input: SyntaxInput, node: StatementNode) {
-    const typeUtils = new TypeUtils(input.scope);
+    const supplied = new Set<string>();
     for (const p of parameterList.findDirectExpressions(Expressions.ParameterS)) {
-      const name = p.findDirectExpression(Expressions.ParameterName)?.concatTokens().replace(/^!/, "").toUpperCase();
+      const parameterName = p.findDirectExpression(Expressions.ParameterName);
+      const name = parameterName && removeEscape(parameterName.concatTokens()).toUpperCase();
       const source = p.findDirectExpression(Expressions.Source);
       if (name === undefined || source === undefined) {
         continue;
       }
+      checkSuppliedOnce(input, parameterName?.getFirstToken(), name, supplied, "Event parameter");
 
       const parameter = event.getParameters().find(e => e.getName().toUpperCase() === name);
-      const sourceType = Source.runSyntax(source, input, parameter?.getType());
+      const sourceType = Source.runSyntax(source, {...input, actualParameter: source}, parameter?.getType());
       if (parameter === undefined) {
         const message = `Event parameter "${name}" does not exist`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       } else if (sourceType !== undefined
-          && typeUtils.isAssignableStrict(sourceType, parameter.getType(), source) === false) {
+          && isSourceCompatible(source, sourceType, parameter.getType(), input) === false) {
         const message = `"${source.concatTokens().toUpperCase()}" is not type-compatible with formal parameter "${name}"`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;

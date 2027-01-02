@@ -11,6 +11,7 @@ import {IMethodDefinition} from "../../types/_method_definition";
 import {MethodParameters} from "../expressions/method_parameters";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {RaiseMessage} from "../_raise_message";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Raise implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -34,7 +35,7 @@ export class Raise implements StatementSyntax {
     }
 
     const classTok = node.findDirectExpression(Expressions.ClassName)?.getFirstToken();
-    const className = classTok?.getStr();
+    const className = classTok && removeEscape(classTok.getStr());
     if (classTok && className) {
       const found = input.scope.existsObject(className);
       if (found?.id) {
@@ -104,18 +105,6 @@ export class Raise implements StatementSyntax {
       MessageSource.runSyntax(s, input);
     }
 
-    const id = node.findExpressionAfterToken("ID")?.concatTokens();
-    let number = node.findDirectExpression(Expressions.MessageNumber)?.concatTokens();
-    if (number === undefined) {
-      const num = node.findExpressionAfterToken("NUMBER")?.concatTokens();
-      if (num?.startsWith("'")) {
-        number = num.substring(1, num.length - 1).toUpperCase();
-      }
-    }
-    if (id?.startsWith("'") && number) {
-      const messageClass = id.substring(1, id.length - 1).toUpperCase();
-      input.scope.getMSAGReferences().addUsing(input.filename, node.getFirstToken(), messageClass, number);
-    }
-
+    MessageSource.addIdReference(node, input);
   }
 }

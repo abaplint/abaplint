@@ -46,7 +46,7 @@ export function buildSelectSingleCore(allowInto = false): IStatementRunnable {
 
 export function buildSelectCore(allowInto = false, allowOrderBy = true): IStatementRunnable {
   const where = seq("WHERE", SQLCond);
-  const offset = ver(Release.v751, SQLOffset);
+  const offset = ver(Release.v751, SQLOffset, {also: AlsoIn.OpenABAP});
   const sqlFields = ver(Release.v750, SQLFields, {also: AlsoIn.OpenABAP});
   const privileged = ver(Release.v758, SQLPrivilegedAccess);
   const fieldList = optPrio(SQLFieldList);

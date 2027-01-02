@@ -36,6 +36,8 @@ const tests = [
   "INSERT LINES OF jtab FROM 1 TO 5 STEP 2 INTO TABLE itab.",
   "INSERT LINES OF jtab USING KEY sec INTO TABLE itab.",
   "INSERT LINES OF jtab STEP 2 USING KEY (name) INTO itab INDEX 1.",
+  "INSERT LINES OF jtab USING KEY sec FROM 1 TO 5 STEP 2 INTO TABLE itab.",
+  "INSERT LINES OF jtab TO 5 USING KEY (name) STEP 2 FROM 1 INTO TABLE itab.",
 ];
 
 statementType(tests, "INSERT", Statements.InsertInternal);

@@ -43,6 +43,24 @@ describe("syntax.ts, REFERENCE INTO in COLLECT and MODIFY", () => {
 COLLECT wa INTO tab REFERENCE INTO ref.`, "ref"));
   });
 
+  it("COLLECT INTO itab ASSIGNING FIELD-SYMBOL, the row type", () => {
+    const type = resolveType(`COLLECT wa INTO tab ASSIGNING FIELD-SYMBOL(<fs>).
+<fs>-v = 1.`, "<fs>");
+    expect(type).to.be.instanceof(Basic.StructureType);
+    expect((type as Basic.StructureType).getComponents().map(c => c.name)).to.deep.equal(["k", "v"]);
+  });
+
+  it("COLLECT INTO itab ASSIGNING CASTING", () => {
+    expect(resolveType(`FIELD-SYMBOLS <fs> TYPE ty.
+COLLECT wa INTO tab ASSIGNING <fs> CASTING.`, "<fs>")).to.be.instanceof(Basic.StructureType);
+  });
+
+  it("COLLECT INTO itab ASSIGNING CASTING, another type", () => {
+    expect(resolveType(`TYPES x8 TYPE x LENGTH 8.
+FIELD-SYMBOLS <fs> TYPE x8.
+COLLECT wa INTO tab ASSIGNING <fs> CASTING.`, "<fs>")).to.be.instanceof(Basic.HexType);
+  });
+
   it("MODIFY TABLE REFERENCE INTO DATA", () => {
     expectRowReference(resolveType(`MODIFY TABLE tab FROM wa REFERENCE INTO DATA(ref).`, "ref"));
   });

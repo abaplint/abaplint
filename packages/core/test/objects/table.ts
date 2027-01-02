@@ -1483,3 +1483,70 @@ describe("Table, getClientField", () => {
   });
 
 });
+
+describe("Table, isChangeLoggingEnabled", () => {
+  function buildXML(tabclass: string, dd09l: string) {
+    return `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TABL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD02V>
+    <TABNAME>ZLOGGED</TABNAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <TABCLASS>${tabclass}</TABCLASS>
+    <DDTEXT>test</DDTEXT>
+    <CONTFLAG>A</CONTFLAG>
+    <EXCLASS>1</EXCLASS>
+   </DD02V>
+   ${dd09l}
+   <DD03P_TABLE>
+    <DD03P>
+     <FIELDNAME>KEY1</FIELDNAME>
+     <KEYFLAG>X</KEYFLAG>
+     <INTTYPE>C</INTTYPE>
+     <INTLEN>000004</INTLEN>
+     <NOTNULL>X</NOTNULL>
+     <DATATYPE>CHAR</DATATYPE>
+     <LENG>000002</LENG>
+    </DD03P>
+   </DD03P_TABLE>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+  }
+
+  async function isChangeLoggingEnabled(tabclass: string, dd09l: string) {
+    const reg = new Registry().addFile(new MemoryFile("zlogged.tabl.xml", buildXML(tabclass, dd09l)));
+    await reg.parseAsync();
+    const tabl = reg.getFirstObject()! as Table;
+    return tabl.isChangeLoggingEnabled();
+  }
+
+  it("PROTOKOLL = X", async () => {
+    const dd09l = `<DD09L>
+    <TABNAME>ZLOGGED</TABNAME>
+    <AS4LOCAL>A</AS4LOCAL>
+    <TABKAT>0</TABKAT>
+    <TABART>APPL0</TABART>
+    <PROTOKOLL>X</PROTOKOLL>
+    <BUFALLOW>N</BUFALLOW>
+   </DD09L>`;
+    expect(await isChangeLoggingEnabled("TRANSP", dd09l)).to.equal(true);
+  });
+
+  it("no PROTOKOLL", async () => {
+    const dd09l = `<DD09L>
+    <TABNAME>ZLOGGED</TABNAME>
+    <AS4LOCAL>A</AS4LOCAL>
+    <TABKAT>0</TABKAT>
+    <TABART>APPL0</TABART>
+    <BUFALLOW>N</BUFALLOW>
+   </DD09L>`;
+    expect(await isChangeLoggingEnabled("TRANSP", dd09l)).to.equal(false);
+  });
+
+  it("structure without DD09L", async () => {
+    expect(await isChangeLoggingEnabled("INTTAB", "")).to.equal(false);
+  });
+
+});

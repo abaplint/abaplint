@@ -1,6 +1,11 @@
 'use strict';
 const fs = require("fs");
+const os = require("os");
+const {pathToFileURL} = require("url");
+const util = require("util");
 const childProcess = require("child_process");
+
+const exec = util.promisify(childProcess.exec);
 
 const repos = [
   "ABAP-Logger/ABAP-Logger",
@@ -26,6 +31,7 @@ const repos = [
   "heliconialabs/abap-protobuf",
   "heliconialabs/abap-pulsar",
   "jrodriguez-rc/abap-tasks-tracker",
+  "larshp/abap-sqlite",
   "larshp/abap-wasm",
   "larshp/abapGitServer",
   "larshp/abapNTLM",
@@ -75,6 +81,15 @@ const repos = [
   "Sumu-Ning/AES",
 ];
 
+// Dependencies used by many of the repos, these are cloned from GitHub once.
+// Git matches the URLs by prefix, so dont add a repo if its name is the start of the name
+// of another repo, eg. "open-abap/open-abap"
+const mirrors = [
+  "abaplint/deps",
+  "abapGit/abapGit",
+  "open-abap/open-abap-core",
+];
+
 console.dir(repos);
 
 
@@ -100,77 +115,142 @@ function getVersion(raw) {
   return parts.length > 0 ? parts.join(", ") : "?";
 }
 
-let map = {};
-for (let r of repos) {
+const map = {};
+for (const r of repos) { // keeps the order of the result table, the repos finish in random order
   map[r] = {};
+}
 
-  childProcess.execSync("git clone --depth=1 --recurse-submodules https://github.com/" + r + ".git");
+async function lint(version, folder, configFile) {
+  const output = folder + "_" + version + ".json";
+  const start = new Date();
+  // the exit code is non-zero if there are issues
+  const {stderr} = await exec("node ./abaplint_" + version + "/cli.js " + configFile + " -f json > " + output + " || true",
+                              {maxBuffer: Infinity});
+  const end = new Date();
+  return {start, end, stderr, issues: JSON.parse(fs.readFileSync(output, "utf-8"))};
+}
 
-  let folder = r.split("/")[1];
+async function runRepo(r) {
+  await exec("git clone --quiet --depth=1 --recurse-submodules https://github.com/" + r + ".git", {maxBuffer: Infinity});
+
+  const folder = r.split("/")[1];
 
   let configFile = folder + "/abaplint.json";
   if (fs.existsSync(configFile) === false) {
     configFile = folder + "/abaplint.jsonc";
   }
 
-  map[r].before_start = new Date();
-  childProcess.execSync("node ./abaplint_before/cli.js " + configFile + " -f json > output.json || true");
-  map[r].before_end = new Date();
-  map[r].before = JSON.parse(fs.readFileSync("output.json", "utf-8"));
+  // before and after run at the same time, so the load on the machine is the same for both runtimes
+  const [before, after] = await Promise.all([
+    lint("before", folder, configFile),
+    lint("after", folder, configFile),
+  ]);
 
-  map[r].after_start = new Date();
-  childProcess.execSync("node ./abaplint_after/cli.js " + configFile + " -f json > output.json || true");
-  map[r].after_end = new Date();
-  map[r].after = JSON.parse(fs.readFileSync("output.json", "utf-8"));
+  map[r].before_start = before.start;
+  map[r].before_end = before.end;
+  map[r].before = before.issues;
+  map[r].after_start = after.start;
+  map[r].after_end = after.end;
+  map[r].after = after.issues;
 
   try {
     map[r].version = getVersion(fs.readFileSync(configFile).toString());
   } catch {
     map[r].version = "?";
   }
+
+  // printed when done, so output from different repos is not mixed
+  console.log("::group::" + r + "\n" + before.stderr + after.stderr + "\n::endgroup::");
 }
 
-let issues = "";
-let comment = "Regression test results:\n";
+// clones the mirrors, and makes all following git commands use them instead of GitHub
+async function setupMirrors() {
+  const folders = await Promise.all(mirrors.map(async (m) => {
+    const folder = "mirrors/" + m + ".git";
+    await exec("git clone --quiet --bare --depth=1 https://github.com/" + m + ".git " + folder);
+    return folder;
+  }));
 
-comment += "| Repository | Issues | Runtime | Target Version |\n";
-comment += "| :--- | :--- | :--- | :--- |\n";
-for (let name in map) {
-  const link = "[" + name + "](https://github.com/" + name + ")"
-  // todo, this assumes the array content is the same
-  if (map[name].before.length === map[name].after.length) {
-    comment += "| " + link + "| :green_circle: ";
-  } else if (map[name].before.length > map[name].after.length) {
-    comment += "| " + link + "| :yellow_circle: ";
-  } else {
-    comment += "| " + link + "| :red_circle:";
+  mirrors.forEach((m, i) => {
+    // without ".git", so it matches URLs both with and without it
+    const target = pathToFileURL(folders[i]).href.replace(/\.git$/, "");
+    process.env["GIT_CONFIG_KEY_" + i] = "url." + target + ".insteadOf";
+    process.env["GIT_CONFIG_VALUE_" + i] = "https://github.com/" + m;
+  });
+  process.env.GIT_CONFIG_COUNT = mirrors.length + "";
+}
+
+async function runAll() {
+  // only on GitHub Actions, never change how git resolves URLs when running locally
+  if (process.env.GITHUB_ACTIONS === "true") {
+    await setupMirrors();
   }
 
-  let runtimeBefore = Math.ceil( ( map[name].before_end - map[name].before_start ) / 1000);
-  let runtimeAfter = Math.ceil( ( map[name].after_end - map[name].after_start ) / 1000);
-  let runtimeIcon = Math.abs(runtimeBefore - runtimeAfter) > 2 ? ":yellow_circle:" : ":green_circle:";
-  let runtimeInfo = runtimeIcon + " " + runtimeBefore + "s -> " + runtimeAfter + "s";
-  comment += " " + map[name].before.length + " -> " + map[name].after.length + "| " + runtimeInfo + " | ";
-
-  comment += map[name].version.trim() + " |\n";
-
-  for (const i of map[name].after) {
-    if (issues.length > 20000) { // keep the comment at a reasonable size
-      continue;
+  const queue = [...repos];
+  const worker = async () => {
+    while (queue.length > 0) {
+      const r = queue.shift();
+      try {
+        await runRepo(r);
+      } catch (error) {
+        console.error("Failed: " + r);
+        throw error;
+      }
     }
-    console.log(i.file);
-    let urlFile = i.file.split("/").splice(5).join("/");
-    let url = "https://github.com/" + name + "/blob/main/" + urlFile.replace(/#/g, "%23") + "#L" + i.start.row;
-    i.description = i.description.replace(/~/g, "\\~");
-    i.description = i.description.replace(/</g, "\\<");
-    i.description = i.description.replace(/>/g, "\\>");
-    issues += "[`" + urlFile + ":" + i.start.row + "`](" + url + "): " + i.description + "(" + i.key + ")\n"
-  }
+  };
+  // each repo uses two processes, before and after
+  const workers = Math.max(1, Math.floor(os.availableParallelism() / 2));
+  await Promise.all(Array.from({length: workers}, worker));
 }
-comment += "\n" + issues;
-comment += "\nUpdated: " + new Date().toISOString() + "\n";
-comment += "\nSHA: " + process.env.GITHUB_SHA + "\n";
 
-console.dir(comment);
+function report() {
+  let issues = "";
+  let comment = "Regression test results:\n";
 
-fs.writeFileSync("comment-body.txt", comment);
+  comment += "| Repository | Issues | Runtime | Target Version |\n";
+  comment += "| :--- | :--- | :--- | :--- |\n";
+  for (let name in map) {
+    const link = "[" + name + "](https://github.com/" + name + ")"
+    // todo, this assumes the array content is the same
+    if (map[name].before.length === map[name].after.length) {
+      comment += "| " + link + "| :green_circle: ";
+    } else if (map[name].before.length > map[name].after.length) {
+      comment += "| " + link + "| :yellow_circle: ";
+    } else {
+      comment += "| " + link + "| :red_circle:";
+    }
+
+    let runtimeBefore = Math.ceil( ( map[name].before_end - map[name].before_start ) / 1000);
+    let runtimeAfter = Math.ceil( ( map[name].after_end - map[name].after_start ) / 1000);
+    let runtimeIcon = Math.abs(runtimeBefore - runtimeAfter) > 2 ? ":yellow_circle:" : ":green_circle:";
+    let runtimeInfo = runtimeIcon + " " + runtimeBefore + "s -> " + runtimeAfter + "s";
+    comment += " " + map[name].before.length + " -> " + map[name].after.length + "| " + runtimeInfo + " | ";
+
+    comment += map[name].version.trim() + " |\n";
+
+    for (const i of map[name].after) {
+      if (issues.length > 20000) { // keep the comment at a reasonable size
+        continue;
+      }
+      console.log(i.file);
+      let urlFile = i.file.split("/").splice(5).join("/");
+      let url = "https://github.com/" + name + "/blob/main/" + urlFile.replace(/#/g, "%23") + "#L" + i.start.row;
+      i.description = i.description.replace(/~/g, "\\~");
+      i.description = i.description.replace(/</g, "\\<");
+      i.description = i.description.replace(/>/g, "\\>");
+      issues += "[`" + urlFile + ":" + i.start.row + "`](" + url + "): " + i.description + "(" + i.key + ")\n"
+    }
+  }
+  comment += "\n" + issues;
+  comment += "\nUpdated: " + new Date().toISOString() + "\n";
+  comment += "\nSHA: " + process.env.GITHUB_SHA + "\n";
+
+  console.dir(comment);
+
+  fs.writeFileSync("comment-body.txt", comment);
+}
+
+runAll().then(report).catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

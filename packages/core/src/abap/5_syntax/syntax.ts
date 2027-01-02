@@ -45,9 +45,11 @@ import {Call} from "./statements/call";
 import {ClassImplementation} from "./statements/class_implementation";
 import {MethodImplementation} from "./statements/method_implementation";
 import {Move} from "./statements/move";
+import {MoveBoolean} from "./statements/move_boolean";
 import {Compute} from "./statements/compute";
 import {MoveCorresponding} from "./statements/move_corresponding";
 import {Catch} from "./statements/catch";
+import {Cleanup as CleanupStatement} from "./statements/cleanup";
 import {Loop} from "./statements/loop";
 import {ReadTable} from "./statements/read_table";
 import {Select} from "./statements/select";
@@ -92,6 +94,7 @@ import {CallTransformation} from "./statements/call_transformation";
 import {GetLocale} from "./statements/get_locale";
 import {SetLocale} from "./statements/set_locale";
 import {SetCountry} from "./statements/set_country";
+import {ConvertText} from "./statements/convert_text";
 import {Sort} from "./statements/sort";
 import {ReadReport} from "./statements/read_report";
 import {AuthorityCheck} from "./statements/authority_check";
@@ -171,9 +174,66 @@ import {CommitEntities} from "./statements/commit_entities";
 import {ConvertKey} from "./statements/convert_key";
 import {GetPermissions} from "./statements/get_permissions";
 import {ReadDataset} from "./statements/read_dataset";
+import {GetDataset} from "./statements/get_dataset";
+import {DeleteDataset} from "./statements/delete_dataset";
+import {SetDataset} from "./statements/set_dataset";
 import {CheckSyntaxKey, SyntaxInput} from "./_syntax_input";
 import {AssertError} from "./assert_error";
 import {FieldGroup} from "./statements/field_group";
+import {MergeDatabase} from "./statements/merge_database";
+import {Position as PositionStatement} from "./statements/position";
+import {Uline} from "./statements/uline";
+import {AssignLocalCopy} from "./statements/assign_local_copy";
+import {At} from "./statements/at";
+import {Break} from "./statements/break";
+import {CallDatabase} from "./statements/call_database";
+import {CallDialog} from "./statements/call_dialog";
+import {CallOLE} from "./statements/call_ole";
+import {CallScreen} from "./statements/call_screen";
+import {CallSelectionScreen} from "./statements/call_selection_screen";
+import {CatchSystemExceptions} from "./statements/catch_system_exceptions";
+import {Commit} from "./statements/commit";
+import {Communication} from "./statements/communication";
+import {CreateOLE} from "./statements/create_ole";
+import {DeleteDynpro} from "./statements/delete_dynpro";
+import {DeleteTextpool} from "./statements/delete_textpool";
+import {Demand} from "./statements/demand";
+import {ExportDynpro} from "./statements/export_dynpro";
+import {FreeMemory} from "./statements/free_memory";
+import {FreeObject} from "./statements/free_object";
+import {GenerateDynpro} from "./statements/generate_dynpro";
+import {GenerateReport} from "./statements/generate_report";
+import {GenerateSubroutine} from "./statements/generate_subroutine";
+import {GetProperty} from "./statements/get_property";
+import {ImportNametab} from "./statements/import_nametab";
+import {Leave} from "./statements/leave";
+import {LoadReport} from "./statements/load_report";
+import {Local} from "./statements/local";
+import {ModifyLine} from "./statements/modify_line";
+import {NewPage} from "./statements/new_page";
+import {OnChange} from "./statements/on_change";
+import {PrintControl} from "./statements/print_control";
+import {Provide} from "./statements/provide";
+import {RaiseEntityEvent} from "./statements/raise_entity_event";
+import {ReadLine} from "./statements/read_line";
+import {RefreshControl} from "./statements/refresh_control";
+import {Reject} from "./statements/reject";
+import {Reserve} from "./statements/reserve";
+import {Rollback} from "./statements/rollback";
+import {ScrollList} from "./statements/scroll_list";
+import {SetCursor} from "./statements/set_cursor";
+import {SetLanguage} from "./statements/set_language";
+import {SetLeft} from "./statements/set_left";
+import {SetLocks} from "./statements/set_locks";
+import {SetMargin} from "./statements/set_margin";
+import {SetProperty} from "./statements/set_property";
+import {SetScreen} from "./statements/set_screen";
+import {SetUserCommand} from "./statements/set_user_command";
+import {Skip} from "./statements/skip";
+import {SortDataset} from "./statements/sort_dataset";
+import {Supply} from "./statements/supply";
+import {VerificationMessage} from "./statements/verification_message";
+import {Window} from "./statements/window";
 import {IStatement} from "../2_statements/statements/_statement";
 import {IStructure} from "../3_structures/structures/_structure";
 import {SELECTION_EVENTS} from "../../stuff";
@@ -201,6 +261,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new ClassImplementation());
   addToMap(new MethodImplementation());
   addToMap(new Move());
+  addToMap(new MoveBoolean());
   addToMap(new Compute());
   addToMap(new GetBadi());
   addToMap(new CallBadi());
@@ -209,6 +270,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new TruncateDataset());
   addToMap(new Assert());
   addToMap(new Catch());
+  addToMap(new CleanupStatement());
   addToMap(new Loop());
   addToMap(new LoopAtScreen());
   addToMap(new SetPFStatus());
@@ -242,6 +304,7 @@ if (Object.keys(map).length === 0) {
   addToMap(new Assign());
   addToMap(new SetLocale());
   addToMap(new SetCountry());
+  addToMap(new ConvertText());
   addToMap(new SetParameter());
   addToMap(new Convert());
   addToMap(new Controls());
@@ -316,6 +379,9 @@ if (Object.keys(map).length === 0) {
   addToMap(new ReadEntities());
   addToMap(new GetPermissions());
   addToMap(new ReadDataset());
+  addToMap(new GetDataset());
+  addToMap(new DeleteDataset());
+  addToMap(new SetDataset());
   addToMap(new ModifyEntities());
   addToMap(new CommitEntities());
   addToMap(new ConvertKey());
@@ -332,6 +398,60 @@ if (Object.keys(map).length === 0) {
   addToMap(new DeleteMemory());
   addToMap(new Retry());
   addToMap(new Hide());
+  addToMap(new MergeDatabase());
+  addToMap(new PositionStatement());
+  addToMap(new Uline());
+  addToMap(new AssignLocalCopy());
+  addToMap(new At());
+  addToMap(new Break());
+  addToMap(new CallDatabase());
+  addToMap(new CallDialog());
+  addToMap(new CallOLE());
+  addToMap(new CallScreen());
+  addToMap(new CallSelectionScreen());
+  addToMap(new CatchSystemExceptions());
+  addToMap(new Commit());
+  addToMap(new Communication());
+  addToMap(new CreateOLE());
+  addToMap(new DeleteDynpro());
+  addToMap(new DeleteTextpool());
+  addToMap(new Demand());
+  addToMap(new ExportDynpro());
+  addToMap(new FreeMemory());
+  addToMap(new FreeObject());
+  addToMap(new GenerateDynpro());
+  addToMap(new GenerateReport());
+  addToMap(new GenerateSubroutine());
+  addToMap(new GetProperty());
+  addToMap(new ImportNametab());
+  addToMap(new Leave());
+  addToMap(new LoadReport());
+  addToMap(new Local());
+  addToMap(new ModifyLine());
+  addToMap(new NewPage());
+  addToMap(new OnChange());
+  addToMap(new PrintControl());
+  addToMap(new Provide());
+  addToMap(new RaiseEntityEvent());
+  addToMap(new ReadLine());
+  addToMap(new RefreshControl());
+  addToMap(new Reject());
+  addToMap(new Reserve());
+  addToMap(new Rollback());
+  addToMap(new ScrollList());
+  addToMap(new SetCursor());
+  addToMap(new SetLanguage());
+  addToMap(new SetLeft());
+  addToMap(new SetLocks());
+  addToMap(new SetMargin());
+  addToMap(new SetProperty());
+  addToMap(new SetScreen());
+  addToMap(new SetUserCommand());
+  addToMap(new Skip());
+  addToMap(new SortDataset());
+  addToMap(new Supply());
+  addToMap(new VerificationMessage());
+  addToMap(new Window());
 }
 
 // -----------------------------------
@@ -352,6 +472,7 @@ export class SyntaxLogic {
   private loopTables: LoopTableChange;
   private loopDepth: number;
   private anyLoopDepth: number;
+  private extractLoopDepth: number;
   private inCatch: boolean;
   private currentMethod: StructureNode | undefined;
   private sortedLines: SortedKeyWrite;
@@ -388,6 +509,7 @@ export class SyntaxLogic {
     this.loopTables = new LoopTableChange();
     this.loopDepth = 0;
     this.anyLoopDepth = 0;
+    this.extractLoopDepth = 0;
     this.inCatch = false;
     this.incomplete = false;
     this.sortedLines = new SortedKeyWrite();
@@ -511,6 +633,10 @@ export class SyntaxLogic {
     if (isAnyLoop) {
       this.anyLoopDepth++;
     }
+    const isExtractLoop = node instanceof StructureNode && node.get() instanceof Structures.LoopExtract;
+    if (isExtractLoop) {
+      this.extractLoopDepth++;
+    }
     if (node instanceof StructureNode) {
       this.sortedLines.enter(node, this.currentFile.getFilename());
     }
@@ -577,6 +703,9 @@ export class SyntaxLogic {
     }
     if (isAnyLoop) {
       this.anyLoopDepth--;
+    }
+    if (isExtractLoop) {
+      this.extractLoopDepth--;
     }
     if (node instanceof StructureNode && node.get() instanceof Structures.Loop) {
       const loopStatement = node.findDirectStatement(Statements.Loop);
@@ -646,7 +775,7 @@ export class SyntaxLogic {
       Cleanup.runSyntax(node, input);
     } else if (stru instanceof Structures.Try) {
       Try.runSyntax(node, input);
-    } else if (stru instanceof Structures.Case) {
+    } else if (stru instanceof Structures.Case || stru instanceof Structures.CaseType) {
       CaseStructure.runSyntax(node, input);
     } else if (stru instanceof Structures.Method) {
       this.currentMethod = node;
@@ -668,6 +797,7 @@ export class SyntaxLogic {
       deferred: this.deferred,
       inLoop: this.loopDepth > 0,
       inAnyLoop: this.anyLoopDepth > 0,
+      inExtractLoop: this.extractLoopDepth > 0,
       inCatch: this.inCatch,
     };
 
@@ -749,6 +879,7 @@ export class SyntaxLogic {
 
   private isSelectionEventBoundaryStructure(structure: IStructure): boolean {
     return structure instanceof Structures.ClassDefinition
+      || structure instanceof Structures.ClassImplementation
       || structure instanceof Structures.Interface;
   }
 

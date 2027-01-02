@@ -33,6 +33,7 @@ describe("Rule: unsecure_fae", () => {
     WHERE field = @lt_list-field.`;
     const issues = await run(abap);
     expect(issues.length).to.equal(1);
+    expect(issues[0].getMessage()).to.equal("Unsecure FAE, an empty driver table selects every row");
   });
 
 
@@ -47,6 +48,7 @@ CLASS lcl IMPLEMENTATION.
   METHOD run.
     DATA it LIKE mt_attr.
     DATA it2 LIKE mt_attr.
+    DATA wa LIKE LINE OF it2.
     DATA lt_t000 TYPE STANDARD TABLE OF t000 WITH DEFAULT KEY.
 ${body}
   ENDMETHOD.

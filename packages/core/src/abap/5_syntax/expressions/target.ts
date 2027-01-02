@@ -10,35 +10,51 @@ import {AttributeName} from "./attribute_name";
 import {ReferenceType} from "../_reference";
 import {IdentifierMeta, TypedIdentifier} from "../../types/_typed_identifier";
 import {TableExpression} from "./table_expression";
+import {findChainStart} from "../_dashed_variable";
+import {FieldChain} from "./field_chain";
 import {Dereference} from "../../2_statements/expressions";
 import {Cast} from "./cast";
+import {NewObject} from "./new_object";
 import {checkMeInStaticMethod} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {inlineAsSubstring} from "../_inline_substring";
+import {ObjectOriented} from "../_object_oriented";
+import {ClassConstant} from "../../types/class_constant";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {removeEscape} from "../../4_file_information/_identifier";
+
+/** which read-only targets are accepted,
+ * "variables": a constant, FINAL( ) variable or importing parameter, but not an attribute or constant behind "->" or "=>",
+ * "all": also these, for CALL FUNCTION TABLES */
+export type AllowReadOnly = "none" | "variables" | "all";
 
 export class Target {
+  private static readonly substrings = new WeakMap<ExpressionNode, {field: AbstractType, substring: AbstractType}>();
+
+  /** the type of the substring the target with an offset or length, "x4(2)", stands for, as found by runSyntax, which
+   * returns the type of the whole field */
+  public static substringType(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node)?.substring;
+  }
+
+  /** the type of the whole field the offset or length of the target belongs to, as found by runSyntax, undefined for a
+   * target without an offset or length. For a structure runSyntax can return the type of the substring instead */
+  public static fieldOfSubstring(node: ExpressionNode): AbstractType | undefined {
+    return this.substrings.get(node)?.field;
+  }
+
   /**
    * allowReadOnly: the target is passed to a parameter that is not checked statically, CALL FUNCTION IMPORTING/TABLES
-   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it
+   * and PERFORM CHANGING, writing to a read-only actual parameter is a runtime error only if the callee changes it,
+   * attributes and constants behind "->" or "=>" are accepted by TABLES only
    */
-  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly = false): AbstractType | undefined {
+  public static runSyntax(node: ExpressionNode, input: SyntaxInput, allowReadOnly: AllowReadOnly = "none"): AbstractType | undefined {
 
     const inline = node.findDirectExpression(Expressions.InlineData);
     const reread = inline ? inlineAsSubstring(inline, input) : undefined;
     if (reread) {
       return this.runSyntax(reread, input, allowReadOnly);
-    }
-
-    const concat = node.concatTokens();
-    if (concat.includes("-")) {
-      // workaround for names with dashes
-      const found = input.scope.findVariable(concat);
-      if (found) {
-        input.scope.addReference(node.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename);
-        return found.getType();
-      }
     }
 
     const children = node.getChildren();
@@ -48,7 +64,17 @@ export class Target {
     }
 
     const top: {variable?: TypedIdentifier} = {};
-    let context = this.findTop(first, input, top);
+    // the name of the variable can contain dashes
+    const start = first.get() instanceof Expressions.TargetField ? findChainStart(children, input.scope) : undefined;
+    let currentIndex = start?.next ?? 1;
+    let context: AbstractType | undefined;
+    if (start?.variable && currentIndex > 1) {
+      top.variable = start.variable;
+      context = start.variable.getType();
+      input.scope.addReference(first.getFirstToken(), start.variable, ReferenceType.DataWriteReference, input.filename);
+    } else {
+      context = this.findTop(first, input, top);
+    }
     if (context === undefined) {
       // before 7.57 "FINAL(x)" parses as field "final" with length "x", if no such field exists it was meant as inline FINAL( )
       if (first.getFirstToken().getStr().toUpperCase() === "FINAL"
@@ -59,25 +85,34 @@ export class Target {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return VoidType.get(CheckSyntaxKey);
       }
-      const message = `"${first.getFirstToken().getStr()}" not found, Target`;
+      const message = `"${removeEscape(first.getFirstToken().getStr())}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
     }
 
-    const readOnlyMessage = allowReadOnly ? undefined : this.checkReadOnly(first, children, top.variable);
+    const readOnlyMessage = allowReadOnly !== "none" ? undefined : this.checkReadOnly(first, children, top.variable);
     if (readOnlyMessage !== undefined) {
       input.issues.push(syntaxIssue(input, node.getFirstToken(), readOnlyMessage));
       return VoidType.get(CheckSyntaxKey);
     }
 
-    let currentIndex = 1;
+    if (TableExpression.checkOffsetAfter(input, children)) {
+      return VoidType.get(CheckSyntaxKey);
+    }
+
     let afterTableExpression = false;
+    // the attribute that is written, undefined behind a further "->", which leads to another object or data object
+    let readOnlyAttribute: {node: INode, message: string} | undefined = undefined;
     while (currentIndex <= children.length) {
       const current = children[currentIndex];
       if (current === undefined) {
         break;
       }
       currentIndex++;
+
+      if (current.get() instanceof InstanceArrow || current.get() instanceof Dereference) {
+        readOnlyAttribute = undefined;
+      }
 
       if (current.get() instanceof Dash) {
         if (context instanceof UnknownType) {
@@ -156,10 +191,35 @@ export class Target {
         }
       } else if (current.get() instanceof Expressions.AttributeName) {
         const type = children.length === 0 ? ReferenceType.DataWriteReference : ReferenceType.DataReadReference;
-        context = AttributeName.runSyntax(context, current, input, type);
+        const before = context;
+        context = AttributeName.runSyntax(before, current, input, type);
+        const message = this.checkReadOnlyAttribute(before, current, input);
+        readOnlyAttribute = message === undefined ? undefined : {node: current, message};
+      } else if (current instanceof ExpressionNode
+          && (current.get() instanceof Expressions.FieldChain || current.get() instanceof Expressions.Constant)) {
+        // the name in parentheses, "struct-(name)", the component is found at runtime
+        if (current.get() instanceof Expressions.FieldChain) {
+          FieldChain.runSyntax(current, input, ReferenceType.DataReadReference);
+        }
+        context = VoidType.get(CheckSyntaxKey);
       }
     }
 
+    // an attribute that is not found or not visible is already reported
+    if (readOnlyAttribute !== undefined && allowReadOnly !== "all"
+        && !(context instanceof VoidType && context.getVoided() === CheckSyntaxKey)) {
+      input.issues.push(syntaxIssue(input, readOnlyAttribute.node.getFirstToken(), readOnlyAttribute.message));
+      return VoidType.get(CheckSyntaxKey);
+    }
+
+    return this.runOffsetLength(node, context, input);
+  }
+
+/////////////////////////////////
+
+  // checks the offset and length of the target, "context" is the type of the whole field
+  private static runOffsetLength(node: ExpressionNode, context: AbstractType | undefined, input: SyntaxInput): AbstractType | undefined {
+    const children = node.getChildren();
     // the substring is checked, but the type of the whole field is returned
     let substring = context;
     const parts = [node.findDirectExpression(Expressions.FieldOffset), node.findDirectExpression(Expressions.FieldLength)]
@@ -172,6 +232,9 @@ export class Target {
     for (const part of parts) {
       substring = offsetLengthType(substring, part, children, input);
     }
+    if (parts.length > 0 && context !== undefined && substring !== undefined) {
+      this.substrings.set(node, {field: context, substring});
+    }
     if (substring instanceof VoidType && !(context instanceof VoidType)) {
       return substring;
     } else if (context instanceof StructureType && substring instanceof CharacterType) {
@@ -182,8 +245,6 @@ export class Target {
     return context;
   }
 
-/////////////////////////////////
-
   // constants, importing parameters passed by reference and FINAL( ) variables cannot be changed,
   // the object or data a read-only reference points to can, system fields like sy-subrc can be written
   // found: the variable of the first name, as looked up by findTop
@@ -191,7 +252,7 @@ export class Target {
     if (!(first.get() instanceof Expressions.TargetField)) {
       return undefined;
     }
-    const name = first.getFirstToken().getStr();
+    const name = found?.getName();
     const meta = found?.getMeta() ?? [];
     if (found === undefined
         || meta.includes(IdentifierMeta.ReadOnly) === false
@@ -202,6 +263,27 @@ export class Target {
       return undefined;
     }
     return `"${name}" cannot be modified, it is readonly`;
+  }
+
+  // a constant cannot be changed at all, a READ-ONLY attribute only by its class, subclasses and friends
+  private static checkReadOnlyAttribute(context: AbstractType | undefined, node: INode, input: SyntaxInput): string | undefined {
+    if (!(context instanceof ObjectReferenceType)) {
+      return undefined;
+    }
+    const def = input.scope.findObjectDefinition(context.getIdentifierName());
+    if (def === undefined) {
+      return undefined;
+    }
+    const name = node.getFirstToken().getStr();
+    const helper = new ObjectOriented(input.scope);
+    const found = helper.searchAttributeName(def, name) ?? helper.searchConstantName(def, name);
+    if (found instanceof ClassConstant) {
+      return `"${name}" cannot be modified, it is readonly`;
+    } else if (found?.getMeta().includes(IdentifierMeta.AttributeReadOnly)
+        && helper.canChangeReadOnly(def, input.scope.getEnclosingClassName()) === false) {
+      return `"${name}" cannot be modified, it is readonly outside of its class`;
+    }
+    return undefined;
   }
 
   // top.variable is set to the variable found for a TargetField or TargetFieldSymbol
@@ -234,6 +316,7 @@ export class Target {
       }
       return found?.getType();
     } else if (node.get() instanceof Expressions.ClassName) {
+      name = removeEscape(name);
       const found = input.scope.findObjectDefinition(name);
       if (found) {
         input.scope.addReference(token, found, ReferenceType.ObjectOrientedReference, input.filename);
@@ -254,6 +337,14 @@ export class Target {
         return VoidType.get(CheckSyntaxKey);
       }
       return ret;
+    } else if (node.get() instanceof Expressions.NewObject && node instanceof ExpressionNode) {
+      // NEW lcl( )->attr = 1, the attribute of the new instance is written
+      if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#") {
+        const message = "NewObject, no type for # in front of ->";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
+      return NewObject.runSyntax(node, input, undefined);
     }
 
     return new UnknownType("unknown target type");

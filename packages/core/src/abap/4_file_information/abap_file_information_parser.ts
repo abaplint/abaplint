@@ -2,9 +2,10 @@ import * as Structures from "../3_structures/structures";
 import * as Expressions from "../2_statements/expressions";
 import * as Statements from "../2_statements/statements";
 import {StructureNode, StatementNode, ExpressionNode} from "../nodes";
-import {Identifier} from "./_identifier";
+import {Identifier, removeEscape} from "./_identifier";
 import * as Tokens from "../1_lexer/tokens";
 import {Visibility} from "./visibility";
+import {IStatementRunnable} from "../2_statements/statement_runnable";
 import {ParsedFileInformation} from "./parsed_file_information";
 import {InfoClassImplementation, InfoClassDefinition, InfoMethodDefinition, InfoInterfaceDefinition, InfoAttribute, InfoAlias, AttributeLevel, InfoMethodParameter, MethodParameterDirection, InfoFormDefinition, InfoImplementing, InfoConstant, Duration, RiskLevel} from "./_abap_file_information";
 
@@ -49,7 +50,7 @@ export class ABAPFileInformationParser {
 
       const name = found.findFirstStatement(Statements.ClassImplementation)!.findFirstExpression(Expressions.ClassName)!.getFirstToken();
       implementations.push({
-        name: name.getStr(),
+        name: removeEscape(name.getStr()),
         identifier: new Identifier(name, this.filename),
         methods,
       });
@@ -67,7 +68,7 @@ export class ABAPFileInformationParser {
       const name = statement.findFirstExpression(Expressions.FormName)!.concatTokens();
       const nameToken = new Tokens.Identifier(pos, name);
       forms.push({
-        name: nameToken.getStr(),
+        name: removeEscape(nameToken.getStr()),
         identifier: new Identifier(nameToken, this.filename),
       });
     }
@@ -128,7 +129,8 @@ export class ABAPFileInformationParser {
       constants.push(...this.parseConstants(found.findFirstStructure(Structures.ProtectedSection), Visibility.Protected));
       constants.push(...this.parseConstants(found.findFirstStructure(Structures.PrivateSection), Visibility.Private));
 
-      const superClassName = found.findFirstExpression(Expressions.SuperClassName)?.getFirstToken().getStr();
+      const superClass = found.findFirstExpression(Expressions.SuperClassName)?.getFirstToken().getStr();
+      const superClassName = superClass && removeEscape(superClass);
       const containsGlobal = found.findFirstExpression(Expressions.ClassGlobal);
       const cdef = found.findFirstStatement(Statements.ClassDefinition);
       const concat = cdef?.concatTokens().toUpperCase() || "";
@@ -152,7 +154,7 @@ export class ABAPFileInformationParser {
       }
 
       classes.push({
-        name: className.getStr(),
+        name: removeEscape(className.getStr()),
         identifier: new Identifier(className, this.filename),
         isLocal: containsGlobal === undefined,
         isGlobal: containsGlobal !== undefined,
@@ -237,10 +239,10 @@ export class ABAPFileInformationParser {
       const comp = a.findFirstExpression(Expressions.Field)!.getFirstToken();
 
       ret.push({
-        name: name.getStr(),
+        name: removeEscape(name.getStr()),
         identifier: new Identifier(name, this.filename),
         visibility,
-        component: comp.getStr(),
+        component: removeEscape(comp.getStr()),
       });
     }
 
@@ -263,8 +265,8 @@ export class ABAPFileInformationParser {
       const value = literal.slice(1, literal?.length - 1);
 
       results.push({
-        name: name!.getStr(),
-        typeName: typeName ? typeName.getFirstToken().getStr() : "",
+        name: removeEscape(name.getStr()),
+        typeName: typeName ? removeEscape(typeName.getFirstToken().getStr()) : "",
         value: value,
         identifier: new Identifier(name, this.filename),
         visibility,
@@ -298,7 +300,7 @@ export class ABAPFileInformationParser {
         continue;
       }
       ret.push({
-        name: name.getStr(),
+        name: removeEscape(name.getStr()),
         identifier: new Identifier(name, this.filename),
         level: AttributeLevel.Instance,
         readOnly: this.isReadOnly(d),
@@ -313,7 +315,7 @@ export class ABAPFileInformationParser {
       const name = (d.findFirstExpression(Expressions.DefinitionName)
         ?? d.findDirectExpression(Expressions.NamespaceSimpleName))!.getFirstToken();
       ret.push({
-        name: name.getStr(),
+        name: removeEscape(name.getStr()),
         identifier: new Identifier(name, this.filename),
         level: AttributeLevel.Static,
         readOnly: this.isReadOnly(d),
@@ -323,7 +325,7 @@ export class ABAPFileInformationParser {
     for (const d of contents.findDirectStatements(Statements.Constant)) {
       const name = d.findFirstExpression(Expressions.DefinitionName)!.getFirstToken();
       ret.push({
-        name: name.getStr(),
+        name: removeEscape(name.getStr()),
         identifier: new Identifier(name, this.filename),
         level: AttributeLevel.Constant,
         readOnly: true,
@@ -336,9 +338,12 @@ export class ABAPFileInformationParser {
 
   private isReadOnly(statement: StatementNode): boolean {
     const definition = statement.findDirectExpression(Expressions.DataDefinition);
-    const nodes = definition ? [definition, ...definition.findAllExpressions(Expressions.TypeTableKey)] : [statement];
-    // In these grammar nodes, a direct READ token only occurs in the READ-ONLY modifier.
-    return nodes.some(node => node.findDirectTokenByText("READ") !== undefined);
+    const nodes = definition
+      ? [definition, ...definition.findDirectExpressions(Expressions.TypeTable),
+        ...definition.findDirectExpressions(Expressions.TypeStructure)]
+      : [statement];
+    // In these grammar nodes, a direct ONLY token only occurs in the READ-ONLY modifier, READ also in TABLE FOR READ RESULT.
+    return nodes.some(node => node.findDirectTokenByText("ONLY") !== undefined);
   }
 
   private parseMethodDefinition(node: StructureNode | undefined, visibility: Visibility): InfoMethodDefinition[] {
@@ -357,7 +362,7 @@ export class ABAPFileInformationParser {
       const concatenated = def.concatTokens().toUpperCase();
 
       methods.push({
-        name: methodName.getStr(),
+        name: removeEscape(methodName.getStr()),
         identifier: new Identifier(methodName, this.filename),
         isRedefinition: def.findDirectExpression(Expressions.Redefinition) !== undefined,
         isForTesting: concatenated.includes(" FOR TESTING"),
@@ -368,10 +373,15 @@ export class ABAPFileInformationParser {
         isEventHandler: def.findDirectExpression(Expressions.EventHandler) !== undefined,
         visibility,
         parameters,
-        exceptions: [], // todo
+        raising: this.names(def.findDirectExpression(Expressions.MethodDefRaising), Expressions.ClassName),
+        exceptions: this.names(def.findDirectExpression(Expressions.MethodDefExceptions), Expressions.NamespaceSimpleName),
       });
     }
     return methods;
+  }
+
+  private names(node: ExpressionNode | undefined, type: new () => IStatementRunnable): string[] {
+    return (node?.findAllExpressions(type) || []).map(n => removeEscape(n.concatTokens()));
   }
 
   // todo, refactor this method, it is too long

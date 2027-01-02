@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";
 import {ABAPObject} from "../../../src/objects/_abap_object";
@@ -48,6 +48,22 @@ describe("syntax.ts, decimal floating point result of a built-in function", () =
     {code: `exp( p )`, type: "f"},
     {code: `i + sqrt( i )`, type: "f"},
     {code: `sin( f )`, type: "f"},
+    {code: `factorial( i )`, type: "f"},
+    {code: `factorial( d34 )`, type: "decfloat34"},
+    {code: `binomial( n = i k = 2 )`, type: "f"},
+    {code: `binomial( n = d34 k = 2 )`, type: "decfloat34"},
+    {code: `erf( i )`, type: "f"},
+    {code: `erf( d34 )`, type: "decfloat34"},
+    {code: `erfc( f )`, type: "f"},
+    {code: `erf_inv( f )`, type: "f"},
+    {code: `erfc_inv( d34 )`, type: "decfloat34"},
+    {code: `gamma( i )`, type: "f"},
+    {code: `gamma( d34 ) + i`, type: "decfloat34"},
+    {code: `log_gamma( f )`, type: "f"},
+    {code: `gamma_lower( arg = i limit = f )`, type: "f"},
+    {code: `gamma_lower( arg = d34 limit = d34 )`, type: "decfloat34"},
+    {code: `gamma_lower( arg = f limit = f normalized = 'X' )`, type: "f"},
+    {code: `gamma_lower( arg = f limit = f inverse = 'X' normalized = 'X' )`, type: "f"},
   ];
 
   for (const t of types) {

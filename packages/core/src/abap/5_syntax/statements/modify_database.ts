@@ -12,9 +12,7 @@ import {checkDatabaseWorkArea} from "../expressions/_check_database_work_area";
 
 export class ModifyDatabase implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
-    for (const d of node.findAllExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
-    }
+    Dynamic.runDatabaseChange(node, input);
 
     let dbSource: DatabaseTableSource = undefined;
     const dbtab = node.findFirstExpression(Expressions.DatabaseTable);

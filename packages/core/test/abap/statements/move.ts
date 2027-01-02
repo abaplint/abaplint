@@ -43,6 +43,14 @@ const tests = [
   "rv_res = BIT-NOT BIT-NOT BIT-NOT iv_x.",
   "rv_res = iv_x BIT-AND BIT-NOT BIT-NOT iv_y.",
   "rv_res = BIT-NOT BIT-NOT bit-set( 1 ).",
+  "rv_res = BIT-NOT CONV xstring( iv_x ).",
+  "rv_res = BIT-NOT VALUE xstring( ).",
+  "rv_res = BIT-NOT COND xstring( WHEN i = 1 THEN iv_x ).",
+  "rv_res = BIT-NOT SWITCH xstring( i WHEN 1 THEN iv_x ).",
+  "rv_res = BIT-NOT REDUCE xstring( INIT r = VALUE xstring( ) FOR j = 1 UNTIL j > 2 NEXT r = iv_x ).",
+  "rv_res = BIT-NOT EXACT xstring( iv_x ).",
+  "rv_res = BIT-NOT BIT-NOT CONV xstring( iv_x ).",
+  "rv_res = iv_x BIT-AND BIT-NOT CONV xstring( iv_x ).",
   "rv_res = ( iv_x BIT-AND iv_y ) BIT-OR ( ( BIT-NOT iv_x ) BIT-AND iv_z ).",
   "rv_res = ( iv_x BIT-AND iv_y ) BIT-OR ( iv_x BIT-AND iv_z ).",
   "foo = method(\n2 ).",
@@ -98,6 +106,16 @@ const tests = [
   "foo = bar ##called.",
   "##called foo = bar.",
   "DATA(ints) = NEW tyt_integer( ( 1 ) ( 2 ) ( 3 ) ).",
+  "stref = NEW ty( LET a = 1 IN f = a ).",
+  "iref = NEW i( LET a = 1 IN a + 1 ).",
+  "tref = NEW string_table( LET h = `x` IN ( h ) ( h ) ).",
+  "tref = NEW string_table( FOR k = 1 THEN k + 1 WHILE k < 3 ( |{ k }| ) ).",
+  "ttref = NEW tty( LET n = 1 IN FOR o IN tab ( f = n ) ).",
+  "ttref = NEW tty( ( LINES OF tab ) ( ) ).",
+  "stref = NEW ty( BASE st f = 1 ).",
+  "oref = NEW lcl( LET a = 1 IN ).",
+  "oref = NEW #( LET a = 1 b = 2 IN ).",
+  "ttref = NEW tty( f = 1 ( s = `a` ) ( s = `b` ) ).",
   "DATA(lt_list) = VALUE mo_out->ty_list_tt( ( 1 ) ).",
   `DATA(sdf) = VALUE numtp( me->s_mesh-t_mara\\_ean[ s_mesh-t_mara[ matnr = matnr ] eantp = 'AA' ]-bar ).`,
   "CAST cl_class( x )->property = blah.",
@@ -131,6 +149,8 @@ const tests = [
   "lv_number = |{ lv_number SIGN = LEFT }|.",
 
   `DATA(foo) = REDUCE i( INIT s TYPE i FOR i = 1 UNTIL i > 10 NEXT s = s + i ).`,
+  `x = REDUCE i( INIT s = 0 <z> TYPE ty_row FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
+  `x = REDUCE i( INIT s = 0 <z> = t[ 1 ] FOR i = 1 UNTIL i > 3 NEXT <z> = t[ i ] s = s + <z>-n ).`,
 
   `gp_amount_sp = REDUCE #(
     INIT x TYPE vbrk-netwr
@@ -145,7 +165,7 @@ const tests = [
   `DATA(lt_tab) = VALUE lty_bar( FOR d IN tab INDEX INTO i ( id = lv_id number = i ) ).`,
   `et_errors = CORRESPONDING #( lt_errors MAPPING company_code = doc-bukrs fiscal_year = doc-gjahr ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a ) ).`,
-  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING sub2 = sub ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub EXCEPT y ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING x = a EXCEPT * ) ).`,
   `d2 = CORRESPONDING #( d1 MAPPING k = l ( sub2 = sub MAPPING x = a y = b ) ( tab2 = tab MAPPING z = c ) EXCEPT m ).`,
@@ -357,6 +377,20 @@ mock_cds_db = cl_cds_test_environment=>create_for_multiple_cds( i_for_entities =
   `lv_val = |{ lv_num WIDTH = 10 ALIGN = RIGHT PAD = '0' }|.`,
   "lv_val = |{ `0`}|.",
   "lv_val = |{ 'a'}x{ 'b' }|.",
+  "x = COND #( WHEN x = 0 THEN LET h = 5 IN h * 2 ELSE 1 ).",
+  "x = COND #( WHEN x = 0 THEN 1 ELSE LET k = 5 IN k * 2 ).",
+  "x = COND #( LET a = 1 IN WHEN x = a THEN LET b = 2 IN a + b ELSE LET c = 3 IN a + c ).",
+  "x = COND #( WHEN x = 0 THEN LET t = 1 IN THROW zcx_foo( ) ELSE 1 ).",
+  "x = SWITCH #( x WHEN 0 THEN LET m = 4 IN m ELSE LET n = 5 IN n ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = COND #( WHEN x = 1 THEN THROW SHORTDUMP zcx_foo( previous = lx ) ELSE 2 ).",
+  "x = COND #( WHEN x = 1 THEN 2 ELSE LET t = 1 IN THROW SHORTDUMP zcx_foo( MESSAGE e001(00) WITH t ) ).",
+  "x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW SHORTDUMP zcx_foo( ) ).",
+  "x = SWITCH #( x WHEN 1 THEN THROW SHORTDUMP zcx_foo( ) WHEN 2 THEN 3 ).",
+  // SHORTDUMP as the name of the class
+  "x = COND #( WHEN x = 1 THEN 2 ELSE THROW shortdump( ) ).",
+  "x = SWITCH #( LET a = 1 IN x WHEN a THEN LET b = 2 IN a + b WHEN 2 THEN 3 ).",
 ];
 
 statementType(tests, "MOVE", Statements.Move);
@@ -441,6 +475,10 @@ const versions = [
   {abap: "foo = EXACT #( blah ).", rel: Release.v740sp02},
   {abap: "DATA(lv_end_date) = CONV zcreated( ms_periods-end_d ) + 235959.", rel: Release.v740sp02},
   {abap: "target[] = FILTER #( lt_tab[] IN lt_tab2[] WHERE field = var ).", rel: Release.v740sp08},
+  {abap: "DATA(u) = FILTER #( t USING KEY primary_key EXCEPT WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(v) = FILTER #( t USING KEY primary_key EXCEPT IN w WHERE a = a ).", rel: Release.v740sp08},
+  {abap: "DATA(x) = FILTER #( t EXCEPT USING KEY primary_key WHERE a = 'b' ).", rel: Release.v740sp08},
+  {abap: "DATA(y) = FILTER #( t EXCEPT IN w USING KEY primary_key WHERE a = a ).", rel: Release.v740sp08},
   {abap: "lt_result = CORRESPONDING table_type( lt_input DISCARDING DUPLICATES ).", rel: Release.v751},
   {abap: "DATA(result) = REDUCE string(\n" +
     "  INIT text = ``\n" +
@@ -503,6 +541,12 @@ const versions = [
   {abap: "lv_value = zcl_foo=>get_ref( )->*.", rel: Release.v756},
   {abap: "lv_value = lo_obj->get_ref( iv_name )->*.", rel: Release.v756},
   {abap: "lv_value = NEW zcl_foo( )->get_ref( )->*.", rel: Release.v756},
+  {abap: "lv_value = get_ref( )->*-comp.", rel: Release.v756},
+  {abap: "lv_value = zcl_foo=>get_ref( )->*-comp-sub+1(2).", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( iv_name )->*+1(2).", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*[].", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*->comp.", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*-ref->meth( ).", rel: Release.v756},
 
 ];
 
@@ -512,6 +556,10 @@ const ok = [
   {abap: `lv_ref_bgqc_name->* = me->ms_item-obj_name.`, rel: Release.v756},
   {abap: `DATA(sdf1) = CAST ty( val )->*.`, rel: Release.v740sp08},
   {abap: `DATA(sdf) = VALUE tystru( sdf = CAST tynumc( foo )->* ).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-comp-sub.`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-comp+1(2) && CAST ty( val )->*+1(2).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-ref->meth( ).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-ref->meth( )->*-comp.`, rel: Release.v756},
   // before 7.57 this is a field "final" with length "x", check_syntax reports the missing inline FINAL( ) support
   {abap: `FINAL(x) = 41.`, rel: Release.v756},
   {abap: `x = utclong_current( ).`, rel: Release.v750},
@@ -587,6 +635,29 @@ const v757dynFail = [
 
 statementVersionFail(v757dynFail, "MOVE dynamic access with internal whitespace");
 
+// TYPE is only possible behind INIT of REDUCE, not behind LET and FOR
+statementType([
+  `x = CONV i( LET s = 1 <s> = t[ 1 ] IN s ).`,
+  `x = CONV i( LET type = 1 IN type ).`,
+  `x = EXACT #( LET h = '5' IN h ).`,
+  `x = EXACT i( LET k = 5 IN k ).`,
+  `x = EXACT i( LET a = 1 b = a IN a + b ).`,
+  `x = REDUCE i( LET a = 1 IN INIT s TYPE i z = 0 <z> TYPE ty_row FOR j = 0 WHILE j < 3 NEXT s = s + a ).`,
+  `t = VALUE #( FOR j = 1 THEN j + 1 UNTIL j > 3 LET s = j IN ( s ) ).`,
+], "MOVE inline field definitions", Statements.Move);
+
+statementExpectFail([
+  `x = CONV i( LET s TYPE i IN 1 ).`,
+  `x = CONV i( LET a = 1 s TYPE i IN 1 ).`,
+  `x = CONV i( LET <s> TYPE i IN 1 ).`,
+  `x = REDUCE i( LET a TYPE i IN INIT s = 0 FOR j = 0 UNTIL j > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR j TYPE i THEN j + 1 WHILE s < 3 NEXT s = s + 1 ).`,
+  `x = REDUCE i( INIT s = 0 FOR <j> TYPE i UNTIL s > 3 NEXT s = s + 1 ).`,
+  `t = VALUE #( FOR j TYPE i UNTIL j > 3 ( j ) ).`,
+  `t = VALUE #( FOR j = 1 UNTIL j > 3 LET s TYPE i IN ( s ) ).`,
+], "MOVE inline field definitions with TYPE");
+
 // CORRESPONDING, mapping with default value
 statementVersion([
   {abap: `lt = CORRESPONDING #( BASE ( lt ) lt_tmp MAPPING ind = DEFAULT 'C' ).`, rel: Release.v758},
@@ -597,6 +668,31 @@ statementExpectFail([
   `lt = CORRESPONDING #( lt_tmp MAPPING DEFAULT 'C' ).`,
   `lt = CORRESPONDING #( lt_tmp MAPPING ind DEFAULT 'C' ).`,
 ], "MOVE CORRESPONDING mapping DEFAULT");
+
+// CORRESPONDING, DISCARDING DUPLICATES behind a mapping of tabular components
+statementType([
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DISCARDING DUPLICATES b = a ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES EXCEPT n ) ).`,
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES MAPPING n = n EXCEPT k ) b = a ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES", Statements.Move);
+
+// CORRESPONDING, a mapping rule in parentheses has its own MAPPING or EXCEPT, and no DEFAULT
+statementExpectFail([
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub ) y = x ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING y = x ( sub2 = sub ) EXCEPT z ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub MAPPING ( deep2 = deep ) ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = DEFAULT def ) ).`,
+  `d2 = CORRESPONDING #( d1 MAPPING ( sub2 = sub DEFAULT def MAPPING k = k ) ).`,
+], "MOVE CORRESPONDING mapping rule in parentheses");
+
+statementExpectFail([
+  `dst = CORRESPONDING #( src MAPPING ( uniq = rows DISCARDING DUPLICATES ) ).`,
+  `dst = CORRESPONDING #( src MAPPING uniq = rows DEFAULT def DISCARDING DUPLICATES ).`,
+], "MOVE CORRESPONDING mapping DISCARDING DUPLICATES");
 
 // CORRESPONDING, EXACT and lookup table
 statementType([
@@ -640,3 +736,194 @@ statementVersionOk([
 statementExpectFail([
   `lt = VALUE #( FOR GROUPS g OF w IN lt_src WHERE pos = 'C' GROUP BY w-id ( id = g ) ).`,
 ], "MOVE FOR GROUPS WHERE");
+
+// FOR GROUPS, additions, no group name, expression as the group key
+statementVersionOk([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 TO 3 GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t USING KEY s GROUP BY a-n ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t INDEX INTO idx GROUP BY a-n ( idx ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t TO 5 FROM 1 USING KEY s INDEX INTO idx WHERE ( n > 1 ) GROUP BY a-n ( g ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS OF a IN t GROUP BY a-n ( a-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS OF <a> IN t GROUP BY ( k = <a>-k n = <a>-n ) ASCENDING ( <a>-n ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n MOD 2 ( g ) ).`, rel: Release.v740sp08},
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY COND i( WHEN a-n > 1 THEN 1 ELSE 2 ) ( g ) ).`, rel: Release.v740sp08},
+  {
+    abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-n + 1 DESCENDING WITHOUT MEMBERS LET x = 1 IN ( g + x ) ).`,
+    rel: Release.v740sp08,
+  },
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t GROUP BY |{ a-k }x| ASCENDING AS TEXT ( strlen( g ) ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS additions", Statements.Move);
+
+statementVersion([
+  {abap: `i = VALUE #( FOR GROUPS g OF a IN t STEP 2 GROUP BY a-n ( g ) ).`, rel: Release.v757},
+  {abap: `r = REDUCE i( INIT z = 0 FOR GROUPS OF a IN t INDEX INTO i STEP 2 GROUP BY a-n MOD 2 NEXT z = z + i ).`, rel: Release.v757},
+], "MOVE FOR GROUPS STEP", Statements.Move);
+
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t WHERE ( n > 1 ) FROM 1 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t FROM 1 FROM 2 GROUP BY a-n ( g ) ).`,
+  `i = VALUE #( FOR GROUPS g a IN t GROUP BY a-n ( g ) ).`,
+], "MOVE FOR GROUPS additions");
+
+// FOR GROUPS ... IN GROUP, groups the members of a group again
+statementVersion([
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g GROUP BY b-b ( a = g b = h ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS h OF b IN GROUP g WHERE ( n > 1 ) GROUP BY b-b FOR c IN GROUP h ( c ) ).`, rel: Release.v740sp08},
+  {abap: `u = VALUE #( FOR GROUPS g OF a IN t GROUP BY a-a ` +
+    `FOR GROUPS OF b IN GROUP g INDEX INTO i GROUP BY b-b ( b ) ).`, rel: Release.v740sp08},
+], "MOVE FOR GROUPS IN GROUP", Statements.Move);
+
+// FOR GROUPS, GROUP BY is mandatory
+statementExpectFail([
+  `i = VALUE #( FOR GROUPS g OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS OF a IN t ( 1 ) ).`,
+  `i = VALUE #( FOR GROUPS g OF a IN t LET x = 1 IN ( x ) ).`,
+  `r = REDUCE i( INIT z = 0 FOR GROUPS g OF a IN t WHERE ( n = 1 ) NEXT z = z + 1 ).`,
+], "MOVE FOR GROUPS without GROUP BY");
+
+// VALUE, LINES OF additions
+statementType([
+  `u = VALUE #( ( LINES OF t USING KEY s ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY (name) ) ).`,
+  `u = VALUE #( ( LINES OF t FROM 1 TO 5 USING KEY s ) ( k = 'A' ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY s TO 5 FROM 1 ) ).`,
+], "MOVE VALUE LINES OF additions", Statements.Move);
+
+statementVersion([
+  {abap: `u = VALUE #( ( LINES OF t STEP 2 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t STEP i + 1 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t FROM 1 TO 5 STEP 2 USING KEY s ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( ( LINES OF t TO 5 USING KEY (name) STEP 2 FROM 1 ) ).`, rel: Release.v757},
+], "MOVE VALUE LINES OF STEP", Statements.Move);
+
+statementExpectFail([
+  `u = VALUE #( ( LINES OF t STEP ) ).`,
+  `u = VALUE #( ( LINES OF t STEP 2 STEP 2 ) ).`,
+  `u = VALUE #( ( LINES OF t USING KEY ) ).`,
+], "MOVE VALUE LINES OF additions");
+
+// FOR ... IN itab, additions
+statementType([
+  `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY s INDEX INTO i ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR <a> IN t INDEX INTO i USING KEY s FROM 1 TO 5 WHERE ( n > 1 ) ( k = <a>-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t TO 5 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY (name) ( a ) ).`,
+  `u = VALUE #( FOR a IN t INDEX INTO i USING KEY (name) ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 INDEX INTO i ( k = a-k n = i ) ).`,
+  `u = VALUE #( FOR a IN t TO 2 USING KEY (name) FROM 1 INDEX INTO i WHERE ( n > 1 ) ( k = a-k n = i ) ).`,
+], "MOVE FOR IN additions", Statements.Move);
+
+statementVersion([
+  {abap: `u = VALUE #( FOR a IN t STEP 2 ( a ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP -1 WHERE ( n > 1 ) ( a ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t FROM 1 TO 5 STEP 2 ( a ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP 2 FROM 1 ( a ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t INDEX INTO i USING KEY s STEP 2 ( n = i ) ).`, rel: Release.v757},
+  {abap: `r = REDUCE i( INIT z = 0 FOR a IN t INDEX INTO i USING KEY s STEP 2 NEXT z = z + i ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
+  {abap: `u = VALUE #( FOR a IN t USING KEY s STEP 2 INDEX INTO i ( k = a-k n = i ) ).`, rel: Release.v757},
+], "MOVE FOR IN STEP", Statements.Move);
+
+statementExpectFail([
+  `u = VALUE #( FOR a IN t WHERE ( n > 1 ) STEP 2 ( a ) ).`,
+  `u = VALUE #( FOR a IN t USING KEY s USING KEY s ( a ) ).`,
+  `u = VALUE #( FOR a IN t STEP ( a ) ).`,
+  `u = VALUE #( FOR a IN t WHERE ( n > 1 ) FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 FROM 1 ( a ) ).`,
+  `u = VALUE #( FOR a IN t FROM 1 USING KEY s USING KEY s ( a ) ).`,
+], "MOVE FOR IN additions");
+
+statementExpectFail([
+  `ref = NEW string( tab[ 1 ] OPTIONAL ).`,
+  `ref = NEW string( tab[ 1 ] DEFAULT x ).`,
+  `ref = NEW tt( BASE tab ).`,
+  `ref = NEW tt( LET a = tab IN BASE a ).`,
+  `ref = NEW lcl( LET IN ).`,
+  `ref = NEW tt( FOR a IN tab ).`,
+], "MOVE NEW");
+
+const booleanValues = [
+  `flag = a > b.`,
+  `flag = a <> b.`,
+  `flag = a EQ b.`,
+  `flag = ( a = b ).`,
+  `flag = NOT a = b.`,
+  `flag = NOT ( a = b ).`,
+  `flag = 5 BETWEEN a AND b.`,
+  `flag = a IN range.`,
+  `flag = a IS NOT INITIAL.`,
+  `flag = <fs> IS ASSIGNED.`,
+  `flag = a > b AND line_exists( tab[ 1 ] ).`,
+  `flag = foo( ) IS INITIAL OR ( a > b AND a < c ).`,
+  `row-flag = a > b.`,
+];
+
+statementVersionOk(booleanValues.map(abap => ({abap, rel: Release.Newest})), "MOVE Boolean value expression", Statements.MoveBoolean);
+statementVersionFail(booleanValues.map(abap => ({abap, rel: Release.v816})), "MOVE Boolean value expression");
+
+statementExpectFail([
+  `flag ?= a > b.`,
+  `flag += a > b.`,
+  `MOVE a > b TO flag.`,
+  `flag = a > b > c.`,
+  `flag = a > b AND.`,
+  `flag = a b.`,
+], "MOVE Boolean value expression");
+
+// THROW, the message and the parameters behind it
+statementType([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID sy-msgid NUMBER sy-msgno WITH sy-msgv1 sy-msgv2 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 001 WITH 'a' 'b' 'c' 'd' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH previous previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH lcl=>f( ) previous = o value = 2 ) ).`,
+  `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW RESUMABLE lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( MESSAGE ID '00' NUMBER '001' previous = o ) ).`,
+], "MOVE THROW MESSAGE", Statements.Move);
+
+statementVersion([
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = SWITCH #( x WHEN 1 THEN 2 ELSE THROW lcx( USING MESSAGE previous = o ) ).`, rel: Release.v752},
+  {abap: `x = COND #( WHEN x = 1 THEN 2 ELSE THROW SHORTDUMP lcx( USING MESSAGE ) ).`, rel: Release.v752},
+], "MOVE THROW USING MESSAGE", Statements.Move);
+
+statementExpectFail([
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' TYPE 'E' WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' TYPE 'E' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID lcl=>f( ) NUMBER '001' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER 1 + 1 ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' EXPORTING previous = o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) o ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE e001(00) WITH 'a' 'b' 'c' 'd' 'e' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o MESSAGE e001(00) ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( previous = o USING MESSAGE ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE WITH 'a' ) ).`,
+  `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE EXPORTING previous = o ) ).`,
+], "MOVE THROW MESSAGE");
+
+statementExpectFail([
+  "n = CAST ty( ref )->*[ 1 ].",
+  "n = get_ref( )->*[ 1 ].",
+  "n = CAST ty( ref )->*-('COMP').",
+  "n = CAST ty( ref )->*-comp+1(2)+1(1).",
+  "n = CAST ty( ref )->*+1(2)-comp.",
+], "MOVE dereferenced CAST");

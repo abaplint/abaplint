@@ -22,6 +22,15 @@ const tests = [
   "PERFORM foo?.",
   "PERFORM ru$n$.",
   `perform sy-index of v01 v02 v03 v04.`,
+  `PERFORM 1 OF foo bar.`,
+  `PERFORM -1 OF foo bar.`,
+  `PERFORM '1' OF foo.`,
+  `PERFORM lcl=>pos OF foo bar.`,
+  `PERFORM ref->* OF foo bar.`,
+  `PERFORM <n> OF foo bar.`,
+  `PERFORM txt+1(1) OF foo bar.`,
+  `PERFORM of.`,
+  `PERFORM of USING foo.`,
 ];
 
 statementType(tests, "PERFORM", Statements.Perform);
@@ -34,4 +43,16 @@ statementVersionFail(versionsFail, "PERFORM");
 
 statementExpectFail([
   "PERFORM foo USING 1 + 2.",
+  "PERFORM i OF.",
+  "PERFORM i + 1 OF foo bar.",
+  "PERFORM ( i ) OF foo bar.",
+  "PERFORM (i) OF foo bar.",
+  "PERFORM lcl=>pos( ) OF foo bar.",
+  "PERFORM lines( tab ) OF foo bar.",
+  "PERFORM CONV i( 1 ) OF foo bar.",
+  "PERFORM |1| OF foo bar.",
+  "PERFORM i OF (name) bar.",
+  "PERFORM i OF foo(zfoo) bar(zfoo).",
+  "PERFORM i OF foo 'bar'.",
+  "PERFORM 1 IN PROGRAM zfoo OF foo bar.",
 ], "PERFORM");

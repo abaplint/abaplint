@@ -12,11 +12,16 @@ import {MethodCallParam} from "./method_call_param";
 import {IReferenceExtras, ReferenceType} from "../_reference";
 import {ComponentName} from "./component_name";
 import {AttributeName} from "./attribute_name";
+import {Dereference} from "./dereference";
 import {TableExpression} from "./table_expression";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
+import {checkBinaryFloatingArgument} from "./_check_binary_floating_argument";
 import {checkBuiltinParentheses} from "./_check_builtin_parentheses";
+import {checkLineIndexArgument} from "./_check_line_index_argument";
 import {builtinReleaseMessage} from "./_builtin_release";
 import {Source} from "./source";
+import {ClassDefinition} from "../../types";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class MethodCallChain {
   public static runSyntax(
@@ -93,9 +98,12 @@ export class MethodCallChain {
             input.issues.push(syntaxIssue(input, methodToken!, message));
             return VoidType.get(CheckSyntaxKey);
           }
-          const notVisible = method
+          let notVisible = method
             ? helper.memberNotVisible(method.getVisibility(), def, foundDef, input.scope.getEnclosingClassName())
             : undefined;
+          if (notVisible === undefined && method && methodName && !(foundDef instanceof ClassDefinition)) {
+            notVisible = helper.aliasNotVisible(def, methodName, input.scope.getEnclosingClassName());
+          }
           if (notVisible !== undefined) {
             const message = `Method "${methodName}" is ${notVisible} and cannot be accessed`;
             input.issues.push(syntaxIssue(input, methodToken!, message));
@@ -135,23 +143,35 @@ export class MethodCallChain {
           const argumentType = MethodCallParam.runSyntax(param, input, method, namedTypes);
           if (method instanceof BuiltInMethod) {
             checkBuiltinParentheses(current, method, input);
+            if (checkBinaryFloatingArgument(current, argumentType, method, input)) {
+              return VoidType.get(CheckSyntaxKey);
+            }
             const names = BuiltIn.getCalculationArguments(methodName);
             if (names !== undefined) {
               const types = argumentType !== undefined ? [argumentType]
                 : names.map(n => namedTypes.get(n)).filter(t => t !== undefined);
               context = Source.functionCalculationType(types) || context;
-            } else if (BuiltIn.isDecimalFloatingFunction(methodName) && argumentType !== undefined) {
-              const type = Source.functionCalculationType([argumentType]);
+            } else if (BuiltIn.isDecimalFloatingFunction(methodName)) {
+              const types = argumentType !== undefined ? [argumentType] : [...namedTypes.values()];
+              const type = types.length > 0 ? Source.functionCalculationType(types) : undefined;
               if (type instanceof DecFloat16Type || type instanceof DecFloat34Type) {
                 context = type;
               }
             }
+            checkLineIndexArgument(current, method, input);
           }
         } else if (param && context instanceof VoidType) {
           MethodCallParam.runSyntax(param, input, context);
         }
       } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.ComponentName) {
         context = ComponentName.runSyntax(context, current, input);
+      } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.Dereference) {
+        if (current === children[1] && first.get() instanceof Expressions.NewObject) {
+          const message = "NEW cannot be dereferenced directly";
+          input.issues.push(syntaxIssue(input, current.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+        context = Dereference.runSyntax(current, context, input);
       } else if (current instanceof ExpressionNode && current.get() instanceof Expressions.AttributeName) {
         context = AttributeName.runSyntax(context, current, input, ReferenceType.DataReadReference);
       }
@@ -167,7 +187,7 @@ export class MethodCallChain {
   private static findTop(first: INode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType | undefined {
     if (first.get() instanceof Expressions.ClassName) {
       const token = first.getFirstToken();
-      const className = token.getStr();
+      const className = removeEscape(token.getStr());
       const classDefinition = input.scope.findObjectDefinition(className);
       if (classDefinition === undefined && dataObjectBeforeStaticArrow(input, token)) {
         return VoidType.get(CheckSyntaxKey);

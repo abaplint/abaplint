@@ -7,6 +7,7 @@ import {BasicTypes} from "../basic_types";
 import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {Let} from "./let";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Cast {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, targetType: AbstractType | undefined): AbstractType {
@@ -26,7 +27,7 @@ export class Cast {
     let tt: AbstractType | undefined = undefined;
 
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
-    const typeName = typeExpression?.concatTokens();
+    const typeName = typeExpression && removeEscape(typeExpression.concatTokens());
     if (typeName === undefined) {
       const message = "Cast, child TypeNameOrInfer not found";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

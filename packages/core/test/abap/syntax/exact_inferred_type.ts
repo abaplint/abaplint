@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";
 import {ABAPObject} from "../../../src/objects/_abap_object";
@@ -45,6 +45,8 @@ describe("syntax.ts, EXACT # without a target type", () => {
     `CASE EXACT #( i ). WHEN 1. ENDCASE.`,
     `i = abs( EXACT #( p ) ).`,
     `i = strlen( EXACT #( c ) ).`,
+    `i = EXACT #( LET h = '5' IN h ).`,
+    `i = EXACT i( LET k = 5 IN k ).`,
   ];
 
   for (const code of valid) {
@@ -56,5 +58,10 @@ describe("syntax.ts, EXACT # without a target type", () => {
   it("error, unknown argument", () => {
     const issues = runProgram(declarations + `i = i + EXACT #( nonexisting ).`);
     expect(issues[0]?.getMessage()).to.contain(`"nonexisting" not found`);
+  });
+
+  it("error, LET variable used outside of EXACT", () => {
+    const issues = runProgram(declarations + `i = EXACT i( LET k = 5 IN k ) + k.`);
+    expect(issues[0]?.getMessage()).to.contain(`"k" not found`);
   });
 });

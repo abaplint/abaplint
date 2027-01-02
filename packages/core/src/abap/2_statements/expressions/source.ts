@@ -1,7 +1,8 @@
 import {ver, seq, tok, altPrio, optPrio, regex, Expression, starPrio, star, plusPrio, AlsoIn} from "../combi";
 import {WParenLeftW, WParenRightW, WDashW, ParenLeftW, WPlus, WPlusW, Dash, ParenRightW, ParenLeft} from "../../1_lexer/tokens";
 import {CondBody, SwitchBody, ComponentChain, FieldChain, ReduceBody, TypeNameOrInfer, Cast,
-  MethodCallChain, ArithOperator, Cond, Constant, StringTemplate, ConvBody, CorrespondingBody, ValueBody, FilterBody, Arrow} from ".";
+  MethodCallChain, ArithOperator, Cond, Constant, StringTemplate, ConvBody, CorrespondingBody, ValueBody, FilterBody, Arrow, Let,
+  FieldOffset, FieldLength, TableBody} from ".";
 import {Release} from "../../../version";
 import {IStatementRunnable} from "../statement_runnable";
 import {TextElement} from "./text_element";
@@ -21,9 +22,21 @@ export class Source extends Expression {
 
 // below v756 "->*" directly after a functional method call is a syntax error, CAST can be dereferenced
     const dynChain = star(seq(altPrio(dynAttr(), dynComp()), optPrio(Dereference)));
-    const castDeref = seq(Cast, Dereference);
 
-    const method = seq(MethodCallChain, optPrio(altPrio(attr, comp)), deref, dynChain);
+// the data object behind "->*": a component, an offset and length, or an attribute if it is a reference itself
+    const dereferenced = seq(plusPrio(Dereference),
+                             optPrio(altPrio(comp,
+                                             attr,
+                                             TableBody,
+                                             seq(FieldOffset, optPrio(FieldLength)),
+                                             FieldLength)));
+// a dynamic name is possible behind a reference only, "->*-ref->(name)" but not "->*-(name)"
+    const castDeref = seq(Cast, dereferenced, optPrio(seq(dynAttr(), optPrio(Dereference), dynChain)));
+
+    const afterMethod = seq(optPrio(altPrio(attr, comp)), optPrio(ver(Release.v756, dereferenced)), dynChain);
+    const method = seq(MethodCallChain, afterMethod);
+// tried before castDeref, which would leave the parentheses of the call
+    const castDerefMethod = seq(new MethodCallChain(true), afterMethod);
 
     const rparen = tok(WParenRightW);
     const rparenNoSpace = altPrio(tok(ParenRightW), tok(WParenRightW));
@@ -60,7 +73,8 @@ export class Source extends Expression {
                                          ")"));
 
 // BIT-NOT can be repeated, "BIT-NOT BIT-NOT a"
-    const prefix = altPrio(tok(WPlus), plusPrio("BIT-NOT"));
+    const bitNots = plusPrio("BIT-NOT");
+    const prefix = altPrio(tok(WPlus), bitNots);
 
     const old = seq(optPrio(prefix), altPrio(Constant,
                                              StringTemplate,
@@ -68,6 +82,7 @@ export class Source extends Expression {
                                              bool,
                                              boolx,
                                              bitSet,
+                                             castDerefMethod,
                                              castDeref,
                                              method,
                                              seq(FieldChain, deref),
@@ -119,6 +134,7 @@ export class Source extends Expression {
     const exact = ver(Release.v740sp02, seq("EXACT",
                                             TypeNameOrInfer,
                                             tok(ParenLeftW),
+                                            optPrio(Let),
                                             Source,
                                             rparen,
                                             optPrio(after)), {also: AlsoIn.OpenABAP});
@@ -140,8 +156,11 @@ export class Source extends Expression {
 
     const prefix1 = altPrio(tok(WDashW), tok(WPlusW));
 
+// a reference is not possible as the operand of BIT-NOT
+    const negated = seq(bitNots, altPrio(filter, corr, conv, value, cond, exact, swit, reduce));
+
     const ret = seq(starPrio(prefix1),
-                    altPrio(filter, reff, corr, conv, value, cond, exact, swit, reduce, old));
+                    altPrio(filter, reff, corr, conv, value, cond, exact, swit, reduce, negated, old));
 
     return ret;
   }

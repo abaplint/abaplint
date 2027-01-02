@@ -5,7 +5,7 @@ import {Target} from "../expressions/target";
 import {StatementSyntax} from "../_statement_syntax";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {AbstractType} from "../../types/basic/_abstract_type";
-import {IntegerType, StructureType, TableKeyType, TableType} from "../../types/basic";
+import {IntegerType, StructureType, TableAccessType, TableKeyType, TableType} from "../../types/basic";
 import {InlineData} from "../expressions/inline_data";
 import {TypeUtils} from "../_type_utils";
 
@@ -89,7 +89,11 @@ export class Replace implements StatementSyntax {
         {name: "LENGTH", type: IntegerType.get()},
       ], "REPL_RESULT", "REPL_RESULT");
       if (node.findDirectTokenByText("ALL") !== undefined) {
-        return new TableType(type, {withHeader: false, keyType: TableKeyType.default}, "REPL_RESULT_TAB");
+        return new TableType(type, {
+          withHeader: false,
+          keyType: TableKeyType.default,
+          primaryKey: {name: "primary_key", type: TableAccessType.standard, isUnique: false, keyFields: []},
+        }, "REPL_RESULT_TAB");
       }
       return type;
     }

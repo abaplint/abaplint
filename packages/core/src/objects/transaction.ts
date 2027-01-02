@@ -4,6 +4,7 @@ import {xmlToArray} from "../xml_utils";
 export class Transaction extends AbstractObject {
   private parsedXML: {
     description?: string,
+    descriptionLanguage?: string,
     programName?: string,
     cinfo?: string,
     textsTranslations?: {language: string, description?: string}[],
@@ -42,6 +43,12 @@ export class Transaction extends AbstractObject {
     return this.parsedXML?.description;
   }
 
+  /** the language of getDescription(), as in the XML, eg. "E" */
+  public getDescriptionLanguage(): string | undefined {
+    this.parse();
+    return this.parsedXML?.descriptionLanguage;
+  }
+
   public getTextsTranslations() {
     this.parse();
     return this.parsedXML?.textsTranslations;
@@ -62,6 +69,7 @@ export class Transaction extends AbstractObject {
     }
 
     this.parsedXML.description = values.TSTCT?.TTEXT;
+    this.parsedXML.descriptionLanguage = values.TSTCT?.SPRSL;
     this.parsedXML.programName = values.TSTC?.PGMNA;
     this.parsedXML.cinfo = values.TSTC?.CINFO;
 

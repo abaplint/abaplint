@@ -12,6 +12,7 @@ import {TypedIdentifier} from "../types/_typed_identifier";
 import {Visibility} from "../4_file_information/visibility";
 import {IReferenceExtras} from "./_reference";
 import {ClassDefinition} from "../types";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // todo, think some of the public methods can be made private
 // todo: changet this class to static? for performance
@@ -43,7 +44,7 @@ export class ObjectOriented {
       const [compInterface, compName] = alias.getComponent().split("~");
       const compDef = this.scope.findObjectDefinition(compInterface);
       const n = name + "~" + alias.getName();
-      const attribute = this.searchAttributeName(compDef, compName) ?? this.searchConstantName(compDef, compName);
+      const attribute = this.searchAttributeOrConstant(compDef, compName);
       if (attribute) {
         this.scope.addNamedIdentifier(n, attribute);
         continue;
@@ -73,17 +74,10 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getAttributes()!.findByName(comp.split("~")[1]);
+        const found = this.searchAttributeOrConstant(idef, comp.split("~")[1]);
         if (found) {
           this.scope.addNamedIdentifier(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedAttributes(def, true);
       }
     }
   }
@@ -96,17 +90,10 @@ export class ObjectOriented {
       const comp = alias.getComponent();
       const idef = this.scope.findInterfaceDefinition(comp.split("~")[0]);
       if (idef) {
-        const found = idef.getTypeDefinitions()!.getByName(comp.split("~")[1]);
+        const found = this.searchTypeName(idef, comp.split("~")[1]);
         if (found) {
-          this.scope.addType(found);
+          this.scope.addTypeNamed(alias.getName(), found);
         }
-      }
-    }
-    const superName = classDefinition.getSuperClass();
-    if (superName !== undefined) {
-      const def = this.scope.findClassDefinition(superName);
-      if (def) {
-        this.addAliasedTypes(def, true);
       }
     }
   }
@@ -163,7 +150,7 @@ export class ObjectOriented {
     if (className === undefined) {
       throw new Error("findClassName, unexpected node type");
     }
-    return className.getFirstToken().getStr();
+    return removeEscape(className.getFirstToken().getStr());
   }
 
   public findInterfaces(cd: IClassDefinition | IInterfaceDefinition): readonly {name: string, partial: boolean}[] {
@@ -311,6 +298,35 @@ export class ObjectOriented {
     return message;
   }
 
+  /** can the class enclosing change a READ-ONLY attribute reached via def, the static type of the reference or the class
+   * in front of "=>"? Only if def is the class itself or one of its super classes, or grants it friendship. An attribute
+   * reached via a subclass, a class that only inherits the friendship, or an interface reference cannot be changed */
+  public canChangeReadOnly(def: IClassDefinition | IInterfaceDefinition, enclosing: string | undefined): boolean {
+    if (enclosing === undefined) {
+      return this.scope.isOutsideOO() === false;
+    } else if (!(def instanceof ClassDefinition)) {
+      return false;
+    }
+
+    const name = def.getName().toUpperCase();
+    const visited = new Set<string>();
+    let current: string | undefined = enclosing.toUpperCase();
+    while (current !== undefined && visited.has(current) === false) {
+      if (current === name) {
+        return true;
+      }
+      visited.add(current);
+      const cdef = this.scope.findClassDefinition(current);
+      if (cdef === undefined) {
+        // an unknown super class, it might inherit from def
+        return true;
+      }
+      current = cdef.getSuperClass()?.toUpperCase();
+    }
+
+    return this.hasFriendship(def, enclosing);
+  }
+
   // the class declaring the attribute or constant, searched from def up through the super classes
   public findAttributeOwner(
     def: IClassDefinition | IInterfaceDefinition | undefined,
@@ -318,6 +334,25 @@ export class ObjectOriented {
 
     return this.findDeclaringClass(def, c => c.getAttributes().getAll().includes(found as ClassAttribute)
       || c.getAttributes().getConstants().includes(found as ClassConstant));
+  }
+
+  /** visibility issue for a component reached via an alias declared in def or one of its super classes,
+   * undefined if the name is not an alias or the alias can be accessed */
+  public aliasNotVisible(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string,
+    enclosing: string | undefined): string | undefined {
+
+    if (name.includes("~")) {
+      return undefined;
+    }
+    const upper = name.toUpperCase();
+    const owner = this.findDeclaringClass(def, c => c.getAliases().some(a => a.getName().toUpperCase() === upper));
+    const alias = owner?.getAliases().find(a => a.getName().toUpperCase() === upper);
+    if (alias === undefined) {
+      return undefined;
+    }
+    return this.memberNotVisible(alias.getVisibility(), def, owner, enclosing);
   }
 
   /** def or the first of its super classes for which declares is true, undefined for an interface,
@@ -474,8 +509,8 @@ export class ObjectOriented {
     }
 
     if (name.includes("~")) {
-      const interfaceName = name.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName.toUpperCase())) {
+      const interfaceName = name.split("~")[0].toUpperCase();
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchTypeName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
@@ -516,7 +551,7 @@ export class ObjectOriented {
 
     if (name.includes("~")) {
       const interfaceName = upper.split("~")[0];
-      if (def.getImplementing().some((a) => a.name.toUpperCase() === interfaceName)) {
+      if (this.listInterfacesRecursive(def).includes(interfaceName)) {
         return this.searchConstantName(this.scope.findInterfaceDefinition(interfaceName), name.split("~")[1]);
       }
     }
@@ -527,6 +562,14 @@ export class ObjectOriented {
     }
 
     return undefined;
+  }
+
+  /** also finds it via the name of an alias, "ALIASES a FOR lif~b", where b is an alias declared in lif */
+  public searchAttributeOrConstant(
+    def: IClassDefinition | IInterfaceDefinition | undefined,
+    name: string | undefined): ClassAttribute | ClassConstant | undefined {
+
+    return this.searchAttributeName(def, name) ?? this.searchConstantName(def, name);
   }
 
   // search in via super class, interfaces and aliases
@@ -640,6 +683,8 @@ export class ObjectOriented {
           this.scope.addType(t.type);
         }
       }
+      this.addAliasedAttributes(cdef, true);
+      this.addAliasedTypes(cdef, true);
       ignore.push(...this.fromInterfaces(cdef, ignore));
       sup = cdef.getSuperClass();
     }

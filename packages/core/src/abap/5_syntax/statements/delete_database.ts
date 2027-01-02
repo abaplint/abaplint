@@ -18,9 +18,7 @@ export class DeleteDatabase implements StatementSyntax {
       Source.runSyntax(s, input);
     }
 
-    for (const d of node.findAllExpressions(Expressions.Dynamic)) {
-      Dynamic.runSyntax(d, input);
-    }
+    Dynamic.runDatabaseChange(node, input);
 
     for (const compare of node.findAllExpressions(Expressions.SQLCompare)) {
       const sqlin = compare.findDirectExpression(Expressions.SQLIn);

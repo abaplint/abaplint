@@ -18,7 +18,6 @@ export class InsertInternal implements IStatement {
 
     const to = seq("TO", Source);
     const from = seq("FROM", Source);
-    const fromTo = opt(per(from, to));
     const step = ver(Release.v757, seq("STEP", Source), {also: AlsoIn.OpenABAP});
     const usingKey = seq("USING KEY", altPrio(SimpleName, Dynamic));
 
@@ -28,11 +27,10 @@ export class InsertInternal implements IStatement {
 
     const lines = seq("LINES OF",
                       target,
-                      opt(fromTo),
-                      opt(step),
-                      opt(usingKey));
+                      opt(per(from, to, step, usingKey)));
 
-    const src = alt(SimpleSource4, ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}));
+// Source first, SimpleSource4 reads the condition of "xsdbool( a = b )" as the parameters of a method call
+    const src = alt(ver(Release.v740sp02, Source, {also: AlsoIn.OpenABAP}), SimpleSource4);
 
     const tab = seq("TABLE", Source);
 

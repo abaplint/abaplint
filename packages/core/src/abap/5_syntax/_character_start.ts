@@ -15,6 +15,29 @@ export function columns(structure: StructureType): IStructureComponent[] {
   return structure.getComponents().filter(c => c.asInclude !== true);
 }
 
+/** The types of the columns as they are laid out: the components of an INCLUDE TYPE or INCLUDE STRUCTURE
+ * are aligned like a substructure, so each include is one structure here */
+export function layoutColumns(structure: StructureType): AbstractType[] {
+  const all = columns(structure);
+  const ret: AbstractType[] = [];
+  let i = 0;
+  while (i < all.length) {
+    const include = all[i].includes?.[0];
+    if (include === undefined) {
+      ret.push(all[i].type);
+      i++;
+      continue;
+    }
+    const group: IStructureComponent[] = [];
+    while (i < all.length && all[i].includes?.[0] === include) {
+      group.push({...all[i], includes: all[i].includes!.slice(1)});
+      i++;
+    }
+    ret.push(new StructureType(group));
+  }
+  return ret;
+}
+
 /** The length of the character-like initial part of a flat structure which also has other components:
  * the fields of type c, n, d and t in front of the first other one. A single field of type c, and an
  * offset or length, can access this part. Returns undefined for a purely character-like structure,
@@ -89,8 +112,7 @@ export function characterStartSubstring(
 
 function initialPart(structure: StructureType): {length: number, complete: boolean} {
   let length = 0;
-  for (const component of columns(structure)) {
-    const type = component.type;
+  for (const type of layoutColumns(structure)) {
     if (type instanceof CharacterType || type instanceof NumericType) {
       length += type.getLength();
     } else if (type instanceof DateType) {

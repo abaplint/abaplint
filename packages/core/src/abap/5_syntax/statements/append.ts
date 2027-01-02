@@ -8,13 +8,19 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "../expressions/inline_fs";
 import {FSTarget} from "../expressions/fstarget";
 import {StatementSyntax} from "../_statement_syntax";
+import {checkDynamicKeyNames} from "../_using_key";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {TypeUtils} from "../_type_utils";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
 
 // todo: issue error for short APPEND if the source is without header line
 export class Append implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     let targetType: AbstractType | undefined = undefined;
 
@@ -55,6 +61,11 @@ export class Append implements StatementSyntax {
       const rowType = tableType instanceof TableType ? tableType.getRowType() : tableType;
       if (assigning) {
         FSTarget.runSyntax(assigning, input, InlineFS.typeForTableRow(rowType));
+        // with CASTING the row takes the type of the field symbol
+        const casting = node.findDirectTokenByText("CASTING") !== undefined;
+        if (casting === false && checkFieldSymbolTyping(assigning, rowType, input)) {
+          return;
+        }
       } else if (reference) {
         referenceInto(reference, rowType, input);
       }
@@ -90,9 +101,11 @@ export class Append implements StatementSyntax {
       } else if (targetType instanceof VoidType) {
         rowType = targetType;
       }
-      let sourceType = Source.runSyntax(source, input, rowType);
+      // the operand of LINES OF is a table, it gives no type to "#"
+      const lines = node.findDirectTokenByText("LINES") !== undefined;
+      let sourceType = Source.runSyntax(source, input, lines ? undefined : rowType);
 
-      if (node.findDirectTokenByText("LINES")) {
+      if (lines) {
         // hmm, checking only the row types are compatible will not check the table type, e.g. sorted or hashed
         // a generically typed dref->* is checked at runtime, except FROM idx1 TO idx2, which expect an index table
         const genericLines = sourceType instanceof DataType

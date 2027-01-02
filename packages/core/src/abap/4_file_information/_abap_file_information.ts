@@ -47,6 +47,9 @@ export interface InfoMethodDefinition {
   isDefaultFail: boolean,
   visibility: Visibility,
   parameters: InfoMethodParameter[],
+  /** the classes of the RAISING addition */
+  raising: string[],
+  /** the classic exceptions, the names of the EXCEPTIONS addition */
   exceptions: string[],
 }
 

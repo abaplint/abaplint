@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 // a data element of the dictionary type FLTP is a floating point number like a field of type f
 

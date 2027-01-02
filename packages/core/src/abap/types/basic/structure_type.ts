@@ -1,10 +1,25 @@
 import {AbstractType} from "./_abstract_type";
 
+/** One INCLUDE TYPE or INCLUDE STRUCTURE statement, or one .INCLUDE or append of a dictionary structure,
+ * each of them is a separate object */
+export interface IStructureInclude {
+  /** the name of the included type or structure, as written */
+  readonly name: string;
+  /** the included structure, with the names of the components before a suffix is added, and without the
+   * name of the group */
+  readonly type: StructureType;
+  /** true for an append of a dictionary structure */
+  readonly append?: boolean;
+}
+
 export interface IStructureComponent {
   name: string;
   type: AbstractType;
   asInclude?: boolean;
   suffix?: string;
+  /** the includes the component comes from, outermost first; the components of one include are aligned
+   * like a substructure. The name of a group, asInclude, has the include it stands for as the last one */
+  includes?: readonly IStructureInclude[];
 }
 
 export class StructureType extends AbstractType {

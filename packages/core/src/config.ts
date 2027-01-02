@@ -7,18 +7,10 @@ import * as JSON5 from "json5";
 // assumption: this class is immutable
 export class Config implements IConfiguration {
   private readonly config: IConfig;
+  /** default rule configuration as JSON, building it is expensive, so its only done once */
+  private static defaultRules: string | undefined = undefined;
 
   public static getDefault(ver?: VersionOldOrNew, langVer?: LanguageVersion): Config {
-    const rules: any = {};
-
-    const sorted = ArtifactsRules.getRules().sort((a, b) => {
-      return a.getMetadata().key.localeCompare(b.getMetadata().key);
-    });
-
-    for (const rule of sorted) {
-      rules[rule.getMetadata().key] = rule.getConfig();
-    }
-
     const version: VersionOldOrNew =
       langVer !== undefined
         ? {
@@ -65,10 +57,27 @@ export class Config implements IConfiguration {
         ambigiousVoids: [],
         globalMacros: [],
       },
-      rules: rules,
+      rules: JSON.parse(Config.getDefaultRules()),
     };
 
     return new Config(JSON.stringify(config));
+  }
+
+  private static getDefaultRules(): string {
+    if (this.defaultRules === undefined) {
+      const rules: any = {};
+
+      const sorted = ArtifactsRules.getRules().sort((a, b) => {
+        return a.getMetadata().key.localeCompare(b.getMetadata().key);
+      });
+
+      for (const rule of sorted) {
+        rules[rule.getMetadata().key] = rule.getConfig();
+      }
+
+      this.defaultRules = JSON.stringify(rules);
+    }
+    return this.defaultRules;
   }
 
   public getEnabledRules(): IRule[] {
@@ -83,7 +92,12 @@ export class Config implements IConfiguration {
         } else if (ruleConfig === true) { // "rule": true
           rules.push(rule);
         } else if (typeof ruleConfig === "object") { // "rule": { ...config }
-          rule.setConfig(ruleConfig);
+          if (this.config.global?.ruleOptionDefaults === true) {
+            // an option the object leaves out keeps the rule's default, see #4708
+            rule.setConfig({...(rule.getConfig() as unknown as object), ...ruleConfig});
+          } else {
+            rule.setConfig(ruleConfig);
+          }
           rules.push(rule);
         }
       }
@@ -92,13 +106,49 @@ export class Config implements IConfiguration {
     return rules;
   }
 
+  /** Names in "rules" which are not a rule, these are ignored. A name set to false is not returned, nothing is lost */
+  public getUnknownRules(): string[] {
+    const known = new Set(ArtifactsRules.getRules().map(r => r.getMetadata().key));
+    const rules: {[key: string]: unknown} = this.config["rules"] ?? {};
+    return Object.keys(rules).filter(key => rules[key] !== false && known.has(key) === false);
+  }
+
+  /** Options in the rule config objects which the rule does not have, these are ignored.
+   * "optionOf" is the only rule which has an option of that name, if there is exactly one */
+  public getUnknownRuleOptions(): {rule: string, option: string, optionOf?: string}[] {
+    const ret: {rule: string, option: string, optionOf?: string}[] = [];
+    const known = ArtifactsRules.getRules().map(r => {
+      return {key: r.getMetadata().key, options: Object.keys(r.getConfig() as unknown as object)};
+    });
+
+    for (const rule of known) {
+      const ruleConfig = this.config["rules"]?.[rule.key];
+      if (typeof ruleConfig !== "object" || ruleConfig === null) {
+        continue;
+      }
+      for (const option of Object.keys(ruleConfig)) {
+        if (rule.options.includes(option) === false) {
+          const others = known.filter(k => k.options.includes(option));
+          ret.push({rule: rule.key, option, optionOf: others.length === 1 ? others[0].key : undefined});
+        }
+      }
+    }
+
+    return ret;
+  }
+
   public constructor(json: string) {
     // huh, hack
     if (JSON5.parse === undefined) {
       // @ts-ignore
       JSON5.parse = JSON5.default.parse;
     }
-    this.config = JSON5.parse(json);
+    try {
+      // much faster than JSON5, and the default configuration is always plain JSON
+      this.config = JSON.parse(json);
+    } catch {
+      this.config = JSON5.parse(json);
+    }
 
     if (this.config.global === undefined) {
       this.config.global = Config.getDefault().getGlobal();

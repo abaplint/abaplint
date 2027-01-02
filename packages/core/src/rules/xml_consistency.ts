@@ -10,8 +10,7 @@ import {XMLParser, XMLValidator} from "fast-xml-parser";
 import {Severity} from "../severity";
 import {unescape, xmlToArray} from "../xml_utils";
 import * as Statements from "../abap/2_statements/statements";
-import {Comment} from "../abap/2_statements/statements/_statement";
-import {AbstractToken} from "../abap/1_lexer/tokens/abstract_token";
+import {abapDocBefore, shorttexts} from "./_abapdoc";
 
 const ABAPGIT_ATTRIBUTES: [string, RegExp][] = [
   ["version", /<abapGit\b[^>]*\bversion="([^"]+)"/],
@@ -176,39 +175,19 @@ export class XMLConsistency implements IRule {
     if (index < 0) {
       return [];
     }
-    const block: AbstractToken[] = [];
-    let row = statements[index].getStart().getRow();
-    for (let i = index - 1; i >= 0; i--) {
-      const token = statements[i].getFirstToken();
-      if (!(statements[i].get() instanceof Comment) || token.getStr().startsWith(`"!`) === false
-          || token.getStart().getRow() !== row - 1) {
-        break;
-      }
-      block.unshift(token);
-      row = token.getStart().getRow();
-    }
-    if (block.length === 0) {
-      return [];
-    }
-
-    const text = block.map(t => t.getStr().substring(2)).join("\n");
-    const match = /<p\s([^>]*)>([\s\S]*?)<\/p>/gi;
-    let found: RegExpExecArray | null;
-    while ((found = match.exec(text)) !== null) {
-      const attributes = found[1];
-      if (/class\s*=\s*"shorttext\s+synchronized"/i.test(attributes) === false) {
+    for (const found of shorttexts(abapDocBefore(statements, index))) {
+      if (found.synchronized === false) {
         continue;
       }
-      const lang = attributes.match(/lang\s*=\s*"([^"]*)"/i)?.[1].toLowerCase();
+      const lang = found.attributes.match(/lang\s*=\s*"([^"]*)"/i)?.[1].toLowerCase();
       if (lang !== undefined && language !== "" && XMLConsistency.languages[lang] !== language) {
         continue;
       }
-      const shorttext = this.decodeHtml(found[2].replace(/\s+/g, " ").trim());
+      const shorttext = this.decodeHtml(found.text);
       if (shorttext !== description) {
-        const token = block[text.substring(0, found.index).split("\n").length - 1];
         const message = `Shorttext synchronized "${shorttext}" differs from the description in the XML "${description}", ` +
           `activation writes the shorttext into the description`;
-        return [Issue.atToken(abapFile, token, message, this.getMetadata().key, this.conf.severity)];
+        return [Issue.atToken(abapFile, found.token, message, this.getMetadata().key, this.conf.severity)];
       }
     }
     return [];

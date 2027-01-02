@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti, runProgram} from "./syntax";
+import {runMulti, runProgram} from "./_syntax_utils";
 
 // a data object passed to a by-reference IMPORTING parameter with a complete elementary type must be compatible
 const header = `
@@ -335,7 +335,7 @@ lcl=>take_dec( inline ).`);
   });
 
   it("offset and length", () => {
-    expectNothing(`lcl=>take_num( num6+0(4) ).`);
+    expectNothing(`lcl=>take_num( num6+0(6) ).`);
   });
 
   it("void formal and void actual", () => {

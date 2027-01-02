@@ -5,6 +5,7 @@ import {StatementSyntax} from "../_statement_syntax";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {ScopeType} from "../_scope_type";
 import {SyntaxInput} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Tables implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -13,7 +14,8 @@ export class Tables implements StatementSyntax {
       return undefined;
     }
 
-    let name = nameToken.getStr();
+    const identifierName = removeEscape(nameToken.getStr());
+    let name = identifierName;
     if (name.startsWith("*")) {
       name = name.substring(1);
     }
@@ -26,7 +28,7 @@ export class Tables implements StatementSyntax {
 
       if (input.scope.getType() === ScopeType.Form || input.scope.getType() === ScopeType.FunctionModule) {
         // hoist TABLES definitions to global scope
-        input.scope.addNamedIdentifierToParent(nameToken.getStr(),
+        input.scope.addNamedIdentifierToParent(identifierName,
                                                new TypedIdentifier(nameToken, input.filename, found.type, [IdentifierMeta.Tables]));
       } else {
         input.scope.addIdentifier(new TypedIdentifier(nameToken, input.filename, found.type, [IdentifierMeta.Tables]));

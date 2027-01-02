@@ -722,4 +722,47 @@ describe("Table Type, parse XML", () => {
     expect(type.isGeneric()).to.equal(false);
   });
 
+  describe("initial size", () => {
+    async function initialSize(occurs: string): Promise<number | undefined> {
+      const xml = `<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_TTYP" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD40V>
+    <TYPENAME>ZTEST</TYPENAME>
+    <DDLANGUAGE>E</DDLANGUAGE>
+    <DATATYPE>CHAR</DATATYPE>
+    <LENG>000010</LENG>
+    ${occurs}
+    <ACCESSMODE>T</ACCESSMODE>
+    <KEYDEF>D</KEYDEF>
+    <KEYKIND>N</KEYKIND>
+    <DDTEXT>test</DDTEXT>
+   </DD40V>
+  </asx:values>
+ </asx:abap>
+</abapGit>`;
+
+      const reg = new Registry().addFile(new MemoryFile("ztest.ttyp.xml", xml));
+      await reg.parseAsync();
+      const ttyp = reg.getFirstObject()! as Objects.TableType;
+
+      const type = ttyp.parseType(reg);
+      expect(type).to.be.instanceof(Types.TableType);
+      return (type as Types.TableType).getOptions().initialSize;
+    }
+
+    it("OCCURS, with leading zeros", async () => {
+      expect(await initialSize("<OCCURS>00050</OCCURS>")).to.equal(50);
+    });
+
+    it("no OCCURS", async () => {
+      expect(await initialSize("")).to.equal(undefined);
+    });
+
+    it("OCCURS zero, same as no OCCURS", async () => {
+      expect(await initialSize("<OCCURS>00000</OCCURS>")).to.equal(undefined);
+    });
+  });
+
 });
