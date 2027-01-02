@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, INSERT INTO itab INDEX converts the work area to the row type", () => {
   const program = (statement: string): string => `

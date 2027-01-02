@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const declarations = `
 TYPES: BEGIN OF ty_c, a TYPE c LENGTH 2, b TYPE c LENGTH 3, END OF ty_c.
