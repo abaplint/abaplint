@@ -5,9 +5,10 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {ComponentCond} from "./component_cond";
 import {ComponentCompare} from "./component_compare";
-import {StructureType, TableType} from "../../types/basic";
+import {StructureType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {ITableKey, TableAccessType, TableKeyType} from "../../types/basic/table_type";
 import {TypeUtils} from "../_type_utils";
+import {elementaryComponents} from "../_itab_where";
 
 // FILTER type( itab [EXCEPT] [USING KEY key] [IN ftab [USING KEY key]] WHERE c1 op f1 [AND c2 op f2 ...] )
 export class FilterBody {
@@ -125,17 +126,22 @@ export class FilterBody {
       return;
     }
 
-    const keyFields = this.keyFields(key, table);
-    if (keyFields === undefined) {
-      return;
-    }
-    // a structured component stands for its elementary components, in key and condition alike
+    // a structured component, the group of an include and table_line stand for their elementary components,
+    // in key and condition alike
     const rowType = table.getRowType();
-    const keyLeaves = keyFields.flatMap(f => this.leaves(f, rowType));
+    const keyLeaves = key.keyFields.flatMap(f => elementaryComponents(f.toUpperCase(), rowType));
     const covered: string[] = [];
     for (let i = 0; i < names.length; i++) {
-      const leaves = this.leaves(names[i], rowType);
-      if (leaves.some(l => keyLeaves.includes(l) === false)) {
+      const leaves = elementaryComponents(names[i], rowType);
+      const type = ftabKey ? operands[i].sourceType : operands[i].fieldType;
+      if ((type instanceof VoidType || type instanceof UnknownType) && leaves.includes(names[i]) === false) {
+        // a component of something not known
+        return;
+      } else if (withTable === false && names[i] === "TABLE_LINE" && rowType instanceof StructureType) {
+        const message = "FILTER, table_line of a structured line cannot be compared with an operand";
+        input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
+        return;
+      } else if (leaves.some(l => keyLeaves.includes(l) === false)) {
         const message = `FILTER, "${names[i].toLowerCase()}" is not a component of key "${key.name}" of "${tableName}"`;
         input.issues.push(syntaxIssue(input, compares[i].getFirstToken(), message));
         return;
@@ -157,36 +163,6 @@ export class FilterBody {
       const message = `FILTER, the hashed key "${key.name}" of "${tableName}" is only possible with =`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
     }
-  }
-
-  // the elementary components of a component of the row, "S" of a structure with A and B is "S-A" and "S-B"
-  private static leaves(name: string, rowType: AbstractType): string[] {
-    let type: AbstractType | undefined = rowType;
-    for (const part of name.split("-")) {
-      type = type instanceof StructureType ? type.getComponentByName(part) : undefined;
-    }
-    return type instanceof StructureType ? this.expand(name, type) : [name];
-  }
-
-  private static expand(name: string, type: StructureType): string[] {
-    return type.getComponents().flatMap(c => {
-      const sub = name + "-" + c.name.toUpperCase();
-      return c.type instanceof StructureType ? this.expand(sub, c.type) : [sub];
-    });
-  }
-
-  // a table_line key of a structured line is made of its components, undefined if they are not flat
-  private static keyFields(key: ITableKey, table: TableType): string[] | undefined {
-    const keyFields = key.keyFields.map(f => f.toUpperCase());
-    const rowType = table.getRowType();
-    if (keyFields.length !== 1 || keyFields[0] !== "TABLE_LINE" || !(rowType instanceof StructureType)) {
-      return keyFields;
-    }
-    const components = rowType.getComponents();
-    if (components.some(c => c.type instanceof StructureType || c.type instanceof TableType)) {
-      return undefined;
-    }
-    return components.map(c => c.name.toUpperCase());
   }
 
   // the USING KEY in front of IN is for itab, the one behind IN for ftab

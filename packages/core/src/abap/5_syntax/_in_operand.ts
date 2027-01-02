@@ -41,7 +41,8 @@ function inferredKeyword(source: ExpressionNode): string | undefined {
   return undefined;
 }
 
-function hasOwnType(source: ExpressionNode | undefined): boolean {
+/** false for a constructor expression with #, "CORRESPONDING #( ... )" */
+export function hasOwnType(source: ExpressionNode | undefined): boolean {
   return source === undefined || inferredKeyword(source) === undefined;
 }
 

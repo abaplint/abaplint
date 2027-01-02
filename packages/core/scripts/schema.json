@@ -998,6 +998,33 @@
       },
       "type": "object"
     },
+    "ChangingPassedTwiceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportPossible": {
+          "description": "Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime, eg. for field symbols and data references. This can report calls that are fine.",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportPossible"
+      ],
+      "type": "object"
+    },
     "ChangingSortedLineConf": {
       "additionalProperties": false,
       "properties": {
@@ -3951,6 +3978,17 @@
                 }
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
+            },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
             },
             "changing_sorted_line": {
               "anyOf": [
@@ -7141,6 +7179,17 @@
                 }
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
+            },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
             },
             "changing_sorted_line": {
               "anyOf": [
