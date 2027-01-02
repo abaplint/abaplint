@@ -19,6 +19,8 @@ import {INode} from "./abap/nodes/_inode";
 import {CurrentScope} from "./abap/5_syntax/_current_scope";
 import * as Objects from "./objects";
 import {AbstractToken} from "./abap/1_lexer/tokens/abstract_token";
+import {Lexer} from "./abap/1_lexer/lexer";
+import {IABAPLexerResult} from "./abap/1_lexer/lexer_result";
 import * as Statements from "./abap/2_statements/statements";
 import * as Expressions from "./abap/2_statements/expressions";
 import * as ExpressionsCDS from "./cds/expressions";
@@ -86,6 +88,6 @@ export {Issue, Config, Version, LanguageVersion, ABAPRelease, Release, releaseAt
   AbstractFile,
   IMethodDefinition, DDLParser, DDLKind, IDDLParserResult, IDDLParserResultField, LanguageServerTypes, CDSParser, ExpressionsCDS,
   ABAPParser, IABAPParserOptions, IABAPParserResult,
-  Tokens, ABAPObject, SyntaxLogic, SpaghettiScope, IdentifierMeta, RulesRunner,
+  Lexer, IABAPLexerResult, Tokens, ABAPObject, SyntaxLogic, SpaghettiScope, IdentifierMeta, RulesRunner,
   CurrentScope, IRegistry, IRegistryLookup, Position, PrettyPrinter, Renamer as Rename,
   Diagnostics, IRenameSettings, Info, Visibility, Severity, RuleTag, LSPEdit};
