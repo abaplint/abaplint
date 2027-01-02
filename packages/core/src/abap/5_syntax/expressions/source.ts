@@ -7,8 +7,7 @@ import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
-import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
-import {EnumType} from "../../types/basic/enum_type";
+import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {StringTemplate} from "./string_template";
@@ -26,9 +25,10 @@ import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
-import {calculationOf, checkBitArithmetic} from "../_bit_arithmetic";
+import {checkBitArithmetic} from "../_bit_arithmetic";
 import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_character_function_operand";
 import {prepareExact, recordOperandType} from "../_exact";
+import {inferGenericConv} from "../_generic_conv";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {inferredType, offsetLengthType} from "./_substring";
@@ -198,7 +198,8 @@ export class Source {
         case "CONV":
         {
           const foundType = this.determineType(node, input, targetType);
-          const bodyType = ConvBody.runSyntax(node.findDirectExpression(Expressions.ConvBody)!, input, foundType);
+          const body = node.findDirectExpression(Expressions.ConvBody)!;
+          const bodyType = ConvBody.runSyntax(body, input, foundType);
           const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
           if (TypeUtils.isReference(foundType) && (inferred !== "#" || input.actualParameter !== node)) {
             const message = "CONV: The target type cannot be a reference";
@@ -214,7 +215,7 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           if (foundType?.isGeneric() && bodyType !== undefined) {
-            const derived = this.inferGenericConv(node, foundType, bodyType, input) || bodyType;
+            const derived = inferGenericConv(body, bodyType, foundType, input) ?? bodyType;
             this.addIfInferred(node, input, derived);
             constructed = {type: derived};
             break;
@@ -968,44 +969,6 @@ export class Source {
       }
     }
 
-  }
-
-  /** CONV #( ) at a generic operand position, the type ABAP derives for the # */
-  private static inferGenericConv(node: ExpressionNode, foundType: AbstractType, bodyType: AbstractType,
-                                  input: SyntaxInput): AbstractType | undefined {
-    if (foundType instanceof CLikeType || foundType instanceof CSequenceType) {
-      return input.scope.getDDIC().lookupBuiltinType("STRING");
-    } else if (foundType instanceof XSequenceType) {
-      return input.scope.getDDIC().lookupBuiltinType("XSTRING");
-    } else if (foundType instanceof NumericGenericType || foundType instanceof DecFloatType) {
-      return input.scope.getDDIC().lookupBuiltinType("DECFLOAT34", undefined, undefined, "DECFLOAT34");
-    } else if (foundType instanceof PGenericType) {
-      return this.inferPackedConv(node, bodyType, input);
-    }
-    return undefined;
-  }
-
-  /** CONV #( ) for a parameter of the generic type p. A packed operand keeps its type, every other operand that can be
-   * converted to a number gives a packed number without decimals, its length depends on the type of the operand.
-   * Undefined if the operand cannot be converted, like a bit expression or a structure that is not character-like */
-  private static inferPackedConv(node: ExpressionNode, operandType: AbstractType, input: SyntaxInput): AbstractType | undefined {
-    const source = node.findDirectExpression(Expressions.ConvBody)?.findDirectExpression(Expressions.Source);
-    const operand = TypeUtils.withoutHeader(operandType);
-    if (operand instanceof PackedType || operand instanceof VoidType || operand instanceof UnknownType) {
-      return operand;
-    } else if (operand instanceof EnumType
-        || operand instanceof UTCLongType
-        || new TypeUtils(input.scope).isElementaryForCompare(operand) === false
-        || (source !== undefined && calculationOf(source, input).bit)) {
-      return undefined;
-    }
-    const long = operand instanceof DecFloat16Type
-      || operand instanceof DecFloat34Type
-      || operand instanceof FloatType
-      || operand instanceof FloatingPointType
-      || operand instanceof StringType
-      || ((operand instanceof CharacterType || operand instanceof NumericType) && operand.getLength() > 15);
-    return new PackedType(long ? 16 : 8, 0);
   }
 
   /** "TYPES ty TYPE [STANDARD] TABLE OF row." without any key is generic with respect to the

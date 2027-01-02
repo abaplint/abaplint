@@ -12584,7 +12584,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     lcl=>take( CONV #( lv_name ) ).
   ENDMETHOD.
 ENDCLASS.`;
@@ -12596,7 +12596,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     DATA temp1 TYPE string.
     temp1 = lv_name.
     lcl=>take( temp1 ).
@@ -12614,7 +12614,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     lcl=>take( CONV #( lv_name ) ).
   ENDMETHOD.
 ENDCLASS.`;
@@ -12626,7 +12626,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     DATA temp1 TYPE string.
     temp1 = lv_name.
     lcl=>take( temp1 ).
@@ -12674,7 +12674,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     DATA lv_ok TYPE abap_bool.
     lv_ok = boolc( NOT lcl=>take( CONV #( lv_name ) ) IS INITIAL ).
   ENDMETHOD.
@@ -12687,7 +12687,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_name TYPE c LENGTH 10.
+    DATA lv_name TYPE i.
     DATA lv_ok TYPE abap_bool.
     DATA temp1 TYPE string.
     temp1 = lv_name.
@@ -12699,8 +12699,6 @@ ENDCLASS.`;
 
   it("CONV # for a generic clike parameter, table expression operand", async () => {
     const abap = `
-TYPES char10 TYPE c LENGTH 10.
-
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS take IMPORTING val TYPE clike RETURNING VALUE(rv) TYPE string.
@@ -12708,14 +12706,12 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lt_name TYPE STANDARD TABLE OF char10 WITH DEFAULT KEY.
+    DATA lt_name TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA lv_ok TYPE abap_bool.
     lv_ok = boolc( lcl=>take( CONV #( lt_name[ 1 ] ) ) IS NOT INITIAL ).
   ENDMETHOD.
 ENDCLASS.`;
     const expected = `
-TYPES char10 TYPE c LENGTH 10.
-
 CLASS lcl DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS take IMPORTING val TYPE clike RETURNING VALUE(rv) TYPE string.
@@ -12723,7 +12719,7 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lt_name TYPE STANDARD TABLE OF char10 WITH DEFAULT KEY.
+    DATA lt_name TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA lv_ok TYPE abap_bool.
     DATA temp1 TYPE string.
     FIELD-SYMBOLS <temp1> LIKE LINE OF lt_name.
@@ -12750,8 +12746,8 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_int TYPE i.
-    lcl=>take( CONV #( lv_int ) ).
+    DATA lv_char TYPE c LENGTH 10.
+    lcl=>take( CONV #( lv_char ) ).
   ENDMETHOD.
 ENDCLASS.`;
     const expected = `
@@ -12762,9 +12758,9 @@ ENDCLASS.
 
 CLASS lcl IMPLEMENTATION.
   METHOD take.
-    DATA lv_int TYPE i.
+    DATA lv_char TYPE c LENGTH 10.
     DATA temp1 TYPE decfloat34.
-    temp1 = lv_int.
+    temp1 = lv_char.
     lcl=>take( temp1 ).
   ENDMETHOD.
 ENDCLASS.`;
