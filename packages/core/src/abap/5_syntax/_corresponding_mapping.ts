@@ -56,8 +56,8 @@ export class CorrespondingMapping {
 
   /** reports the first problem only, "sources" are the operand and the lookup table, if there is one */
   public check(sources: readonly (AbstractType | undefined)[], target: AbstractType | undefined): void {
-    if (this.node.findDirectTokenByText("CONTROL") !== undefined
-        || this.node.findDirectTokenByText("ENTITY") !== undefined) {
+    if (this.node.findDirectTokenByText("ENTITY") !== undefined) {
+      // the mapping is defined in the behavior definition
       return;
     }
 

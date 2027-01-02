@@ -22,6 +22,7 @@ import {ObjectOriented} from "../_object_oriented";
 import {ClassConstant} from "../../types/class_constant";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 /** which read-only targets are accepted,
  * "variables": a constant, FINAL( ) variable or importing parameter, but not an attribute or constant behind "->" or "=>",
@@ -84,7 +85,7 @@ export class Target {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return VoidType.get(CheckSyntaxKey);
       }
-      const message = `"${first.getFirstToken().getStr()}" not found, Target`;
+      const message = `"${removeEscape(first.getFirstToken().getStr())}" not found, Target`;
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
     }
@@ -337,6 +338,11 @@ export class Target {
       return ret;
     } else if (node.get() instanceof Expressions.NewObject && node instanceof ExpressionNode) {
       // NEW lcl( )->attr = 1, the attribute of the new instance is written
+      if (node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#") {
+        const message = "NewObject, no type for # in front of ->";
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return VoidType.get(CheckSyntaxKey);
+      }
       return NewObject.runSyntax(node, input, undefined);
     }
 
