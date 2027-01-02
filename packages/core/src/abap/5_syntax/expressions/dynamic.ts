@@ -12,15 +12,24 @@ export class Dynamic {
    * SELECT-OPTIONS, elsewhere it is not */
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, escapable = false): AbstractType | undefined {
 
+    if (escapable === false) {
+      this.checkNotEscaped(node, input);
+    }
+
     const chain = node.findDirectExpression(Expressions.FieldChain);
     if (chain) {
-      if (escapable === false) {
-        checkNotEscaped(chain, input);
-      }
       return FieldChain.runSyntax(chain, input, ReferenceType.DataReadReference);
     }
 
     return undefined;
+  }
+
+  /** reports the escape character in front of the name in the parentheses, "(!name)" */
+  public static checkNotEscaped(node: ExpressionNode, input: SyntaxInput): void {
+    const name = node.getChildren()[1];
+    if (name instanceof ExpressionNode) {
+      checkNotEscaped(name, input);
+    }
   }
 
   /** the names in parentheses of INSERT, MODIFY and DELETE in ABAP SQL. The escape character is not possible for the
