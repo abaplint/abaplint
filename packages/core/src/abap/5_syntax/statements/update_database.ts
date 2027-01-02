@@ -54,7 +54,7 @@ export class UpdateDatabase implements StatementSyntax {
     }
 
     for (const d of Dynamic.findOutsideTableExpressions(node)) {
-      Dynamic.runSyntax(d, input);
+      Dynamic.runSyntax(d, input, true);
     }
 
     checkDatabaseWorkArea(node, dbSource, sourceTypes, input);

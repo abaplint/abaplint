@@ -1,4 +1,6 @@
-import {statementType, statementVersionFail} from "../_utils";
+import {expect} from "chai";
+import {getStatements, statementType, statementVersionFail} from "../_utils";
+import {ExpressionNode} from "../../../src/abap/nodes";
 import * as Statements from "../../../src/abap/2_statements/statements";
 import {Release, LanguageVersion} from "../../../src";
 
@@ -44,3 +46,27 @@ const versionsFail = [
 ];
 
 statementVersionFail(versionsFail, "MODIFY");
+
+describe("ModifyLine, the field list ends at the next addition", () => {
+  const exp = (abap: string) => {
+    const statement = getStatements(abap)[0];
+    expect(statement.get()).to.be.instanceof(Statements.ModifyLine);
+    return statement.getChildren().filter(c => c instanceof ExpressionNode).map(c => c.concatTokens());
+  };
+
+  const fields: {abap: string, expected: string[]}[] = [
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 FROM g1 f2 LINE FORMAT INTENSIFIED.", expected: ["2", "f1", "g1", "f2"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 LINE VALUE FROM x.", expected: ["2", "f1", "x"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 f2 FROM g2 INDEX 0.", expected: ["2", "f1", "f2", "g2", "0"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 FIELD FORMAT f1 INPUT OFF.", expected: ["2", "f1", "f1"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 OF PAGE p INDEX i.", expected: ["2", "f1", "p", "i"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE f1 OF CURRENT PAGE.", expected: ["2", "f1"]},
+    {abap: "MODIFY LINE 2 FIELD VALUE line index FROM page.", expected: ["2", "line", "index", "page"]},
+  ];
+
+  for (const {abap, expected} of fields) {
+    it(abap, () => {
+      expect(exp(abap)).to.deep.equal(expected);
+    });
+  }
+});

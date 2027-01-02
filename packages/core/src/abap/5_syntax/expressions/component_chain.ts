@@ -4,10 +4,9 @@ import {VoidType} from "../../types/basic/void_type";
 import {StructureType} from "../../types/basic/structure_type";
 import {ExpressionNode} from "../../nodes";
 import {DataReference, ObjectReferenceType, UnknownType} from "../../types/basic";
-import {ClassDefinition} from "../../types";
-import {IReferenceExtras, ReferenceType} from "../_reference";
-import {ObjectOriented} from "../_object_oriented";
+import {ReferenceType} from "../_reference";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {AttributeName} from "./attribute_name";
 import {ComponentName} from "./component_name";
 
 export class ComponentChain {
@@ -79,28 +78,7 @@ export class ComponentChain {
             return VoidType.get(CheckSyntaxKey);
           }
         } else if (context instanceof ObjectReferenceType) {
-          const id = context.getIdentifier();
-          const def = input.scope.findObjectDefinition(id.getName());
-          if (def === undefined) {
-            const message = id.getName() + " not found in scope";
-            input.issues.push(syntaxIssue(input, child.getFirstToken(), message));
-            return VoidType.get(CheckSyntaxKey);
-          }
-
-          const helper = new ObjectOriented(input.scope);
-          const found = helper.searchAttributeName(def, name);
-
-          context = found?.getType();
-          if (context === undefined) {
-            const message = "Attribute \"" + name + "\" not found";
-            input.issues.push(syntaxIssue(input, child.getFirstToken(), message));
-            return VoidType.get(CheckSyntaxKey);
-          } else {
-            const extra: IReferenceExtras = {
-              ooName: id.getName(),
-              ooType: id instanceof ClassDefinition ? "CLAS" : "INTF"};
-            input.scope.addReference(child.getFirstToken(), found, ReferenceType.DataWriteReference, input.filename, extra);
-          }
+          context = AttributeName.runSyntax(context, child, input, ReferenceType.DataReadReference);
         } else {
           const message = "ComponentChain, not a structure, " + context?.constructor.name;
           input.issues.push(syntaxIssue(input, child.getFirstToken(), message));

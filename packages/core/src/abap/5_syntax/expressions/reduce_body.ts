@@ -9,6 +9,7 @@ import {ReduceNext} from "./reduce_next";
 import {Let} from "./let";
 import {ScopeType} from "../_scope_type";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ReduceBody {
   public static runSyntax(
@@ -84,14 +85,15 @@ export class ReduceBody {
     const assigned = new Set<string>();
     for (const next of node.findDirectExpressions(Expressions.ReduceNext)) {
       for (const target of next.findDirectExpressions(Expressions.SimpleTarget)) {
-        assigned.add(target.getFirstToken().getStr().toUpperCase());
+        assigned.add(removeEscape(target.getFirstToken().getStr()).toUpperCase());
       }
     }
 
     for (const init of node.findDirectExpressions(Expressions.ReduceInitDefinition)) {
-      const name = init.getFirstToken();
-      if (assigned.has(name.getStr().toUpperCase()) === false) {
-        input.issues.push(syntaxIssue(input, name, "INIT variable " + name.getStr() + " must be assigned behind NEXT"));
+      const token = init.getFirstToken();
+      const name = removeEscape(token.getStr());
+      if (assigned.has(name.toUpperCase()) === false) {
+        input.issues.push(syntaxIssue(input, token, "INIT variable " + name + " must be assigned behind NEXT"));
         return;
       }
     }
