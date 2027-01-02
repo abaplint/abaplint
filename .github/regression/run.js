@@ -1,6 +1,7 @@
 'use strict';
 const fs = require("fs");
 const os = require("os");
+const {pathToFileURL} = require("url");
 const util = require("util");
 const childProcess = require("child_process");
 
@@ -80,6 +81,15 @@ const repos = [
   "Sumu-Ning/AES",
 ];
 
+// Dependencies used by many of the repos, these are cloned from GitHub once.
+// Git matches the URLs by prefix, so dont add a repo if its name is the start of the name
+// of another repo, eg. "open-abap/open-abap"
+const mirrors = [
+  "abaplint/deps",
+  "abapGit/abapGit",
+  "open-abap/open-abap-core",
+];
+
 console.dir(repos);
 
 
@@ -153,7 +163,29 @@ async function runRepo(r) {
   console.log("::group::" + r + "\n" + before.stderr + after.stderr + "\n::endgroup::");
 }
 
+// clones the mirrors, and makes all following git commands use them instead of GitHub
+async function setupMirrors() {
+  const folders = await Promise.all(mirrors.map(async (m) => {
+    const folder = "mirrors/" + m + ".git";
+    await exec("git clone --quiet --bare --depth=1 https://github.com/" + m + ".git " + folder);
+    return folder;
+  }));
+
+  mirrors.forEach((m, i) => {
+    // without ".git", so it matches URLs both with and without it
+    const target = pathToFileURL(folders[i]).href.replace(/\.git$/, "");
+    process.env["GIT_CONFIG_KEY_" + i] = "url." + target + ".insteadOf";
+    process.env["GIT_CONFIG_VALUE_" + i] = "https://github.com/" + m;
+  });
+  process.env.GIT_CONFIG_COUNT = mirrors.length + "";
+}
+
 async function runAll() {
+  // only on GitHub Actions, never change how git resolves URLs when running locally
+  if (process.env.GITHUB_ACTIONS === "true") {
+    await setupMirrors();
+  }
+
   const queue = [...repos];
   const worker = async () => {
     while (queue.length > 0) {
