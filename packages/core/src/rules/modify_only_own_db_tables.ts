@@ -8,8 +8,11 @@ import {IObject} from "../objects/_iobject";
 import {ABAPObject} from "../objects/_abap_object";
 import {SyntaxLogic} from "../abap/5_syntax/syntax";
 import {ISpaghettiScope} from "../abap/5_syntax/_spaghetti_scope";
+import {dynamicName} from "./_literal";
 
 export class ModifyOnlyOwnDBTablesConf extends BasicRuleConfig {
+  /** Report dynamic table names whose value is not known. A literal or a constant, eg. DELETE FROM ('ZTAB'),
+   *  is always checked against ownTables like a static name */
   public reportDynamic: boolean = true;
   /** Case insensitve regex for own tables */
   public ownTables: string = "^[yz]";
@@ -71,8 +74,13 @@ export class ModifyOnlyOwnDBTables implements IRule {
             continue;
           }
 
-          if (databaseTable.getFirstChild()?.get() instanceof Expressions.Dynamic) {
-            if (this.getConfig().reportDynamic === true) {
+          const dynamic = databaseTable.findDirectExpression(Expressions.Dynamic);
+          if (dynamic !== undefined) {
+            if (spaghetti === undefined) {
+              spaghetti = new SyntaxLogic(this.reg, obj).run().spaghetti;
+            }
+            const name = dynamicName(dynamic, spaghetti, file);
+            if (name === undefined ? this.getConfig().reportDynamic === true : this.ownTables.test(name) === false) {
               output.push(Issue.atStatement(file, s, this.getMetadata().title, this.getMetadata().key, this.getConfig().severity));
             }
             continue;

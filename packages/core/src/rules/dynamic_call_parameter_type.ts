@@ -14,13 +14,11 @@ import {CurrentScope} from "../abap/5_syntax/_current_scope";
 import {ScopeType} from "../abap/5_syntax/_scope_type";
 import {ObjectOriented} from "../abap/5_syntax/_object_oriented";
 import {TypeUtils} from "../abap/5_syntax/_type_utils";
-import {IdentifierMeta, TypedIdentifier} from "../abap/types/_typed_identifier";
 import {IMethodDefinition} from "../abap/types/_method_definition";
 import {AbstractType} from "../abap/types/basic/_abstract_type";
 import {ObjectReferenceType, UnknownType, VoidType} from "../abap/types/basic";
 import {OperandTypes} from "./_operand_type";
-import {findTypedIdentifier} from "./_type_lookup";
-import {constantValue} from "./_literal";
+import {dynamicName} from "./_literal";
 
 /** an actual parameter, kind is the addition of the call it follows */
 interface IActualParameter {
@@ -176,7 +174,7 @@ START-OF-SELECTION.
     } else if (children.length === 3) {
       const arrow = children[1].concatTokens();
       if (arrow === "=>" && first.get() instanceof Expressions.Dynamic) {
-        className = this.literalName(first, spaghetti, file);
+        className = dynamicName(first, spaghetti, file);
       } else if (arrow === "=>" && first.get() instanceof Expressions.ClassName) {
         className = first.concatTokens();
       } else if (arrow === "->" && first.get() instanceof Expressions.SourceField) {
@@ -186,7 +184,7 @@ START-OF-SELECTION.
     }
 
     const methodName = last.get() instanceof Expressions.AttributeName
-      ? last.concatTokens() : this.literalName(last, spaghetti, file);
+      ? last.concatTokens() : dynamicName(last, spaghetti, file);
     if (className === undefined || methodName === undefined || methodName.toUpperCase() === "CONSTRUCTOR") {
       return undefined;
     }
@@ -198,32 +196,6 @@ START-OF-SELECTION.
       node = node.getParent();
     }
     return node?.getIdentifier().sname;
-  }
-
-  /** the name in "('NAME')", "(`NAME`)" or "(constant)", undefined for anything else */
-  private literalName(dynamic: ExpressionNode | TokenNode, spaghetti: ISpaghettiScope, file: ABAPFile): string | undefined {
-    if (!(dynamic instanceof ExpressionNode) || !(dynamic.get() instanceof Expressions.Dynamic)) {
-      return undefined;
-    }
-    const literal = dynamic.findDirectExpression(Expressions.Constant);
-    const field = dynamic.findDirectExpression(Expressions.FieldChain);
-    let name: string | undefined = undefined;
-    if (literal !== undefined) {
-      name = constantValue(literal)?.value;
-    } else if (field?.getChildren().length === 1) {
-      name = this.constantText(findTypedIdentifier(field.getFirstToken().getStart(), spaghetti, file));
-    }
-    name = name?.trim().toUpperCase();
-    // names only, an absolute type name or a name with blanks is left alone
-    return name !== undefined && /^[A-Z0-9_/~]+$/.test(name) ? name : undefined;
-  }
-
-  private constantText(identifier: TypedIdentifier | undefined): string | undefined {
-    const value = identifier?.getValue();
-    if (typeof value !== "string" || identifier?.getMeta().includes(IdentifierMeta.ReadOnly) !== true) {
-      return undefined;
-    }
-    return /^(['`])(.*)\1$/.exec(value)?.[2];
   }
 
   private actualParameters(call: StatementNode): IActualParameter[] {

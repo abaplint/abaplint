@@ -998,6 +998,33 @@
       },
       "type": "object"
     },
+    "ChangingPassedTwiceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportPossible": {
+          "description": "Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime, eg. for field symbols and data references. This can report calls that are fine.",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportPossible"
+      ],
+      "type": "object"
+    },
     "ChangingSortedLineConf": {
       "additionalProperties": false,
       "properties": {
@@ -3951,6 +3978,17 @@
                 }
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
+            },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
             },
             "changing_sorted_line": {
               "anyOf": [
@@ -7141,6 +7179,17 @@
                 }
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
+            },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
             },
             "changing_sorted_line": {
               "anyOf": [
@@ -11577,6 +11626,7 @@
           "default": "^[yz]"
         },
         "reportDynamic": {
+          "description": "Report dynamic table names whose value is not known. A literal or a constant, eg. DELETE FROM ('ZTAB'), is always checked against ownTables like a static name",
           "type": "boolean",
           "default": true
         },
@@ -12067,6 +12117,11 @@
           "type": "boolean",
           "default": false
         },
+        "allowSimpleConstructors": {
+          "description": "Allow CONV, EXACT, CORRESPONDING, REF and CAST inside other expressions, and any constructor expression directly behind BASE",
+          "type": "boolean",
+          "default": false
+        },
         "declarations": {
           "description": "Report BEGIN OF inside BEGIN OF, in TYPES, DATA, CLASS-DATA, STATICS and CONSTANTS",
           "type": "boolean",
@@ -12100,7 +12155,8 @@
         "enabled",
         "expressions",
         "declarations",
-        "allowSimpleCalls"
+        "allowSimpleCalls",
+        "allowSimpleConstructors"
       ],
       "type": "object"
     },
