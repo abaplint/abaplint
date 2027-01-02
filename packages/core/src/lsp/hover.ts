@@ -25,7 +25,7 @@ export class Hover {
       return undefined;
     }
 
-    const found = LSPUtils.findCursor(this.reg, pos);
+    const found = LSPUtils.findCursor(file, pos.position);
     if (found === undefined) {
       return undefined;
     } else if (found.token instanceof Tokens.StringTemplate

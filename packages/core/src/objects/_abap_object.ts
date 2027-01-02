@@ -4,6 +4,7 @@ import {ABAPParser} from "../abap/abap_parser";
 import {ABAPRelease, LanguageVersion} from "../version";
 import {ISyntaxResult} from "../abap/5_syntax/_spaghetti_scope";
 import {IParseResult} from "./_iobject";
+import {IFile} from "../files/_ifile";
 import {ABAPFile} from "../abap/abap_file";
 import {IRegistry} from "../_iregistry";
 import {escapeObjectName} from "../files/_object_name_escaping";
@@ -17,6 +18,7 @@ export abstract class ABAPObject extends AbstractObject {
   private textsTranslations: ITranslationTextElements[] | undefined;
   private rawXMLCache: any | undefined;
   private parsing = false;
+  private updated = false;
   public syntaxResult: ISyntaxResult | undefined; // do not use this outside of SyntaxLogic class, todo: refactor
 
   public [Symbol.for("debug.description")](){
@@ -45,8 +47,9 @@ export abstract class ABAPObject extends AbstractObject {
 
     // dependencies are assumed to be without syntax errors, and syntax and rules of the project use the definitions
     // of their procedures; a project program can INCLUDE a dependency include, the procedure bodies there are not
-    // seen then
-    const skipProcedureBodies = reg?.isDependency(this) === true
+    // seen then. The bodies are needed in a dependency that is opened in an editor, see updateFile()
+    const skipProcedureBodies = this.updated === false
+      && reg?.isDependency(this) === true
       && reg.getConfig().getGlobal().skipDependencyProcedures !== false;
     const abapFiles = this.getFiles().filter(f => f.getFilename().endsWith(".abap"));
     let result;
@@ -64,6 +67,12 @@ export abstract class ABAPObject extends AbstractObject {
     this.dirty = false;
 
     return {updated: true, runtime: result.runtime, runtimeExtra: result.runtimeExtra};
+  }
+
+  /** called by the editors when a file is opened or changed, the dependencies are loaded without it */
+  public updateFile(file: IFile): void {
+    this.updated = true;
+    super.updateFile(file);
   }
 
   public setDirty(): void {

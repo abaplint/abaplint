@@ -18,9 +18,6 @@ export class References {
 
   /** @param implicit include the positions that do not name the identifier, eg. the keyword RETURN */
   public references(pos: ITextDocumentPositionParams, implicit = true): LServer.Location[] {
-    // the syntax of all objects is run below, the changed ones must be parsed first
-    this.reg.parse();
-
     const file = LSPUtils.getABAPFile(this.reg, pos.textDocument.uri);
     if (file === undefined) {
       return [];
@@ -30,7 +27,7 @@ export class References {
       return [];
     }
 
-    const found = LSPUtils.findCursor(this.reg, pos);
+    const found = LSPUtils.findCursor(file, pos.position);
     if (found?.identifier === undefined) {
       return [];
     }

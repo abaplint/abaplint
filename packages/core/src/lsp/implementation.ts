@@ -22,9 +22,6 @@ export class Implementation {
   public find(textDocument: LServer.TextDocumentIdentifier,
               position: LServer.Position): LServer.Location[] {
 
-    // the syntax of all objects is run below, the changed ones must be parsed first
-    this.reg.parse();
-
     const file = LSPUtils.getABAPFile(this.reg, textDocument.uri);
     if (file === undefined) {
       return [];
@@ -34,7 +31,7 @@ export class Implementation {
       return [];
     }
 
-    const found = LSPUtils.findCursor(this.reg, {textDocument, position});
+    const found = LSPUtils.findCursor(file, position);
     if (found === undefined) {
       return [];
     }

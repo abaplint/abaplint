@@ -44,7 +44,7 @@ export class Rename {
       return undefined;
     }
 
-    const cursor = LSPUtils.findCursor(this.reg, params);
+    const cursor = LSPUtils.findCursor(file, params.position);
     if (cursor === undefined) {
       return undefined;
     }
