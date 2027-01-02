@@ -8,7 +8,7 @@ export class SQLOrderBy {
   public static runSyntax(node: ExpressionNode | StatementNode, input: SyntaxInput): void {
     const dyn = node.findDirectExpression(Expressions.Dynamic);
     if (dyn) {
-      Dynamic.runSyntax(dyn, input);
+      Dynamic.runSyntax(dyn, input, true);
     }
   }
 

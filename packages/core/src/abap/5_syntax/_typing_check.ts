@@ -5,6 +5,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {TypeUtils} from "./_type_utils";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {IdentifierMeta} from "../types/_typed_identifier";
+import {removeEscape} from "../4_file_information/_identifier";
 
 function describe(type: AbstractType): string {
   if (type instanceof StructureType) {
@@ -25,7 +26,7 @@ export function checkFieldSymbolTyping(fsTarget: ExpressionNode | undefined,
   if (target === undefined || sourceType === undefined || target.findDirectExpression(Expressions.TableBody)) {
     return false;
   }
-  const name = target.concatTokens();
+  const name = removeEscape(target.concatTokens());
   const fieldSymbol = input.scope.findVariable(name);
   const fieldSymbolType = fieldSymbol?.getType();
   if (sourceType instanceof StructureType
@@ -90,16 +91,17 @@ export function checkDataReferenceTyping(target: ExpressionNode,
 }
 
 /** "REF #( dobj )" has the type of its operand position, eg. "ref = REF #( c3 )." with ref TYPE REF TO i and a
- * c LENGTH 3 is an error. Returns true if an issue was reported */
+ * c LENGTH 3 is an error. "REF i( dobj )" has the named type. Returns true if an issue was reported */
 export function checkRefOperandTyping(operand: ExpressionNode,
                                       sourceType: DataReference,
                                       resultType: DataReference,
+                                      typeName: string,
                                       input: SyntaxInput): boolean {
   if (new TypeUtils(input.scope).isDataReferenceTypeCompatible(sourceType.getType(), resultType.getType()) === true) {
     return false;
   }
   const message = `The type "${describe(sourceType)}" of a reference to "${operand.concatTokens()}" does not fit the type "${
-    describe(resultType)}" of REF #( )`;
+    describe(resultType)}" of REF ${typeName}( )`;
   input.issues.push(syntaxIssue(input, operand.getFirstToken(), message));
   return true;
 }

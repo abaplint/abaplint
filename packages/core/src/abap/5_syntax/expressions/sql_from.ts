@@ -12,7 +12,7 @@ export class SQLFrom {
     const fromList = node.findAllExpressions(Expressions.SQLFromSource);
     for (const from of fromList) {
       for (const d of from.findAllExpressions(Expressions.Dynamic)) {
-        Dynamic.runSyntax(d, input);
+        Dynamic.runSyntax(d, input, true);
       }
 
       const dbtab = from.findFirstExpression(Expressions.DatabaseTable);

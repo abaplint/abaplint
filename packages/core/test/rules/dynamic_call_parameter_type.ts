@@ -40,8 +40,8 @@ const tests = [
   {abap: lcl + "  CALL METHOD (`LCL`)=>(`RUN`) EXPORTING iv_text = lv_c10.", cnt: 1},
   {abap: lcl + `  CALL METHOD lcl=>('RUN') EXPORTING iv_text = lv_c10.`, cnt: 1},
   {abap: lcl + `  CALL METHOD ('LCL')=>run EXPORTING iv_text = lv_c10.`, cnt: 1},
-  // a constant of a class is a field chain of more than one part, left out
-  {abap: lcl + `  CALL METHOD (lcl=>c_class)=>(lcl=>c_method) EXPORTING iv_text = lv_c10.`, cnt: 0},
+  // a constant of a class
+  {abap: lcl + `  CALL METHOD (lcl=>c_class)=>(lcl=>c_method) EXPORTING iv_text = lv_c10.`, cnt: 1},
   // a parameter the method does not have
   {abap: lcl + `  CALL METHOD ('LCL')=>('RUN') EXPORTING iv_text = lv_string iv_other = lv_string.`, cnt: 1},
   // IMPORTING, CHANGING and RECEIVING

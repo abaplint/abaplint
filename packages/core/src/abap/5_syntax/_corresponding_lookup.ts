@@ -178,8 +178,9 @@ export class CorrespondingLookup {
 
     const missing = needed.find(c => given.has(c) === false);
     if (missing !== undefined) {
-      const using = this.node.findDirectTokenByText("USING")!;
-      this.report(using, `the component "${missing.toLowerCase()}" of the key "${key.name}" is missing in USING`);
+      // the last one, "USING CONTROL" is possible in front of the lookup table
+      const using = this.node.getChildren().filter(c => c instanceof TokenNode && c.concatTokens().toUpperCase() === "USING").pop()!;
+      this.report(using.getFirstToken(), `the component "${missing.toLowerCase()}" of the key "${key.name}" is missing in USING`);
     }
   }
 

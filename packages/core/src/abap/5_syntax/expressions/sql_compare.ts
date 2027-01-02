@@ -19,7 +19,7 @@ export class SQLCompare {
     let token: AbstractToken | undefined;
 
     if (node.getFirstChild()?.get() instanceof Expressions.Dynamic) {
-      Dynamic.runSyntax(node.getFirstChild() as ExpressionNode, input);
+      Dynamic.runSyntax(node.getFirstChild() as ExpressionNode, input, true);
       return;
     }
 

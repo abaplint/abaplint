@@ -5,7 +5,7 @@ import {DDIC} from "../../ddic";
 import {Position} from "../../position";
 import {SpaghettiScope, SpaghettiScopeNode} from "./spaghetti_scope";
 import {AbstractToken} from "../1_lexer/tokens/abstract_token";
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {ScopeType} from "./_scope_type";
 import {IRegistryLookup} from "../../_iregistry";
 import {IClassDefinition} from "../types/_class_definition";
@@ -540,9 +540,7 @@ export class CurrentScope {
     if (name === undefined) {
       return undefined;
     }
-    if (name.startsWith("!")) {
-      name = name.substring(1);
-    }
+    name = removeEscape(name);
     const found = this.current?.findVariable(name);
     if (found) {
       return found;
@@ -552,6 +550,8 @@ export class CurrentScope {
 
   /** true if the variable "name" is declared in a scope inside the one that declares "other" */
   public isInnerVariable(name: string, other: string): boolean {
+    name = removeEscape(name);
+    other = removeEscape(other);
     let search = this.current;
     while (search !== undefined) {
       const vars = search.getData().vars;
@@ -687,6 +687,7 @@ export class CurrentScope {
    */
   /** checks an inline name of FOR, LET or an inline declaration, see findLocalNameType( ) for the type to give it */
   public checkLocalName(name: string, type: AbstractType | undefined): string | undefined {
+    name = removeEscape(name);
     const upper = name.toUpperCase();
     let procedure = this.current;
     while (procedure !== undefined) {
@@ -727,6 +728,7 @@ export class CurrentScope {
 
   /** the type a reused inline name keeps from its first declaration in the procedure, undefined if there is none */
   public findLocalNameType(name: string): AbstractType | undefined {
+    name = removeEscape(name);
     let procedure = this.current;
     while (procedure !== undefined && EXPRESSION_SCOPES.has(procedure.getIdentifier().stype)) {
       procedure = procedure.getParent();

@@ -59,4 +59,25 @@ ENDCLASS.`;
     expect(impl.length).to.equal(1);
   });
 
+  it("method implementation in a class that is changed and not parsed yet", () => {
+    const clas = (text: string) => new MemoryFile("zcl_changed.clas.abap", `CLASS zcl_changed DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS run.
+ENDCLASS.
+CLASS zcl_changed IMPLEMENTATION.
+  METHOD run.
+    WRITE '${text}'.
+  ENDMETHOD.
+ENDCLASS.`);
+    const user = new MemoryFile("zuser.prog.abap", `REPORT zuser.
+zcl_changed=>run( ).`);
+    const reg = new Registry().addFiles([clas("before"), user]).parse();
+    reg.updateFile(clas("after"));
+
+    const found = new Implementation(reg).find({uri: user.getFilename()}, LServer.Position.create(1, 14));
+    expect(found.length).to.equal(1);
+    expect(found[0].uri).to.equal("zcl_changed.clas.abap");
+    expect(found[0].range.start.line).to.equal(5);
+  });
+
 });

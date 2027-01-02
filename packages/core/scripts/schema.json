@@ -998,6 +998,33 @@
       },
       "type": "object"
     },
+    "ChangingPassedTwiceConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "reportPossible": {
+          "description": "Also report arguments that can be a part of what is passed to CHANGING, if it is not known until runtime, eg. for field symbols and data references. This can report calls that are fine.",
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "required": [
+        "reportPossible"
+      ],
+      "type": "object"
+    },
     "ChangingSortedLineConf": {
       "additionalProperties": false,
       "properties": {
@@ -3952,6 +3979,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -5678,6 +5716,17 @@
                 }
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
+            },
+            "prefer_length_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer the LENGTH addition over parenthesized length specifications in declarations\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_length_addition"
             },
             "prefer_pragmas": {
               "anyOf": [
@@ -7142,6 +7191,17 @@
               ],
               "description": "Finds IF constructs that can be changed to CASE\nTags: SingleFile, Styleguide\nhttps://rules.abaplint.org/change_if_to_case"
             },
+            "changing_passed_twice": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ChangingPassedTwiceConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Reports arguments passed by reference that are a part of what is passed to CHANGING in the same call\nTags: Syntax\nhttps://rules.abaplint.org/changing_passed_twice"
+            },
             "changing_sorted_line": {
               "anyOf": [
                 {
@@ -8868,6 +8928,17 @@
                 }
               ],
               "description": "Prefer IS NOT to NOT IS\nTags: Styleguide, Quickfix, SingleFile\nhttps://rules.abaplint.org/prefer_is_not"
+            },
+            "prefer_length_addition": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PreferLengthAdditionConf"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "Prefer the LENGTH addition over parenthesized length specifications in declarations\nTags: SingleFile, Styleguide, Quickfix\nhttps://rules.abaplint.org/prefer_length_addition"
             },
             "prefer_pragmas": {
               "anyOf": [
@@ -10522,6 +10593,11 @@
           "type": "boolean",
           "default": false
         },
+        "indentComments": {
+          "description": "Indent comments starting with a quotation mark, on a line of their own, with the block they are in. In front of eg. ELSE or ENDIF, the indentation of that statement is also accepted",
+          "type": "boolean",
+          "default": false
+        },
         "maxIssuesPerFile": {
           "type": "number",
           "default": 10
@@ -10543,7 +10619,8 @@
         "selectionScreenBlockIndentation",
         "globalClassSkipFirst",
         "ignoreGlobalClassDefinition",
-        "ignoreGlobalInterface"
+        "ignoreGlobalInterface",
+        "indentComments"
       ],
       "type": "object"
     },
@@ -11577,6 +11654,7 @@
           "default": "^[yz]"
         },
         "reportDynamic": {
+          "description": "Report dynamic table names whose value is not known. A literal or a constant, eg. DELETE FROM ('ZTAB'), is always checked against ownTables like a static name",
           "type": "boolean",
           "default": true
         },
@@ -12985,6 +13063,25 @@
       "type": "object"
     },
     "PreferIsNotConf": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "description": "List of file regex filename patterns to exclude, case insensitive",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "default": []
+        },
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Problem severity",
+          "default": "Error"
+        }
+      },
+      "type": "object"
+    },
+    "PreferLengthAdditionConf": {
       "additionalProperties": false,
       "properties": {
         "exclude": {
