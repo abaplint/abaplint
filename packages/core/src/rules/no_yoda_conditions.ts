@@ -6,6 +6,9 @@ import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPFile} from "../abap/abap_file";
 import {ExpressionNode} from "../abap/nodes";
 
+/** constants of the type pool ABAP, which look like variables when the file is parsed */
+const BOOLEAN_CONSTANTS = new Set(["ABAP_TRUE", "ABAP_FALSE", "ABAP_UNDEFINED"]);
+
 export class NoYodaConditionsConf extends BasicRuleConfig {
   /** Only report issues where the left side is a constant */
   public onlyConstants: boolean = false;
@@ -22,7 +25,9 @@ export class NoYodaConditions extends ABAPRule {
       shortDescription: `Finds Yoda conditions and reports issues`,
       extendedInformation: `https://en.wikipedia.org/wiki/Yoda_conditions
 
-Conditions with operators CP, NP, CS, NS, CA, NA, CO, CN are ignored`,
+Conditions with operators CP, NP, CS, NS, CA, NA, CO, CN are ignored
+
+abap_true, abap_false and abap_undefined count as constants, other named constants do not`,
       tags: [RuleTag.SingleFile],
       badExample: `IF 0 <> sy-subrc.
 ENDIF.`,
@@ -93,7 +98,8 @@ ENDIF.`,
       return false;
     }
 
-    return node.getFirstChild()?.get() instanceof Expressions.Constant;
+    return node.getFirstChild()?.get() instanceof Expressions.Constant
+      || BOOLEAN_CONSTANTS.has(node.concatTokens().toUpperCase());
   }
 
   private isFieldChain(node: ExpressionNode): boolean {
@@ -101,7 +107,8 @@ ENDIF.`,
       return false;
     }
 
-    return node.getFirstChild()?.get() instanceof Expressions.FieldChain;
+    return node.getFirstChild()?.get() instanceof Expressions.FieldChain
+      && this.isConstant(node) === false;
   }
 
   private withoutSpaces(node: ExpressionNode): boolean {
