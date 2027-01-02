@@ -8,6 +8,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {TypedIdentifier} from "../types/_typed_identifier";
 import {CurrentScope} from "./_current_scope";
 import {ComponentName} from "./expressions/component_name";
+import {removeEscape} from "../4_file_information/_identifier";
 
 export type ChainStart = {
   variable: TypedIdentifier | undefined,
@@ -46,7 +47,7 @@ export function findChainStart(children: readonly INode[], scope: CurrentScope):
 
 /** the names separated by dashes at the start of the chain */
 export function chainNames(children: readonly INode[]): string[] {
-  const names: string[] = [children[0].getFirstToken().getStr()];
+  const names: string[] = [removeEscape(children[0].getFirstToken().getStr())];
   for (let i = 1; i + 1 < children.length && children[i].getFirstToken().getStr() === "-"; i += 2) {
     const name = children[i + 1];
     if (name instanceof ExpressionNode && !(name.get() instanceof Expressions.ComponentName)

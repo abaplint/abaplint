@@ -18,6 +18,7 @@ import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {superClassChain} from "./_super_classes";
 import {parenthesized, withoutParentheses} from "./_parenthesized_operand";
 import {booleanFunction} from "./_boolean_function";
+import {removeEscape} from "../4_file_information/_identifier";
 
 // todo: refactor to static? for performance
 export class TypeUtils {
@@ -574,8 +575,8 @@ export class TypeUtils {
       return false;
     }
     if (children.length === 1) {
-      const name = last.findDirectExpression(Expressions.MethodName)?.concatTokens().toUpperCase();
-      if (name === undefined || BuiltIn.searchBuiltin(name) !== undefined) {
+      const name = last.findDirectExpression(Expressions.MethodName)?.concatTokens();
+      if (name === undefined || BuiltIn.searchBuiltin(removeEscape(name).toUpperCase()) !== undefined) {
         return false;
       }
     }
