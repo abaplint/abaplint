@@ -11648,6 +11648,7 @@
           "default": "^[yz]"
         },
         "reportDynamic": {
+          "description": "Report dynamic table names whose value is not known. A literal or a constant, eg. DELETE FROM ('ZTAB'), is always checked against ownTables like a static name",
           "type": "boolean",
           "default": true
         },
