@@ -6,7 +6,7 @@ import {checkParenthesizedOperand} from "../_parenthesized_operand";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {Let} from "./let";
 import {FieldAssignment} from "./field_assignment";
-import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
+import {AnyType, CharacterType, DecFloat16Type, DecFloat34Type, DecFloatType, FloatType, HexType, Integer8Type, IntegerType, NGenericType, NumericType, PackedType, StringType, TableAccessType, TableType, UnknownType, VoidType, XStringType} from "../../types/basic";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {checkDynamicKeyNames} from "../_using_key";
@@ -15,7 +15,9 @@ export class ValueBody {
   public static runSyntax(
     node: ExpressionNode | undefined,
     input: SyntaxInput,
-    targetType: AbstractType | undefined): AbstractType | undefined {
+    targetType: AbstractType | undefined,
+    /** the operand behind BASE gave the type and is checked already */
+    baseChecked = false): AbstractType | undefined {
 
     if (node === undefined) {
       return targetType;
@@ -106,7 +108,9 @@ export class ValueBody {
       type = Source.runSyntax(s, input, type);
     }
     for (const s of node.findDirectExpression(Expressions.ValueBase)?.findDirectExpressions(Expressions.Source) || []) {
-      type = Source.runSyntax(s, input, type);
+      if (baseChecked === false) {
+        type = Source.runSyntax(s, input, type);
+      }
     }
 
     for (const foo of node.findDirectExpressions(Expressions.ValueBodyLine)) {
@@ -167,6 +171,13 @@ export class ValueBody {
         && this.numericKind(rowType) !== sourceKind) {
 // a data object given as a row must be compatible with the row type, it is not converted
       const message = `VALUE, source type ${sourceKind} not compatible with row type ${this.numericKind(rowType)}`;
+      input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
+    } else if (rowType instanceof IntegerType
+        && sourceType instanceof NumericType
+        && !(sourceType instanceof NGenericType)
+        && this.isDataObject(s)) {
+// neither is a numeric text, the generic n is not checked
+      const message = "VALUE, source type n not compatible with row type i";
       input.issues.push(syntaxIssue(input, s.getFirstToken(), message));
     } else if (rowType instanceof PackedType
         && rowType.getDecimals() > 0

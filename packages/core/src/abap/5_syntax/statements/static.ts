@@ -9,6 +9,7 @@ import {voidIfGeneric, withStandardKey} from "../_generic_definition";
 
 export class Static {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier | undefined {
+    TypeTable.checkNoReadOnly(node, "STATICS", input);
     const tt = node.findFirstExpression(Expressions.TypeTable);
     if (tt) {
       const ttfound = TypeTable.runSyntax(node, input);

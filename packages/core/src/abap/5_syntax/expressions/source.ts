@@ -12,6 +12,7 @@ import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
 import {StringTemplate} from "./string_template";
 import {ValueBody} from "./value_body";
+import {NewObject} from "./new_object";
 import {Cond} from "./cond";
 import {ReduceBody} from "./reduce_body";
 import {ReferenceType} from "../_reference";
@@ -216,19 +217,36 @@ export class Source {
         }
         case "REF":
         {
+          const typeName = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() ?? "#";
+          const named = typeName !== "#";
           let foundType = this.determineType(node, input, targetType);
           checkParenthesizedOperand(node.findDirectExpression(Expressions.Source), input);
           const sources = node.findDirectExpressions(Expressions.Source);
           if (TableExpression.checkOffsetInChain(input, sources[0], "REF")) {
             return VoidType.get(CheckSyntaxKey);
           }
-          const s = Source.runSyntax(sources[0], input);
-          if (sources[1]) {
-            // DEFAULT value
-            Source.runSyntax(sources[1], input);
+          if (NewObject.reportWithoutTarget(sources[0], undefined, input)) {
+            return VoidType.get(CheckSyntaxKey);
           }
+          const s = Source.runSyntax(sources[0], input);
+          // neither the target nor the operand gives a complete type, "DATA(ref) = REF #( <generic>[ 1 ] DEFAULT foo )"
+          const open = named === false && s?.isGeneric() === true && (foundType === undefined || foundType.isGeneric())
+            ? new DataReference(s instanceof AnyType ? new DataType() : s) : undefined;
 
-          if (foundType && foundType.isGeneric() && s) {
+          if (named === true && foundType !== undefined) {
+            if (foundType instanceof VoidType && foundType.getVoided() === CheckSyntaxKey) {
+              // the type is already reported
+              Source.runSyntax(sources[1], input, foundType);
+              return foundType;
+            } else if (this.isGenericForRef(foundType)) {
+              Source.runSyntax(sources[1], input, VoidType.get(CheckSyntaxKey));
+              const message = `A value of the generic type "${typeName.toUpperCase()}" cannot be constructed`;
+              input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+              return VoidType.get(CheckSyntaxKey);
+            }
+            // "REF type( dobj )" is a reference to the type, whatever the operand position expects
+            foundType = new DataReference(foundType);
+          } else if (foundType && foundType.isGeneric() && s) {
             foundType = new DataReference(s);
           } else if (foundType === undefined && s) {
             if (s instanceof AnyType) {
@@ -239,17 +257,18 @@ export class Source {
             } else {
               foundType = new DataReference(s);
             }
-          } else if (foundType && targetType === undefined) {
-            foundType = new DataReference(foundType);
           }
 
-          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it
+          // the operand behind DEFAULT is a reference, # in it is the type of the result, "REF #( itab[ 1 ] DEFAULT NEW #( ) )"
+          Source.runSyntax(sources[1], input, open ?? this.referenceOrVoid(foundType));
+
+          // "REF #( dobj )" takes the type of the operand position, a reference to the operand must fit it,
+          // as it must fit the type of "REF type( dobj )"
           if (s !== undefined
               && foundType instanceof DataReference
               && sources[0] !== undefined
-              && node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens() === "#"
               && hasGenericLengthFieldSymbol(sources[0], input) === false
-              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, input)) {
+              && checkRefOperandTyping(sources[0], new DataReference(s), foundType, typeName, input)) {
             return VoidType.get(CheckSyntaxKey);
           }
 
@@ -298,7 +317,8 @@ export class Source {
           const argument = node.findDirectExpression(Expressions.Source);
           checkParenthesizedOperand(argument, input);
           const checkExact = prepareExact(node, argument, input);
-          const argumentType = Source.runSyntax(argument, input, foundType);
+          const argumentType = NewObject.reportWithoutTarget(argument, foundType, input)
+            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(argument, input, foundType);
           if (scoped === true) {
             input.scope.pop(node.getLastToken().getEnd());
           }
@@ -477,6 +497,9 @@ export class Source {
             hexNext = true;
           }
         } else if (get instanceof Expressions.AttributeChain) {
+          if (this.reportAttributeArrow(context, node, first, input)) {
+            return VoidType.get(CheckSyntaxKey);
+          }
           context = AttributeChain.runSyntax(context, first, input, type);
         }
       }
@@ -951,6 +974,27 @@ export class Source {
       && (options.secondary === undefined || options.secondary.length === 0);
   }
 
+  /** a type that a data reference can have, undefined if the target does not fit, "int = REF #( dobj )" */
+  private static referenceOrVoid(type: AbstractType | undefined): AbstractType | undefined {
+    return type instanceof DataReference || type instanceof VoidType || type instanceof UnknownType ? type : undefined;
+  }
+
+  /** "REF type( dobj )" takes a complete type or "data". The definition of a dictionary table type might lack its key,
+   * so such a type is not looked at */
+  private static isGenericForRef(type: AbstractType): boolean {
+    if (type instanceof DataType) {
+      return false;
+    } else if (type instanceof TableType) {
+      const access = type.getAccessType();
+      const keyLess = type.getOptions().keyType === TableKeyType.user && type.getOptions().primaryKey?.keyFields.length === 0;
+      return type.getDDICName() === undefined
+        && (access === TableAccessType.any || access === TableAccessType.index
+          || (access !== undefined && access !== TableAccessType.standard && keyLess)
+          || this.isTableTypeWithoutKey(type));
+    }
+    return type.isGeneric();
+  }
+
   private static determineType(
     node: ExpressionNode,
     input: SyntaxInput,
@@ -1025,6 +1069,26 @@ export class Source {
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  /** "CAST ty( ref )->comp" and "method( )->comp" are possible for a data reference, "NEW ty( )->comp" is not,
+   * and "=>" is not possible behind any of them. Returns true if reported */
+  private static reportAttributeArrow(context: AbstractType | undefined, node: ExpressionNode,
+                                      chain: ExpressionNode, input: SyntaxInput): boolean {
+    const children = node.getChildren();
+    const arrow = children[children.indexOf(chain) - 1];
+    let message: string;
+    if (context instanceof VoidType) {
+      return false;
+    } else if (arrow.concatTokens() === "=>") {
+      message = "\"=>\" is only possible behind the name of a class or interface";
+    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow as ExpressionNode)) {
+      message = "NEW cannot be dereferenced directly";
+    } else {
+      return false;
+    }
+    input.issues.push(syntaxIssue(input, arrow.getFirstToken(), message));
+    return true;
   }
 
 }
