@@ -189,10 +189,14 @@ export class ReadTable implements StatementSyntax {
 
     // "NO" is a token of the statement only in TRANSPORTING NO FIELDS next to another target
     const targetKind = target?.getFirstToken().getStr().toUpperCase();
-    if ((targetKind === "ASSIGNING" || targetKind === "REFERENCE") && node.findDirectTokenByText("NO") !== undefined) {
-      const message = "READ TABLE, TRANSPORTING NO FIELDS cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
-      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
-      return;
+    if (targetKind === "ASSIGNING" || targetKind === "REFERENCE") {
+      const addition = node.findDirectTokenByText("NO") !== undefined ? "TRANSPORTING NO FIELDS"
+        : node.findDirectTokenByText("COMPARING") !== undefined ? "COMPARING" : undefined;
+      if (addition !== undefined) {
+        const message = "READ TABLE, " + addition + " cannot be used with " + (targetKind === "ASSIGNING" ? "ASSIGNING" : "REFERENCE INTO");
+        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        return;
+      }
     }
 
     if (target === undefined && concat.includes(" TRANSPORTING NO FIELDS ") === false) {

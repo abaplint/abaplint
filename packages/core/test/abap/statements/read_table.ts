@@ -65,9 +65,32 @@ const tests = [
   "READ TABLE itab COMPARING into->v index->v n WITH KEY n = 1 INTO wa.",
   "READ TABLE itab INDEX 1 INTO wa TRANSPORTING k+1(2).",
   "READ TABLE itab INDEX 1 INTO wa COMPARING n TRANSPORTING m.",
+  // components named like an addition
+  "READ TABLE itab INDEX 1 INTO wa COMPARING !transporting.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING !transporting n !transporting TRANSPORTING n.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING transporting-a.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING n transporting-a transporting+1(1) transporting(2) transporting->v transporting[] n.",
+  "READ TABLE itab INDEX 1 INTO wa TRANSPORTING !into n !into.",
+  "READ TABLE itab INDEX 1 INTO wa TRANSPORTING into-a.",
+  "READ TABLE itab INDEX 1 INTO wa TRANSPORTING n into-a into+1(1) into(2) n.",
+  "READ TABLE itab INDEX 1 INTO wa TRANSPORTING transporting.",
+  "READ TABLE itab INDEX 1 COMPARING n INTO wa.",
+  "READ TABLE itab INDEX 1 INTO wa COMPARING !into !assigning index from using with binary reference.",
+  "READ TABLE itab INDEX 1 COMPARING into-a into+1(1) into(2) into->v into[] assigning-a INTO DATA(wa).",
 ];
 
 statementType(tests, "READ TABLE", Statements.ReadTable);
+
+describe("READ TABLE, COMPARING followed by the result", () => {
+  for (const target of ["INTO wa", "INTO DATA(wa)", "ASSIGNING <fs>", "ASSIGNING FIELD-SYMBOL(<fs>)", "REFERENCE INTO r"]) {
+    it(target, () => {
+      const file = new MemoryFile("zfoo.prog.abap", `READ TABLE itab INDEX 1 COMPARING n k ${target}.`);
+      const statement = (new Registry().addFile(file).parse().getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()[0];
+      expect(statement.findDirectExpression(Expressions.ReadTableTarget)?.concatTokens()).to.equal(target);
+      expect(statement.findDirectExpressions(Expressions.FieldSub).map(f => f.concatTokens())).to.deep.equal(["n", "k"]);
+    });
+  }
+});
 
 describe("READ TABLE, COMPARING followed by TRANSPORTING", () => {
   it("TRANSPORTING is not a COMPARING field", () => {
@@ -128,6 +151,14 @@ const fail = [
   "READ TABLE t INDEX 1 INTO w COMPARING ->v.",
   "READ TABLE t INDEX 1 INTO w COMPARING o -> v.",
   "READ TABLE t INDEX 1 INTO w TRANSPORTING o->v.",
+  // the addition instead of the first component
+  "READ TABLE t INDEX 1 INTO w COMPARING transporting.",
+  "READ TABLE t INDEX 1 INTO w COMPARING TRANSPORTING n.",
+  "READ TABLE t INDEX 1 INTO w COMPARING TRANSPORTING NO FIELDS.",
+  "READ TABLE t INDEX 1 INTO w COMPARING n transporting.",
+  "READ TABLE t INDEX 1 INTO w TRANSPORTING into.",
+  "READ TABLE t INDEX 1 INTO w TRANSPORTING n into.",
+  "READ TABLE t INDEX 1 TRANSPORTING INTO w.",
   "READ TABLE t INDEX 1 INTO w COMPARING o->v TRANSPORTING o->v.",
   "READ TABLE t INTO w TRANSPORTING k WHERE n = 1.",
   "READ TABLE t INTO w TRANSPORTING ALL FIELDS WHERE n = 1.",
