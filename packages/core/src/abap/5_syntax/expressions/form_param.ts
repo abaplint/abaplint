@@ -8,6 +8,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {SyntaxInput} from "../_syntax_input";
 import {AssertError} from "../assert_error";
 import {Identifier} from "../../1_lexer/tokens";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FormParam {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput): TypedIdentifier {
@@ -23,7 +24,7 @@ export class FormParam {
     if (node.findDirectTokenByText("STRUCTURE") && nameToken) {
       // STRUCTURES typing
       const chain = node.findDirectExpression(SimpleFieldChain);
-      const typeName = chain?.getFirstToken().getStr();
+      const typeName = chain && removeEscape(chain.getFirstToken().getStr());
       let type: AbstractType | TypedIdentifier | undefined;
       if (chain && typeName) {
         type = input.scope.findType(typeName)?.getType();

@@ -149,7 +149,7 @@ export class Select {
     for (const o of [...options,
       ...node.findDirectExpressionsMulti([Expressions.SQLGroupBy, Expressions.SQLClient, Expressions.DatabaseConnection])]) {
       for (const d of o.findDirectExpressions(Expressions.Dynamic)) {
-        Dynamic.runSyntax(d, input);
+        Dynamic.runSyntax(d, input, true);
       }
     }
     // the field list and the select behind UNION, their conditions are part of the loop over SQLCompare above
