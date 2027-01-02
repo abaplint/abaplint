@@ -23,6 +23,7 @@ import {FieldLength} from "../expressions/field_length";
 import {FieldOffset} from "../expressions/field_offset";
 import {ComponentCond} from "../expressions/component_cond";
 import {checkSecondaryKeyWhere, checkWhereStringOffset} from "../_itab_where";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ReadTable implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
@@ -205,7 +206,7 @@ export class ReadTable implements StatementSyntax {
         && !(rowType instanceof UnknownType)
         && !(rowType instanceof AnyType)) {
       const fields = transporting.findDirectExpressions(Expressions.FieldSub)
-        .map(f => f.concatTokens())
+        .map(f => removeEscape(f.concatTokens()))
         // the pseudo component table_line is the whole row, for any row type
         .filter(f => f.toUpperCase() !== "TABLE_LINE");
       if (fields.length > 0 && !(rowType instanceof StructureType)) {

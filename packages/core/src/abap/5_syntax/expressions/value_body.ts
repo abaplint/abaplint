@@ -11,6 +11,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {TypeUtils} from "../_type_utils";
 import {checkDynamicKeyNames} from "../_using_key";
 import {BuiltInCall} from "../_builtin_call";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class ValueBody {
   public static runSyntax(
@@ -44,7 +45,7 @@ export class ValueBody {
       if (!(child instanceof ExpressionNode)) {
         continue;
       } else if (child.get() instanceof Expressions.FieldAssignment) {
-        const fieldname = child.findDirectExpression(Expressions.FieldSub)?.concatTokens().toUpperCase();
+        const fieldname = removeEscape(child.findDirectExpression(Expressions.FieldSub)?.concatTokens() ?? "").toUpperCase();
         if (fieldname && hasTableLines === false && fields.has(fieldname)) {
           const message = "Duplicate field assignment";
           input.issues.push(syntaxIssue(input, child.getFirstToken(), message));
@@ -56,7 +57,7 @@ export class ValueBody {
       } else if (child.get() instanceof Expressions.ValueBodyLine) {
         const rowFields = new Set(fields);
         for (const assignment of child.findDirectExpressions(Expressions.FieldAssignment)) {
-          const fieldname = assignment.findDirectExpression(Expressions.FieldSub)?.concatTokens().toUpperCase();
+          const fieldname = removeEscape(assignment.findDirectExpression(Expressions.FieldSub)?.concatTokens() ?? "").toUpperCase();
           if (fieldname && rowFields.has(fieldname)) {
             const message = "Duplicate field assignment";
             input.issues.push(syntaxIssue(input, assignment.getFirstToken(), message));

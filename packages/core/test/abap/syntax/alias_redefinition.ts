@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, ALIASES and REDEFINITION of the alias in the same class", () => {
   const abap = (definition: string, implementation: string, more = "") => `

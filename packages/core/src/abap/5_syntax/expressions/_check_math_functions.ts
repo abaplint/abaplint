@@ -4,6 +4,7 @@ import {ObjectReferenceType} from "../../types/basic";
 import {BuiltIn, BuiltinFloatingPoint, BuiltinNumericKind} from "../_builtin";
 import {ObjectOriented} from "../_object_oriented";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 // the expressions between a call and its arguments, "round( val = x dec = 0 )"
 const ARGUMENT_EXPRESSIONS = [Expressions.MethodCallParam, Expressions.MethodParameters,
@@ -96,7 +97,7 @@ function mathCall(chain: ExpressionNode, input: SyntaxInput): ExpressionNode | u
 }
 
 function name(call: ExpressionNode): string {
-  return call.findDirectExpression(Expressions.MethodName)?.concatTokens().toUpperCase() ?? "";
+  return removeEscape(call.findDirectExpression(Expressions.MethodName)?.concatTokens() ?? "").toUpperCase();
 }
 
 // a method of the class itself comes before a built-in function of the same name

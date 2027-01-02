@@ -8,6 +8,7 @@ import {ScopeType} from "../_scope_type";
 import {definitionToken} from "../_dashed_variable";
 import {TypeTableKey} from "./type_table_key";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class TypeTable {
   public static runSyntax(node: ExpressionNode | StatementNode, input: SyntaxInput,
@@ -24,7 +25,7 @@ export class TypeTable {
 
     let qualifiedName = qualifiedNamePrefix || "";
     if (node.getFirstToken().getStr().toUpperCase() === "TYPES") {
-      qualifiedName = qualifiedName + name.getStr();
+      qualifiedName = qualifiedName + removeEscape(name.getStr());
       if (input.scope.getType() === ScopeType.ClassDefinition
           || input.scope.getType() === ScopeType.Interface) {
         qualifiedName = input.scope.getName() + "=>" + qualifiedName;

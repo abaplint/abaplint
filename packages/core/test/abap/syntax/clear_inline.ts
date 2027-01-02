@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, CLEAR and FREE with an inline declaration", () => {
   const program = (statement: string): string => `

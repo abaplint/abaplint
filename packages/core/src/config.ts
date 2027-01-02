@@ -7,18 +7,10 @@ import * as JSON5 from "json5";
 // assumption: this class is immutable
 export class Config implements IConfiguration {
   private readonly config: IConfig;
+  /** default rule configuration as JSON, building it is expensive, so its only done once */
+  private static defaultRules: string | undefined = undefined;
 
   public static getDefault(ver?: VersionOldOrNew, langVer?: LanguageVersion): Config {
-    const rules: any = {};
-
-    const sorted = ArtifactsRules.getRules().sort((a, b) => {
-      return a.getMetadata().key.localeCompare(b.getMetadata().key);
-    });
-
-    for (const rule of sorted) {
-      rules[rule.getMetadata().key] = rule.getConfig();
-    }
-
     const version: VersionOldOrNew =
       langVer !== undefined
         ? {
@@ -65,10 +57,27 @@ export class Config implements IConfiguration {
         ambigiousVoids: [],
         globalMacros: [],
       },
-      rules: rules,
+      rules: JSON.parse(Config.getDefaultRules()),
     };
 
     return new Config(JSON.stringify(config));
+  }
+
+  private static getDefaultRules(): string {
+    if (this.defaultRules === undefined) {
+      const rules: any = {};
+
+      const sorted = ArtifactsRules.getRules().sort((a, b) => {
+        return a.getMetadata().key.localeCompare(b.getMetadata().key);
+      });
+
+      for (const rule of sorted) {
+        rules[rule.getMetadata().key] = rule.getConfig();
+      }
+
+      this.defaultRules = JSON.stringify(rules);
+    }
+    return this.defaultRules;
   }
 
   public getEnabledRules(): IRule[] {
@@ -134,7 +143,12 @@ export class Config implements IConfiguration {
       // @ts-ignore
       JSON5.parse = JSON5.default.parse;
     }
-    this.config = JSON5.parse(json);
+    try {
+      // much faster than JSON5, and the default configuration is always plain JSON
+      this.config = JSON.parse(json);
+    } catch {
+      this.config = JSON5.parse(json);
+    }
 
     if (this.config.global === undefined) {
       this.config.global = Config.getDefault().getGlobal();

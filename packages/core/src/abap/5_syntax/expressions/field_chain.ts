@@ -18,6 +18,7 @@ import {SourceField} from "./source_field";
 import {offsetLengthType} from "./_substring";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FieldChain {
   private static readonly substrings = new WeakMap<ExpressionNode, AbstractType>();
@@ -229,7 +230,7 @@ export class FieldChain {
       return SourceField.runSyntax(node, input, type);
     } else if (node.get() instanceof Expressions.ClassName) {
       const classTok = node.getFirstToken();
-      const classNam = classTok.getStr();
+      const classNam = removeEscape(classTok.getStr());
       if (classNam.toUpperCase() === "OBJECT") {
         return new GenericObjectReferenceType();
       }

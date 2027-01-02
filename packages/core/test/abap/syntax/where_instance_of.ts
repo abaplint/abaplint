@@ -5,7 +5,7 @@ import {MemoryFile} from "../../../src/files/memory_file";
 import {Registry} from "../../../src/registry";
 import {Release} from "../../../src/version";
 import {getABAPObjects} from "../../get_abap";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const definitions = `
 INTERFACE lif.
