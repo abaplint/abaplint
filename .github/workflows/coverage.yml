@@ -2,8 +2,8 @@ name: Coverage
 
 on:
   push:
-    branches-ignore:
-      - 'release/v**'
+    branches:
+      - main
 
 jobs:
   coverage:

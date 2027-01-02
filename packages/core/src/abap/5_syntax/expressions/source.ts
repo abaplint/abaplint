@@ -1,6 +1,7 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {TableExpression} from "./table_expression";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {Dash, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
@@ -32,6 +33,7 @@ import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {offsetLengthType} from "./_substring";
+import {dynamicComponentType} from "./_dynamic_component";
 import {Cast} from "./cast";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {TypeUtils} from "../_type_utils";
@@ -414,7 +416,17 @@ export class Source {
         }
       }
 
-      if (first instanceof ExpressionNode) {
+      const dynamicName = this.dynamicNameBehind(first, children);
+      if (first !== undefined && dynamicName !== undefined) {
+        if (context instanceof DataReference && this.isNewObjectDereference(node, first)) {
+          const message = "NEW cannot be dereferenced directly";
+          input.issues.push(syntaxIssue(input, first.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+        context = dynamicComponentType(context, first, dynamicName, input);
+        // the parentheses and the name
+        children.splice(0, 3);
+      } else if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
           operand.push(first);
@@ -1096,13 +1108,24 @@ export class Source {
   }
 
   // "NEW ty( )->*" is a syntax error, also in releases where a method call can be dereferenced
-  private static isNewObjectDereference(node: ExpressionNode, deref: ExpressionNode): boolean {
+  private static isNewObjectDereference(node: ExpressionNode, deref: ExpressionNode | TokenNode): boolean {
     const children = node.getChildren();
     const before = children[children.indexOf(deref) - 1];
     return before instanceof ExpressionNode
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  // the name in "->(name)" or "-(name)", "operator" is the arrow or the dash, and "next" what follows it, undefined for
+  // anything else, eg. "- ( 1 )"
+  private static dynamicNameBehind(operator: ExpressionNode | TokenNode | undefined,
+                                   next: (ExpressionNode | TokenNode)[]): ExpressionNode | undefined {
+    if (!(operator?.get() instanceof InstanceArrow || operator?.get() instanceof Dash)
+        || !(next[0]?.get() instanceof ParenLeft)) {
+      return undefined;
+    }
+    return next[1] instanceof ExpressionNode ? next[1] : undefined;
   }
 
   /** "->*-comp", the dash is in front of the chain */
@@ -1122,7 +1145,7 @@ export class Source {
       return false;
     } else if (arrow.concatTokens() === "=>") {
       message = "\"=>\" is only possible behind the name of a class or interface";
-    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow as ExpressionNode)) {
+    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow)) {
       message = "NEW cannot be dereferenced directly";
     } else {
       return false;
