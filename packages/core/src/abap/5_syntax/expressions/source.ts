@@ -1,12 +1,14 @@
 import {ExpressionNode, TokenNode} from "../../nodes";
 import {TableExpression} from "./table_expression";
 import {AbstractToken} from "../../1_lexer/tokens/abstract_token";
+import {Dash, InstanceArrow, ParenLeft} from "../../1_lexer/tokens";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import * as Expressions from "../../2_statements/expressions";
 import {MethodCallChain} from "./method_call_chain";
 import {UnknownType} from "../../types/basic/unknown_type";
 import {FieldChain} from "./field_chain";
 import {VoidType, StringType, CharacterType, DataReference, ObjectReferenceType, FloatType, IntegerType, Integer8Type, PackedType, DecFloat16Type, DecFloat34Type, XSequenceType, XStringType, HexType, XGenericType, AnyType, CLikeType, CSequenceType, NumericGenericType, DecFloatType, DateType, TimeType, NumericType, DataType, UTCLongType, TableType, TableKeyType, TableAccessType, PGenericType, FloatingPointType, StructureType} from "../../types/basic";
+import {EnumType} from "../../types/basic/enum_type";
 import {Constant} from "./constant";
 import {BasicTypes} from "../basic_types";
 import {ComponentChain} from "./component_chain";
@@ -25,12 +27,13 @@ import {CorrespondingBody} from "./corresponding_body";
 import {BuiltIn, BuiltInMethod} from "../_builtin";
 import {BuiltInCall} from "../_builtin_call";
 import {checkConcatenationParentheses, checkParenthesizedOperand, constructors} from "../_parenthesized_operand";
-import {checkBitArithmetic} from "../_bit_arithmetic";
+import {calculationOf, checkBitArithmetic} from "../_bit_arithmetic";
 import {checkFirstCalculationOperand, checkNextCalculationOperand} from "../_character_function_operand";
 import {prepareExact, recordOperandType} from "../_exact";
 import {AttributeChain} from "./attribute_chain";
 import {Dereference} from "./dereference";
 import {offsetLengthType} from "./_substring";
+import {dynamicComponentType} from "./_dynamic_component";
 import {Cast} from "./cast";
 import {TypedIdentifier} from "../../types/_typed_identifier";
 import {TypeUtils} from "../_type_utils";
@@ -40,6 +43,7 @@ import {LanguageVersion, Release, releaseAtLeast} from "../../../version";
 import {checkFunctionalCallParameters} from "./_check_functional_call";
 import {checkBuiltinNumericArgument} from "./_check_string_expression";
 import {checkRefOperandTyping, hasGenericLengthFieldSymbol} from "../_typing_check";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 /*
 * Type interference, valid scenarios:
@@ -197,8 +201,12 @@ export class Source {
           const foundType = this.determineType(node, input, targetType);
           const bodyType = ConvBody.runSyntax(node.findDirectExpression(Expressions.ConvBody)!, input, foundType);
           const inferred = node.findDirectExpression(Expressions.TypeNameOrInfer)?.concatTokens();
-          if (new TypeUtils(input.scope).isConvable(foundType, bodyType) === false) {
-            const message = `CONV: Types not compatible, ${foundType?.constructor.name}, ${bodyType?.constructor.name}`;
+          if (TypeUtils.isReference(foundType) && (inferred !== "#" || input.actualParameter !== node)) {
+            const message = "CONV: The target type cannot be a reference";
+            input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+            return VoidType.get(CheckSyntaxKey);
+          } else if (new TypeUtils(input.scope).isConvable(bodyType, foundType) === false) {
+            const message = `CONV: Types not compatible, ${bodyType?.constructor.name}, ${foundType?.constructor.name}`;
             input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
             return VoidType.get(CheckSyntaxKey);
           } else if (foundType?.isGeneric() && inferred !== "#") {
@@ -207,7 +215,7 @@ export class Source {
             return VoidType.get(CheckSyntaxKey);
           }
           if (foundType?.isGeneric() && bodyType !== undefined) {
-            const derived = this.inferGenericConv(foundType, input) || bodyType;
+            const derived = this.inferGenericConv(node, foundType, bodyType, input) || bodyType;
             this.addIfInferred(node, input, derived);
             constructed = {type: derived};
             break;
@@ -413,7 +421,17 @@ export class Source {
         }
       }
 
-      if (first instanceof ExpressionNode) {
+      const dynamicName = this.dynamicNameBehind(first, children);
+      if (first !== undefined && dynamicName !== undefined) {
+        if (context instanceof DataReference && this.isNewObjectDereference(node, first)) {
+          const message = "NEW cannot be dereferenced directly";
+          input.issues.push(syntaxIssue(input, first.getFirstToken(), message));
+          return VoidType.get(CheckSyntaxKey);
+        }
+        context = dynamicComponentType(context, first, dynamicName, input);
+        // the parentheses and the name
+        children.splice(0, 3);
+      } else if (first instanceof ExpressionNode) {
         const get = first.get();
         if (!(get instanceof Expressions.ArithOperator) && !(get instanceof Expressions.Source && arithmetic === true)) {
           operand.push(first);
@@ -646,7 +664,7 @@ export class Source {
     if (keyword === undefined || typeName === undefined) {
       return false;
     }
-    const name = `${keyword.concatTokens()} ${typeName.concatTokens()}( )`;
+    const name = `${keyword.concatTokens()} ${removeEscape(typeName.concatTokens())}( )`;
     return this.reportNonNumeric(type, name, keyword.getFirstToken(), input);
   }
 
@@ -956,15 +974,41 @@ export class Source {
   }
 
   /** CONV #( ) at a generic operand position, the type ABAP derives for the # */
-  private static inferGenericConv(foundType: AbstractType, input: SyntaxInput): AbstractType | undefined {
+  private static inferGenericConv(node: ExpressionNode, foundType: AbstractType, bodyType: AbstractType,
+                                  input: SyntaxInput): AbstractType | undefined {
     if (foundType instanceof CLikeType || foundType instanceof CSequenceType) {
       return input.scope.getDDIC().lookupBuiltinType("STRING");
     } else if (foundType instanceof XSequenceType) {
       return input.scope.getDDIC().lookupBuiltinType("XSTRING");
     } else if (foundType instanceof NumericGenericType || foundType instanceof DecFloatType) {
       return input.scope.getDDIC().lookupBuiltinType("DECFLOAT34", undefined, undefined, "DECFLOAT34");
+    } else if (foundType instanceof PGenericType) {
+      return this.inferPackedConv(node, bodyType, input);
     }
     return undefined;
+  }
+
+  /** CONV #( ) for a parameter of the generic type p. A packed operand keeps its type, every other operand that can be
+   * converted to a number gives a packed number without decimals, its length depends on the type of the operand.
+   * Undefined if the operand cannot be converted, like a bit expression or a structure that is not character-like */
+  private static inferPackedConv(node: ExpressionNode, operandType: AbstractType, input: SyntaxInput): AbstractType | undefined {
+    const source = node.findDirectExpression(Expressions.ConvBody)?.findDirectExpression(Expressions.Source);
+    const operand = TypeUtils.withoutHeader(operandType);
+    if (operand instanceof PackedType || operand instanceof VoidType || operand instanceof UnknownType) {
+      return operand;
+    } else if (operand instanceof EnumType
+        || operand instanceof UTCLongType
+        || new TypeUtils(input.scope).isElementaryForCompare(operand) === false
+        || (source !== undefined && calculationOf(source, input).bit)) {
+      return undefined;
+    }
+    const long = operand instanceof DecFloat16Type
+      || operand instanceof DecFloat34Type
+      || operand instanceof FloatType
+      || operand instanceof FloatingPointType
+      || operand instanceof StringType
+      || ((operand instanceof CharacterType || operand instanceof NumericType) && operand.getLength() > 15);
+    return new PackedType(long ? 16 : 8, 0);
   }
 
   /** "TYPES ty TYPE [STANDARD] TABLE OF row." without any key is generic with respect to the
@@ -1010,7 +1054,7 @@ export class Source {
     const basic = new BasicTypes(input);
     const typeExpression = node.findDirectExpression(Expressions.TypeNameOrInfer);
     const typeToken = typeExpression?.getFirstToken();
-    const typeName = typeToken?.getStr();
+    const typeName = typeToken && removeEscape(typeToken.getStr());
 
     if (typeExpression === undefined) {
       throw new AssertError("determineType, child TypeNameOrInfer not found");
@@ -1069,13 +1113,24 @@ export class Source {
   }
 
   // "NEW ty( )->*" is a syntax error, also in releases where a method call can be dereferenced
-  private static isNewObjectDereference(node: ExpressionNode, deref: ExpressionNode): boolean {
+  private static isNewObjectDereference(node: ExpressionNode, deref: ExpressionNode | TokenNode): boolean {
     const children = node.getChildren();
     const before = children[children.indexOf(deref) - 1];
     return before instanceof ExpressionNode
       && before.get() instanceof Expressions.MethodCallChain
       && before.getChildren().length === 1
       && before.getFirstChild()?.get() instanceof Expressions.NewObject;
+  }
+
+  // the name in "->(name)" or "-(name)", "operator" is the arrow or the dash, and "next" what follows it, undefined for
+  // anything else, eg. "- ( 1 )"
+  private static dynamicNameBehind(operator: ExpressionNode | TokenNode | undefined,
+                                   next: (ExpressionNode | TokenNode)[]): ExpressionNode | undefined {
+    if (!(operator?.get() instanceof InstanceArrow || operator?.get() instanceof Dash)
+        || !(next[0]?.get() instanceof ParenLeft)) {
+      return undefined;
+    }
+    return next[1] instanceof ExpressionNode ? next[1] : undefined;
   }
 
   /** "->*-comp", the dash is in front of the chain */
@@ -1095,7 +1150,7 @@ export class Source {
       return false;
     } else if (arrow.concatTokens() === "=>") {
       message = "\"=>\" is only possible behind the name of a class or interface";
-    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow as ExpressionNode)) {
+    } else if (context instanceof DataReference && this.isNewObjectDereference(node, arrow)) {
       message = "NEW cannot be dereferenced directly";
     } else {
       return false;

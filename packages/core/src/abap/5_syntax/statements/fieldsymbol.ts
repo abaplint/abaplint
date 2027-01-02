@@ -85,7 +85,7 @@ export class FieldSymbol implements StatementSyntax {
         || type.findFirstExpression(Expressions.ConstantFieldLength) !== undefined) {
       return false;
     }
-    const name = type.findDirectExpression(Expressions.TypeName)?.concatTokens().toUpperCase();
+    const name = removeEscape(type.findDirectExpression(Expressions.TypeName)?.concatTokens() ?? "").toUpperCase();
     return name === "C" || name === "N" || name === "X" || name === "P";
   }
 }

@@ -20,7 +20,7 @@ export class IncludeType {
     if (iname === undefined) {
       throw new AssertError("IncludeType, unexpected node structure");
     }
-    const name = iname.concatTokens();
+    const name = removeEscape(iname.concatTokens());
     const isStructure = iname.get() instanceof Expressions.IncludeStructureName;
 
     let ityp = isStructure ? IncludeType.structureType(iname, input) : new BasicTypes(input).parseType(iname);
@@ -87,7 +87,7 @@ export class IncludeType {
     } else if (input.scope.getDDIC().inErrorNamespace(name) === false) {
       return VoidType.get(name);
     } else {
-      const message = "IncludeType, type not found \"" + iname.concatTokens() + "\"";
+      const message = "IncludeType, type not found \"" + name + "\"";
       input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
       return VoidType.get(CheckSyntaxKey);
     }

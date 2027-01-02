@@ -50,7 +50,7 @@ export class FormParam {
     }
 
     let bfound = new BasicTypes(input).parseType(node);
-    const typeName = node.findFirstExpression(TypeName)?.concatTokens().toUpperCase();
+    const typeName = removeEscape(node.findFirstExpression(TypeName)?.concatTokens() ?? "").toUpperCase();
     const hasExplicitLength = node.findFirstExpression(Length) !== undefined
       || node.findFirstExpression(ConstantFieldLength) !== undefined;
     // the length cannot be specified for FORM parameters, so these types are generic

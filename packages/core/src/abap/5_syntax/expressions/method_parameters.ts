@@ -354,7 +354,7 @@ export class MethodParameters {
         targetType = method;
       }
 
-      let sourceType = Source.runSyntax(source, input, targetType);
+      let sourceType = Source.runSyntax(source, {...input, actualParameter: source}, targetType);
 
       checkOffsetLength(source, sourceType, method, input);
 

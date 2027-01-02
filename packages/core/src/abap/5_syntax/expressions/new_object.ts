@@ -30,7 +30,7 @@ export class NewObject {
     if (typeToken === undefined) {
       throw new Error("NewObject, child TypeNameOrInfer not found");
     }
-    const typeName = typeExpr?.concatTokens();
+    const typeName = typeExpr && removeEscape(typeExpr.concatTokens());
 
     if (typeName === undefined) {
       throw new AssertError("NewObject, child TypeNameOrInfer not found");
@@ -307,7 +307,7 @@ export class NewObject {
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
       }
-      const sourceType = Source.runSyntax(source, input, type);
+      const sourceType = Source.runSyntax(source, {...input, actualParameter: source}, type);
       if (isSourceCompatible(source, sourceType, type, input) === false) {
         const message = `NEW parameter type not compatible`;
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));

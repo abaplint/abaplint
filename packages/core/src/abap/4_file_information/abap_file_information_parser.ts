@@ -266,7 +266,7 @@ export class ABAPFileInformationParser {
 
       results.push({
         name: removeEscape(name.getStr()),
-        typeName: typeName ? typeName.getFirstToken().getStr() : "",
+        typeName: typeName ? removeEscape(typeName.getFirstToken().getStr()) : "",
         value: value,
         identifier: new Identifier(name, this.filename),
         visibility,
