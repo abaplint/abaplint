@@ -1,4 +1,4 @@
-import {Identifier} from "../4_file_information/_identifier";
+import {Identifier, removeEscape} from "../4_file_information/_identifier";
 import {StructureNode} from "../nodes";
 import * as Structures from "../3_structures/structures";
 import * as Statements from "../2_statements/statements";
@@ -133,7 +133,7 @@ export class InterfaceDefinition extends Identifier implements IInterfaceDefinit
 
     const events = node.findAllStatements(Statements.Events);
     for (const e of events) {
-      const eventName = e.findDirectExpression(Expressions.EventName)?.concatTokens().toUpperCase();
+      const eventName = removeEscape(e.findDirectExpression(Expressions.EventName)?.concatTokens() ?? "").toUpperCase();
       if (this.events.find(ev => ev.getName().toUpperCase() === eventName) !== undefined) {
         input.issues.push(syntaxIssue(input, e.getFirstToken(), "Event " + eventName + " already defined"));
         continue;

@@ -20,7 +20,7 @@ export class MergeDatabase implements StatementSyntax {
       if (!(child instanceof ExpressionNode) || child.get() instanceof Expressions.DatabaseTable) {
         continue;
       } else if (child.get() instanceof Expressions.Dynamic) {
-        Dynamic.runSyntax(child, input);
+        Dynamic.runSyntax(child, input, true);
       } else if (child.get() instanceof Expressions.SQLAsName) {
         // "USING @itab AS name", the other names are aliases
         if (children[i - 1]?.concatTokens() === "@") {

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runMulti} from "./syntax";
+import {runMulti} from "./_syntax_utils";
 
 const localsDef = `
 TYPES: BEGIN OF ty_s_row,

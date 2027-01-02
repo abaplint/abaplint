@@ -28,7 +28,8 @@ const LEAVING: (new () => IStatement)[] = [Statements.Return, Statements.Raise, 
   Statements.Submit, Statements.Stop, Statements.Reject];
 
 /** statements which run no other code than the method calls they contain */
-const CALLING: (new () => IStatement)[] = [Statements.Call, Statements.Move, Statements.If, Statements.ElseIf,
+const CALLING: (new () => IStatement)[] = [Statements.Call, Statements.Move, Statements.MoveBoolean,
+  Statements.If, Statements.ElseIf,
   Statements.Case, Statements.When, Statements.Append, Statements.InsertInternal, Statements.Concatenate];
 
 /** data read by a condition or a source */

@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 describe("syntax.ts, COMPUTE is checked as the assignment it stands for", () => {
   const program = (statement: string): string => `

@@ -12,6 +12,7 @@ import {MethodCallParam} from "./method_call_param";
 import {MethodParameters} from "./method_parameters";
 import {RaiseWith} from "./raise_with";
 import {Source} from "./source";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 /** THROW cx( ... ) in COND and SWITCH, the parameters are those of the constructor, as for NEW.
  *  What a message requires of the class is checked by RaiseMessage */
@@ -48,7 +49,7 @@ export class Throw {
     } else if (!(constructor instanceof VoidType)) {
       const required = constructor.getParameters().getRequiredParameters()[0];
       if (required) {
-        const message = `constructor parameter "${required.getName()}" must be supplied, ` + classTok.getStr();
+        const message = `constructor parameter "${required.getName()}" must be supplied, ` + removeEscape(classTok.getStr());
         input.issues.push(syntaxIssue(input, classTok, message));
       }
     }
@@ -56,7 +57,7 @@ export class Throw {
 
   /** void if the class or its constructor is not known, undefined if the class cannot be used, it is reported */
   private static findConstructor(classTok: AbstractToken, input: SyntaxInput): IMethodDefinition | VoidType | undefined {
-    const className = classTok.getStr();
+    const className = removeEscape(classTok.getStr());
     const def = input.scope.findClassDefinition(className);
     if (def === undefined) {
       if (input.scope.existsObject(className) !== undefined) {
