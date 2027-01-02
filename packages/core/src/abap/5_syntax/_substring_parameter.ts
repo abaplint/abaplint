@@ -8,6 +8,7 @@ import {IdentifierMeta} from "../types/_typed_identifier";
 import {characterLikeLength, characterStartLength} from "./_character_start";
 import {SyntaxInput} from "./_syntax_input";
 import {TypeUtils} from "./_type_utils";
+import {substringBehindCall} from "./expressions/_substring";
 import {FieldChain} from "./expressions/field_chain";
 import {FieldLength} from "./expressions/field_length";
 import {FieldOffset} from "./expressions/field_offset";
@@ -21,6 +22,9 @@ export type Substring = {field: AbstractType, length: number | undefined};
  * any other source by its type. Call after the syntax of the source has run, which gives the sourceType */
 export function isSourceCompatible(source: ExpressionNode, sourceType: AbstractType | undefined,
                                    parameter: AbstractType | undefined, input: SyntaxInput): boolean {
+  if (hasVariableLengthBehindCall(source, input) && lengthOf(sourceType) !== undefined) {
+    return fitsParameter({field: sourceType!, length: undefined}, parameter);
+  }
   const chain = source.getChildren().length === 1 ? source.findDirectExpression(Expressions.FieldChain) : undefined;
   const substring = chain === undefined ? undefined : isSubstringCompatible(parameter, chain, input);
   return substring ?? new TypeUtils(input.scope).isAssignableStrict(sourceType, parameter, source);
@@ -90,6 +94,22 @@ export function fitsStructureTyping({field, length}: Substring, parameter: Abstr
   }
   const needed = characterLikeLength(parameter);
   return !(field instanceof HexType) && needed !== undefined && length >= needed;
+}
+
+/** "method( )-comp+1(len)", "method( )-comp+off" or "CAST ty( ref )->*-comp+1(len)", the length is only known at runtime */
+function hasVariableLengthBehindCall(source: ExpressionNode, input: SyntaxInput): boolean {
+  const first = source.getFirstChild()?.get();
+  if (!(first instanceof Expressions.Cast || first instanceof Expressions.MethodCallChain)
+      || source.findDirectExpression(Expressions.Source) !== undefined) {
+    return false;
+  }
+  const {offset, length} = substringBehindCall(source);
+  if (length === undefined) {
+    // behind a CAST it has the length of the whole field
+    return offset !== undefined && first instanceof Expressions.MethodCallChain && FieldOffset.value(offset, input) === undefined;
+  }
+  return length.findDirectExpression(Expressions.SimpleFieldChain2) !== undefined
+    && FieldLength.value(length, input) === undefined;
 }
 
 function isGenericLength(field: AbstractType): boolean {

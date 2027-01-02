@@ -1,5 +1,6 @@
 .clinic/
 .github/
+.mocharc.js
 .nyc_output/*
 .travis.yml
 .vscode/

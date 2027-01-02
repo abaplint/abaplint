@@ -541,6 +541,12 @@ const versions = [
   {abap: "lv_value = zcl_foo=>get_ref( )->*.", rel: Release.v756},
   {abap: "lv_value = lo_obj->get_ref( iv_name )->*.", rel: Release.v756},
   {abap: "lv_value = NEW zcl_foo( )->get_ref( )->*.", rel: Release.v756},
+  {abap: "lv_value = get_ref( )->*-comp.", rel: Release.v756},
+  {abap: "lv_value = zcl_foo=>get_ref( )->*-comp-sub+1(2).", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( iv_name )->*+1(2).", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*[].", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*->comp.", rel: Release.v756},
+  {abap: "lv_value = lo_obj->get_ref( )->*-ref->meth( ).", rel: Release.v756},
 
 ];
 
@@ -550,6 +556,10 @@ const ok = [
   {abap: `lv_ref_bgqc_name->* = me->ms_item-obj_name.`, rel: Release.v756},
   {abap: `DATA(sdf1) = CAST ty( val )->*.`, rel: Release.v740sp08},
   {abap: `DATA(sdf) = VALUE tystru( sdf = CAST tynumc( foo )->* ).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-comp-sub.`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-comp+1(2) && CAST ty( val )->*+1(2).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-ref->meth( ).`, rel: Release.v740sp08},
+  {abap: `foo = CAST ty( val )->*-ref->meth( )->*-comp.`, rel: Release.v756},
   // before 7.57 this is a field "final" with length "x", check_syntax reports the missing inline FINAL( ) support
   {abap: `FINAL(x) = 41.`, rel: Release.v756},
   {abap: `x = utclong_current( ).`, rel: Release.v750},
@@ -840,6 +850,34 @@ statementExpectFail([
   `ref = NEW tt( FOR a IN tab ).`,
 ], "MOVE NEW");
 
+const booleanValues = [
+  `flag = a > b.`,
+  `flag = a <> b.`,
+  `flag = a EQ b.`,
+  `flag = ( a = b ).`,
+  `flag = NOT a = b.`,
+  `flag = NOT ( a = b ).`,
+  `flag = 5 BETWEEN a AND b.`,
+  `flag = a IN range.`,
+  `flag = a IS NOT INITIAL.`,
+  `flag = <fs> IS ASSIGNED.`,
+  `flag = a > b AND line_exists( tab[ 1 ] ).`,
+  `flag = foo( ) IS INITIAL OR ( a > b AND a < c ).`,
+  `row-flag = a > b.`,
+];
+
+statementVersionOk(booleanValues.map(abap => ({abap, rel: Release.Newest})), "MOVE Boolean value expression", Statements.MoveBoolean);
+statementVersionFail(booleanValues.map(abap => ({abap, rel: Release.v816})), "MOVE Boolean value expression");
+
+statementExpectFail([
+  `flag ?= a > b.`,
+  `flag += a > b.`,
+  `MOVE a > b TO flag.`,
+  `flag = a > b > c.`,
+  `flag = a > b AND.`,
+  `flag = a b.`,
+], "MOVE Boolean value expression");
+
 // THROW, the message and the parameters behind it
 statementType([
   `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( MESSAGE ID '00' NUMBER '001' ) ).`,
@@ -881,3 +919,11 @@ statementExpectFail([
   `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE WITH 'a' ) ).`,
   `x = COND #( WHEN x = 1 THEN 2 ELSE THROW lcx( USING MESSAGE EXPORTING previous = o ) ).`,
 ], "MOVE THROW MESSAGE");
+
+statementExpectFail([
+  "n = CAST ty( ref )->*[ 1 ].",
+  "n = get_ref( )->*[ 1 ].",
+  "n = CAST ty( ref )->*-('COMP').",
+  "n = CAST ty( ref )->*-comp+1(2)+1(1).",
+  "n = CAST ty( ref )->*+1(2)-comp.",
+], "MOVE dereferenced CAST");

@@ -4,6 +4,7 @@ import {AbstractType} from "../types/basic/_abstract_type";
 import {CharacterType, StructureType, TableType} from "../types/basic";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 import {isKnown, isTableLine, resolveRowComponent} from "./_corresponding_common";
+import {removeEscape} from "../4_file_information/_identifier";
 
 type Node = ExpressionNode | TokenNode;
 
@@ -87,7 +88,7 @@ export class CorrespondingMapping {
   }
 
   private checkTarget(node: Node, row: AbstractType | undefined, used: Set<string>, except = false): boolean {
-    const name = node.concatTokens();
+    const name = removeEscape(node.concatTokens());
     if (used.has(name.toUpperCase())) {
       return this.report(node, `the component "${name}" is specified more than once`);
     }

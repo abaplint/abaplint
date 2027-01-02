@@ -4,6 +4,7 @@ import {DataReference, IntegerType, StructureType, VoidType} from "../../types/b
 import {IStructureComponent} from "../../types/basic/structure_type";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {TypedIdentifier} from "../../types/_typed_identifier";
+import {removeEscape} from "../../4_file_information/_identifier";
 import {InlineData} from "./inline_data";
 import {FSTarget} from "./fstarget";
 import {Target} from "./target";
@@ -141,7 +142,7 @@ export class LoopGroupBy {
   }
 
   private static groupName(source: ExpressionNode): string {
-    return source.concatTokens().replace(/\s/g, "").replace(/->\*$/, "");
+    return removeEscape(source.concatTokens()).replace(/\s/g, "").replace(/->\*$/, "");
   }
 
   private static findTargetIdentifier(node: ExpressionNode | undefined, scope: CurrentScope): TypedIdentifier | undefined {

@@ -8,6 +8,7 @@ import {CheckSyntaxKey, SyntaxInput, syntaxIssue} from "../_syntax_input";
 import {VoidType} from "../../types/basic";
 import {checkReservedName} from "../_reserved_names";
 import {voidIfGeneric, withStandardKey} from "../_generic_definition";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class Data {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier | undefined {
@@ -38,8 +39,8 @@ export class Data {
         const message = "not possible to have a name with only digits";
         input.issues.push(syntaxIssue(input, name.getFirstToken(), message));
       }
-      if (this.isNameTooLong(name.concatTokens())) {
-        const message = "DATA name too long, " + name.concatTokens();
+      if (this.isNameTooLong(removeEscape(name.concatTokens()))) {
+        const message = "DATA name too long, " + removeEscape(name.concatTokens());
         input.issues.push(syntaxIssue(input, name.getFirstToken(), message));
       }
       return new TypedIdentifier(definitionToken(name), input.filename, new UnknownType("data, fallback"));
