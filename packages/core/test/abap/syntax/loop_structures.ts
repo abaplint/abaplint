@@ -1,5 +1,6 @@
 import {expect} from "chai";
 import {MemoryFile, Registry} from "../../../src";
+import * as Statements from "../../../src/abap/2_statements/statements";
 import * as Structures from "../../../src/abap/3_structures/structures";
 import {StatementNode, StructureNode} from "../../../src/abap/nodes";
 import {IStructure} from "../../../src/abap/3_structures/structures/_structure";
@@ -41,6 +42,21 @@ describe("loop structures and statements", () => {
       expect(isLoopEnd(last(found!).get())).to.equal(true);
     });
   }
+
+  it("no class is a subclass of a loop structure or of a statement starting or ending one", () => {
+    // the predicates compare the constructor, a subclass would not be recognized
+    type Class = new () => object;
+    const classes: Class[] = [];
+    for (const l of loops) {
+      const found = parse(l.abap).findFirstStructure(l.type)!;
+      classes.push(l.type, found.getFirstStatement()!.get().constructor as Class, last(found).get().constructor as Class);
+    }
+    for (const candidate of [...Object.values(Statements), ...Object.values(Structures)]) {
+      for (const c of classes) {
+        expect(candidate.prototype instanceof c, candidate.name + " extends " + c.name).to.equal(false);
+      }
+    }
+  });
 
   it("not loops: IF, CASE, AT, TRY", () => {
     const top = parse(`IF wa = 1.

@@ -2,7 +2,7 @@ import {IStructure} from "./_structure";
 import {StructureNode, StatementNode} from "../../nodes";
 import {INode} from "../../nodes/_inode";
 import {IStatement, MacroCall, MacroRecursion, NativeSQL} from "../../2_statements/statements/_statement";
-import {IStructureRunnable} from "./_structure_runnable";
+import {IBeginEndRunnable, IStatementRunnable, IStructureRunnable} from "./_structure_runnable";
 import {IMatch, IMatchAt} from "./_match";
 
 function toMatch(statements: StatementNode[], m: IMatchAt): IMatch {
@@ -60,6 +60,21 @@ class Sequence implements IStructureRunnable {
       next = match.next;
     }
     return success(next);
+  }
+}
+
+class BeginEnd extends Sequence implements IBeginEndRunnable {
+  private readonly begin: IStatementRunnable;
+  private readonly end: IStatementRunnable;
+
+  public constructor(begin: IStatementRunnable, body: IStructureRunnable, end: IStatementRunnable) {
+    super([begin, body, end]);
+    this.begin = begin;
+    this.end = end;
+  }
+
+  public getStatements() {
+    return {begin: this.begin.getStatement(), end: this.end.getStatement()};
   }
 }
 
@@ -270,7 +285,7 @@ class SubStructure implements IStructureRunnable {
   }
 }
 
-class SubStatement implements IStructureRunnable {
+class SubStatement implements IStatementRunnable {
   private readonly obj: new () => IStatement;
 
   public constructor(obj: new () => IStatement) {
@@ -291,6 +306,10 @@ class SubStatement implements IStructureRunnable {
 
   public getUsing() {
     return ["statement/" + this.className()];
+  }
+
+  public getStatement(): new () => IStatement {
+    return this.obj;
   }
 
   private className() {
@@ -321,8 +340,8 @@ export function alt(first: IStructureRunnable, ...rest: IStructureRunnable[]): I
   return new Alternative([first].concat(rest));
 }
 
-export function beginEnd(begin: IStructureRunnable, body: IStructureRunnable, end: IStructureRunnable): IStructureRunnable {
-  return new Sequence([begin, body, end]);
+export function beginEnd(begin: IStatementRunnable, body: IStructureRunnable, end: IStatementRunnable): IBeginEndRunnable {
+  return new BeginEnd(begin, body, end);
 }
 
 export function opt(o: IStructureRunnable): IStructureRunnable {
@@ -333,7 +352,7 @@ export function star(s: IStructureRunnable): IStructureRunnable {
   return new Star(s);
 }
 
-export function sta(s: new () => IStatement): IStructureRunnable {
+export function sta(s: new () => IStatement): IStatementRunnable {
   return new SubStatement(s);
 }
 
