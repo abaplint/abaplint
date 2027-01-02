@@ -480,6 +480,9 @@ export class TypeUtils {
       // isAssignable checks the other type only for a structure, table or reference as the target, and the result is the
       // same in both directions
       return this.isAssignable(target, source);
+    } else if (source instanceof TableType && source.isWithHeader() && target instanceof SimpleType) {
+      // the header line is the operand
+      return this.isAssignable(source.getRowType(), target);
     }
 
     return this.isAssignable(source, target);
@@ -689,6 +692,9 @@ export class TypeUtils {
       return kind === "x" || kind === "xstring";
     } else if (target instanceof CLikeType) {
       return kind !== "number" && kind !== "x" && kind !== "xstring" && kind !== "utclong";
+    } else if (target instanceof StructureType) {
+      // also not a flat character-like one
+      return target.containsVoid() || target.containsUnknown();
     }
     return true;
   }

@@ -7,6 +7,7 @@ import {Throw} from "./throw";
 import {Cond} from "./cond";
 import {NewObject} from "./new_object";
 import {VoidType} from "../../types/basic";
+import {inferredType} from "./_substring";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {RaiseMessage} from "../_raise_message";
 import {CheckSyntaxKey, SyntaxInput} from "../_syntax_input";
@@ -55,7 +56,7 @@ export class CondBody {
       runResult(s, lets, input, () => {
         if (type === undefined) {
           type = NewObject.reportWithoutTarget(s, targetType, input)
-            ? VoidType.get(CheckSyntaxKey) : Source.runSyntax(s, input, targetType);
+            ? VoidType.get(CheckSyntaxKey) : inferredType(Source.runSyntax(s, input, targetType), s);
         } else {
           Source.runSyntax(s, input, targetType ?? type);
         }
