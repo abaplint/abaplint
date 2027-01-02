@@ -5,7 +5,8 @@ import {BuiltIn} from "./_builtin";
 import {BuiltInCall} from "./_builtin_call";
 import {SyntaxInput, syntaxIssue} from "./_syntax_input";
 
-const constructors = new Set(["CONV", "VALUE", "COND", "SWITCH", "REDUCE", "REF", "EXACT", "CORRESPONDING", "FILTER"]);
+// the keywords of the constructor expressions that are parsed as part of a source
+export const constructors = new Set(["CONV", "VALUE", "COND", "SWITCH", "REDUCE", "REF", "EXACT", "CORRESPONDING", "FILTER"]);
 
 // the source inside the parentheses when the source is exactly "( ... )"
 export function parenthesized(source: ExpressionNode): ExpressionNode | undefined {
@@ -24,7 +25,7 @@ export function withoutParentheses(source: ExpressionNode): ExpressionNode {
   return inner === undefined ? source : withoutParentheses(inner);
 }
 
-function startsWithParenthesis(source: ExpressionNode): boolean {
+export function startsWithParenthesis(source: ExpressionNode): boolean {
   const first = source.getFirstChild();
   return first instanceof TokenNode && first.getFirstToken().getStr() === "(";
 }

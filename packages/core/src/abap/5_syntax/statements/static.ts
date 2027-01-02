@@ -9,6 +9,7 @@ import {voidIfGeneric, withStandardKey} from "../_generic_definition";
 
 export class Static {
   public runSyntax(node: StatementNode, input: SyntaxInput): TypedIdentifier | undefined {
+    TypeTable.checkNoReadOnly(node, "STATICS", input);
     const tt = node.findFirstExpression(Expressions.TypeTable);
     if (tt) {
       const ttfound = TypeTable.runSyntax(node, input);
@@ -17,8 +18,17 @@ export class Static {
       }
     }
 
-    const found = new BasicTypes(input).simpleType(node);
+    const basic = new BasicTypes(input);
+    const value = node.findFirstExpression(Expressions.Value);
+    if (value) {
+      basic.findValue(node);
+    }
+
+    const found = basic.simpleType(node);
     if (found) {
+      if (value) {
+        basic.checkEnumValue(node, found.getType());
+      }
       return this.notGeneric(found, node, input);
     }
 

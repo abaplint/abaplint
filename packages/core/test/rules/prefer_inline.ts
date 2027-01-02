@@ -135,6 +135,32 @@ ENDFORM.`;
     testFix(input, expected);
   });
 
+  for (const [from, to, expected] of [
+    ["c LENGTH 3", "string", 0],
+    ["string", "c LENGTH 3", 0],
+    ["c LENGTH 3", "c LENGTH 5", 0],
+    ["c LENGTH 3", "c LENGTH 3", 1],
+    ["string", "string", 1],
+  ] as const) {
+    it("inline assignment from " + from + " to " + to, async () => {
+      const issues = await findIssues(`FORM example.
+  DATA src TYPE ${from} VALUE 'abc'.
+  DATA text TYPE ${to}.
+  text = src.
+ENDFORM.`);
+      expect(issues.length).to.equal(expected);
+    });
+  }
+
+  it("inline a string concatenation starting with a character field", async () => {
+    const issues = await findIssues(`FORM example.
+  DATA src TYPE c LENGTH 3 VALUE 'abc'.
+  DATA text TYPE string.
+  text = src && 'def'.
+ENDFORM.`);
+    expect(issues.length).to.equal(1);
+  });
+
   it("testfix, field symbol", async () => {
     const input = `
 FORM sdf.

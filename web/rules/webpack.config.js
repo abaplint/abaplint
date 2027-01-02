@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 const path = require("path");
 const webpack = require("webpack");
+const ThirdPartyNotices = require("../../scripts/third-party-notices.cjs");
 
 module.exports = {
   mode: "none",
@@ -43,6 +44,8 @@ module.exports = {
     ],
   },
   plugins: [
+    // these are copied to the build folder, see package.json
+    new ThirdPartyNotices({additional: ["monaco-editor", "fuse.js"]}),
     new webpack.ProvidePlugin({
       Buffer: ["buffer", "Buffer"],
     }),

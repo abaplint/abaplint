@@ -16,7 +16,10 @@ import {ReferenceType} from "../_reference";
 import {checkOffsetLength} from "./_check_offset_length";
 import {checkTextSymbol} from "./_check_text_symbol";
 import {checkHeaderLine} from "./_check_header_line";
+import {checkStringExpression} from "./_check_string_expression";
+import {isSourceCompatible, isSubstringCompatible} from "../_substring_parameter";
 import {BuiltInMethod} from "../_builtin";
+import {EnumType} from "../../types/basic/enum_type";
 import {UTCLongType} from "../../types/basic/utc_long_type";
 
 interface IListItemT {
@@ -85,7 +88,7 @@ function isNotFixedLengthCase(method: IMethodDefinition, name: string,
   if (child.get() instanceof Expressions.Constant) {
     return child.getFirstToken().getStr().startsWith("'") === false;
   } else if (child.get() instanceof Expressions.FieldChain || child.get() instanceof Expressions.TextElement) {
-    return type instanceof StringType;
+    return type instanceof StringType || type instanceof EnumType;
   }
   return true;
 }
@@ -199,9 +202,10 @@ export class MethodParameters {
         const message = "Could not determine target type";
         input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
         return;
-      } else if (item.targetType && new TypeUtils(input.scope).isAssignableStrict(parameterType, item.targetType) === false) {
+      } else if ((isSubstringCompatible(parameterType, item.target, input)
+          ?? new TypeUtils(input.scope).isAssignableStrict(parameterType, item.targetType)) === false) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
@@ -231,12 +235,13 @@ export class MethodParameters {
       this.requiredParameters?.delete(item.name);
 
       const typeUtils = new TypeUtils(input.scope);
-      if (item.targetType && (typeUtils.isAssignableStrict(parameterType, item.targetType) === false
+      if (item.targetType && ((isSubstringCompatible(parameterType, item.target, input)
+          ?? typeUtils.isAssignableStrict(parameterType, item.targetType)) === false
           // a CHANGING parameter is read and written, so a data reference is checked in both directions
           || (parameterType instanceof DataReference && item.targetType instanceof DataReference
             && typeUtils.isAssignableStrict(item.targetType, parameterType) === false))) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       }
     }
@@ -263,9 +268,10 @@ export class MethodParameters {
 
     const typeUtils = new TypeUtils(input.scope);
     const assignable = method instanceof BuiltInMethod
-      ? (source: AbstractType | undefined, target: AbstractType | undefined, node?: ExpressionNode) =>
-        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure())
-      : typeUtils.isAssignableStrict.bind(typeUtils);
+      ? (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
+        typeUtils.isAssignableBuiltin(source, target, node, method.acceptsCharacterLikeStructure(), method.convertsEnumerated())
+      : (source: AbstractType | undefined, target: AbstractType | undefined, node: ExpressionNode) =>
+        isSourceCompatible(node, source, target, input);
     for (const item of items) {
       const parameter = allImporting.find(p => p.getName().toUpperCase() === item.name);
       if (parameter === undefined) {
@@ -279,12 +285,14 @@ export class MethodParameters {
         return;
       } else if (checkHeaderLine(item.source, item.sourceType, parameter.getType(), method, input)) {
         return;
+      } else if (checkStringExpression(item.source, item.sourceType, item.name, parameter.getType(), method, input)) {
+        return;
       } else if ((isConvertedToString(method, item.source, item.sourceType) === false
             && assignable(item.sourceType, parameter.getType(), item.source) === false)
           || isNotConvertibleToNumber(method, item.sourceType)
           || isNotFixedLengthCase(method, item.name, item.source, item.sourceType)) {
         const message = "Method parameter type not compatible, " + item.name;
-        input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+        input.issues.push(syntaxIssue(input, item.nameToken, message));
         return;
       } else if (new TypeUtils(input.scope).checkReferenceCompatible(item.source, item.sourceType, parameter, method, input)) {
         return;

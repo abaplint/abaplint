@@ -2,6 +2,7 @@ import * as LServer from "vscode-languageserver-types";
 import {ITextDocumentPositionParams, IRenameParams} from "./_interfaces";
 import {LSPUtils} from "./_lsp_utils";
 import {IRegistry} from "../_iregistry";
+import * as Statements from "../abap/2_statements/statements";
 import {ABAPObject} from "../objects/_abap_object";
 import {LSPLookup} from "./_lookup";
 import {TypedIdentifier} from "../abap/types/_typed_identifier";
@@ -48,6 +49,12 @@ export class Rename {
       return undefined;
     }
 
+    if (cursor.snode.get() instanceof Statements.Return
+        && cursor.token.getStart().equals(cursor.snode.getFirstToken().getStart())) {
+      // the keyword refers to the RETURNING parameter, but does not name it
+      return undefined;
+    }
+
     const range = LSPUtils.tokenToRange(cursor.token);
     let placeholder = cursor.token.getStr();
     if (placeholder.startsWith("!")) {
@@ -55,6 +62,15 @@ export class Rename {
       range.start.character += 1;
     }
     const lookup = LSPLookup.lookup(cursor, this.reg, obj);
+    if (lookup?.definitionId instanceof TypedIdentifier || lookup?.definitionId instanceof MethodDefinition) {
+      // for "lif~foo" only "foo" is renamed
+      const tilde = placeholder.indexOf("~");
+      if (tilde >= 0) {
+        placeholder = placeholder.substring(tilde + 1);
+        range.start.character += tilde + 1;
+      }
+    }
+
     if (lookup?.definitionId instanceof TypedIdentifier) {
       return {range, placeholder, type: RenameType.Variable, file};
     } else if (lookup?.definitionId instanceof ClassDefinition) {
@@ -92,10 +108,10 @@ export class Rename {
 
   private renameVariable(params: IRenameParams): LServer.WorkspaceEdit | undefined {
     const workspace: LServer.WorkspaceEdit = {documentChanges: []};
-    const refs = new References(this.reg).references(params);
+    const refs = new References(this.reg).references(params, false);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(r.range, params.newName)]);
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(r), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
     return workspace;
@@ -106,18 +122,32 @@ export class Rename {
     const refs = new References(this.reg).references(params);
     for (const r of refs) {
       const doc: LServer.VersionedTextDocumentIdentifier = {uri: r.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(r.range, params.newName)]);
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(r), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
 
     const def = new Definition(this.reg).find(params.textDocument, params.position);
     if (def) {
-      const doc: LServer.VersionedTextDocumentIdentifier = {uri: params.textDocument.uri, version: 1};
-      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(def?.range, params.newName)]);
+      const doc: LServer.VersionedTextDocumentIdentifier = {uri: def.uri, version: 1};
+      const edit = LServer.TextDocumentEdit.create(doc, [LServer.TextEdit.replace(this.memberNameRange(def), params.newName)]);
       workspace.documentChanges?.push(edit);
     }
 
     return workspace;
+  }
+
+  /** for interface member references, eg. "lif~foo", only the member name part is renamed */
+  private memberNameRange(loc: LServer.Location): LServer.Range {
+    const row = this.reg.getFileByName(loc.uri)?.getRawRows()[loc.range.start.line];
+    const tildeIndex = row?.substring(loc.range.start.character, loc.range.end.character).indexOf("~") ?? -1;
+    if (tildeIndex < 0) {
+      return loc.range;
+    }
+    return LServer.Range.create(
+      loc.range.start.line,
+      loc.range.start.character + tildeIndex + 1,
+      loc.range.end.line,
+      loc.range.end.character);
   }
 
 }

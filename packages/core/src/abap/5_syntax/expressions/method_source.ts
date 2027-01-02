@@ -9,12 +9,14 @@ import {INode} from "../../nodes/_inode";
 import {AbstractType} from "../../types/basic/_abstract_type";
 import {SourceFieldSymbol} from "./source_field_symbol";
 import {SourceField} from "./source_field";
+import {findChainStart} from "../_dashed_variable";
 import {Dash, InstanceArrow, StaticArrow} from "../../1_lexer/tokens";
 import {AttributeName} from "./attribute_name";
 import {ComponentName} from "./component_name";
 import {LanguageVersion} from "../../../version";
 import {CheckSyntaxKey, SyntaxInput, syntaxIssue, dataObjectBeforeStaticArrow} from "../_syntax_input";
 import {AssertError} from "../assert_error";
+import {ClassDefinition} from "../../types";
 
 export class MethodSource {
 
@@ -120,6 +122,15 @@ export class MethodSource {
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return VoidType.get(CheckSyntaxKey);
         } else if (method) {
+          let notVisible = helper.memberNotVisible(method.getVisibility(), def, foundDef, input.scope.getEnclosingClassName());
+          if (notVisible === undefined && methodName && !(foundDef instanceof ClassDefinition)) {
+            notVisible = helper.aliasNotVisible(def, methodName, input.scope.getEnclosingClassName());
+          }
+          if (notVisible !== undefined) {
+            const message = `Method "${methodName}" is ${notVisible} and cannot be accessed`;
+            input.issues.push(syntaxIssue(input, methodToken, message));
+            return VoidType.get(CheckSyntaxKey);
+          }
           const specialMessage = isSuper ? undefined : helper.checkSpecialTestMethodCall(method, foundDef);
           if (specialMessage !== undefined) {
             input.issues.push(syntaxIssue(input, methodToken, specialMessage));
@@ -177,6 +188,13 @@ export class MethodSource {
       input.scope.addReference(first.getFirstToken(), classDefinition, ReferenceType.ObjectOrientedReference, input.filename);
       return new ObjectReferenceType(classDefinition);
     } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.SourceField && children.length > 0) {
+      const {variable, next} = findChainStart([first, ...children], input.scope);
+      if (variable && next > 1) {
+        // the name of the variable contains dashes
+        children.splice(0, next - 1);
+        input.scope.addReference(first.getFirstToken(), variable, ReferenceType.DataReadReference, input.filename);
+        return variable.getType();
+      }
       return SourceField.runSyntax(first, input, ReferenceType.DataReadReference);
     } else if (first instanceof ExpressionNode && first.get() instanceof Expressions.SourceFieldSymbol) {
       return SourceFieldSymbol.runSyntax(first, input);

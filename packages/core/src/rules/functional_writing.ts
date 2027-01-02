@@ -8,7 +8,8 @@ import {InfoClassDefinition} from "../abap/4_file_information/_abap_file_informa
 import {IRuleMetadata, RuleTag} from "./_irule";
 import {ABAPObject} from "../objects/_abap_object";
 import {DDIC} from "../ddic";
-import {EditHelper} from "../edit_helper";
+import {EditHelper, IEdit} from "../edit_helper";
+import {VirtualPosition} from "../virtual_position";
 import {StatementNode} from "../abap/nodes/statement_node";
 import {ABAPFile} from "../abap/abap_file";
 
@@ -94,40 +95,41 @@ cl_abap_typedescr=>describe_by_name(
         if (dynamic !== undefined) {
           continue;
         }
-        issues.push(this.createIssueForStatementNode(file, statNode));
+        const fix = this.buildFix(file, statNode);
+        issues.push(Issue.atStatement(file, statNode, this.getMessage(), this.getMetadata().key, this.conf.severity, fix));
       }
     }
 
     return issues;
   }
 
-  private createIssueForStatementNode(file: ABAPFile, statNode: StatementNode): Issue {
-    const fixString = this.buildFixString(statNode);
-    const fix = EditHelper.replaceRange(file, statNode.getStart(), statNode.getEnd(), fixString);
-    return Issue.atStatement(file, statNode, this.getMessage(), this.getMetadata().key, this.conf.severity, fix);
-  }
-
-  private buildFixString(statNode: StatementNode) {
-    // Note: line breaks from source are lost
-    const methodSource = statNode.findDirectExpression(Expressions.MethodSource);
-    let methodSourceStr = methodSource?.concatTokens();
-    const methodBody = statNode.findDirectExpression(Expressions.MethodCallBody);
-    let methodBodyStr: string;
-    if (methodBody) {
-      const methodCallParam = methodBody.findDirectExpression(Expressions.MethodCallParam);
-      if (methodCallParam && methodCallParam.getFirstToken().getStr() === "(") {
-        // has parameters and parantheses
-        methodBodyStr = `${methodBody.concatTokens()}.`;
-      } else {
-        // has parameters, but parentheses are missing
-        methodSourceStr = `${methodSourceStr}( `;
-        methodBodyStr = `${methodBody.concatTokens()} ).`;
-      }
-    } else {
-      // no body means no parentheses and no parameters
-      methodBodyStr = "( ).";
+  private buildFix(file: ABAPFile, statement: StatementNode): IEdit | undefined {
+    const source = statement.findDirectExpression(Expressions.MethodSource);
+    const start = statement.getStart();
+    // The prefix can be shared by a chain or contain a comment on a preceding line.
+    if (!source || statement.getColon() || start instanceof VirtualPosition
+        || start.getRow() !== source.getFirstToken().getRow()
+        || statement.getPragmas().some(p => p.getStart().isBefore(source.getFirstToken().getStart()))) {
+      return undefined;
     }
-    return methodSourceStr + methodBodyStr;
+
+    const prefix = EditHelper.deleteRange(file, start, source.getFirstToken().getStart());
+    const body = statement.findDirectExpression(Expressions.MethodCallBody);
+    const end = source.getLastToken().getEnd();
+    if (!body) {
+      return EditHelper.merge(EditHelper.insertAt(file, end, "( )"), prefix);
+    } else if (body.findDirectExpression(Expressions.MethodCallParam)) {
+      return prefix;
+    } else if (!body.findDirectExpression(Expressions.MethodParameters)) {
+      return undefined; // PARAMETER-TABLE
+    }
+
+    // Leave the argument text intact and apply edits from right to left.
+    return EditHelper.mergeList([
+      EditHelper.insertAt(file, body.getLastToken().getEnd(), " )"),
+      EditHelper.insertAt(file, end, "("),
+      prefix,
+    ]);
   }
 
 }

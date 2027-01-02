@@ -8,14 +8,24 @@ import {ComponentCond} from "../expressions/component_cond";
 import {AnyType, StructureType, TableAccessType, TableType, UnknownType, VoidType} from "../../types/basic";
 import {referenceInto, referenceIntoTarget} from "../_reference_into";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {checkFieldSymbolTyping} from "../_typing_check";
+import {checkDynamicKeyNames, readDynamicNames, usesSecondaryKey} from "../_using_key";
+import {TableExpression} from "../expressions/table_expression";
 
 export class ModifyInternal implements StatementSyntax {
   public runSyntax(node: StatementNode, input: SyntaxInput): void {
+    if (checkDynamicKeyNames(node, input) === false) {
+      return;
+    }
+
 
     const reference = referenceIntoTarget(node);
     // the table, unless it is dynamic
     const first = node.findFirstExpression(Expressions.Target);
     const target = first === reference ? undefined : first;
+    if (TableExpression.checkNotTable(input, target, "MODIFY")) {
+      return;
+    }
     // it might be a dynamic target
     const targetType = target ? Target.runSyntax(target, input) : undefined;
 
@@ -38,7 +48,8 @@ export class ModifyInternal implements StatementSyntax {
       } else if (targetType instanceof TableType) {
         if (node.findDirectTokenByText("TABLE") === undefined
             && node.findDirectTokenByText("INDEX")
-            && targetType.getAccessType() === TableAccessType.hashed) {
+            && targetType.getAccessType() === TableAccessType.hashed
+            && usesSecondaryKey(node) === false) {
           const message = "Implicit or explicit index operation on hashed table is not possible";
           input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
           return;
@@ -72,18 +83,32 @@ export class ModifyInternal implements StatementSyntax {
       }
     }
 
+    const fstarget = node.findDirectExpression(Expressions.FSTarget);
+    if (node.findDirectTokenByText("WHERE") !== undefined
+        && (fstarget !== undefined || reference !== undefined)) {
+      // the result additions point to one modified row
+      const message = "ASSIGNING and REFERENCE INTO are only possible for a single row, not with WHERE";
+      input.issues.push(syntaxIssue(input, node.getFirstToken(), message));
+      return;
+    }
+
     if (reference) {
       referenceInto(reference, rowType ?? targetType, input);
     }
 
-    const fstarget = node.findDirectExpression(Expressions.FSTarget);
     if (fstarget) {
-      FSTarget.runSyntax(fstarget, input, undefined);
+      // ASSIGNING has the meaning of READ TABLE, FIELD-SYMBOL( ) gets the row type
+      FSTarget.runSyntax(fstarget, input, rowType ?? targetType);
+      if (checkFieldSymbolTyping(fstarget, rowType, input)) {
+        return;
+      }
     }
 
     for (const t of node.findDirectExpressions(Expressions.ComponentCond)) {
       ComponentCond.runSyntax(t, input);
     }
+
+    readDynamicNames(node, input);
 
   }
 }

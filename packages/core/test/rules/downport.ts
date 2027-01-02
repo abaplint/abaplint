@@ -299,6 +299,63 @@ lr->* = lt.`;
     testFix(abap, expected);
   });
 
+  it("NEW type( LET and components ) into a data reference, CREATE DATA and VALUE", async () => {
+    const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+lrs = NEW ty_s( LET x = 1 IN a = x ).`;
+    const expected = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
+DATA lrs TYPE REF TO ty_s.
+CREATE DATA lrs TYPE ty_s.
+lrs->* = VALUE ty_s( LET x = 1 IN a = x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a single value ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `DATA lr TYPE REF TO i.
+lr = NEW i( LET x = 1 IN x + 1 ).`;
+    const expected = `DATA lr TYPE REF TO i.
+CREATE DATA lr TYPE i.
+lr->* = CONV i( LET x = 1 IN x + 1 ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW type( LET and a table ) into a data reference, CREATE DATA and CONV", async () => {
+    const abap = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+lr = NEW ty_t( LET x = lt IN x ).`;
+    const expected = `TYPES ty_t TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt TYPE ty_t.
+DATA lr TYPE REF TO ty_t.
+CREATE DATA lr TYPE ty_t.
+lr->* = CONV ty_t( LET x = lt IN x ).`;
+    testFix(abap, expected);
+  });
+
+  it("NEW class( LET and parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING p TYPE i.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN p = x ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
+  it("NEW class( LET without parameters ), no fix, CREATE OBJECT does not take LET", async () => {
+    const abap = `CLASS lcl DEFINITION.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+ENDCLASS.
+DATA lo TYPE REF TO lcl.
+lo = NEW lcl( LET x = 1 IN ).`;
+    expect((await findIssues(abap)).length).to.equal(0);
+  });
+
   it("NEW #( rows ) into a typed data reference, CREATE DATA and VALUE", async () => {
     const abap = `TYPES: BEGIN OF ty_s, a TYPE i, END OF ty_s.
 TYPES ty_t TYPE STANDARD TABLE OF ty_s WITH DEFAULT KEY.
@@ -801,6 +858,77 @@ ENDFORM.`;
     testFix(abap, expected);
   });
 
+  describe("NEW with a positional argument that has parameters of its own", () => {
+    const definition = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING parent TYPE REF TO lcl OPTIONAL.
+    METHODS get IMPORTING row TYPE i column TYPE i RETURNING VALUE(result) TYPE REF TO lcl.
+    METHODS run.
+ENDCLASS.
+CLASS lcl IMPLEMENTATION.
+  METHOD constructor.
+  ENDMETHOD.
+  METHOD get.
+    result = me.
+  ENDMETHOD.
+  METHOD run.
+    DATA lo_child TYPE REF TO lcl.
+`;
+
+    it("a method call, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call, explicit type, passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW lcl( get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child TYPE lcl EXPORTING PARENT = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a NEW with named arguments, outlined and passed to the default parameter", async () => {
+      const abap = definition + `    lo_child = NEW #( NEW lcl( parent = me ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    DATA temp1 TYPE REF TO lcl.
+    CREATE OBJECT temp1 TYPE lcl EXPORTING parent = me.
+    CREATE OBJECT lo_child EXPORTING PARENT = temp1.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFixAll(abap, expected);
+    });
+
+    it("a variable, passed to the default parameter as before", async () => {
+      const abap = definition + `    lo_child = NEW #( me ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING PARENT = me.
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+
+    it("a method call with a parameter name, as before", async () => {
+      const abap = definition + `    lo_child = NEW #( parent = get( row = 1 column = 2 ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+      const expected = definition + `    CREATE OBJECT lo_child EXPORTING parent = get( row = 1 column = 2 ).
+  ENDMETHOD.
+ENDCLASS.`;
+      testFix(abap, expected);
+    });
+  });
+
   it("outline, returning table, global type definition", async () => {
     const abap = `
     TYPES tab TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
@@ -1074,6 +1202,70 @@ ENDFORM.`;
     len = xstrlen( temp1 ).`;
 
     testFix(abap, expected);
+  });
+
+  it("CONV with LET, two variables, the second uses the first", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = CONV string( LET lv_x = lv_a lv_y = lv_x && \`1\` IN |{ lv_x }{ lv_y }| ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+DATA lv_x TYPE string.
+lv_x = lv_a.
+DATA lv_y TYPE string.
+lv_y = lv_x && \`1\`.
+temp1 = |{ lv_x }{ lv_y }|.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("CONV # with LET, indented", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+IF lv_n = 1.
+  lv_text = CONV #( LET lv_x = lv_n IN lv_x + 1 ).
+ENDIF.`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+IF lv_n = 1.
+  DATA temp1 TYPE string.
+  DATA lv_x TYPE i.
+  lv_x = lv_n.
+  temp1 = lv_x + 1.
+  lv_text = temp1.
+ENDIF.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("CAST with LET", async () => {
+    const abap = `
+DATA lo_obj TYPE REF TO object.
+DATA lx_root TYPE REF TO cx_root.
+lx_root = CAST cx_root( LET lo_x = lo_obj IN lo_x ).`;
+
+    const expected = `
+DATA lo_obj TYPE REF TO object.
+DATA lx_root TYPE REF TO cx_root.
+DATA temp1 TYPE REF TO cx_root.
+DATA lo_x TYPE REF TO object.
+lo_x = lo_obj.
+temp1 ?= lo_x.
+lx_root = temp1.`;
+
+    testFixAll(abap, expected);
   });
 
   it("CONV d", async () => {
@@ -1477,8 +1669,8 @@ result = xsdbool( 'a' = cl_abap_typedescr=>typekind_int OR
     const expected = `
 DATA result TYPE abap_bool.
 result = CONV xsdboolean( boolc( 'a' = cl_abap_typedescr=>typekind_int OR
-'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
-'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
+  'a' = cl_abap_typedescr=>typekind_int1 OR 'a' = cl_abap_typedescr=>typekind_int2 OR
+  'a' = cl_abap_typedescr=>typekind_int8 ) ).`;
 
     testFix(abap, expected);
   });
@@ -1500,8 +1692,8 @@ DATA lv_third_value_with_a_long_name TYPE string.
 DATA lv_flag TYPE abap_bool.
 DATA temp1 TYPE xsdboolean.
 temp1 = boolc( lv_first_value_with_a_long_name IS NOT INITIAL AND lv_second_value_with_a_long_name IS NOT INITIAL
-AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
-AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
+  AND lv_third_value_with_a_long_name IS NOT INITIAL AND lv_first_value_with_a_long_name <> lv_second_value_with_a_long_name
+  AND lv_second_value_with_a_long_name <> lv_third_value_with_a_long_name ).
 lv_flag = temp1.`;
 
     testFixAll(abap, expected);
@@ -1527,8 +1719,8 @@ DATA lv_text TYPE string.
 DATA temp1 TYPE string.
 IF lv_flag = abap_true.
   temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
-&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
-&& lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                       && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
 ELSE.
   CLEAR temp1.
 ENDIF.
@@ -1536,6 +1728,192 @@ lv_text = temp1.`;
 
     testFixAll(abap, expected);
     expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("SWITCH, a multi-line && in the result keeps its line breaks, no line over 255 characters", async () => {
+    const abap = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_event
+                    WHEN \`A\`
+                    THEN lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name
+                    ELSE \`x\` ).`;
+
+    const expected = `
+DATA lv_first_value_with_a_long_name TYPE string.
+DATA lv_second_value_with_a_long_name TYPE string.
+DATA lv_event TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_event.
+  WHEN \`A\`.
+    temp1 = lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name && \` - \`
+                         && lv_first_value_with_a_long_name && \` - \` && lv_second_value_with_a_long_name.
+  WHEN OTHERS.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+    expect(expected.split("\n").every(l => l.length <= 255)).to.equal(true);
+  });
+
+  it("SWITCH, the operand and a WHEN value over several lines keep their line breaks", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( lv_a
+                      && lv_b
+                    WHEN lv_a
+                      && \`1\` THEN \`x\` ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_b TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a
+                      && lv_b.
+  WHEN lv_a
+                      && \`1\`.
+    temp1 = \`x\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  for (const [name, expression, condition, end] of [
+    ["SWITCH", "SWITCH i( lv_a WHEN 1", "CASE lv_a.\n  WHEN 1.\n    ", "\nENDCASE."],
+    ["COND", "COND i( WHEN lv_a = 1", "IF lv_a = 1.\n  ", "\nELSE.\n  CLEAR temp1.\nENDIF."],
+  ]) {
+    it(name + ", a result line starting with * does not become a comment", async () => {
+      const abap = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+lv_b = ${expression} THEN lv_a
+  * 2 ).`;
+
+      const expected = `
+DATA lv_a TYPE i.
+DATA lv_b TYPE i.
+DATA temp1 TYPE i.
+${condition}temp1 = lv_a
+  * 2.${end}
+lv_b = temp1.`;
+
+      testFixAll(abap, expected);
+    });
+  }
+
+  it("SWITCH, LET in front of the operand", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( LET lv_x = lv_a IN lv_a WHEN \`A\` THEN lv_x ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+DATA lv_x TYPE string.
+lv_x = lv_a.
+CASE lv_a.
+  WHEN \`A\`.
+    temp1 = lv_x.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("SWITCH, LET with two variables, the second uses the first", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( LET lv_x = lv_a lv_y = lv_x && \`1\` IN lv_y WHEN \`A\` THEN lv_x ELSE lv_y ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+DATA lv_x TYPE string.
+lv_x = lv_a.
+DATA lv_y TYPE string.
+lv_y = lv_x && \`1\`.
+CASE lv_y.
+  WHEN \`A\`.
+    temp1 = lv_x.
+  WHEN OTHERS.
+    temp1 = lv_y.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("SWITCH, LET, the type is inferred", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = SWITCH #( LET lv_x = lv_n IN lv_x WHEN 1 THEN \`1\` ELSE |{ lv_x }| ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+DATA lv_x TYPE i.
+lv_x = lv_n.
+CASE lv_x.
+  WHEN 1.
+    temp1 = \`1\`.
+  WHEN OTHERS.
+    temp1 = |{ lv_x }|.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("SWITCH, LET in front of a result", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( lv_a WHEN \`A\` THEN LET lv_x = lv_a IN lv_x WHEN \`B\` OR \`C\` THEN \`2\` ELSE LET lv_y = lv_a IN lv_y ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_n TYPE i.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a.
+  WHEN \`A\`.
+    DATA lv_x TYPE string.
+    lv_x = lv_a.
+    temp1 = lv_x.
+  WHEN \`B\` OR \`C\`.
+    temp1 = \`2\`.
+  WHEN OTHERS.
+    DATA lv_y TYPE string.
+    lv_y = lv_a.
+    temp1 = lv_y.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
   });
 
   it("COND, a condition over several lines keeps its line breaks", async () => {
@@ -1552,7 +1930,7 @@ DATA lv_b TYPE i.
 DATA lv_text TYPE string.
 DATA temp1 TYPE string.
 IF lv_a = 1
-AND lv_b = 2.
+                    AND lv_b = 2.
   temp1 = \`x\`.
 ELSE.
   CLEAR temp1.
@@ -2267,6 +2645,39 @@ ENDFORM.`;
     expect(issues.length).to.equal(0);
   });
 
+  describe("newer syntax supported by open-abap stays", () => {
+    const supported = [
+      `SELECT id FROM zorder WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `SELECT id FROM zorder WHERE status IS INITIAL INTO TABLE @DATA(lt_a).`,
+      `SELECT status, SUM( qty1 + qty2 ) AS total FROM zorder GROUP BY status INTO TABLE @DATA(lt_a).`,
+      `SELECT Id, \\_Status-Descr FROM ZI_Order WHERE \\_Status-Status = 'A' INTO TABLE @DATA(lt_a).`,
+      `SELECT SINGLE FROM ZI_Order FIELDS \\_Status-Descr WHERE Id = '1' INTO @DATA(lv_a).`,
+      `SELECT Status FROM ZI_Order\\_Status AS s INTO TABLE @DATA(lt_a).`,
+      `SELECT id FROM zorder ORDER BY id INTO TABLE @DATA(lt_a) UP TO @lv_top ROWS OFFSET @lv_skip.`,
+      `SELECT id FROM zorder ORDER BY id INTO TABLE @DATA(lt_a) OFFSET @lv_skip UP TO @lv_top ROWS.`,
+      `SELECT Id FROM ZI_Order WITH PRIVILEGED ACCESS WHERE Status = 'A' INTO TABLE @DATA(lt_a).`,
+      `RAISE EXCEPTION TYPE lcx_error USING MESSAGE.`,
+      `DATA(lt_t) = CORRESPONDING tt_t( lt_s DISCARDING DUPLICATES MAPPING k = a ).`,
+      `lt_t = CORRESPONDING #( BASE ( lt_t ) lt_s MAPPING b = DEFAULT 'C' ).`,
+      `SELECT * FROM zorder USING ALL CLIENTS WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `WITH +a AS ( SELECT id, status FROM zorder ) SELECT id FROM +a WHERE status = 'A' INTO TABLE @DATA(lt_a).`,
+      `CLASS-METHODS calc FOR SCALAR FUNCTION zsf_calc.`,
+    ];
+    for (const abap of supported) {
+      it(abap, async () => {
+        const issues = await findIssues(abap, Version.OpenABAP);
+        expect(issues.map(i => i.getMessage())).to.deep.equal([]);
+      });
+    }
+  });
+
+  it("SELECT, INTO after WHERE is still moved for 702", async () => {
+    const abap = `SELECT id FROM zorder INTO TABLE lt_a WHERE status = 'A'.
+SELECT id FROM zorder WHERE status = 'A' INTO TABLE lt_a.`;
+    const issues = await findIssues(abap);
+    expect(issues.map(i => i.getMessage())).to.deep.equal(["SQL, move INTO"]);
+  });
+
   it("SELECT, single field into @DATA", async () => {
     const abap = `FORM bar.
   SELECT SINGLE field FROM tab INTO @DATA(bar).
@@ -2420,6 +2831,42 @@ rv_result = |{ lv_value ALPHA = IN WIDTH = 10 ALIGN = RIGHT }|.`;
     expect(issues.length).to.equal(1);
     expect(issues[0].getMessage()).to.contain("Cannot downport, ALPHA");
     expect(issues[0].getDefaultFix()).to.equal(undefined);
+  });
+
+  it("an issue without fix in the test classes does not stop the rewrite of the class", async () => {
+    const clas = `CLASS zcl_downport DEFINITION PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS is_one IMPORTING val TYPE i RETURNING VALUE(result) TYPE abap_bool.
+ENDCLASS.
+CLASS zcl_downport IMPLEMENTATION.
+  METHOD is_one.
+    result = xsdbool( val = 1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const testclasses = `CLASS ltcl_test DEFINITION FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS test FOR TESTING.
+ENDCLASS.
+CLASS ltcl_test IMPLEMENTATION.
+  METHOD test.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+    DATA lv_result TYPE string.
+    lv_result = |{ lv_value ALPHA = IN WIDTH = lv_length }|.
+  ENDMETHOD.
+ENDCLASS.`;
+    // the test classes come first, as the object's files of a folder do
+    const reg = new Registry(buildConfig(Version.v702)).addFiles([
+      new MemoryFile("zcl_downport.clas.testclasses.abap", testclasses),
+      new MemoryFile("zcl_downport.clas.abap", clas)]);
+    await reg.parseAsync();
+    const issues = new Downport().initialize(reg).run(reg.getFirstObject()!);
+    const messages = issues.map(issue => issue.getFilename() + ": " + issue.getMessage());
+    expect(messages.length).to.equal(2, messages.join("\n"));
+    expect(messages[0]).to.contain("zcl_downport.clas.testclasses.abap: Cannot downport, ALPHA");
+    expect(issues[0].getDefaultFix()).to.equal(undefined);
+    expect(messages[1]).to.equal("zcl_downport.clas.abap: Use BOOLC");
+    expect(issues[1].getDefaultFix()).to.not.equal(undefined);
   });
 
   it("downport, WIDTH without ALPHA stays as it is", async () => {
@@ -2818,11 +3265,11 @@ TYPES ty_tab TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
 DATA temp1 TYPE ty_tab.
 CLEAR temp1.
 INSERT COND string( LET current_count = 2 IN
-WHEN current_count = 1 THEN |{ current_count }|
-ELSE |{ current_count }| ) INTO TABLE temp1.
+    WHEN current_count = 1 THEN |{ current_count }|
+    ELSE |{ current_count }| ) INTO TABLE temp1.
 INSERT COND string( LET current_count = 2 IN
-WHEN current_count = 2 THEN |{ current_count }|
-ELSE |{ current_count }| ) INTO TABLE temp1.
+    WHEN current_count = 2 THEN |{ current_count }|
+    ELSE |{ current_count }| ) INTO TABLE temp1.
 DATA(result) = temp1.`;
     testFix(abap, expected);
   });
@@ -2840,7 +3287,7 @@ DATA tab TYPE ty_tab.
 DATA temp1 TYPE ty_tab.
 CLEAR temp1.
 INSERT \`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\` &&
-\`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\` INTO TABLE temp1.
+                 \`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\` INTO TABLE temp1.
 tab = temp1.`;
     testFix(abap, expected);
   });
@@ -4379,6 +4826,31 @@ ENDLOOP.
   CLEAR temp1.
   INSERT LINES OF tab1 TO index INTO TABLE temp1.
   tab2 = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("VALUE, LINES OF, USING KEY in front of FROM and TO", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE #( ( LINES OF t USING KEY s FROM 2 TO 3 ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+INSERT LINES OF t USING KEY s FROM 2 TO 3 INTO TABLE temp1.
+u = temp1.`;
     testFix(abap, expected);
   });
 
@@ -6309,6 +6781,93 @@ ASSERT lines( sdf ) = 2.`;
     testFix(abap, expected);
   });
 
+  it("FOR INDEX INTO USING KEY FROM TO", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR row IN t INDEX INTO i USING KEY s FROM 2 TO 3 ( n = i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(row) USING KEY s FROM 2 TO 3.
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR FROM TO, USING KEY and INDEX INTO behind them", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR row IN t FROM 2 USING KEY s TO 3 INDEX INTO i ( n = i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(row) USING KEY s FROM 2 TO 3.
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR FROM STEP, field symbol", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR <row> IN t FROM 2 STEP 2 ( <row> ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t ASSIGNING FIELD-SYMBOL(<row>) FROM 2 STEP 2.
+  INSERT <row> INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
   it("INSERT VALUE INTO TABL REF", async () => {
     const abap = `
 TYPES: BEGIN OF aggregated_data_type,
@@ -6325,6 +6884,65 @@ DATA aggregated_data TYPE STANDARD TABLE OF aggregated_data_type WITH DEFAULT KE
 DATA row LIKE LINE OF aggregated_data.
 DATA aggregated_data_row TYPE REF TO aggregated_data_type.
 INSERT row INTO TABLE aggregated_data REFERENCE INTO aggregated_data_row.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, additions and expression as the group key", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS g OF a IN t INDEX INTO i USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 ( n = g + i ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) USING KEY s FROM 2 TO 3 GROUP BY a-n MOD 2 INTO DATA(g).
+  DATA(i) = sy-tabix.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = g + i.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
+    testFix(abap, expected);
+  });
+
+  it("FOR GROUPS, no group name", async () => {
+    const abap = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+u = VALUE ty_tab( FOR GROUPS OF a IN t GROUP BY a-n ( n = a-n ) ).`;
+    const expected = `
+TYPES: BEGIN OF ty_row,
+         k TYPE c LENGTH 1,
+         n TYPE i,
+       END OF ty_row.
+TYPES ty_tab TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY WITH NON-UNIQUE SORTED KEY s COMPONENTS k.
+DATA t TYPE ty_tab.
+DATA u TYPE ty_tab.
+DATA temp1 TYPE ty_tab.
+CLEAR temp1.
+LOOP AT t INTO DATA(a) GROUP BY a-n.
+  DATA temp2 LIKE LINE OF temp1.
+  temp2-n = a-n.
+  INSERT temp2 INTO TABLE temp1.
+ENDLOOP.
+u = temp1.`;
     testFix(abap, expected);
   });
 
@@ -7380,6 +7998,55 @@ INTO @ls_db.`;
     testFix(abap, expected);
   });
 
+  it("SWITCH with THROW in ELSE", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( lv_a WHEN \`A\` THEN \`B\` ELSE THROW cx_sy_zerodivide( ) ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a.
+  WHEN \`A\`.
+    temp1 = \`B\`.
+  WHEN OTHERS.
+    DATA temp2 TYPE REF TO cx_sy_zerodivide.
+    CREATE OBJECT temp2 TYPE cx_sy_zerodivide.
+    RAISE EXCEPTION temp2.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
+  it("SWITCH with THROW after THEN, with parameters over several lines", async () => {
+    const abap = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+lv_text = SWITCH string( lv_a
+  WHEN \`A\` THEN throw cx_sy_zerodivide(
+    operation = lv_a )
+  WHEN \`B\` THEN \`C\` ).`;
+
+    const expected = `
+DATA lv_a TYPE string.
+DATA lv_text TYPE string.
+DATA temp1 TYPE string.
+CASE lv_a.
+  WHEN \`A\`.
+    DATA temp2 TYPE REF TO cx_sy_zerodivide.
+    CREATE OBJECT temp2 TYPE cx_sy_zerodivide EXPORTING operation = lv_a.
+    RAISE EXCEPTION temp2.
+  WHEN \`B\`.
+    temp1 = \`C\`.
+ENDCASE.
+lv_text = temp1.`;
+
+    testFixAll(abap, expected);
+  });
+
   it("COND with THROW, lower case", async () => {
     const abap = `
 DATA(x) = COND i( WHEN 1 = 1 THEN throw cx_smime( ) ).`;
@@ -7444,7 +8111,7 @@ DATA lv_test TYPE string.
 lv_test = COND #( WHEN 1 = 1 THEN 'AAA' ELSE 'BBB' ) && 'CCC'.`;
     const expected = `
 DATA lv_test TYPE string.
-DATA temp1 TYPE string.
+DATA temp1 LIKE lv_test.
 IF 1 = 1.
   temp1 = 'AAA'.
 ELSE.
@@ -8920,7 +9587,7 @@ ENDCLASS.
 CLASS lcl IMPLEMENTATION.
   METHOD is_builtin.
     rv_bool = CONV xsdboolean( boolc( iv_type = 'int32' OR
-iv_type = 'uint32' ) ).
+      iv_type = 'uint32' ) ).
   ENDMETHOD.
 ENDCLASS.`;
     testFix(abap, expected);
@@ -9228,7 +9895,7 @@ TYPES: BEGIN OF ty,
 DATA foo TYPE ty.
 CLEAR foo.
 foo-text = 'lorem' &&
-'ipsum'.`;
+  'ipsum'.`;
     testFix(abap, expected);
   });
 
@@ -9249,7 +9916,7 @@ DATA temp1 LIKE foo.
 CLEAR temp1.
 DATA temp2 LIKE LINE OF temp1.
 temp2-text = 'lorem' &&
-'ipsum'.
+  'ipsum'.
 INSERT temp2 INTO TABLE temp1.
 foo = temp1.`;
     testFix(abap, expected);
@@ -12150,6 +12817,130 @@ CLASS lcl IMPLEMENTATION.
     lcl=>take( temp1 ).
   ENDMETHOD.
 ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat16 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat16 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat16.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat16.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, positional", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 parameter, named", async () => {
+    const abap = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    lcl=>take( val = CONV #( \`1\` ) ).
+  ENDMETHOD.
+ENDCLASS.`;
+    const expected = `
+CLASS lcl DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS take IMPORTING val TYPE decfloat34.
+ENDCLASS.
+
+CLASS lcl IMPLEMENTATION.
+  METHOD take.
+    DATA temp1 TYPE decfloat34.
+    temp1 = \`1\`.
+    lcl=>take( val = temp1 ).
+  ENDMETHOD.
+ENDCLASS.`;
+    testFix(abap, expected);
+  });
+
+  it("CONV # for a decfloat34 target", async () => {
+    const abap = `
+DATA lv TYPE decfloat34.
+lv = CONV #( \`1\` ).`;
+    const expected = `
+DATA lv TYPE decfloat34.
+DATA temp1 TYPE decfloat34.
+temp1 = \`1\`.
+lv = temp1.`;
     testFix(abap, expected);
   });
 
