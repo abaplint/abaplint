@@ -6,7 +6,7 @@ import {ABAPObject} from "../../../src/objects/_abap_object";
 import {Position} from "../../../src/position";
 import {MemoryFile} from "../../../src/files/memory_file";
 import {AbstractType} from "../../../src/abap/types/basic/_abstract_type";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const header = `
 TYPES: BEGIN OF ty,

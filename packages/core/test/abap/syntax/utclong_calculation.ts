@@ -1,5 +1,5 @@
 import {expect} from "chai";
-import {runProgram} from "./syntax";
+import {runProgram} from "./_syntax_utils";
 
 const message = (name: string) => `"${name}" is a time stamp of type utclong, it cannot be used in a calculation`;
 
