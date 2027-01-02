@@ -4,6 +4,7 @@ import {AbstractType} from "../../types/basic/_abstract_type";
 import {InlineFS} from "./inline_fs";
 import {ReferenceType} from "../_reference";
 import {SyntaxInput, syntaxIssue} from "../_syntax_input";
+import {removeEscape} from "../../4_file_information/_identifier";
 
 export class FSTarget {
   public static runSyntax(node: ExpressionNode, input: SyntaxInput, type: AbstractType | undefined): void {
@@ -17,7 +18,7 @@ export class FSTarget {
     if (target) {
       const token = target.getFirstToken();
       // the name can contain a dash, eg. "<data-foo>"
-      const name = target.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().replace(/ /g, "") ?? token.getStr();
+      const name = removeEscape(target.findDirectExpression(Expressions.FieldSymbol)?.concatTokens().replace(/ /g, "") ?? token.getStr());
       const found = input.scope.findVariable(name);
       if (found === undefined) {
         const message = `"${name}" not found, FSTarget`;
